@@ -40,18 +40,13 @@ impl Collector {
         Self { active_player, ap: Self::list(), nap: Self::list() }
     }
 
-    /// An empty list of triggers. In the proofs, with room for the few a
-    /// proof's board raises from the start: a list empty, and so
-    /// unallocated, until a push the solver may or may not take is one it
-    /// follows into an allocation down each way, with the trigger written
-    /// into each (most of what a proof of the collector cost).
-    #[cfg(not(kani))]
-    fn list() -> Vec<PendingTrigger> {
-        Vec::new()
-    }
-
-    /// See the other `list`.
-    #[cfg(kani)]
+    /// An empty list of triggers, with room for the few a board raises
+    /// from the start. The room is for the proofs, and is given in every
+    /// build so that the proofs are of the engine as it ships: a list
+    /// empty, and so unallocated, until a push the solver may or may not
+    /// take is one it follows into an allocation down each way, with the
+    /// trigger written into each (most of what a proof of the collector
+    /// cost).
     fn list() -> Vec<PendingTrigger> {
         Vec::with_capacity(2)
     }

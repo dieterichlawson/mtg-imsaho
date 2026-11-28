@@ -22,8 +22,10 @@ pub(crate) mod targeting;
 
 pub use cards_flow::{discard_cards, draw_cards, mill_cards, mill_one};
 /// What a graveyard card may be cast for, which granted flashback's proof
-/// reads (`proofs::actions::until_end_of_turn`).
-#[cfg(kani)]
+/// reads (`proofs::actions::until_end_of_turn`): named here in every
+/// build, the proofs being the only reader, so that no line of this file
+/// is another in theirs.
+#[allow(unused_imports)]
 pub(crate) use legal::casting::{granted_flashback_costs, graveyard_cast_costs};
 pub(crate) use cards_flow::card_list;
 pub use effects::apply_pending_effect;
