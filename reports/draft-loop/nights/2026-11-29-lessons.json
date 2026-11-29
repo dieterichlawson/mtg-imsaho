@@ -1,0 +1,372 @@
+{
+ "night": "2026-11-29",
+ "model": "claude-haiku-5-5",
+ "seats": [
+  {
+   "seat": 0,
+   "guided": true,
+   "guide": "loop",
+   "colors": "WG",
+   "record": "1-2-0",
+   "lessons": [
+    "Against fast BR, my Round 3 games ended at 11 turns, so the guide's long-game framing understated early pressure; prefer Thraben Sentry and Elder Cathar over Kindercatch and Village Bell-Ringer.",
+    "WG with WW early plays on 9 Plains/8 Forest went 1-2 again, matching the guide's warning; give the main colour 10 sources or cut the double-pip cards.",
+    "Five evasive threats did not carry my WG: the guide's flier count was met, but BR's Victim of Night threatened my spirits, so pair fliers with removal."
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 15159,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 3016,
+    "output_tokens_details": {
+     "thinking_tokens": 2810
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 15159
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 3016,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 15159,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 15159,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   }
+  },
+  {
+   "seat": 1,
+   "guided": false,
+   "guide": null,
+   "colors": "BR",
+   "record": "1-2-0",
+   "lessons": [
+    "Cutting to 17 lands in this cheap-creature aggro build was questionable: all five of my losses ran 16 to 23 turns, so try 16 lands and keep Geistflame and Harvest Pyre as reach.",
+    "The white-green decks ran Smite the Monstrous, Fiend Hunter and Spidery Grasp, while the white-black deck ran Screeching Bat and Falkenrath Noble, so save Brimstone Volley for fliers."
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3291,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 3162,
+    "output_tokens_details": {
+     "thinking_tokens": 2997
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 3291
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 3162,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 3291,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 3291,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   }
+  },
+  {
+   "seat": 2,
+   "guided": false,
+   "guide": "conventional",
+   "colors": "WU",
+   "record": "0-3-0",
+   "lessons": [
+    "Tonight's blue-white fliers went 0-3 with games stalling to 24-35 turns, so the guide's 'fliers win' advice needs a faster clock: take cheap evasive threats like Chapel Geist and Stitched Drake over Fortress Crab and Skaab Goliath.",
+    "I spent early picks on Morkrut Banshee and Dead Weight, then never played them, so settle into a lane by roughly pick 6 instead of carrying off-colour premium cards.",
+    "Blazing Torch taken twice early was fine as colourless removal, but the deck lacked enough two-drop fliers, so prioritise on-colour evasive creatures earlier than the guide's removal-first ordering suggests."
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 4936,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 2199,
+    "output_tokens_details": {
+     "thinking_tokens": 1953
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 4936
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 2199,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 4936,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 4936,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   }
+  },
+  {
+   "seat": 3,
+   "guided": false,
+   "guide": null,
+   "colors": "WG",
+   "record": "3-0-0",
+   "lessons": [
+    "Green flowed in packs 2 and 3, and I took two Darkthicket Wolf and two Ulvenwald Mystics, with Garruk Relentless first pick; fight and pump creatures carried a 3-0 match record.",
+    "Games ran 13 to 28 turns, so prioritize cheap removal and fliers over filler like Mulch, which I cut; the 6-2 game record came from long grindy games.",
+    "Two Avacyn's Pilgrim supplied white for Chapel Geist, Slayer of the Wicked, and Village Bell-Ringer, so take mana fixing over marginal white cards in a green-based two-colour deck."
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3379,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 1206,
+    "output_tokens_details": {
+     "thinking_tokens": 981
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 3379
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 1206,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 3379,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 3379,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   }
+  },
+  {
+   "seat": 4,
+   "guided": true,
+   "guide": "loop",
+   "colors": "WG",
+   "record": "2-1-0",
+   "lessons": [
+    "Take a third flier over Unruly Mob or Doomed Traveler: my WG had one flier, Abbey Griffin, and lost 0-2 to a ground-heavy WG in 22 and 25 turns, so the guide's flier warning held.",
+    "Do not take off-colour fliers: Invisible Stalker (P3p2) and Battleground Geist (P3p6) were stranded blue picks, and a second Urgent Exorcism (P2p5) went unplayed.",
+    "Tonight contradicted the guide's flier warning: my one-flier WG won two matches, yet it lost 0-2 to a ground WG with Garruk Relentless and Ulvenwald Mystics in 22 and 25 turns."
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 15110,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 3658,
+    "output_tokens_details": {
+     "thinking_tokens": 3411
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 15110
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 3658,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 15110,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 15110,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   }
+  },
+  {
+   "seat": 5,
+   "guided": false,
+   "guide": null,
+   "colors": "BR",
+   "record": "2-1-0",
+   "lessons": [
+    "Count your 40 after sideboarding: I brought a second Traitorous Blood in against WG with nothing out, leaving 24 spells and 17 lands, so check the total before each game.",
+    "Taking two Fortress Crab picks (both colourless-off in black-red) in pack 1 burned slots that could have gone to on-colour playables; late picks should be the on-colour cards you need.",
+    "Three of the eight drafters played white-green, and that deck went 3-0, beat me 2-1 in round 3, and won the Round 1 match 2-1; watch for a crowded colour pair and stay flexible."
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3317,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 1713,
+    "output_tokens_details": {
+     "thinking_tokens": 1506
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 3317
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 1713,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 3317,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 3317,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   }
+  },
+  {
+   "seat": 6,
+   "guided": false,
+   "guide": "conventional",
+   "colors": "UR",
+   "record": "1-2-0",
+   "lessons": [
+    "Victim of Night was my first pick in packs 2 and 3, but I finished UR with only three hard removal spells: Brimstone Volley, Claustrophobia, Sensory Deprivation; commit to black earlier.",
+    "The guide's 'fliers win' and 'tempo matters' failed for UR: my fliers stalled, and losses to WB and BR ran 15 to 20 turns, so prioritize removal and finishers over fourth-pick tempo creatures."
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 4989,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 2931,
+    "output_tokens_details": {
+     "thinking_tokens": 2765
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 4989
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 2931,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 4989,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 4989,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   }
+  },
+  {
+   "seat": 7,
+   "guided": false,
+   "guide": null,
+   "colors": "WB",
+   "record": "2-1-0",
+   "lessons": [
+    "Prioritise cheap removal over late bodies: my WB deck had only Curse of Death's Hold and Corpse Lunge, and lost 0-2 to seat 4's Rebuke, Fiend Hunter and Feeling of Dread.",
+    "Stromkirk Noble, taken second, never made my black-white deck, so once your colours are clear, spend early picks only on cards that fit them.",
+    "My 17 lands, split 9 Swamp and 8 Plains to match black's heavier count, carried wins over UR and BR, so split lands by colour weight."
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3271,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 1883,
+    "output_tokens_details": {
+     "thinking_tokens": 1688
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 3271
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 1883,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 3271,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 3271,
+       "ephemeral_1h_input_tokens": 0
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   }
+  }
+ ]
+}

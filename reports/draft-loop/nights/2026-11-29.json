@@ -1,0 +1,9071 @@
+{
+ "night": "2026-11-29",
+ "seed": 20261129,
+ "set": "isd",
+ "players": 8,
+ "best_of": 3,
+ "guide_hash": "31efea25b98d0029",
+ "conventional_hash": "d13f3fee14b57af0",
+ "seats": [
+  {
+   "seat": 0,
+   "model": "cc:claude-haiku-5-5",
+   "guided": true,
+   "guide": "loop",
+   "colors": "WG",
+   "maindeck": [
+    "Doomed Traveler",
+    "Elder Cathar",
+    "Elder Cathar",
+    "Fiend Hunter",
+    "Gallows Warden",
+    "Grave Bramble",
+    "Grizzled Outcasts",
+    "Grizzled Outcasts",
+    "Kindercatch",
+    "Midnight Haunting",
+    "Orchard Spirit",
+    "Orchard Spirit",
+    "Rally the Peasants",
+    "Smite the Monstrous",
+    "Spectral Rider",
+    "Spidery Grasp",
+    "Spidery Grasp",
+    "Thraben Sentry",
+    "Unruly Mob",
+    "Urgent Exorcism",
+    "Village Bell-Ringer",
+    "Voiceless Spirit",
+    "Woodland Sleuth"
+   ],
+   "lands": {
+    "Plains": 9,
+    "Forest": 8
+   },
+   "fallback_deck": false,
+   "picks": [
+    [
+     1,
+     1,
+     "Fiend Hunter"
+    ],
+    [
+     1,
+     2,
+     "Sensory Deprivation"
+    ],
+    [
+     1,
+     3,
+     "Voiceless Spirit"
+    ],
+    [
+     1,
+     4,
+     "Spectral Rider"
+    ],
+    [
+     1,
+     5,
+     "Makeshift Mauler"
+    ],
+    [
+     1,
+     6,
+     "Doomed Traveler"
+    ],
+    [
+     1,
+     7,
+     "Thraben Sentry // Thraben Militia"
+    ],
+    [
+     1,
+     8,
+     "Grizzled Outcasts // Krallenhorde Wantons"
+    ],
+    [
+     1,
+     9,
+     "Woodland Sleuth"
+    ],
+    [
+     1,
+     10,
+     "Orchard Spirit"
+    ],
+    [
+     1,
+     11,
+     "Hysterical Blindness"
+    ],
+    [
+     1,
+     12,
+     "Caravan Vigil"
+    ],
+    [
+     1,
+     13,
+     "Ghost Quarter"
+    ],
+    [
+     1,
+     14,
+     "Gnaw to the Bone"
+    ],
+    [
+     2,
+     1,
+     "Murder of Crows"
+    ],
+    [
+     2,
+     2,
+     "Claustrophobia"
+    ],
+    [
+     2,
+     3,
+     "Silent Departure"
+    ],
+    [
+     2,
+     4,
+     "Village Bell-Ringer"
+    ],
+    [
+     2,
+     5,
+     "Urgent Exorcism"
+    ],
+    [
+     2,
+     6,
+     "Elder Cathar"
+    ],
+    [
+     2,
+     7,
+     "Spidery Grasp"
+    ],
+    [
+     2,
+     8,
+     "Sharpened Pitchfork"
+    ],
+    [
+     2,
+     9,
+     "Spidery Grasp"
+    ],
+    [
+     2,
+     10,
+     "Grizzled Outcasts // Krallenhorde Wantons"
+    ],
+    [
+     2,
+     11,
+     "Unruly Mob"
+    ],
+    [
+     2,
+     12,
+     "Caravan Vigil"
+    ],
+    [
+     2,
+     13,
+     "Naturalize"
+    ],
+    [
+     2,
+     14,
+     "Make a Wish"
+    ],
+    [
+     3,
+     1,
+     "Smite the Monstrous"
+    ],
+    [
+     3,
+     2,
+     "Midnight Haunting"
+    ],
+    [
+     3,
+     3,
+     "Orchard Spirit"
+    ],
+    [
+     3,
+     4,
+     "Rally the Peasants"
+    ],
+    [
+     3,
+     5,
+     "Gallows Warden"
+    ],
+    [
+     3,
+     6,
+     "Elder Cathar"
+    ],
+    [
+     3,
+     7,
+     "Kindercatch"
+    ],
+    [
+     3,
+     8,
+     "Ghost Quarter"
+    ],
+    [
+     3,
+     9,
+     "Grave Bramble"
+    ],
+    [
+     3,
+     10,
+     "Spidery Grasp"
+    ],
+    [
+     3,
+     11,
+     "Ranger's Guile"
+    ],
+    [
+     3,
+     12,
+     "Boneyard Wurm"
+    ],
+    [
+     3,
+     13,
+     "Think Twice"
+    ],
+    [
+     3,
+     14,
+     "Moonmist"
+    ]
+   ],
+   "substituted_picks": 0,
+   "substituted": [],
+   "notes": "\u2026Exorcism, two Spidery Grasp, Midnight Haunting and Rally the Peasants, with fliers Voiceless Spirit, Spectral Rider, Gallows Warden and two Orchard Spirit. Cut Sharpened Pitchfork and Kindercatch-style extras to reach 23; 9 Plains and 8 Forests for the heavier white count and the WW early plays.",
+   "match_wins": 1,
+   "match_losses": 2,
+   "match_draws": 0,
+   "game_wins": 4,
+   "game_losses": 5,
+   "game_draws": 0,
+   "rank": 5
+  },
+  {
+   "seat": 1,
+   "model": "cc:claude-haiku-5-5",
+   "guided": false,
+   "guide": null,
+   "colors": "BR",
+   "maindeck": [
+    "Bloodcrazed Neonate",
+    "Bloodcrazed Neonate",
+    "Brimstone Volley",
+    "Dead Weight",
+    "Diregraf Ghoul",
+    "Galvanic Juggernaut",
+    "Geistcatcher's Rig",
+    "Geistflame",
+    "Geistflame",
+    "Hanweir Watchkeep",
+    "Harvest Pyre",
+    "Harvest Pyre",
+    "Kessig Wolf",
+    "Markov Patrician",
+    "Night Revelers",
+    "Rage Thrower",
+    "Rotting Fensnake",
+    "Rotting Fensnake",
+    "Sharpened Pitchfork",
+    "Skirsdag Cultist",
+    "Stromkirk Patrol",
+    "Village Ironsmith",
+    "Village Ironsmith"
+   ],
+   "lands": {
+    "Swamp": 8,
+    "Mountain": 9
+   },
+   "fallback_deck": false,
+   "picks": [
+    [
+     1,
+     1,
+     "Dead Weight"
+    ],
+    [
+     1,
+     2,
+     "Geistflame"
+    ],
+    [
+     1,
+     3,
+     "Geistcatcher's Rig"
+    ],
+    [
+     1,
+     4,
+     "Hollowhenge Scavenger"
+    ],
+    [
+     1,
+     5,
+     "Stromkirk Patrol"
+    ],
+    [
+     1,
+     6,
+     "Mask of Avacyn"
+    ],
+    [
+     1,
+     7,
+     "Bump in the Night"
+    ],
+    [
+     1,
+     8,
+     "Altar's Reap"
+    ],
+    [
+     1,
+     9,
+     "Spider Spawning"
+    ],
+    [
+     1,
+     10,
+     "Rage Thrower"
+    ],
+    [
+     1,
+     11,
+     "Bloodcrazed Neonate"
+    ],
+    [
+     1,
+     12,
+     "Deranged Assistant"
+    ],
+    [
+     1,
+     13,
+     "Ranger's Guile"
+    ],
+    [
+     1,
+     14,
+     "Curse of the Bloody Tome"
+    ],
+    [
+     2,
+     1,
+     "Galvanic Juggernaut"
+    ],
+    [
+     2,
+     2,
+     "Geistflame"
+    ],
+    [
+     2,
+     3,
+     "Rolling Temblor"
+    ],
+    [
+     2,
+     4,
+     "Harvest Pyre"
+    ],
+    [
+     2,
+     5,
+     "Rotting Fensnake"
+    ],
+    [
+     2,
+     6,
+     "Hanweir Watchkeep // Bane of Hanweir"
+    ],
+    [
+     2,
+     7,
+     "Kessig Wolf"
+    ],
+    [
+     2,
+     8,
+     "Curse of the Pierced Heart"
+    ],
+    [
+     2,
+     9,
+     "Rotting Fensnake"
+    ],
+    [
+     2,
+     10,
+     "Village Ironsmith // Ironfang"
+    ],
+    [
+     2,
+     11,
+     "Nightbird's Clutches"
+    ],
+    [
+     2,
+     12,
+     "Hamlet Captain"
+    ],
+    [
+     2,
+     13,
+     "Bloodcrazed Neonate"
+    ],
+    [
+     2,
+     14,
+     "Curse of Oblivion"
+    ],
+    [
+     3,
+     1,
+     "Diregraf Ghoul"
+    ],
+    [
+     3,
+     2,
+     "Harvest Pyre"
+    ],
+    [
+     3,
+     3,
+     "Brimstone Volley"
+    ],
+    [
+     3,
+     4,
+     "Skirsdag Cultist"
+    ],
+    [
+     3,
+     5,
+     "Night Revelers"
+    ],
+    [
+     3,
+     6,
+     "Night Terrors"
+    ],
+    [
+     3,
+     7,
+     "Markov Patrician"
+    ],
+    [
+     3,
+     8,
+     "Walking Corpse"
+    ],
+    [
+     3,
+     9,
+     "Curse of the Pierced Heart"
+    ],
+    [
+     3,
+     10,
+     "Clifftop Retreat"
+    ],
+    [
+     3,
+     11,
+     "Village Ironsmith // Ironfang"
+    ],
+    [
+     3,
+     12,
+     "Ancient Grudge"
+    ],
+    [
+     3,
+     13,
+     "Sharpened Pitchfork"
+    ],
+    [
+     3,
+     14,
+     "Infernal Plunge"
+    ]
+   ],
+   "substituted_picks": 0,
+   "substituted": [],
+   "notes": "Red-black aggro with cheap creatures, burn, and Pitchfork, cut to 23 spells. Cut Walking Corpse and the extra Pierced Heart and the curses, keeping 17 lands (9 Mountain, 8 Swamp) since red is the deeper colour.",
+   "match_wins": 1,
+   "match_losses": 2,
+   "match_draws": 0,
+   "game_wins": 3,
+   "game_losses": 4,
+   "game_draws": 0,
+   "rank": 7
+  },
+  {
+   "seat": 2,
+   "model": "cc:claude-haiku-5-5",
+   "guided": false,
+   "guide": "conventional",
+   "colors": "WU",
+   "maindeck": [
+    "Armored Skaab",
+    "Avacynian Priest",
+    "Avacynian Priest",
+    "Blazing Torch",
+    "Blazing Torch",
+    "Chapel Geist",
+    "Feeling of Dread",
+    "Fortress Crab",
+    "Frightful Delusion",
+    "Grasp of Phantoms",
+    "Lantern Spirit",
+    "Lost in the Mist",
+    "Lost in the Mist",
+    "Moorland Haunt",
+    "Selfless Cathar",
+    "Selhoff Occultist",
+    "Silent Departure",
+    "Silverchase Fox",
+    "Skaab Goliath",
+    "Smite the Monstrous",
+    "Spectral Flight",
+    "Stitched Drake",
+    "Stitched Drake",
+    "Voiceless Spirit"
+   ],
+   "lands": {
+    "Plains": 6,
+    "Island": 10
+   },
+   "fallback_deck": false,
+   "picks": [
+    [
+     1,
+     1,
+     "Chapel Geist"
+    ],
+    [
+     1,
+     2,
+     "Morkrut Banshee"
+    ],
+    [
+     1,
+     3,
+     "Blazing Torch"
+    ],
+    [
+     1,
+     4,
+     "Lantern Spirit"
+    ],
+    [
+     1,
+     5,
+     "Blazing Torch"
+    ],
+    [
+     1,
+     6,
+     "Voiceless Spirit"
+    ],
+    [
+     1,
+     7,
+     "Armored Skaab"
+    ],
+    [
+     1,
+     8,
+     "Lost in the Mist"
+    ],
+    [
+     1,
+     9,
+     "Somberwald Spider"
+    ],
+    [
+     1,
+     10,
+     "Travel Preparations"
+    ],
+    [
+     1,
+     11,
+     "Cackling Counterpart"
+    ],
+    [
+     1,
+     12,
+     "Curse of the Bloody Tome"
+    ],
+    [
+     1,
+     13,
+     "Curiosity"
+    ],
+    [
+     1,
+     14,
+     "Infernal Plunge"
+    ],
+    [
+     2,
+     1,
+     "Grasp of Phantoms"
+    ],
+    [
+     2,
+     2,
+     "Feeling of Dread"
+    ],
+    [
+     2,
+     3,
+     "Dead Weight"
+    ],
+    [
+     2,
+     4,
+     "Spectral Flight"
+    ],
+    [
+     2,
+     5,
+     "Spare from Evil"
+    ],
+    [
+     2,
+     6,
+     "Trepanation Blade"
+    ],
+    [
+     2,
+     7,
+     "Skaab Goliath"
+    ],
+    [
+     2,
+     8,
+     "Back from the Brink"
+    ],
+    [
+     2,
+     9,
+     "Silverchase Fox"
+    ],
+    [
+     2,
+     10,
+     "Feral Ridgewolf"
+    ],
+    [
+     2,
+     11,
+     "Selfless Cathar"
+    ],
+    [
+     2,
+     12,
+     "Frightful Delusion"
+    ],
+    [
+     2,
+     13,
+     "Runic Repetition"
+    ],
+    [
+     2,
+     14,
+     "Ghoulcaller's Bell"
+    ],
+    [
+     3,
+     1,
+     "Smite the Monstrous"
+    ],
+    [
+     3,
+     2,
+     "Stitched Drake"
+    ],
+    [
+     3,
+     3,
+     "Avacynian Priest"
+    ],
+    [
+     3,
+     4,
+     "Stitched Drake"
+    ],
+    [
+     3,
+     5,
+     "Moorland Haunt"
+    ],
+    [
+     3,
+     6,
+     "Silent Departure"
+    ],
+    [
+     3,
+     7,
+     "Avacynian Priest"
+    ],
+    [
+     3,
+     8,
+     "Selhoff Occultist"
+    ],
+    [
+     3,
+     9,
+     "Lost in the Mist"
+    ],
+    [
+     3,
+     10,
+     "Fortress Crab"
+    ],
+    [
+     3,
+     11,
+     "Maw of the Mire"
+    ],
+    [
+     3,
+     12,
+     "Inquisitor's Flail"
+    ],
+    [
+     3,
+     13,
+     "Intangible Virtue"
+    ],
+    [
+     3,
+     14,
+     "Wooden Stake"
+    ]
+   ],
+   "substituted_picks": 0,
+   "substituted": [],
+   "notes": "Blue-white fliers and tempo: Stitched Drakes, Chapel Geist, Voiceless Spirit, Claustrophobia-style control with Grasp, Silent Departure, Smite, Lost in the Mist and Blazing Torches. Moorland Haunt counts as one of 17 lands, with 10 Islands and 6 Plains to match the blue-heavy pool.",
+   "match_wins": 0,
+   "match_losses": 3,
+   "match_draws": 0,
+   "game_wins": 2,
+   "game_losses": 6,
+   "game_draws": 0,
+   "rank": 8
+  },
+  {
+   "seat": 3,
+   "model": "cc:claude-haiku-5-5",
+   "guided": false,
+   "guide": null,
+   "colors": "WG",
+   "maindeck": [
+    "Ambush Viper",
+    "Avacyn's Pilgrim",
+    "Avacyn's Pilgrim",
+    "Chapel Geist",
+    "Darkthicket Wolf",
+    "Darkthicket Wolf",
+    "Festerhide Boar",
+    "Festerhide Boar",
+    "Garruk Relentless",
+    "Grave Bramble",
+    "Grizzled Outcasts",
+    "Kindercatch",
+    "Lumberknot",
+    "Moldgraf Monstrosity",
+    "Moment of Heroism",
+    "Orchard Spirit",
+    "Prey Upon",
+    "Slayer of the Wicked",
+    "Splinterfright",
+    "Travel Preparations",
+    "Ulvenwald Mystics",
+    "Ulvenwald Mystics",
+    "Village Bell-Ringer"
+   ],
+   "lands": {
+    "Forest": 10,
+    "Plains": 7
+   },
+   "fallback_deck": false,
+   "picks": [
+    [
+     1,
+     1,
+     "Garruk Relentless // Garruk, the Veil-Cursed"
+    ],
+    [
+     1,
+     2,
+     "Charmbreaker Devils"
+    ],
+    [
+     1,
+     3,
+     "Chapel Geist"
+    ],
+    [
+     1,
+     4,
+     "Ulvenwald Mystics // Ulvenwald Primordials"
+    ],
+    [
+     1,
+     5,
+     "Travel Preparations"
+    ],
+    [
+     1,
+     6,
+     "Moment of Heroism"
+    ],
+    [
+     1,
+     7,
+     "Orchard Spirit"
+    ],
+    [
+     1,
+     8,
+     "Naturalize"
+    ],
+    [
+     1,
+     9,
+     "Ghostly Possession"
+    ],
+    [
+     1,
+     10,
+     "Curse of the Nightly Hunt"
+    ],
+    [
+     1,
+     11,
+     "Curse of Stalked Prey"
+    ],
+    [
+     1,
+     12,
+     "Vampiric Fury"
+    ],
+    [
+     1,
+     13,
+     "Cobbled Wings"
+    ],
+    [
+     1,
+     14,
+     "Gnaw to the Bone"
+    ],
+    [
+     2,
+     1,
+     "Darkthicket Wolf"
+    ],
+    [
+     2,
+     2,
+     "Ulvenwald Mystics // Ulvenwald Primordials"
+    ],
+    [
+     2,
+     3,
+     "Grizzled Outcasts // Krallenhorde Wantons"
+    ],
+    [
+     2,
+     4,
+     "Ambush Viper"
+    ],
+    [
+     2,
+     5,
+     "Festerhide Boar"
+    ],
+    [
+     2,
+     6,
+     "Avacyn's Pilgrim"
+    ],
+    [
+     2,
+     7,
+     "Avacyn's Pilgrim"
+    ],
+    [
+     2,
+     8,
+     "Village Bell-Ringer"
+    ],
+    [
+     2,
+     9,
+     "Kindercatch"
+    ],
+    [
+     2,
+     10,
+     "Bramblecrush"
+    ],
+    [
+     2,
+     11,
+     "Grave Bramble"
+    ],
+    [
+     2,
+     12,
+     "Paraselene"
+    ],
+    [
+     2,
+     13,
+     "Shimmering Grotto"
+    ],
+    [
+     2,
+     14,
+     "Burning Vengeance"
+    ],
+    [
+     3,
+     1,
+     "Slayer of the Wicked"
+    ],
+    [
+     3,
+     2,
+     "Lumberknot"
+    ],
+    [
+     3,
+     3,
+     "Darkthicket Wolf"
+    ],
+    [
+     3,
+     4,
+     "Cloistered Youth // Unholy Fiend"
+    ],
+    [
+     3,
+     5,
+     "Festerhide Boar"
+    ],
+    [
+     3,
+     6,
+     "Thraben Sentry // Thraben Militia"
+    ],
+    [
+     3,
+     7,
+     "Moldgraf Monstrosity"
+    ],
+    [
+     3,
+     8,
+     "Prey Upon"
+    ],
+    [
+     3,
+     9,
+     "Splinterfright"
+    ],
+    [
+     3,
+     10,
+     "Moonmist"
+    ],
+    [
+     3,
+     11,
+     "Mulch"
+    ],
+    [
+     3,
+     12,
+     "Mulch"
+    ],
+    [
+     3,
+     13,
+     "Skeletal Grimace"
+    ],
+    [
+     3,
+     14,
+     "Curse of Oblivion"
+    ]
+   ],
+   "substituted_picks": 0,
+   "substituted": [],
+   "notes": "\u2026green creatures and fight/pump spells, with white for Chapel Geist, Slayer of the Wicked, Village Bell-Ringer, and Moment of Heroism, and Pilgrims supplying white. Cut Thraben Sentry, Mulch, Ghostly Possession, and Grotto to keep 23 spells and 17 basics, with more Forests for the green-heavy costs.",
+   "match_wins": 3,
+   "match_losses": 0,
+   "match_draws": 0,
+   "game_wins": 6,
+   "game_losses": 2,
+   "game_draws": 0,
+   "rank": 1
+  },
+  {
+   "seat": 4,
+   "model": "cc:claude-haiku-5-5",
+   "guided": true,
+   "guide": "loop",
+   "colors": "WG",
+   "maindeck": [
+    "Abbey Griffin",
+    "Avacyn's Pilgrim",
+    "Bonds of Faith",
+    "Bonds of Faith",
+    "Doomed Traveler",
+    "Feeling of Dread",
+    "Feeling of Dread",
+    "Fiend Hunter",
+    "Grizzled Outcasts",
+    "Hamlet Captain",
+    "Mentor of the Meek",
+    "One-Eyed Scarecrow",
+    "Prey Upon",
+    "Rally the Peasants",
+    "Rebuke",
+    "Rebuke",
+    "Selfless Cathar",
+    "Somberwald Spider",
+    "Thraben Sentry",
+    "Thraben Sentry",
+    "Unruly Mob",
+    "Urgent Exorcism",
+    "Woodland Sleuth"
+   ],
+   "lands": {
+    "Forest": 7,
+    "Plains": 10
+   },
+   "fallback_deck": false,
+   "picks": [
+    [
+     1,
+     1,
+     "Bonds of Faith"
+    ],
+    [
+     1,
+     2,
+     "Rebuke"
+    ],
+    [
+     1,
+     3,
+     "Feeling of Dread"
+    ],
+    [
+     1,
+     4,
+     "Unruly Mob"
+    ],
+    [
+     1,
+     5,
+     "Abattoir Ghoul"
+    ],
+    [
+     1,
+     6,
+     "Thraben Sentry // Thraben Militia"
+    ],
+    [
+     1,
+     7,
+     "Ghostly Possession"
+    ],
+    [
+     1,
+     8,
+     "Thraben Sentry // Thraben Militia"
+    ],
+    [
+     1,
+     9,
+     "One-Eyed Scarecrow"
+    ],
+    [
+     1,
+     10,
+     "Desperate Ravings"
+    ],
+    [
+     1,
+     11,
+     "Riot Devils"
+    ],
+    [
+     1,
+     12,
+     "Ghoulcaller's Chant"
+    ],
+    [
+     1,
+     13,
+     "Stitcher's Apprentice"
+    ],
+    [
+     1,
+     14,
+     "Ghoulcaller's Bell"
+    ],
+    [
+     2,
+     1,
+     "Rebuke"
+    ],
+    [
+     2,
+     2,
+     "Feeling of Dread"
+    ],
+    [
+     2,
+     3,
+     "Urgent Exorcism"
+    ],
+    [
+     2,
+     4,
+     "Abbey Griffin"
+    ],
+    [
+     2,
+     5,
+     "Urgent Exorcism"
+    ],
+    [
+     2,
+     6,
+     "Prey Upon"
+    ],
+    [
+     2,
+     7,
+     "Rally the Peasants"
+    ],
+    [
+     2,
+     8,
+     "Grizzled Outcasts // Krallenhorde Wantons"
+    ],
+    [
+     2,
+     9,
+     "Doomed Traveler"
+    ],
+    [
+     2,
+     10,
+     "Furor of the Bitten"
+    ],
+    [
+     2,
+     11,
+     "Hamlet Captain"
+    ],
+    [
+     2,
+     12,
+     "Wooden Stake"
+    ],
+    [
+     2,
+     13,
+     "Woodland Sleuth"
+    ],
+    [
+     2,
+     14,
+     "Dream Twist"
+    ],
+    [
+     3,
+     1,
+     "Fiend Hunter"
+    ],
+    [
+     3,
+     2,
+     "Invisible Stalker"
+    ],
+    [
+     3,
+     3,
+     "Bonds of Faith"
+    ],
+    [
+     3,
+     4,
+     "Mentor of the Meek"
+    ],
+    [
+     3,
+     5,
+     "Typhoid Rats"
+    ],
+    [
+     3,
+     6,
+     "Battleground Geist"
+    ],
+    [
+     3,
+     7,
+     "Selfless Cathar"
+    ],
+    [
+     3,
+     8,
+     "Avacyn's Pilgrim"
+    ],
+    [
+     3,
+     9,
+     "Somberwald Spider"
+    ],
+    [
+     3,
+     10,
+     "One-Eyed Scarecrow"
+    ],
+    [
+     3,
+     11,
+     "Shimmering Grotto"
+    ],
+    [
+     3,
+     12,
+     "Cobbled Wings"
+    ],
+    [
+     3,
+     13,
+     "Ghost Quarter"
+    ],
+    [
+     3,
+     14,
+     "Gruesome Deformity"
+    ]
+   ],
+   "substituted_picks": 0,
+   "substituted": [],
+   "notes": "White is the deepest colour, so I'm building WG with Avacyn's Pilgrim as fixing. I cut the blue and black cards, Ghost Quarter, and the weak filler, and kept 14 creatures, 2 Rebuke, 2 Feeling of Dread, 2 Bonds, Rally and one Urgent Exorcism for fliers.",
+   "match_wins": 2,
+   "match_losses": 1,
+   "match_draws": 0,
+   "game_wins": 4,
+   "game_losses": 3,
+   "game_draws": 0,
+   "rank": 2
+  },
+  {
+   "seat": 5,
+   "model": "cc:claude-haiku-5-5",
+   "guided": false,
+   "guide": null,
+   "colors": "BR",
+   "maindeck": [
+    "Corpse Lunge",
+    "Crossway Vampire",
+    "Devil's Play",
+    "Diregraf Ghoul",
+    "Endless Ranks of the Dead",
+    "Geistcatcher's Rig",
+    "Ghoulraiser",
+    "Ghoulraiser",
+    "Into the Maw of Hell",
+    "Kessig Wolf",
+    "Manor Skeleton",
+    "Moan of the Unhallowed",
+    "Night Terrors",
+    "Pitchburn Devils",
+    "Riot Devils",
+    "Scourge of Geier Reach",
+    "Traitorous Blood",
+    "Typhoid Rats",
+    "Vampire Interloper",
+    "Vampire Interloper",
+    "Victim of Night",
+    "Village Cannibals",
+    "Walking Corpse"
+   ],
+   "lands": {
+    "Mountain": 8,
+    "Swamp": 9
+   },
+   "fallback_deck": false,
+   "picks": [
+    [
+     1,
+     1,
+     "Victim of Night"
+    ],
+    [
+     1,
+     2,
+     "Moan of the Unhallowed"
+    ],
+    [
+     1,
+     3,
+     "Typhoid Rats"
+    ],
+    [
+     1,
+     4,
+     "Pitchburn Devils"
+    ],
+    [
+     1,
+     5,
+     "Village Cannibals"
+    ],
+    [
+     1,
+     6,
+     "Walking Corpse"
+    ],
+    [
+     1,
+     7,
+     "Makeshift Mauler"
+    ],
+    [
+     1,
+     8,
+     "Geistcatcher's Rig"
+    ],
+    [
+     1,
+     9,
+     "Rage Thrower"
+    ],
+    [
+     1,
+     10,
+     "Riot Devils"
+    ],
+    [
+     1,
+     11,
+     "Traitorous Blood"
+    ],
+    [
+     1,
+     12,
+     "Fortress Crab"
+    ],
+    [
+     1,
+     13,
+     "Fortress Crab"
+    ],
+    [
+     1,
+     14,
+     "Curse of Oblivion"
+    ],
+    [
+     2,
+     1,
+     "Kessig Cagebreakers"
+    ],
+    [
+     2,
+     2,
+     "Vampire Interloper"
+    ],
+    [
+     2,
+     3,
+     "Scourge of Geier Reach"
+    ],
+    [
+     2,
+     4,
+     "Vampire Interloper"
+    ],
+    [
+     2,
+     5,
+     "Ghoulraiser"
+    ],
+    [
+     2,
+     6,
+     "Kessig Wolf"
+    ],
+    [
+     2,
+     7,
+     "Endless Ranks of the Dead"
+    ],
+    [
+     2,
+     8,
+     "Night Terrors"
+    ],
+    [
+     2,
+     9,
+     "Thraben Purebloods"
+    ],
+    [
+     2,
+     10,
+     "Heartless Summoning"
+    ],
+    [
+     2,
+     11,
+     "Inquisitor's Flail"
+    ],
+    [
+     2,
+     12,
+     "Runechanter's Pike"
+    ],
+    [
+     2,
+     13,
+     "Memory's Journey"
+    ],
+    [
+     2,
+     14,
+     "Stony Silence"
+    ],
+    [
+     3,
+     1,
+     "Crossway Vampire"
+    ],
+    [
+     3,
+     2,
+     "Devil's Play"
+    ],
+    [
+     3,
+     3,
+     "Corpse Lunge"
+    ],
+    [
+     3,
+     4,
+     "Into the Maw of Hell"
+    ],
+    [
+     3,
+     5,
+     "Hanweir Watchkeep // Bane of Hanweir"
+    ],
+    [
+     3,
+     6,
+     "Diregraf Ghoul"
+    ],
+    [
+     3,
+     7,
+     "Manor Skeleton"
+    ],
+    [
+     3,
+     8,
+     "Feral Ridgewolf"
+    ],
+    [
+     3,
+     9,
+     "Ghoulraiser"
+    ],
+    [
+     3,
+     10,
+     "Bitterheart Witch"
+    ],
+    [
+     3,
+     11,
+     "Traitorous Blood"
+    ],
+    [
+     3,
+     12,
+     "Traveler's Amulet"
+    ],
+    [
+     3,
+     13,
+     "Skeletal Grimace"
+    ],
+    [
+     3,
+     14,
+     "Full Moon's Rise"
+    ]
+   ],
+   "substituted_picks": 0,
+   "substituted": [],
+   "notes": "Black-red: the deepest black cards (Ghoulraisers, Interlopers, Rats, Victim of Night, Moan) plus red removal and fliers/bodies (Devil's Play, Into the Maw, Pitchburn, Scourge). Cut the weaker red 3-drops, Witch, Grimace, and the extra Traitorous Blood to hit 23 spells with 17 lands.",
+   "match_wins": 2,
+   "match_losses": 1,
+   "match_draws": 0,
+   "game_wins": 5,
+   "game_losses": 3,
+   "game_draws": 0,
+   "rank": 3
+  },
+  {
+   "seat": 6,
+   "model": "cc:claude-haiku-5-5",
+   "guided": false,
+   "guide": "conventional",
+   "colors": "UR",
+   "maindeck": [
+    "Armored Skaab",
+    "Ashmouth Hound",
+    "Ashmouth Hound",
+    "Brimstone Volley",
+    "Claustrophobia",
+    "Crossway Vampire",
+    "Deranged Assistant",
+    "Dissipate",
+    "Forbidden Alchemy",
+    "Instigator Gang",
+    "Invisible Stalker",
+    "Mindshrieker",
+    "Moon Heron",
+    "Moon Heron",
+    "Night Revelers",
+    "Pitchburn Devils",
+    "Selhoff Occultist",
+    "Sensory Deprivation",
+    "Spectral Flight",
+    "Sturmgeist",
+    "Think Twice",
+    "Village Ironsmith",
+    "Village Ironsmith"
+   ],
+   "lands": {
+    "Mountain": 8,
+    "Island": 9
+   },
+   "fallback_deck": false,
+   "picks": [
+    [
+     1,
+     1,
+     "Brimstone Volley"
+    ],
+    [
+     1,
+     2,
+     "Claustrophobia"
+    ],
+    [
+     1,
+     3,
+     "Instigator Gang // Wildblood Pack"
+    ],
+    [
+     1,
+     4,
+     "Sturmgeist"
+    ],
+    [
+     1,
+     5,
+     "Spectral Flight"
+    ],
+    [
+     1,
+     6,
+     "Night Revelers"
+    ],
+    [
+     1,
+     7,
+     "Deranged Assistant"
+    ],
+    [
+     1,
+     8,
+     "Mindshrieker"
+    ],
+    [
+     1,
+     9,
+     "Ludevic's Test Subject // Ludevic's Abomination"
+    ],
+    [
+     1,
+     10,
+     "Ancient Grudge"
+    ],
+    [
+     1,
+     11,
+     "Furor of the Bitten"
+    ],
+    [
+     1,
+     12,
+     "Cellar Door"
+    ],
+    [
+     1,
+     13,
+     "Caravan Vigil"
+    ],
+    [
+     1,
+     14,
+     "Traveler's Amulet"
+    ],
+    [
+     2,
+     1,
+     "Victim of Night"
+    ],
+    [
+     2,
+     2,
+     "Sensory Deprivation"
+    ],
+    [
+     2,
+     3,
+     "Ashmouth Hound"
+    ],
+    [
+     2,
+     4,
+     "Ashmouth Hound"
+    ],
+    [
+     2,
+     5,
+     "Pitchburn Devils"
+    ],
+    [
+     2,
+     6,
+     "Dissipate"
+    ],
+    [
+     2,
+     7,
+     "Skirsdag Cultist"
+    ],
+    [
+     2,
+     8,
+     "Dissipate"
+    ],
+    [
+     2,
+     9,
+     "Curse of the Pierced Heart"
+    ],
+    [
+     2,
+     10,
+     "Village Ironsmith // Ironfang"
+    ],
+    [
+     2,
+     11,
+     "Forbidden Alchemy"
+    ],
+    [
+     2,
+     12,
+     "Frightful Delusion"
+    ],
+    [
+     2,
+     13,
+     "Think Twice"
+    ],
+    [
+     2,
+     14,
+     "Wreath of Geists"
+    ],
+    [
+     3,
+     1,
+     "Victim of Night"
+    ],
+    [
+     3,
+     2,
+     "Moon Heron"
+    ],
+    [
+     3,
+     3,
+     "Moon Heron"
+    ],
+    [
+     3,
+     4,
+     "Rolling Temblor"
+    ],
+    [
+     3,
+     5,
+     "Crossway Vampire"
+    ],
+    [
+     3,
+     6,
+     "Invisible Stalker"
+    ],
+    [
+     3,
+     7,
+     "Armored Skaab"
+    ],
+    [
+     3,
+     8,
+     "Selhoff Occultist"
+    ],
+    [
+     3,
+     9,
+     "Think Twice"
+    ],
+    [
+     3,
+     10,
+     "Village Ironsmith // Ironfang"
+    ],
+    [
+     3,
+     11,
+     "Hysterical Blindness"
+    ],
+    [
+     3,
+     12,
+     "Forbidden Alchemy"
+    ],
+    [
+     3,
+     13,
+     "Hinterland Harbor"
+    ],
+    [
+     3,
+     14,
+     "Stitcher's Apprentice"
+    ]
+   ],
+   "substituted_picks": 0,
+   "substituted": [],
+   "notes": "\u2026tempo: fliers (two Moon Heron, Sturmgeist, Invisible Stalker with Spectral Flight), cheap red attackers, and removal in Brimstone Volley, Claustrophobia and Sensory Deprivation. Cut Hinterland Harbor and the green/black cards, and skipped the weaker counters and curses for a 16-creature curve.",
+   "match_wins": 1,
+   "match_losses": 2,
+   "match_draws": 0,
+   "game_wins": 3,
+   "game_losses": 5,
+   "game_draws": 0,
+   "rank": 6
+  },
+  {
+   "seat": 7,
+   "model": "cc:claude-haiku-5-5",
+   "guided": false,
+   "guide": null,
+   "colors": "WB",
+   "maindeck": [
+    "Abbey Griffin",
+    "Angel of Flight Alabaster",
+    "Brain Weevil",
+    "Bump in the Night",
+    "Butcher's Cleaver",
+    "Chapel Geist",
+    "Cloistered Youth",
+    "Corpse Lunge",
+    "Curse of Death's Hold",
+    "Dearly Departed",
+    "Falkenrath Noble",
+    "Gallows Warden",
+    "Manor Gargoyle",
+    "Markov Patrician",
+    "Mausoleum Guard",
+    "Morkrut Banshee",
+    "Screeching Bat",
+    "Screeching Bat",
+    "Silverchase Fox",
+    "Stromkirk Patrol",
+    "Thraben Purebloods",
+    "Unburial Rites",
+    "Vampire Interloper"
+   ],
+   "lands": {
+    "Plains": 8,
+    "Swamp": 9
+   },
+   "fallback_deck": false,
+   "picks": [
+    [
+     1,
+     1,
+     "Falkenrath Noble"
+    ],
+    [
+     1,
+     2,
+     "Stromkirk Noble"
+    ],
+    [
+     1,
+     3,
+     "Dearly Departed"
+    ],
+    [
+     1,
+     4,
+     "Manor Gargoyle"
+    ],
+    [
+     1,
+     5,
+     "Gallows Warden"
+    ],
+    [
+     1,
+     6,
+     "Unburial Rites"
+    ],
+    [
+     1,
+     7,
+     "Stromkirk Patrol"
+    ],
+    [
+     1,
+     8,
+     "Spare from Evil"
+    ],
+    [
+     1,
+     9,
+     "Silverchase Fox"
+    ],
+    [
+     1,
+     10,
+     "Bump in the Night"
+    ],
+    [
+     1,
+     11,
+     "Graveyard Shovel"
+    ],
+    [
+     1,
+     12,
+     "Vampiric Fury"
+    ],
+    [
+     1,
+     13,
+     "Maw of the Mire"
+    ],
+    [
+     1,
+     14,
+     "Purify the Grave"
+    ],
+    [
+     2,
+     1,
+     "Curse of Death's Hold"
+    ],
+    [
+     2,
+     2,
+     "Screeching Bat // Stalking Vampire"
+    ],
+    [
+     2,
+     3,
+     "Morkrut Banshee"
+    ],
+    [
+     2,
+     4,
+     "Corpse Lunge"
+    ],
+    [
+     2,
+     5,
+     "Altar's Reap"
+    ],
+    [
+     2,
+     6,
+     "Vampire Interloper"
+    ],
+    [
+     2,
+     7,
+     "Butcher's Cleaver"
+    ],
+    [
+     2,
+     8,
+     "Manor Skeleton"
+    ],
+    [
+     2,
+     9,
+     "Brain Weevil"
+    ],
+    [
+     2,
+     10,
+     "Manor Skeleton"
+    ],
+    [
+     2,
+     11,
+     "Brain Weevil"
+    ],
+    [
+     2,
+     12,
+     "Bitterheart Witch"
+    ],
+    [
+     2,
+     13,
+     "Gruesome Deformity"
+    ],
+    [
+     2,
+     14,
+     "Sulfur Falls"
+    ],
+    [
+     3,
+     1,
+     "Angel of Flight Alabaster"
+    ],
+    [
+     3,
+     2,
+     "Mausoleum Guard"
+    ],
+    [
+     3,
+     3,
+     "Chapel Geist"
+    ],
+    [
+     3,
+     4,
+     "Abbey Griffin"
+    ],
+    [
+     3,
+     5,
+     "Cloistered Youth // Unholy Fiend"
+    ],
+    [
+     3,
+     6,
+     "Screeching Bat // Stalking Vampire"
+    ],
+    [
+     3,
+     7,
+     "Markov Patrician"
+    ],
+    [
+     3,
+     8,
+     "Trepanation Blade"
+    ],
+    [
+     3,
+     9,
+     "Thraben Purebloods"
+    ],
+    [
+     3,
+     10,
+     "Thraben Purebloods"
+    ],
+    [
+     3,
+     11,
+     "Ghoulcaller's Chant"
+    ],
+    [
+     3,
+     12,
+     "Village Ironsmith // Ironfang"
+    ],
+    [
+     3,
+     13,
+     "Ancient Grudge"
+    ],
+    [
+     3,
+     14,
+     "Full Moon's Rise"
+    ]
+   ],
+   "substituted_picks": 0,
+   "substituted": [],
+   "notes": "Black-white deck: the black and white creatures and removal-light curve make up 23 playables, with Stromkirk Noble and the red cards cut since red is only a thin splash. Seventeen lands, split 9 Swamp and 8 Plains to match black's heavier count.",
+   "match_wins": 2,
+   "match_losses": 1,
+   "match_draws": 0,
+   "game_wins": 4,
+   "game_losses": 3,
+   "game_draws": 0,
+   "rank": 4
+  }
+ ],
+ "matches": [
+  {
+   "round": 1,
+   "a": 6,
+   "b": 7,
+   "wins_a": 1,
+   "wins_b": 2,
+   "games": [
+    {
+     "winner": 7,
+     "turns": 18,
+     "decks": {
+      "6": [
+       "Armored Skaab",
+       "Ashmouth Hound",
+       "Ashmouth Hound",
+       "Brimstone Volley",
+       "Claustrophobia",
+       "Crossway Vampire",
+       "Deranged Assistant",
+       "Dissipate",
+       "Forbidden Alchemy",
+       "Instigator Gang",
+       "Invisible Stalker",
+       "Mindshrieker",
+       "Moon Heron",
+       "Moon Heron",
+       "Night Revelers",
+       "Pitchburn Devils",
+       "Selhoff Occultist",
+       "Sensory Deprivation",
+       "Spectral Flight",
+       "Sturmgeist",
+       "Think Twice",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ],
+      "7": [
+       "Abbey Griffin",
+       "Angel of Flight Alabaster",
+       "Brain Weevil",
+       "Bump in the Night",
+       "Butcher's Cleaver",
+       "Chapel Geist",
+       "Cloistered Youth",
+       "Corpse Lunge",
+       "Curse of Death's Hold",
+       "Dearly Departed",
+       "Falkenrath Noble",
+       "Gallows Warden",
+       "Manor Gargoyle",
+       "Markov Patrician",
+       "Mausoleum Guard",
+       "Morkrut Banshee",
+       "Screeching Bat",
+       "Screeching Bat",
+       "Silverchase Fox",
+       "Stromkirk Patrol",
+       "Thraben Purebloods",
+       "Unburial Rites",
+       "Vampire Interloper"
+      ]
+     }
+    },
+    {
+     "winner": 6,
+     "turns": 15,
+     "decks": {
+      "6": [
+       "Armored Skaab",
+       "Ashmouth Hound",
+       "Ashmouth Hound",
+       "Brimstone Volley",
+       "Claustrophobia",
+       "Crossway Vampire",
+       "Deranged Assistant",
+       "Dissipate",
+       "Forbidden Alchemy",
+       "Instigator Gang",
+       "Invisible Stalker",
+       "Mindshrieker",
+       "Moon Heron",
+       "Moon Heron",
+       "Night Revelers",
+       "Pitchburn Devils",
+       "Selhoff Occultist",
+       "Sensory Deprivation",
+       "Spectral Flight",
+       "Sturmgeist",
+       "Think Twice",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ],
+      "7": [
+       "Abbey Griffin",
+       "Angel of Flight Alabaster",
+       "Brain Weevil",
+       "Bump in the Night",
+       "Butcher's Cleaver",
+       "Chapel Geist",
+       "Cloistered Youth",
+       "Corpse Lunge",
+       "Curse of Death's Hold",
+       "Dearly Departed",
+       "Falkenrath Noble",
+       "Gallows Warden",
+       "Manor Gargoyle",
+       "Markov Patrician",
+       "Mausoleum Guard",
+       "Morkrut Banshee",
+       "Screeching Bat",
+       "Screeching Bat",
+       "Silverchase Fox",
+       "Stromkirk Patrol",
+       "Thraben Purebloods",
+       "Unburial Rites",
+       "Vampire Interloper"
+      ]
+     }
+    },
+    {
+     "winner": 7,
+     "turns": 19,
+     "decks": {
+      "6": [
+       "Armored Skaab",
+       "Ashmouth Hound",
+       "Ashmouth Hound",
+       "Brimstone Volley",
+       "Claustrophobia",
+       "Crossway Vampire",
+       "Deranged Assistant",
+       "Dissipate",
+       "Forbidden Alchemy",
+       "Instigator Gang",
+       "Invisible Stalker",
+       "Mindshrieker",
+       "Moon Heron",
+       "Moon Heron",
+       "Night Revelers",
+       "Pitchburn Devils",
+       "Selhoff Occultist",
+       "Sensory Deprivation",
+       "Spectral Flight",
+       "Sturmgeist",
+       "Think Twice",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ],
+      "7": [
+       "Abbey Griffin",
+       "Angel of Flight Alabaster",
+       "Brain Weevil",
+       "Bump in the Night",
+       "Butcher's Cleaver",
+       "Chapel Geist",
+       "Cloistered Youth",
+       "Corpse Lunge",
+       "Curse of Death's Hold",
+       "Dearly Departed",
+       "Falkenrath Noble",
+       "Gallows Warden",
+       "Manor Gargoyle",
+       "Markov Patrician",
+       "Mausoleum Guard",
+       "Morkrut Banshee",
+       "Screeching Bat",
+       "Screeching Bat",
+       "Silverchase Fox",
+       "Stromkirk Patrol",
+       "Thraben Purebloods",
+       "Unburial Rites",
+       "Vampire Interloper"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 1,
+   "a": 4,
+   "b": 5,
+   "wins_a": 2,
+   "wins_b": 1,
+   "games": [
+    {
+     "winner": 4,
+     "turns": 17,
+     "decks": {
+      "4": [
+       "Abbey Griffin",
+       "Avacyn's Pilgrim",
+       "Bonds of Faith",
+       "Bonds of Faith",
+       "Doomed Traveler",
+       "Feeling of Dread",
+       "Feeling of Dread",
+       "Fiend Hunter",
+       "Grizzled Outcasts",
+       "Hamlet Captain",
+       "Mentor of the Meek",
+       "One-Eyed Scarecrow",
+       "Prey Upon",
+       "Rally the Peasants",
+       "Rebuke",
+       "Rebuke",
+       "Selfless Cathar",
+       "Somberwald Spider",
+       "Thraben Sentry",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Woodland Sleuth"
+      ],
+      "5": [
+       "Corpse Lunge",
+       "Crossway Vampire",
+       "Devil's Play",
+       "Diregraf Ghoul",
+       "Endless Ranks of the Dead",
+       "Geistcatcher's Rig",
+       "Ghoulraiser",
+       "Ghoulraiser",
+       "Into the Maw of Hell",
+       "Kessig Wolf",
+       "Manor Skeleton",
+       "Moan of the Unhallowed",
+       "Night Terrors",
+       "Pitchburn Devils",
+       "Riot Devils",
+       "Scourge of Geier Reach",
+       "Traitorous Blood",
+       "Typhoid Rats",
+       "Vampire Interloper",
+       "Vampire Interloper",
+       "Victim of Night",
+       "Village Cannibals",
+       "Walking Corpse"
+      ]
+     }
+    },
+    {
+     "winner": 5,
+     "turns": 25,
+     "decks": {
+      "4": [
+       "Abbey Griffin",
+       "Avacyn's Pilgrim",
+       "Bonds of Faith",
+       "Bonds of Faith",
+       "Doomed Traveler",
+       "Feeling of Dread",
+       "Feeling of Dread",
+       "Fiend Hunter",
+       "Grizzled Outcasts",
+       "Hamlet Captain",
+       "Mentor of the Meek",
+       "One-Eyed Scarecrow",
+       "Prey Upon",
+       "Rally the Peasants",
+       "Rebuke",
+       "Rebuke",
+       "Selfless Cathar",
+       "Somberwald Spider",
+       "Thraben Sentry",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Woodland Sleuth"
+      ],
+      "5": [
+       "Corpse Lunge",
+       "Crossway Vampire",
+       "Devil's Play",
+       "Diregraf Ghoul",
+       "Endless Ranks of the Dead",
+       "Geistcatcher's Rig",
+       "Ghoulraiser",
+       "Ghoulraiser",
+       "Into the Maw of Hell",
+       "Kessig Wolf",
+       "Manor Skeleton",
+       "Moan of the Unhallowed",
+       "Night Terrors",
+       "Pitchburn Devils",
+       "Riot Devils",
+       "Scourge of Geier Reach",
+       "Traitorous Blood",
+       "Typhoid Rats",
+       "Vampire Interloper",
+       "Vampire Interloper",
+       "Victim of Night",
+       "Village Cannibals",
+       "Walking Corpse"
+      ]
+     }
+    },
+    {
+     "winner": 4,
+     "turns": 33,
+     "decks": {
+      "4": [
+       "Abbey Griffin",
+       "Avacyn's Pilgrim",
+       "Bonds of Faith",
+       "Bonds of Faith",
+       "Doomed Traveler",
+       "Feeling of Dread",
+       "Feeling of Dread",
+       "Fiend Hunter",
+       "Grizzled Outcasts",
+       "Hamlet Captain",
+       "Mentor of the Meek",
+       "One-Eyed Scarecrow",
+       "Prey Upon",
+       "Rally the Peasants",
+       "Rebuke",
+       "Rebuke",
+       "Selfless Cathar",
+       "Somberwald Spider",
+       "Thraben Sentry",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Woodland Sleuth"
+      ],
+      "5": [
+       "Corpse Lunge",
+       "Crossway Vampire",
+       "Devil's Play",
+       "Diregraf Ghoul",
+       "Endless Ranks of the Dead",
+       "Geistcatcher's Rig",
+       "Ghoulraiser",
+       "Ghoulraiser",
+       "Into the Maw of Hell",
+       "Kessig Wolf",
+       "Manor Skeleton",
+       "Moan of the Unhallowed",
+       "Night Terrors",
+       "Pitchburn Devils",
+       "Riot Devils",
+       "Scourge of Geier Reach",
+       "Traitorous Blood",
+       "Typhoid Rats",
+       "Vampire Interloper",
+       "Vampire Interloper",
+       "Victim of Night",
+       "Village Cannibals",
+       "Walking Corpse"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 1,
+   "a": 2,
+   "b": 3,
+   "wins_a": 1,
+   "wins_b": 2,
+   "games": [
+    {
+     "winner": 3,
+     "turns": 13,
+     "decks": {
+      "2": [
+       "Armored Skaab",
+       "Avacynian Priest",
+       "Avacynian Priest",
+       "Blazing Torch",
+       "Blazing Torch",
+       "Chapel Geist",
+       "Feeling of Dread",
+       "Fortress Crab",
+       "Frightful Delusion",
+       "Grasp of Phantoms",
+       "Lantern Spirit",
+       "Lost in the Mist",
+       "Lost in the Mist",
+       "Moorland Haunt",
+       "Selfless Cathar",
+       "Selhoff Occultist",
+       "Silent Departure",
+       "Silverchase Fox",
+       "Skaab Goliath",
+       "Smite the Monstrous",
+       "Spectral Flight",
+       "Stitched Drake",
+       "Stitched Drake",
+       "Voiceless Spirit"
+      ],
+      "3": [
+       "Ambush Viper",
+       "Avacyn's Pilgrim",
+       "Avacyn's Pilgrim",
+       "Chapel Geist",
+       "Darkthicket Wolf",
+       "Darkthicket Wolf",
+       "Festerhide Boar",
+       "Festerhide Boar",
+       "Garruk Relentless",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Lumberknot",
+       "Moldgraf Monstrosity",
+       "Moment of Heroism",
+       "Orchard Spirit",
+       "Prey Upon",
+       "Slayer of the Wicked",
+       "Splinterfright",
+       "Travel Preparations",
+       "Ulvenwald Mystics",
+       "Ulvenwald Mystics",
+       "Village Bell-Ringer"
+      ]
+     }
+    },
+    {
+     "winner": 2,
+     "turns": 15,
+     "decks": {
+      "2": [
+       "Armored Skaab",
+       "Avacynian Priest",
+       "Avacynian Priest",
+       "Blazing Torch",
+       "Blazing Torch",
+       "Chapel Geist",
+       "Feeling of Dread",
+       "Fortress Crab",
+       "Frightful Delusion",
+       "Grasp of Phantoms",
+       "Lantern Spirit",
+       "Lost in the Mist",
+       "Lost in the Mist",
+       "Moorland Haunt",
+       "Selfless Cathar",
+       "Selhoff Occultist",
+       "Silent Departure",
+       "Silverchase Fox",
+       "Skaab Goliath",
+       "Smite the Monstrous",
+       "Spectral Flight",
+       "Stitched Drake",
+       "Stitched Drake",
+       "Voiceless Spirit"
+      ],
+      "3": [
+       "Ambush Viper",
+       "Avacyn's Pilgrim",
+       "Avacyn's Pilgrim",
+       "Chapel Geist",
+       "Darkthicket Wolf",
+       "Darkthicket Wolf",
+       "Festerhide Boar",
+       "Festerhide Boar",
+       "Garruk Relentless",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Lumberknot",
+       "Moldgraf Monstrosity",
+       "Moment of Heroism",
+       "Orchard Spirit",
+       "Prey Upon",
+       "Slayer of the Wicked",
+       "Splinterfright",
+       "Travel Preparations",
+       "Ulvenwald Mystics",
+       "Ulvenwald Mystics",
+       "Village Bell-Ringer"
+      ]
+     }
+    },
+    {
+     "winner": 3,
+     "turns": 27,
+     "decks": {
+      "2": [
+       "Armored Skaab",
+       "Avacynian Priest",
+       "Avacynian Priest",
+       "Blazing Torch",
+       "Blazing Torch",
+       "Chapel Geist",
+       "Feeling of Dread",
+       "Fortress Crab",
+       "Frightful Delusion",
+       "Grasp of Phantoms",
+       "Lantern Spirit",
+       "Lost in the Mist",
+       "Lost in the Mist",
+       "Moorland Haunt",
+       "Selfless Cathar",
+       "Selhoff Occultist",
+       "Silent Departure",
+       "Silverchase Fox",
+       "Skaab Goliath",
+       "Smite the Monstrous",
+       "Spectral Flight",
+       "Stitched Drake",
+       "Stitched Drake",
+       "Voiceless Spirit"
+      ],
+      "3": [
+       "Ambush Viper",
+       "Avacyn's Pilgrim",
+       "Avacyn's Pilgrim",
+       "Chapel Geist",
+       "Darkthicket Wolf",
+       "Darkthicket Wolf",
+       "Festerhide Boar",
+       "Festerhide Boar",
+       "Garruk Relentless",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Lumberknot",
+       "Moldgraf Monstrosity",
+       "Moment of Heroism",
+       "Orchard Spirit",
+       "Prey Upon",
+       "Slayer of the Wicked",
+       "Splinterfright",
+       "Travel Preparations",
+       "Ulvenwald Mystics",
+       "Ulvenwald Mystics",
+       "Village Bell-Ringer"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 1,
+   "a": 0,
+   "b": 1,
+   "wins_a": 2,
+   "wins_b": 1,
+   "games": [
+    {
+     "winner": 0,
+     "turns": 16,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "1": [
+       "Bloodcrazed Neonate",
+       "Bloodcrazed Neonate",
+       "Brimstone Volley",
+       "Dead Weight",
+       "Diregraf Ghoul",
+       "Galvanic Juggernaut",
+       "Geistcatcher's Rig",
+       "Geistflame",
+       "Geistflame",
+       "Hanweir Watchkeep",
+       "Harvest Pyre",
+       "Harvest Pyre",
+       "Kessig Wolf",
+       "Markov Patrician",
+       "Night Revelers",
+       "Rage Thrower",
+       "Rotting Fensnake",
+       "Rotting Fensnake",
+       "Sharpened Pitchfork",
+       "Skirsdag Cultist",
+       "Stromkirk Patrol",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ]
+     }
+    },
+    {
+     "winner": 1,
+     "turns": 19,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "1": [
+       "Bloodcrazed Neonate",
+       "Bloodcrazed Neonate",
+       "Brimstone Volley",
+       "Dead Weight",
+       "Diregraf Ghoul",
+       "Galvanic Juggernaut",
+       "Geistcatcher's Rig",
+       "Geistflame",
+       "Geistflame",
+       "Hanweir Watchkeep",
+       "Harvest Pyre",
+       "Harvest Pyre",
+       "Kessig Wolf",
+       "Markov Patrician",
+       "Night Revelers",
+       "Rage Thrower",
+       "Rotting Fensnake",
+       "Rotting Fensnake",
+       "Sharpened Pitchfork",
+       "Skirsdag Cultist",
+       "Stromkirk Patrol",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ]
+     }
+    },
+    {
+     "winner": 0,
+     "turns": 23,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "1": [
+       "Bloodcrazed Neonate",
+       "Bloodcrazed Neonate",
+       "Brimstone Volley",
+       "Dead Weight",
+       "Diregraf Ghoul",
+       "Galvanic Juggernaut",
+       "Geistcatcher's Rig",
+       "Geistflame",
+       "Geistflame",
+       "Hanweir Watchkeep",
+       "Harvest Pyre",
+       "Harvest Pyre",
+       "Kessig Wolf",
+       "Markov Patrician",
+       "Night Revelers",
+       "Rage Thrower",
+       "Rotting Fensnake",
+       "Rotting Fensnake",
+       "Sharpened Pitchfork",
+       "Skirsdag Cultist",
+       "Stromkirk Patrol",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "a": 4,
+   "b": 7,
+   "wins_a": 2,
+   "wins_b": 0,
+   "games": [
+    {
+     "winner": 4,
+     "turns": 20,
+     "decks": {
+      "4": [
+       "Abbey Griffin",
+       "Avacyn's Pilgrim",
+       "Bonds of Faith",
+       "Bonds of Faith",
+       "Doomed Traveler",
+       "Feeling of Dread",
+       "Feeling of Dread",
+       "Fiend Hunter",
+       "Grizzled Outcasts",
+       "Hamlet Captain",
+       "Mentor of the Meek",
+       "One-Eyed Scarecrow",
+       "Prey Upon",
+       "Rally the Peasants",
+       "Rebuke",
+       "Rebuke",
+       "Selfless Cathar",
+       "Somberwald Spider",
+       "Thraben Sentry",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Woodland Sleuth"
+      ],
+      "7": [
+       "Abbey Griffin",
+       "Angel of Flight Alabaster",
+       "Brain Weevil",
+       "Bump in the Night",
+       "Butcher's Cleaver",
+       "Chapel Geist",
+       "Cloistered Youth",
+       "Corpse Lunge",
+       "Curse of Death's Hold",
+       "Dearly Departed",
+       "Falkenrath Noble",
+       "Gallows Warden",
+       "Manor Gargoyle",
+       "Markov Patrician",
+       "Mausoleum Guard",
+       "Morkrut Banshee",
+       "Screeching Bat",
+       "Screeching Bat",
+       "Silverchase Fox",
+       "Stromkirk Patrol",
+       "Thraben Purebloods",
+       "Unburial Rites",
+       "Vampire Interloper"
+      ]
+     }
+    },
+    {
+     "winner": 4,
+     "turns": 16,
+     "decks": {
+      "4": [
+       "Abbey Griffin",
+       "Avacyn's Pilgrim",
+       "Bonds of Faith",
+       "Bonds of Faith",
+       "Doomed Traveler",
+       "Feeling of Dread",
+       "Feeling of Dread",
+       "Fiend Hunter",
+       "Grizzled Outcasts",
+       "Hamlet Captain",
+       "Mentor of the Meek",
+       "One-Eyed Scarecrow",
+       "Prey Upon",
+       "Rally the Peasants",
+       "Rebuke",
+       "Rebuke",
+       "Selfless Cathar",
+       "Somberwald Spider",
+       "Thraben Sentry",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Woodland Sleuth"
+      ],
+      "7": [
+       "Abbey Griffin",
+       "Angel of Flight Alabaster",
+       "Brain Weevil",
+       "Bump in the Night",
+       "Butcher's Cleaver",
+       "Chapel Geist",
+       "Cloistered Youth",
+       "Corpse Lunge",
+       "Curse of Death's Hold",
+       "Dearly Departed",
+       "Falkenrath Noble",
+       "Gallows Warden",
+       "Manor Gargoyle",
+       "Markov Patrician",
+       "Mausoleum Guard",
+       "Morkrut Banshee",
+       "Screeching Bat",
+       "Screeching Bat",
+       "Silverchase Fox",
+       "Stromkirk Patrol",
+       "Thraben Purebloods",
+       "Unburial Rites",
+       "Vampire Interloper"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "a": 5,
+   "b": 6,
+   "wins_a": 2,
+   "wins_b": 0,
+   "games": [
+    {
+     "winner": 5,
+     "turns": 20,
+     "decks": {
+      "5": [
+       "Corpse Lunge",
+       "Crossway Vampire",
+       "Devil's Play",
+       "Diregraf Ghoul",
+       "Endless Ranks of the Dead",
+       "Geistcatcher's Rig",
+       "Ghoulraiser",
+       "Ghoulraiser",
+       "Into the Maw of Hell",
+       "Kessig Wolf",
+       "Manor Skeleton",
+       "Moan of the Unhallowed",
+       "Night Terrors",
+       "Pitchburn Devils",
+       "Riot Devils",
+       "Scourge of Geier Reach",
+       "Traitorous Blood",
+       "Typhoid Rats",
+       "Vampire Interloper",
+       "Vampire Interloper",
+       "Victim of Night",
+       "Village Cannibals",
+       "Walking Corpse"
+      ],
+      "6": [
+       "Armored Skaab",
+       "Ashmouth Hound",
+       "Ashmouth Hound",
+       "Brimstone Volley",
+       "Claustrophobia",
+       "Crossway Vampire",
+       "Deranged Assistant",
+       "Dissipate",
+       "Forbidden Alchemy",
+       "Instigator Gang",
+       "Invisible Stalker",
+       "Mindshrieker",
+       "Moon Heron",
+       "Moon Heron",
+       "Night Revelers",
+       "Pitchburn Devils",
+       "Selhoff Occultist",
+       "Sensory Deprivation",
+       "Spectral Flight",
+       "Sturmgeist",
+       "Think Twice",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ]
+     }
+    },
+    {
+     "winner": 5,
+     "turns": 20,
+     "decks": {
+      "5": [
+       "Corpse Lunge",
+       "Crossway Vampire",
+       "Devil's Play",
+       "Diregraf Ghoul",
+       "Endless Ranks of the Dead",
+       "Geistcatcher's Rig",
+       "Ghoulraiser",
+       "Ghoulraiser",
+       "Into the Maw of Hell",
+       "Kessig Wolf",
+       "Manor Skeleton",
+       "Moan of the Unhallowed",
+       "Night Terrors",
+       "Pitchburn Devils",
+       "Riot Devils",
+       "Scourge of Geier Reach",
+       "Traitorous Blood",
+       "Typhoid Rats",
+       "Vampire Interloper",
+       "Vampire Interloper",
+       "Victim of Night",
+       "Village Cannibals",
+       "Walking Corpse"
+      ],
+      "6": [
+       "Armored Skaab",
+       "Ashmouth Hound",
+       "Ashmouth Hound",
+       "Brimstone Volley",
+       "Claustrophobia",
+       "Crossway Vampire",
+       "Deranged Assistant",
+       "Dissipate",
+       "Forbidden Alchemy",
+       "Instigator Gang",
+       "Invisible Stalker",
+       "Mindshrieker",
+       "Moon Heron",
+       "Moon Heron",
+       "Night Revelers",
+       "Pitchburn Devils",
+       "Selhoff Occultist",
+       "Sensory Deprivation",
+       "Spectral Flight",
+       "Sturmgeist",
+       "Think Twice",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "a": 0,
+   "b": 3,
+   "wins_a": 1,
+   "wins_b": 2,
+   "games": [
+    {
+     "winner": 0,
+     "turns": 16,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "3": [
+       "Ambush Viper",
+       "Avacyn's Pilgrim",
+       "Avacyn's Pilgrim",
+       "Chapel Geist",
+       "Darkthicket Wolf",
+       "Darkthicket Wolf",
+       "Festerhide Boar",
+       "Festerhide Boar",
+       "Garruk Relentless",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Lumberknot",
+       "Moldgraf Monstrosity",
+       "Moment of Heroism",
+       "Orchard Spirit",
+       "Prey Upon",
+       "Slayer of the Wicked",
+       "Splinterfright",
+       "Travel Preparations",
+       "Ulvenwald Mystics",
+       "Ulvenwald Mystics",
+       "Village Bell-Ringer"
+      ]
+     }
+    },
+    {
+     "winner": 3,
+     "turns": 18,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "3": [
+       "Ambush Viper",
+       "Avacyn's Pilgrim",
+       "Avacyn's Pilgrim",
+       "Chapel Geist",
+       "Darkthicket Wolf",
+       "Darkthicket Wolf",
+       "Festerhide Boar",
+       "Festerhide Boar",
+       "Garruk Relentless",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Lumberknot",
+       "Moldgraf Monstrosity",
+       "Moment of Heroism",
+       "Orchard Spirit",
+       "Prey Upon",
+       "Slayer of the Wicked",
+       "Splinterfright",
+       "Travel Preparations",
+       "Ulvenwald Mystics",
+       "Ulvenwald Mystics",
+       "Village Bell-Ringer"
+      ]
+     }
+    },
+    {
+     "winner": 3,
+     "turns": 28,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "3": [
+       "Ambush Viper",
+       "Avacyn's Pilgrim",
+       "Avacyn's Pilgrim",
+       "Chapel Geist",
+       "Darkthicket Wolf",
+       "Darkthicket Wolf",
+       "Festerhide Boar",
+       "Festerhide Boar",
+       "Garruk Relentless",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Lumberknot",
+       "Moldgraf Monstrosity",
+       "Moment of Heroism",
+       "Moonmist",
+       "Paraselene",
+       "Slayer of the Wicked",
+       "Splinterfright",
+       "Travel Preparations",
+       "Ulvenwald Mystics",
+       "Ulvenwald Mystics",
+       "Village Bell-Ringer"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "a": 1,
+   "b": 2,
+   "wins_a": 2,
+   "wins_b": 0,
+   "games": [
+    {
+     "winner": 1,
+     "turns": 35,
+     "decks": {
+      "1": [
+       "Bloodcrazed Neonate",
+       "Bloodcrazed Neonate",
+       "Brimstone Volley",
+       "Dead Weight",
+       "Diregraf Ghoul",
+       "Galvanic Juggernaut",
+       "Geistcatcher's Rig",
+       "Geistflame",
+       "Geistflame",
+       "Hanweir Watchkeep",
+       "Harvest Pyre",
+       "Harvest Pyre",
+       "Kessig Wolf",
+       "Markov Patrician",
+       "Night Revelers",
+       "Rage Thrower",
+       "Rotting Fensnake",
+       "Rotting Fensnake",
+       "Sharpened Pitchfork",
+       "Skirsdag Cultist",
+       "Stromkirk Patrol",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ],
+      "2": [
+       "Armored Skaab",
+       "Avacynian Priest",
+       "Avacynian Priest",
+       "Blazing Torch",
+       "Blazing Torch",
+       "Chapel Geist",
+       "Feeling of Dread",
+       "Fortress Crab",
+       "Frightful Delusion",
+       "Grasp of Phantoms",
+       "Lantern Spirit",
+       "Lost in the Mist",
+       "Lost in the Mist",
+       "Moorland Haunt",
+       "Selfless Cathar",
+       "Selhoff Occultist",
+       "Silent Departure",
+       "Silverchase Fox",
+       "Skaab Goliath",
+       "Smite the Monstrous",
+       "Spectral Flight",
+       "Stitched Drake",
+       "Stitched Drake",
+       "Voiceless Spirit"
+      ]
+     }
+    },
+    {
+     "winner": 1,
+     "turns": 24,
+     "decks": {
+      "1": [
+       "Bloodcrazed Neonate",
+       "Bloodcrazed Neonate",
+       "Brimstone Volley",
+       "Dead Weight",
+       "Diregraf Ghoul",
+       "Galvanic Juggernaut",
+       "Geistcatcher's Rig",
+       "Geistflame",
+       "Geistflame",
+       "Hanweir Watchkeep",
+       "Harvest Pyre",
+       "Harvest Pyre",
+       "Kessig Wolf",
+       "Markov Patrician",
+       "Night Revelers",
+       "Rage Thrower",
+       "Rotting Fensnake",
+       "Rotting Fensnake",
+       "Sharpened Pitchfork",
+       "Skirsdag Cultist",
+       "Stromkirk Patrol",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ],
+      "2": [
+       "Armored Skaab",
+       "Avacynian Priest",
+       "Avacynian Priest",
+       "Blazing Torch",
+       "Blazing Torch",
+       "Chapel Geist",
+       "Feeling of Dread",
+       "Fortress Crab",
+       "Frightful Delusion",
+       "Grasp of Phantoms",
+       "Lantern Spirit",
+       "Lost in the Mist",
+       "Lost in the Mist",
+       "Moorland Haunt",
+       "Selfless Cathar",
+       "Selhoff Occultist",
+       "Silent Departure",
+       "Silverchase Fox",
+       "Skaab Goliath",
+       "Smite the Monstrous",
+       "Spectral Flight",
+       "Stitched Drake",
+       "Stitched Drake",
+       "Voiceless Spirit"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 3,
+   "a": 1,
+   "b": 7,
+   "wins_a": 0,
+   "wins_b": 2,
+   "games": [
+    {
+     "winner": 7,
+     "turns": 22,
+     "decks": {
+      "1": [
+       "Bloodcrazed Neonate",
+       "Bloodcrazed Neonate",
+       "Brimstone Volley",
+       "Dead Weight",
+       "Diregraf Ghoul",
+       "Galvanic Juggernaut",
+       "Geistcatcher's Rig",
+       "Geistflame",
+       "Geistflame",
+       "Hanweir Watchkeep",
+       "Harvest Pyre",
+       "Harvest Pyre",
+       "Kessig Wolf",
+       "Markov Patrician",
+       "Night Revelers",
+       "Rage Thrower",
+       "Rotting Fensnake",
+       "Rotting Fensnake",
+       "Sharpened Pitchfork",
+       "Skirsdag Cultist",
+       "Stromkirk Patrol",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ],
+      "7": [
+       "Abbey Griffin",
+       "Angel of Flight Alabaster",
+       "Brain Weevil",
+       "Bump in the Night",
+       "Butcher's Cleaver",
+       "Chapel Geist",
+       "Cloistered Youth",
+       "Corpse Lunge",
+       "Curse of Death's Hold",
+       "Dearly Departed",
+       "Falkenrath Noble",
+       "Gallows Warden",
+       "Manor Gargoyle",
+       "Markov Patrician",
+       "Mausoleum Guard",
+       "Morkrut Banshee",
+       "Screeching Bat",
+       "Screeching Bat",
+       "Silverchase Fox",
+       "Stromkirk Patrol",
+       "Thraben Purebloods",
+       "Unburial Rites",
+       "Vampire Interloper"
+      ]
+     }
+    },
+    {
+     "winner": 7,
+     "turns": 18,
+     "decks": {
+      "1": [
+       "Bloodcrazed Neonate",
+       "Bloodcrazed Neonate",
+       "Brimstone Volley",
+       "Dead Weight",
+       "Diregraf Ghoul",
+       "Galvanic Juggernaut",
+       "Geistcatcher's Rig",
+       "Geistflame",
+       "Geistflame",
+       "Hanweir Watchkeep",
+       "Harvest Pyre",
+       "Harvest Pyre",
+       "Kessig Wolf",
+       "Markov Patrician",
+       "Night Revelers",
+       "Rage Thrower",
+       "Rotting Fensnake",
+       "Rotting Fensnake",
+       "Sharpened Pitchfork",
+       "Skirsdag Cultist",
+       "Stromkirk Patrol",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ],
+      "7": [
+       "Abbey Griffin",
+       "Angel of Flight Alabaster",
+       "Brain Weevil",
+       "Bump in the Night",
+       "Butcher's Cleaver",
+       "Chapel Geist",
+       "Cloistered Youth",
+       "Corpse Lunge",
+       "Curse of Death's Hold",
+       "Dearly Departed",
+       "Falkenrath Noble",
+       "Gallows Warden",
+       "Manor Gargoyle",
+       "Markov Patrician",
+       "Mausoleum Guard",
+       "Morkrut Banshee",
+       "Screeching Bat",
+       "Screeching Bat",
+       "Silverchase Fox",
+       "Stromkirk Patrol",
+       "Thraben Purebloods",
+       "Unburial Rites",
+       "Vampire Interloper"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 3,
+   "a": 0,
+   "b": 5,
+   "wins_a": 1,
+   "wins_b": 2,
+   "games": [
+    {
+     "winner": 5,
+     "turns": 18,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "5": [
+       "Corpse Lunge",
+       "Crossway Vampire",
+       "Devil's Play",
+       "Diregraf Ghoul",
+       "Endless Ranks of the Dead",
+       "Geistcatcher's Rig",
+       "Ghoulraiser",
+       "Ghoulraiser",
+       "Into the Maw of Hell",
+       "Kessig Wolf",
+       "Manor Skeleton",
+       "Moan of the Unhallowed",
+       "Night Terrors",
+       "Pitchburn Devils",
+       "Riot Devils",
+       "Scourge of Geier Reach",
+       "Traitorous Blood",
+       "Typhoid Rats",
+       "Vampire Interloper",
+       "Vampire Interloper",
+       "Victim of Night",
+       "Village Cannibals",
+       "Walking Corpse"
+      ]
+     }
+    },
+    {
+     "winner": 0,
+     "turns": 11,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "5": [
+       "Corpse Lunge",
+       "Crossway Vampire",
+       "Devil's Play",
+       "Diregraf Ghoul",
+       "Endless Ranks of the Dead",
+       "Geistcatcher's Rig",
+       "Ghoulraiser",
+       "Ghoulraiser",
+       "Into the Maw of Hell",
+       "Kessig Wolf",
+       "Manor Skeleton",
+       "Moan of the Unhallowed",
+       "Night Terrors",
+       "Pitchburn Devils",
+       "Riot Devils",
+       "Scourge of Geier Reach",
+       "Traitorous Blood",
+       "Traitorous Blood",
+       "Typhoid Rats",
+       "Vampire Interloper",
+       "Vampire Interloper",
+       "Victim of Night",
+       "Village Cannibals",
+       "Walking Corpse"
+      ]
+     }
+    },
+    {
+     "winner": 5,
+     "turns": 11,
+     "decks": {
+      "0": [
+       "Doomed Traveler",
+       "Elder Cathar",
+       "Elder Cathar",
+       "Fiend Hunter",
+       "Gallows Warden",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Midnight Haunting",
+       "Orchard Spirit",
+       "Orchard Spirit",
+       "Rally the Peasants",
+       "Smite the Monstrous",
+       "Spectral Rider",
+       "Spidery Grasp",
+       "Spidery Grasp",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Village Bell-Ringer",
+       "Voiceless Spirit",
+       "Woodland Sleuth"
+      ],
+      "5": [
+       "Corpse Lunge",
+       "Crossway Vampire",
+       "Devil's Play",
+       "Diregraf Ghoul",
+       "Endless Ranks of the Dead",
+       "Geistcatcher's Rig",
+       "Ghoulraiser",
+       "Ghoulraiser",
+       "Into the Maw of Hell",
+       "Kessig Wolf",
+       "Manor Skeleton",
+       "Moan of the Unhallowed",
+       "Night Terrors",
+       "Pitchburn Devils",
+       "Riot Devils",
+       "Scourge of Geier Reach",
+       "Traitorous Blood",
+       "Traitorous Blood",
+       "Typhoid Rats",
+       "Vampire Interloper",
+       "Vampire Interloper",
+       "Victim of Night",
+       "Village Cannibals",
+       "Walking Corpse"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 3,
+   "a": 3,
+   "b": 4,
+   "wins_a": 2,
+   "wins_b": 0,
+   "games": [
+    {
+     "winner": 3,
+     "turns": 25,
+     "decks": {
+      "3": [
+       "Ambush Viper",
+       "Avacyn's Pilgrim",
+       "Avacyn's Pilgrim",
+       "Chapel Geist",
+       "Darkthicket Wolf",
+       "Darkthicket Wolf",
+       "Festerhide Boar",
+       "Festerhide Boar",
+       "Garruk Relentless",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Lumberknot",
+       "Moldgraf Monstrosity",
+       "Moment of Heroism",
+       "Orchard Spirit",
+       "Prey Upon",
+       "Slayer of the Wicked",
+       "Splinterfright",
+       "Travel Preparations",
+       "Ulvenwald Mystics",
+       "Ulvenwald Mystics",
+       "Village Bell-Ringer"
+      ],
+      "4": [
+       "Abbey Griffin",
+       "Avacyn's Pilgrim",
+       "Bonds of Faith",
+       "Bonds of Faith",
+       "Doomed Traveler",
+       "Feeling of Dread",
+       "Feeling of Dread",
+       "Fiend Hunter",
+       "Grizzled Outcasts",
+       "Hamlet Captain",
+       "Mentor of the Meek",
+       "One-Eyed Scarecrow",
+       "Prey Upon",
+       "Rally the Peasants",
+       "Rebuke",
+       "Rebuke",
+       "Selfless Cathar",
+       "Somberwald Spider",
+       "Thraben Sentry",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Woodland Sleuth"
+      ]
+     }
+    },
+    {
+     "winner": 3,
+     "turns": 22,
+     "decks": {
+      "3": [
+       "Ambush Viper",
+       "Avacyn's Pilgrim",
+       "Avacyn's Pilgrim",
+       "Chapel Geist",
+       "Darkthicket Wolf",
+       "Darkthicket Wolf",
+       "Festerhide Boar",
+       "Festerhide Boar",
+       "Garruk Relentless",
+       "Grave Bramble",
+       "Grizzled Outcasts",
+       "Kindercatch",
+       "Lumberknot",
+       "Moldgraf Monstrosity",
+       "Moment of Heroism",
+       "Orchard Spirit",
+       "Prey Upon",
+       "Slayer of the Wicked",
+       "Splinterfright",
+       "Travel Preparations",
+       "Ulvenwald Mystics",
+       "Ulvenwald Mystics",
+       "Village Bell-Ringer"
+      ],
+      "4": [
+       "Abbey Griffin",
+       "Avacyn's Pilgrim",
+       "Bonds of Faith",
+       "Bonds of Faith",
+       "Doomed Traveler",
+       "Feeling of Dread",
+       "Feeling of Dread",
+       "Fiend Hunter",
+       "Grizzled Outcasts",
+       "Hamlet Captain",
+       "Mentor of the Meek",
+       "One-Eyed Scarecrow",
+       "Prey Upon",
+       "Rally the Peasants",
+       "Rebuke",
+       "Rebuke",
+       "Selfless Cathar",
+       "Somberwald Spider",
+       "Thraben Sentry",
+       "Thraben Sentry",
+       "Unruly Mob",
+       "Urgent Exorcism",
+       "Woodland Sleuth"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "round": 3,
+   "a": 2,
+   "b": 6,
+   "wins_a": 1,
+   "wins_b": 2,
+   "games": [
+    {
+     "winner": 2,
+     "turns": 26,
+     "decks": {
+      "2": [
+       "Armored Skaab",
+       "Avacynian Priest",
+       "Avacynian Priest",
+       "Blazing Torch",
+       "Blazing Torch",
+       "Chapel Geist",
+       "Feeling of Dread",
+       "Fortress Crab",
+       "Frightful Delusion",
+       "Grasp of Phantoms",
+       "Lantern Spirit",
+       "Lost in the Mist",
+       "Lost in the Mist",
+       "Moorland Haunt",
+       "Selfless Cathar",
+       "Selhoff Occultist",
+       "Silent Departure",
+       "Silverchase Fox",
+       "Skaab Goliath",
+       "Smite the Monstrous",
+       "Spectral Flight",
+       "Stitched Drake",
+       "Stitched Drake",
+       "Voiceless Spirit"
+      ],
+      "6": [
+       "Armored Skaab",
+       "Ashmouth Hound",
+       "Ashmouth Hound",
+       "Brimstone Volley",
+       "Claustrophobia",
+       "Crossway Vampire",
+       "Deranged Assistant",
+       "Dissipate",
+       "Forbidden Alchemy",
+       "Instigator Gang",
+       "Invisible Stalker",
+       "Mindshrieker",
+       "Moon Heron",
+       "Moon Heron",
+       "Night Revelers",
+       "Pitchburn Devils",
+       "Selhoff Occultist",
+       "Sensory Deprivation",
+       "Spectral Flight",
+       "Sturmgeist",
+       "Think Twice",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ]
+     }
+    },
+    {
+     "winner": 6,
+     "turns": 17,
+     "decks": {
+      "2": [
+       "Armored Skaab",
+       "Avacynian Priest",
+       "Avacynian Priest",
+       "Blazing Torch",
+       "Blazing Torch",
+       "Chapel Geist",
+       "Feeling of Dread",
+       "Fortress Crab",
+       "Frightful Delusion",
+       "Grasp of Phantoms",
+       "Lantern Spirit",
+       "Lost in the Mist",
+       "Lost in the Mist",
+       "Moorland Haunt",
+       "Selfless Cathar",
+       "Selhoff Occultist",
+       "Silent Departure",
+       "Silverchase Fox",
+       "Skaab Goliath",
+       "Smite the Monstrous",
+       "Spectral Flight",
+       "Stitched Drake",
+       "Stitched Drake",
+       "Voiceless Spirit"
+      ],
+      "6": [
+       "Armored Skaab",
+       "Ashmouth Hound",
+       "Ashmouth Hound",
+       "Brimstone Volley",
+       "Claustrophobia",
+       "Crossway Vampire",
+       "Deranged Assistant",
+       "Dissipate",
+       "Forbidden Alchemy",
+       "Instigator Gang",
+       "Invisible Stalker",
+       "Mindshrieker",
+       "Moon Heron",
+       "Moon Heron",
+       "Night Revelers",
+       "Pitchburn Devils",
+       "Selhoff Occultist",
+       "Sensory Deprivation",
+       "Spectral Flight",
+       "Sturmgeist",
+       "Think Twice",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ]
+     }
+    },
+    {
+     "winner": 6,
+     "turns": 14,
+     "decks": {
+      "2": [
+       "Armored Skaab",
+       "Avacynian Priest",
+       "Avacynian Priest",
+       "Blazing Torch",
+       "Blazing Torch",
+       "Chapel Geist",
+       "Feeling of Dread",
+       "Fortress Crab",
+       "Frightful Delusion",
+       "Grasp of Phantoms",
+       "Lantern Spirit",
+       "Lost in the Mist",
+       "Lost in the Mist",
+       "Moorland Haunt",
+       "Selfless Cathar",
+       "Selhoff Occultist",
+       "Silent Departure",
+       "Silverchase Fox",
+       "Skaab Goliath",
+       "Smite the Monstrous",
+       "Spectral Flight",
+       "Stitched Drake",
+       "Stitched Drake",
+       "Voiceless Spirit"
+      ],
+      "6": [
+       "Armored Skaab",
+       "Ashmouth Hound",
+       "Ashmouth Hound",
+       "Brimstone Volley",
+       "Claustrophobia",
+       "Crossway Vampire",
+       "Deranged Assistant",
+       "Dissipate",
+       "Forbidden Alchemy",
+       "Instigator Gang",
+       "Invisible Stalker",
+       "Mindshrieker",
+       "Moon Heron",
+       "Moon Heron",
+       "Night Revelers",
+       "Pitchburn Devils",
+       "Selhoff Occultist",
+       "Sensory Deprivation",
+       "Spectral Flight",
+       "Sturmgeist",
+       "Think Twice",
+       "Village Ironsmith",
+       "Village Ironsmith"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "offered": [
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 1,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Geistflame",
+    "Blazing Torch",
+    "Stitcher's Apprentice",
+    "Walking Corpse",
+    "Vampiric Fury",
+    "Deranged Assistant",
+    "Fiend Hunter",
+    "Rage Thrower",
+    "Abattoir Ghoul",
+    "Cackling Counterpart",
+    "Ulvenwald Mystics // Ulvenwald Primordials"
+   ],
+   "chosen": "Fiend Hunter"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 1,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Dead Weight",
+    "Unruly Mob",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Stromkirk Patrol",
+    "Night Revelers",
+    "Chapel Geist",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Village Cannibals",
+    "Morkrut Banshee",
+    "Curse of Stalked Prey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Dead Weight"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 1,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Altar's Reap",
+    "Fortress Crab",
+    "Feeling of Dread",
+    "Spectral Flight",
+    "Chapel Geist",
+    "Pitchburn Devils",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Unburial Rites",
+    "Purify the Grave",
+    "Charmbreaker Devils",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Chapel Geist"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 1,
+   "available": [
+    "Doomed Traveler",
+    "Lost in the Mist",
+    "Bump in the Night",
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Rebuke",
+    "Typhoid Rats",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door",
+    "Gallows Warden",
+    "Sturmgeist",
+    "Garruk Relentless // Garruk, the Veil-Cursed"
+   ],
+   "chosen": "Garruk Relentless // Garruk, the Veil-Cursed"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 1,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "Makeshift Mauler",
+    "One-Eyed Scarecrow",
+    "Armored Skaab",
+    "Bonds of Faith",
+    "Vampiric Fury",
+    "Naturalize",
+    "Ghost Quarter",
+    "Mask of Avacyn",
+    "Moan of the Unhallowed",
+    "Manor Gargoyle",
+    "Instigator Gang // Wildblood Pack"
+   ],
+   "chosen": "Bonds of Faith"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 1,
+   "available": [
+    "Voiceless Spirit",
+    "Victim of Night",
+    "Claustrophobia",
+    "Orchard Spirit",
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Stromkirk Patrol",
+    "Spectral Rider",
+    "Graveyard Shovel",
+    "Rage Thrower",
+    "Dearly Departed",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Victim of Night"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 1,
+   "available": [
+    "Hysterical Blindness",
+    "Voiceless Spirit",
+    "Bump in the Night",
+    "Moment of Heroism",
+    "Ghostly Possession",
+    "Blazing Torch",
+    "Deranged Assistant",
+    "Brimstone Volley",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Hollowhenge Scavenger",
+    "Geistcatcher's Rig",
+    "Stromkirk Noble",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Brimstone Volley"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 1,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell",
+    "Makeshift Mauler",
+    "Sensory Deprivation",
+    "Travel Preparations",
+    "Falkenrath Noble",
+    "Lantern Spirit",
+    "Geistcatcher's Rig",
+    "Mindshrieker",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Falkenrath Noble"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 2,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell",
+    "Makeshift Mauler",
+    "Sensory Deprivation",
+    "Travel Preparations",
+    "Lantern Spirit",
+    "Geistcatcher's Rig",
+    "Mindshrieker",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Sensory Deprivation"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 2,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Geistflame",
+    "Blazing Torch",
+    "Stitcher's Apprentice",
+    "Walking Corpse",
+    "Vampiric Fury",
+    "Deranged Assistant",
+    "Rage Thrower",
+    "Abattoir Ghoul",
+    "Cackling Counterpart",
+    "Ulvenwald Mystics // Ulvenwald Primordials"
+   ],
+   "chosen": "Geistflame"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 2,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Unruly Mob",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Stromkirk Patrol",
+    "Night Revelers",
+    "Chapel Geist",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Village Cannibals",
+    "Morkrut Banshee",
+    "Curse of Stalked Prey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Morkrut Banshee"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 2,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Altar's Reap",
+    "Fortress Crab",
+    "Feeling of Dread",
+    "Spectral Flight",
+    "Pitchburn Devils",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Unburial Rites",
+    "Purify the Grave",
+    "Charmbreaker Devils",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Charmbreaker Devils"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 2,
+   "available": [
+    "Doomed Traveler",
+    "Lost in the Mist",
+    "Bump in the Night",
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Rebuke",
+    "Typhoid Rats",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door",
+    "Gallows Warden",
+    "Sturmgeist"
+   ],
+   "chosen": "Rebuke"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 2,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "Makeshift Mauler",
+    "One-Eyed Scarecrow",
+    "Armored Skaab",
+    "Vampiric Fury",
+    "Naturalize",
+    "Ghost Quarter",
+    "Mask of Avacyn",
+    "Moan of the Unhallowed",
+    "Manor Gargoyle",
+    "Instigator Gang // Wildblood Pack"
+   ],
+   "chosen": "Moan of the Unhallowed"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 2,
+   "available": [
+    "Voiceless Spirit",
+    "Claustrophobia",
+    "Orchard Spirit",
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Stromkirk Patrol",
+    "Spectral Rider",
+    "Graveyard Shovel",
+    "Rage Thrower",
+    "Dearly Departed",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Claustrophobia"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 2,
+   "available": [
+    "Hysterical Blindness",
+    "Voiceless Spirit",
+    "Bump in the Night",
+    "Moment of Heroism",
+    "Ghostly Possession",
+    "Blazing Torch",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Hollowhenge Scavenger",
+    "Geistcatcher's Rig",
+    "Stromkirk Noble",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Stromkirk Noble"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 3,
+   "available": [
+    "Hysterical Blindness",
+    "Voiceless Spirit",
+    "Bump in the Night",
+    "Moment of Heroism",
+    "Ghostly Possession",
+    "Blazing Torch",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Hollowhenge Scavenger",
+    "Geistcatcher's Rig",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Voiceless Spirit"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 3,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell",
+    "Makeshift Mauler",
+    "Travel Preparations",
+    "Lantern Spirit",
+    "Geistcatcher's Rig",
+    "Mindshrieker",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Geistcatcher's Rig"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 3,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Blazing Torch",
+    "Stitcher's Apprentice",
+    "Walking Corpse",
+    "Vampiric Fury",
+    "Deranged Assistant",
+    "Rage Thrower",
+    "Abattoir Ghoul",
+    "Cackling Counterpart",
+    "Ulvenwald Mystics // Ulvenwald Primordials"
+   ],
+   "chosen": "Blazing Torch"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 3,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Unruly Mob",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Stromkirk Patrol",
+    "Night Revelers",
+    "Chapel Geist",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Village Cannibals",
+    "Curse of Stalked Prey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Chapel Geist"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 3,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Altar's Reap",
+    "Fortress Crab",
+    "Feeling of Dread",
+    "Spectral Flight",
+    "Pitchburn Devils",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Unburial Rites",
+    "Purify the Grave",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Feeling of Dread"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 3,
+   "available": [
+    "Doomed Traveler",
+    "Lost in the Mist",
+    "Bump in the Night",
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Typhoid Rats",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door",
+    "Gallows Warden",
+    "Sturmgeist"
+   ],
+   "chosen": "Typhoid Rats"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 3,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "Makeshift Mauler",
+    "One-Eyed Scarecrow",
+    "Armored Skaab",
+    "Vampiric Fury",
+    "Naturalize",
+    "Ghost Quarter",
+    "Mask of Avacyn",
+    "Manor Gargoyle",
+    "Instigator Gang // Wildblood Pack"
+   ],
+   "chosen": "Instigator Gang // Wildblood Pack"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 3,
+   "available": [
+    "Voiceless Spirit",
+    "Orchard Spirit",
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Stromkirk Patrol",
+    "Spectral Rider",
+    "Graveyard Shovel",
+    "Rage Thrower",
+    "Dearly Departed",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Dearly Departed"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 4,
+   "available": [
+    "Voiceless Spirit",
+    "Orchard Spirit",
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Stromkirk Patrol",
+    "Spectral Rider",
+    "Graveyard Shovel",
+    "Rage Thrower",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Spectral Rider"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 4,
+   "available": [
+    "Hysterical Blindness",
+    "Bump in the Night",
+    "Moment of Heroism",
+    "Ghostly Possession",
+    "Blazing Torch",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Hollowhenge Scavenger",
+    "Geistcatcher's Rig",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Hollowhenge Scavenger"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 4,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell",
+    "Makeshift Mauler",
+    "Travel Preparations",
+    "Lantern Spirit",
+    "Mindshrieker",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Lantern Spirit"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 4,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Stitcher's Apprentice",
+    "Walking Corpse",
+    "Vampiric Fury",
+    "Deranged Assistant",
+    "Rage Thrower",
+    "Abattoir Ghoul",
+    "Cackling Counterpart",
+    "Ulvenwald Mystics // Ulvenwald Primordials"
+   ],
+   "chosen": "Ulvenwald Mystics // Ulvenwald Primordials"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 4,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Unruly Mob",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Stromkirk Patrol",
+    "Night Revelers",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Village Cannibals",
+    "Curse of Stalked Prey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Unruly Mob"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 4,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Altar's Reap",
+    "Fortress Crab",
+    "Spectral Flight",
+    "Pitchburn Devils",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Unburial Rites",
+    "Purify the Grave",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Pitchburn Devils"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 4,
+   "available": [
+    "Doomed Traveler",
+    "Lost in the Mist",
+    "Bump in the Night",
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door",
+    "Gallows Warden",
+    "Sturmgeist"
+   ],
+   "chosen": "Sturmgeist"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 4,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "Makeshift Mauler",
+    "One-Eyed Scarecrow",
+    "Armored Skaab",
+    "Vampiric Fury",
+    "Naturalize",
+    "Ghost Quarter",
+    "Mask of Avacyn",
+    "Manor Gargoyle"
+   ],
+   "chosen": "Manor Gargoyle"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 5,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "Makeshift Mauler",
+    "One-Eyed Scarecrow",
+    "Armored Skaab",
+    "Vampiric Fury",
+    "Naturalize",
+    "Ghost Quarter",
+    "Mask of Avacyn"
+   ],
+   "chosen": "Makeshift Mauler"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 5,
+   "available": [
+    "Voiceless Spirit",
+    "Orchard Spirit",
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Stromkirk Patrol",
+    "Graveyard Shovel",
+    "Rage Thrower",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Stromkirk Patrol"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 5,
+   "available": [
+    "Hysterical Blindness",
+    "Bump in the Night",
+    "Moment of Heroism",
+    "Ghostly Possession",
+    "Blazing Torch",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Geistcatcher's Rig",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Blazing Torch"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 5,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell",
+    "Makeshift Mauler",
+    "Travel Preparations",
+    "Mindshrieker",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Travel Preparations"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 5,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Stitcher's Apprentice",
+    "Walking Corpse",
+    "Vampiric Fury",
+    "Deranged Assistant",
+    "Rage Thrower",
+    "Abattoir Ghoul",
+    "Cackling Counterpart"
+   ],
+   "chosen": "Abattoir Ghoul"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 5,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Stromkirk Patrol",
+    "Night Revelers",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Village Cannibals",
+    "Curse of Stalked Prey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Village Cannibals"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 5,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Altar's Reap",
+    "Fortress Crab",
+    "Spectral Flight",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Unburial Rites",
+    "Purify the Grave",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Spectral Flight"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 5,
+   "available": [
+    "Doomed Traveler",
+    "Lost in the Mist",
+    "Bump in the Night",
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door",
+    "Gallows Warden"
+   ],
+   "chosen": "Gallows Warden"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 6,
+   "available": [
+    "Doomed Traveler",
+    "Lost in the Mist",
+    "Bump in the Night",
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door"
+   ],
+   "chosen": "Doomed Traveler"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 6,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "One-Eyed Scarecrow",
+    "Armored Skaab",
+    "Vampiric Fury",
+    "Naturalize",
+    "Ghost Quarter",
+    "Mask of Avacyn"
+   ],
+   "chosen": "Mask of Avacyn"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 6,
+   "available": [
+    "Voiceless Spirit",
+    "Orchard Spirit",
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Graveyard Shovel",
+    "Rage Thrower",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Voiceless Spirit"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 6,
+   "available": [
+    "Hysterical Blindness",
+    "Bump in the Night",
+    "Moment of Heroism",
+    "Ghostly Possession",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Geistcatcher's Rig",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Moment of Heroism"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 6,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell",
+    "Makeshift Mauler",
+    "Mindshrieker",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Thraben Sentry // Thraben Militia"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 6,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Stitcher's Apprentice",
+    "Walking Corpse",
+    "Vampiric Fury",
+    "Deranged Assistant",
+    "Rage Thrower",
+    "Cackling Counterpart"
+   ],
+   "chosen": "Walking Corpse"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 6,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Stromkirk Patrol",
+    "Night Revelers",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Curse of Stalked Prey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Night Revelers"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 6,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Altar's Reap",
+    "Fortress Crab",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Unburial Rites",
+    "Purify the Grave",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Unburial Rites"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 7,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Altar's Reap",
+    "Fortress Crab",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Purify the Grave",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Thraben Sentry // Thraben Militia"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 7,
+   "available": [
+    "Lost in the Mist",
+    "Bump in the Night",
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door"
+   ],
+   "chosen": "Bump in the Night"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 7,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "One-Eyed Scarecrow",
+    "Armored Skaab",
+    "Vampiric Fury",
+    "Naturalize",
+    "Ghost Quarter"
+   ],
+   "chosen": "Armored Skaab"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 7,
+   "available": [
+    "Orchard Spirit",
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Graveyard Shovel",
+    "Rage Thrower",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Orchard Spirit"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 7,
+   "available": [
+    "Hysterical Blindness",
+    "Bump in the Night",
+    "Ghostly Possession",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Geistcatcher's Rig",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Ghostly Possession"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 7,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell",
+    "Makeshift Mauler",
+    "Mindshrieker"
+   ],
+   "chosen": "Makeshift Mauler"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 7,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Stitcher's Apprentice",
+    "Vampiric Fury",
+    "Deranged Assistant",
+    "Rage Thrower",
+    "Cackling Counterpart"
+   ],
+   "chosen": "Deranged Assistant"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 7,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Stromkirk Patrol",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Curse of Stalked Prey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Stromkirk Patrol"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 8,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Curse of Stalked Prey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Grizzled Outcasts // Krallenhorde Wantons"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 8,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Altar's Reap",
+    "Fortress Crab",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Purify the Grave"
+   ],
+   "chosen": "Altar's Reap"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 8,
+   "available": [
+    "Lost in the Mist",
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door"
+   ],
+   "chosen": "Lost in the Mist"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 8,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "One-Eyed Scarecrow",
+    "Vampiric Fury",
+    "Naturalize",
+    "Ghost Quarter"
+   ],
+   "chosen": "Naturalize"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 8,
+   "available": [
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Graveyard Shovel",
+    "Rage Thrower",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Thraben Sentry // Thraben Militia"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 8,
+   "available": [
+    "Hysterical Blindness",
+    "Bump in the Night",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Geistcatcher's Rig",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Geistcatcher's Rig"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 8,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell",
+    "Mindshrieker"
+   ],
+   "chosen": "Mindshrieker"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 8,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Stitcher's Apprentice",
+    "Vampiric Fury",
+    "Rage Thrower",
+    "Cackling Counterpart"
+   ],
+   "chosen": "Spare from Evil"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 9,
+   "available": [
+    "Woodland Sleuth",
+    "Curse of Oblivion",
+    "Stitcher's Apprentice",
+    "Vampiric Fury",
+    "Rage Thrower",
+    "Cackling Counterpart"
+   ],
+   "chosen": "Woodland Sleuth"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 9,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Travel Preparations",
+    "Spider Spawning",
+    "Curse of Stalked Prey"
+   ],
+   "chosen": "Spider Spawning"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 9,
+   "available": [
+    "Somberwald Spider",
+    "Riot Devils",
+    "Fortress Crab",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Purify the Grave"
+   ],
+   "chosen": "Somberwald Spider"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 9,
+   "available": [
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Ghostly Possession",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door"
+   ],
+   "chosen": "Ghostly Possession"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 9,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "One-Eyed Scarecrow",
+    "Vampiric Fury",
+    "Ghost Quarter"
+   ],
+   "chosen": "One-Eyed Scarecrow"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 9,
+   "available": [
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Graveyard Shovel",
+    "Rage Thrower"
+   ],
+   "chosen": "Rage Thrower"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 9,
+   "available": [
+    "Hysterical Blindness",
+    "Bump in the Night",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity",
+    "Ludevic's Test Subject // Ludevic's Abomination"
+   ],
+   "chosen": "Ludevic's Test Subject // Ludevic's Abomination"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 9,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Silverchase Fox",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell"
+   ],
+   "chosen": "Silverchase Fox"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 10,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Orchard Spirit",
+    "Ghoulcaller's Bell"
+   ],
+   "chosen": "Orchard Spirit"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 10,
+   "available": [
+    "Curse of Oblivion",
+    "Stitcher's Apprentice",
+    "Vampiric Fury",
+    "Rage Thrower",
+    "Cackling Counterpart"
+   ],
+   "chosen": "Rage Thrower"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 10,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Travel Preparations",
+    "Curse of Stalked Prey"
+   ],
+   "chosen": "Travel Preparations"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 10,
+   "available": [
+    "Riot Devils",
+    "Fortress Crab",
+    "Caravan Vigil",
+    "Curse of the Nightly Hunt",
+    "Purify the Grave"
+   ],
+   "chosen": "Curse of the Nightly Hunt"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 10,
+   "available": [
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Traitorous Blood",
+    "Desperate Ravings",
+    "Cellar Door"
+   ],
+   "chosen": "Desperate Ravings"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 10,
+   "available": [
+    "Riot Devils",
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "Vampiric Fury",
+    "Ghost Quarter"
+   ],
+   "chosen": "Riot Devils"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 10,
+   "available": [
+    "Ancient Grudge",
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Graveyard Shovel"
+   ],
+   "chosen": "Ancient Grudge"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 10,
+   "available": [
+    "Hysterical Blindness",
+    "Bump in the Night",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity"
+   ],
+   "chosen": "Bump in the Night"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 11,
+   "available": [
+    "Hysterical Blindness",
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity"
+   ],
+   "chosen": "Hysterical Blindness"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 11,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Ghoulcaller's Bell"
+   ],
+   "chosen": "Bloodcrazed Neonate"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 11,
+   "available": [
+    "Curse of Oblivion",
+    "Stitcher's Apprentice",
+    "Vampiric Fury",
+    "Cackling Counterpart"
+   ],
+   "chosen": "Cackling Counterpart"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 11,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Fortress Crab",
+    "Traveler's Amulet",
+    "Curse of Stalked Prey"
+   ],
+   "chosen": "Curse of Stalked Prey"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 11,
+   "available": [
+    "Riot Devils",
+    "Fortress Crab",
+    "Caravan Vigil",
+    "Purify the Grave"
+   ],
+   "chosen": "Riot Devils"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 11,
+   "available": [
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Traitorous Blood",
+    "Cellar Door"
+   ],
+   "chosen": "Traitorous Blood"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 11,
+   "available": [
+    "Curse of the Bloody Tome",
+    "Furor of the Bitten",
+    "Vampiric Fury",
+    "Ghost Quarter"
+   ],
+   "chosen": "Furor of the Bitten"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 11,
+   "available": [
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile",
+    "Graveyard Shovel"
+   ],
+   "chosen": "Graveyard Shovel"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 12,
+   "available": [
+    "Caravan Vigil",
+    "Infernal Plunge",
+    "Ranger's Guile"
+   ],
+   "chosen": "Caravan Vigil"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 12,
+   "available": [
+    "Deranged Assistant",
+    "Gnaw to the Bone",
+    "Curiosity"
+   ],
+   "chosen": "Deranged Assistant"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 12,
+   "available": [
+    "Curse of the Bloody Tome",
+    "Cobbled Wings",
+    "Ghoulcaller's Bell"
+   ],
+   "chosen": "Curse of the Bloody Tome"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 12,
+   "available": [
+    "Curse of Oblivion",
+    "Stitcher's Apprentice",
+    "Vampiric Fury"
+   ],
+   "chosen": "Vampiric Fury"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 12,
+   "available": [
+    "Ghoulcaller's Chant",
+    "Fortress Crab",
+    "Traveler's Amulet"
+   ],
+   "chosen": "Ghoulcaller's Chant"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 12,
+   "available": [
+    "Fortress Crab",
+    "Caravan Vigil",
+    "Purify the Grave"
+   ],
+   "chosen": "Fortress Crab"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 12,
+   "available": [
+    "Maw of the Mire",
+    "Gnaw to the Bone",
+    "Cellar Door"
+   ],
+   "chosen": "Cellar Door"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 12,
+   "available": [
+    "Curse of the Bloody Tome",
+    "Vampiric Fury",
+    "Ghost Quarter"
+   ],
+   "chosen": "Vampiric Fury"
+  },
+  {
+   "seat": 0,
+   "pack": 1,
+   "pick": 13,
+   "available": [
+    "Curse of the Bloody Tome",
+    "Ghost Quarter"
+   ],
+   "chosen": "Ghost Quarter"
+  },
+  {
+   "seat": 1,
+   "pack": 1,
+   "pick": 13,
+   "available": [
+    "Infernal Plunge",
+    "Ranger's Guile"
+   ],
+   "chosen": "Ranger's Guile"
+  },
+  {
+   "seat": 2,
+   "pack": 1,
+   "pick": 13,
+   "available": [
+    "Gnaw to the Bone",
+    "Curiosity"
+   ],
+   "chosen": "Curiosity"
+  },
+  {
+   "seat": 3,
+   "pack": 1,
+   "pick": 13,
+   "available": [
+    "Cobbled Wings",
+    "Ghoulcaller's Bell"
+   ],
+   "chosen": "Cobbled Wings"
+  },
+  {
+   "seat": 4,
+   "pack": 1,
+   "pick": 13,
+   "available": [
+    "Curse of Oblivion",
+    "Stitcher's Apprentice"
+   ],
+   "chosen": "Stitcher's Apprentice"
+  },
+  {
+   "seat": 5,
+   "pack": 1,
+   "pick": 13,
+   "available": [
+    "Fortress Crab",
+    "Traveler's Amulet"
+   ],
+   "chosen": "Fortress Crab"
+  },
+  {
+   "seat": 6,
+   "pack": 1,
+   "pick": 13,
+   "available": [
+    "Caravan Vigil",
+    "Purify the Grave"
+   ],
+   "chosen": "Caravan Vigil"
+  },
+  {
+   "seat": 7,
+   "pack": 1,
+   "pick": 13,
+   "available": [
+    "Maw of the Mire",
+    "Gnaw to the Bone"
+   ],
+   "chosen": "Maw of the Mire"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 1,
+   "available": [
+    "Ashmouth Hound",
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Avacyn's Pilgrim",
+    "Vampire Interloper",
+    "Curse of the Pierced Heart",
+    "Urgent Exorcism",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Skaab Goliath",
+    "Burning Vengeance",
+    "Murder of Crows",
+    "Runechanter's Pike",
+    "Screeching Bat // Stalking Vampire"
+   ],
+   "chosen": "Murder of Crows"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 1,
+   "available": [
+    "Claustrophobia",
+    "Frightful Delusion",
+    "Ashmouth Hound",
+    "Dream Twist",
+    "Avacyn's Pilgrim",
+    "Prey Upon",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Ghoulraiser",
+    "Memory's Journey",
+    "Morkrut Banshee",
+    "Galvanic Juggernaut",
+    "Back from the Brink",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Galvanic Juggernaut"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 1,
+   "available": [
+    "Kessig Wolf",
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Corpse Lunge",
+    "Geistflame",
+    "Silent Departure",
+    "Think Twice",
+    "Pitchburn Devils",
+    "Village Bell-Ringer",
+    "Bitterheart Witch",
+    "Grasp of Phantoms",
+    "Rally the Peasants",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Grasp of Phantoms"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 1,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Altar's Reap",
+    "Gruesome Deformity",
+    "Feeling of Dread",
+    "Nightbird's Clutches",
+    "Darkthicket Wolf",
+    "Village Bell-Ringer",
+    "Caravan Vigil",
+    "Rolling Temblor",
+    "Dissipate",
+    "Wreath of Geists",
+    "Endless Ranks of the Dead",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Darkthicket Wolf"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 1,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Dead Weight",
+    "Night Terrors",
+    "Harvest Pyre",
+    "Naturalize",
+    "Rebuke",
+    "Urgent Exorcism",
+    "Vampire Interloper",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Skirsdag Cultist",
+    "Sulfur Falls",
+    "Ulvenwald Mystics // Ulvenwald Primordials"
+   ],
+   "chosen": "Rebuke"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 1,
+   "available": [
+    "Elder Cathar",
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Feeling of Dread",
+    "Spectral Flight",
+    "Rotting Fensnake",
+    "Dissipate",
+    "Butcher's Cleaver",
+    "Make a Wish",
+    "Kessig Cagebreakers",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Kessig Cagebreakers"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 1,
+   "available": [
+    "Curse of Oblivion",
+    "Victim of Night",
+    "Ambush Viper",
+    "Spare from Evil",
+    "Vampire Interloper",
+    "Curse of the Pierced Heart",
+    "Urgent Exorcism",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Victim of Night"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 1,
+   "available": [
+    "Kessig Wolf",
+    "Wooden Stake",
+    "Festerhide Boar",
+    "Ghoulcaller's Bell",
+    "Abbey Griffin",
+    "Brain Weevil",
+    "Sensory Deprivation",
+    "Shimmering Grotto",
+    "Sharpened Pitchfork",
+    "Inquisitor's Flail",
+    "Scourge of Geier Reach",
+    "Curse of Death's Hold",
+    "Village Ironsmith // Ironfang",
+    "Trepanation Blade"
+   ],
+   "chosen": "Curse of Death's Hold"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 2,
+   "available": [
+    "Claustrophobia",
+    "Frightful Delusion",
+    "Ashmouth Hound",
+    "Dream Twist",
+    "Avacyn's Pilgrim",
+    "Prey Upon",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Ghoulraiser",
+    "Memory's Journey",
+    "Morkrut Banshee",
+    "Back from the Brink",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Claustrophobia"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 2,
+   "available": [
+    "Kessig Wolf",
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Corpse Lunge",
+    "Geistflame",
+    "Silent Departure",
+    "Think Twice",
+    "Pitchburn Devils",
+    "Village Bell-Ringer",
+    "Bitterheart Witch",
+    "Rally the Peasants",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Geistflame"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 2,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Altar's Reap",
+    "Gruesome Deformity",
+    "Feeling of Dread",
+    "Nightbird's Clutches",
+    "Village Bell-Ringer",
+    "Caravan Vigil",
+    "Rolling Temblor",
+    "Dissipate",
+    "Wreath of Geists",
+    "Endless Ranks of the Dead",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Feeling of Dread"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 2,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Dead Weight",
+    "Night Terrors",
+    "Harvest Pyre",
+    "Naturalize",
+    "Urgent Exorcism",
+    "Vampire Interloper",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Skirsdag Cultist",
+    "Sulfur Falls",
+    "Ulvenwald Mystics // Ulvenwald Primordials"
+   ],
+   "chosen": "Ulvenwald Mystics // Ulvenwald Primordials"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 2,
+   "available": [
+    "Elder Cathar",
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Feeling of Dread",
+    "Spectral Flight",
+    "Rotting Fensnake",
+    "Dissipate",
+    "Butcher's Cleaver",
+    "Make a Wish",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Feeling of Dread"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 2,
+   "available": [
+    "Curse of Oblivion",
+    "Ambush Viper",
+    "Spare from Evil",
+    "Vampire Interloper",
+    "Curse of the Pierced Heart",
+    "Urgent Exorcism",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Vampire Interloper"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 2,
+   "available": [
+    "Kessig Wolf",
+    "Wooden Stake",
+    "Festerhide Boar",
+    "Ghoulcaller's Bell",
+    "Abbey Griffin",
+    "Brain Weevil",
+    "Sensory Deprivation",
+    "Shimmering Grotto",
+    "Sharpened Pitchfork",
+    "Inquisitor's Flail",
+    "Scourge of Geier Reach",
+    "Village Ironsmith // Ironfang",
+    "Trepanation Blade"
+   ],
+   "chosen": "Sensory Deprivation"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 2,
+   "available": [
+    "Ashmouth Hound",
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Avacyn's Pilgrim",
+    "Vampire Interloper",
+    "Curse of the Pierced Heart",
+    "Urgent Exorcism",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Skaab Goliath",
+    "Burning Vengeance",
+    "Runechanter's Pike",
+    "Screeching Bat // Stalking Vampire"
+   ],
+   "chosen": "Screeching Bat // Stalking Vampire"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 3,
+   "available": [
+    "Kessig Wolf",
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Corpse Lunge",
+    "Silent Departure",
+    "Think Twice",
+    "Pitchburn Devils",
+    "Village Bell-Ringer",
+    "Bitterheart Witch",
+    "Rally the Peasants",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Silent Departure"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 3,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Altar's Reap",
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Village Bell-Ringer",
+    "Caravan Vigil",
+    "Rolling Temblor",
+    "Dissipate",
+    "Wreath of Geists",
+    "Endless Ranks of the Dead",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Rolling Temblor"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 3,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Dead Weight",
+    "Night Terrors",
+    "Harvest Pyre",
+    "Naturalize",
+    "Urgent Exorcism",
+    "Vampire Interloper",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Skirsdag Cultist",
+    "Sulfur Falls"
+   ],
+   "chosen": "Dead Weight"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 3,
+   "available": [
+    "Elder Cathar",
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Spectral Flight",
+    "Rotting Fensnake",
+    "Dissipate",
+    "Butcher's Cleaver",
+    "Make a Wish",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Grizzled Outcasts // Krallenhorde Wantons"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 3,
+   "available": [
+    "Curse of Oblivion",
+    "Ambush Viper",
+    "Spare from Evil",
+    "Curse of the Pierced Heart",
+    "Urgent Exorcism",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Urgent Exorcism"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 3,
+   "available": [
+    "Kessig Wolf",
+    "Wooden Stake",
+    "Festerhide Boar",
+    "Ghoulcaller's Bell",
+    "Abbey Griffin",
+    "Brain Weevil",
+    "Shimmering Grotto",
+    "Sharpened Pitchfork",
+    "Inquisitor's Flail",
+    "Scourge of Geier Reach",
+    "Village Ironsmith // Ironfang",
+    "Trepanation Blade"
+   ],
+   "chosen": "Scourge of Geier Reach"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 3,
+   "available": [
+    "Ashmouth Hound",
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Avacyn's Pilgrim",
+    "Vampire Interloper",
+    "Curse of the Pierced Heart",
+    "Urgent Exorcism",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Skaab Goliath",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Ashmouth Hound"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 3,
+   "available": [
+    "Frightful Delusion",
+    "Ashmouth Hound",
+    "Dream Twist",
+    "Avacyn's Pilgrim",
+    "Prey Upon",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Ghoulraiser",
+    "Memory's Journey",
+    "Morkrut Banshee",
+    "Back from the Brink",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Morkrut Banshee"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 4,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Altar's Reap",
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Village Bell-Ringer",
+    "Caravan Vigil",
+    "Dissipate",
+    "Wreath of Geists",
+    "Endless Ranks of the Dead",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Village Bell-Ringer"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 4,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Night Terrors",
+    "Harvest Pyre",
+    "Naturalize",
+    "Urgent Exorcism",
+    "Vampire Interloper",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Skirsdag Cultist",
+    "Sulfur Falls"
+   ],
+   "chosen": "Harvest Pyre"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 4,
+   "available": [
+    "Elder Cathar",
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Spectral Flight",
+    "Rotting Fensnake",
+    "Dissipate",
+    "Butcher's Cleaver",
+    "Make a Wish"
+   ],
+   "chosen": "Spectral Flight"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 4,
+   "available": [
+    "Curse of Oblivion",
+    "Ambush Viper",
+    "Spare from Evil",
+    "Curse of the Pierced Heart",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Ambush Viper"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 4,
+   "available": [
+    "Kessig Wolf",
+    "Wooden Stake",
+    "Festerhide Boar",
+    "Ghoulcaller's Bell",
+    "Abbey Griffin",
+    "Brain Weevil",
+    "Shimmering Grotto",
+    "Sharpened Pitchfork",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang",
+    "Trepanation Blade"
+   ],
+   "chosen": "Abbey Griffin"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 4,
+   "available": [
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Avacyn's Pilgrim",
+    "Vampire Interloper",
+    "Curse of the Pierced Heart",
+    "Urgent Exorcism",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Skaab Goliath",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Vampire Interloper"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 4,
+   "available": [
+    "Frightful Delusion",
+    "Ashmouth Hound",
+    "Dream Twist",
+    "Avacyn's Pilgrim",
+    "Prey Upon",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Ghoulraiser",
+    "Memory's Journey",
+    "Back from the Brink",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Ashmouth Hound"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 4,
+   "available": [
+    "Kessig Wolf",
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Corpse Lunge",
+    "Think Twice",
+    "Pitchburn Devils",
+    "Village Bell-Ringer",
+    "Bitterheart Witch",
+    "Rally the Peasants",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Corpse Lunge"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 5,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Night Terrors",
+    "Naturalize",
+    "Urgent Exorcism",
+    "Vampire Interloper",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Skirsdag Cultist",
+    "Sulfur Falls"
+   ],
+   "chosen": "Urgent Exorcism"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 5,
+   "available": [
+    "Elder Cathar",
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Rotting Fensnake",
+    "Dissipate",
+    "Butcher's Cleaver",
+    "Make a Wish"
+   ],
+   "chosen": "Rotting Fensnake"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 5,
+   "available": [
+    "Curse of Oblivion",
+    "Spare from Evil",
+    "Curse of the Pierced Heart",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Spare from Evil"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 5,
+   "available": [
+    "Kessig Wolf",
+    "Wooden Stake",
+    "Festerhide Boar",
+    "Ghoulcaller's Bell",
+    "Brain Weevil",
+    "Shimmering Grotto",
+    "Sharpened Pitchfork",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang",
+    "Trepanation Blade"
+   ],
+   "chosen": "Festerhide Boar"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 5,
+   "available": [
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Avacyn's Pilgrim",
+    "Curse of the Pierced Heart",
+    "Urgent Exorcism",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Skaab Goliath",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Urgent Exorcism"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 5,
+   "available": [
+    "Frightful Delusion",
+    "Dream Twist",
+    "Avacyn's Pilgrim",
+    "Prey Upon",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Ghoulraiser",
+    "Memory's Journey",
+    "Back from the Brink",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Ghoulraiser"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 5,
+   "available": [
+    "Kessig Wolf",
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Think Twice",
+    "Pitchburn Devils",
+    "Village Bell-Ringer",
+    "Bitterheart Witch",
+    "Rally the Peasants",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Pitchburn Devils"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 5,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Altar's Reap",
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Caravan Vigil",
+    "Dissipate",
+    "Wreath of Geists",
+    "Endless Ranks of the Dead",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Altar's Reap"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 6,
+   "available": [
+    "Elder Cathar",
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Dissipate",
+    "Butcher's Cleaver",
+    "Make a Wish"
+   ],
+   "chosen": "Elder Cathar"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 6,
+   "available": [
+    "Curse of Oblivion",
+    "Curse of the Pierced Heart",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Hanweir Watchkeep // Bane of Hanweir"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 6,
+   "available": [
+    "Kessig Wolf",
+    "Wooden Stake",
+    "Ghoulcaller's Bell",
+    "Brain Weevil",
+    "Shimmering Grotto",
+    "Sharpened Pitchfork",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang",
+    "Trepanation Blade"
+   ],
+   "chosen": "Trepanation Blade"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 6,
+   "available": [
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Avacyn's Pilgrim",
+    "Curse of the Pierced Heart",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Skaab Goliath",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Avacyn's Pilgrim"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 6,
+   "available": [
+    "Frightful Delusion",
+    "Dream Twist",
+    "Avacyn's Pilgrim",
+    "Prey Upon",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Memory's Journey",
+    "Back from the Brink",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Prey Upon"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 6,
+   "available": [
+    "Kessig Wolf",
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Think Twice",
+    "Village Bell-Ringer",
+    "Bitterheart Witch",
+    "Rally the Peasants",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Kessig Wolf"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 6,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Caravan Vigil",
+    "Dissipate",
+    "Wreath of Geists",
+    "Endless Ranks of the Dead",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Dissipate"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 6,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Night Terrors",
+    "Naturalize",
+    "Vampire Interloper",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Skirsdag Cultist",
+    "Sulfur Falls"
+   ],
+   "chosen": "Vampire Interloper"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 7,
+   "available": [
+    "Curse of Oblivion",
+    "Curse of the Pierced Heart",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning"
+   ],
+   "chosen": "Spidery Grasp"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 7,
+   "available": [
+    "Kessig Wolf",
+    "Wooden Stake",
+    "Ghoulcaller's Bell",
+    "Brain Weevil",
+    "Shimmering Grotto",
+    "Sharpened Pitchfork",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Kessig Wolf"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 7,
+   "available": [
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Curse of the Pierced Heart",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Skaab Goliath",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Skaab Goliath"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 7,
+   "available": [
+    "Frightful Delusion",
+    "Dream Twist",
+    "Avacyn's Pilgrim",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Memory's Journey",
+    "Back from the Brink",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Avacyn's Pilgrim"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 7,
+   "available": [
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Think Twice",
+    "Village Bell-Ringer",
+    "Bitterheart Witch",
+    "Rally the Peasants",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Rally the Peasants"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 7,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Caravan Vigil",
+    "Wreath of Geists",
+    "Endless Ranks of the Dead",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Endless Ranks of the Dead"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 7,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Night Terrors",
+    "Naturalize",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Skirsdag Cultist",
+    "Sulfur Falls"
+   ],
+   "chosen": "Skirsdag Cultist"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 7,
+   "available": [
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Dissipate",
+    "Butcher's Cleaver",
+    "Make a Wish"
+   ],
+   "chosen": "Butcher's Cleaver"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 8,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Bell",
+    "Brain Weevil",
+    "Shimmering Grotto",
+    "Sharpened Pitchfork",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Sharpened Pitchfork"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 8,
+   "available": [
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Curse of the Pierced Heart",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Curse of the Pierced Heart"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 8,
+   "available": [
+    "Frightful Delusion",
+    "Dream Twist",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Memory's Journey",
+    "Back from the Brink",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Back from the Brink"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 8,
+   "available": [
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Think Twice",
+    "Village Bell-Ringer",
+    "Bitterheart Witch",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Village Bell-Ringer"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 8,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Caravan Vigil",
+    "Wreath of Geists",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Grizzled Outcasts // Krallenhorde Wantons"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 8,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Night Terrors",
+    "Naturalize",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Sulfur Falls"
+   ],
+   "chosen": "Night Terrors"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 8,
+   "available": [
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Dissipate",
+    "Make a Wish"
+   ],
+   "chosen": "Dissipate"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 8,
+   "available": [
+    "Curse of Oblivion",
+    "Curse of the Pierced Heart",
+    "Manor Skeleton",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning"
+   ],
+   "chosen": "Manor Skeleton"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 9,
+   "available": [
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Manor Skeleton",
+    "Spidery Grasp",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Spidery Grasp"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 9,
+   "available": [
+    "Frightful Delusion",
+    "Dream Twist",
+    "Brain Weevil",
+    "Rotting Fensnake",
+    "Memory's Journey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Rotting Fensnake"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 9,
+   "available": [
+    "Silverchase Fox",
+    "Unruly Mob",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Silverchase Fox"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 9,
+   "available": [
+    "Kindercatch",
+    "Feral Ridgewolf",
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Caravan Vigil",
+    "Wreath of Geists"
+   ],
+   "chosen": "Kindercatch"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 9,
+   "available": [
+    "Doomed Traveler",
+    "Selfless Cathar",
+    "Naturalize",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Sulfur Falls"
+   ],
+   "chosen": "Doomed Traveler"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 9,
+   "available": [
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Thraben Purebloods",
+    "Furor of the Bitten",
+    "Make a Wish"
+   ],
+   "chosen": "Thraben Purebloods"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 9,
+   "available": [
+    "Curse of Oblivion",
+    "Curse of the Pierced Heart",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning"
+   ],
+   "chosen": "Curse of the Pierced Heart"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 9,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Bell",
+    "Brain Weevil",
+    "Shimmering Grotto",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Brain Weevil"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 10,
+   "available": [
+    "Frightful Delusion",
+    "Dream Twist",
+    "Brain Weevil",
+    "Memory's Journey",
+    "Grizzled Outcasts // Krallenhorde Wantons"
+   ],
+   "chosen": "Grizzled Outcasts // Krallenhorde Wantons"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 10,
+   "available": [
+    "Unruly Mob",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Stony Silence",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Village Ironsmith // Ironfang"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 10,
+   "available": [
+    "Feral Ridgewolf",
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Caravan Vigil",
+    "Wreath of Geists"
+   ],
+   "chosen": "Feral Ridgewolf"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 10,
+   "available": [
+    "Selfless Cathar",
+    "Naturalize",
+    "Hamlet Captain",
+    "Bramblecrush",
+    "Sulfur Falls"
+   ],
+   "chosen": "Bramblecrush"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 10,
+   "available": [
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Furor of the Bitten",
+    "Make a Wish"
+   ],
+   "chosen": "Furor of the Bitten"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 10,
+   "available": [
+    "Curse of Oblivion",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene",
+    "Heartless Summoning"
+   ],
+   "chosen": "Heartless Summoning"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 10,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Bell",
+    "Shimmering Grotto",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Village Ironsmith // Ironfang"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 10,
+   "available": [
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Manor Skeleton",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Manor Skeleton"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 11,
+   "available": [
+    "Unruly Mob",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Stony Silence"
+   ],
+   "chosen": "Unruly Mob"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 11,
+   "available": [
+    "Gruesome Deformity",
+    "Nightbird's Clutches",
+    "Caravan Vigil",
+    "Wreath of Geists"
+   ],
+   "chosen": "Nightbird's Clutches"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 11,
+   "available": [
+    "Selfless Cathar",
+    "Naturalize",
+    "Hamlet Captain",
+    "Sulfur Falls"
+   ],
+   "chosen": "Selfless Cathar"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 11,
+   "available": [
+    "Grave Bramble",
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Make a Wish"
+   ],
+   "chosen": "Grave Bramble"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 11,
+   "available": [
+    "Curse of Oblivion",
+    "Runic Repetition",
+    "Hamlet Captain",
+    "Paraselene"
+   ],
+   "chosen": "Hamlet Captain"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 11,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Bell",
+    "Shimmering Grotto",
+    "Inquisitor's Flail"
+   ],
+   "chosen": "Inquisitor's Flail"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 11,
+   "available": [
+    "Woodland Sleuth",
+    "Forbidden Alchemy",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Forbidden Alchemy"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 11,
+   "available": [
+    "Frightful Delusion",
+    "Dream Twist",
+    "Brain Weevil",
+    "Memory's Journey"
+   ],
+   "chosen": "Brain Weevil"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 12,
+   "available": [
+    "Gruesome Deformity",
+    "Caravan Vigil",
+    "Wreath of Geists"
+   ],
+   "chosen": "Caravan Vigil"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 12,
+   "available": [
+    "Naturalize",
+    "Hamlet Captain",
+    "Sulfur Falls"
+   ],
+   "chosen": "Hamlet Captain"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 12,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Frightful Delusion",
+    "Make a Wish"
+   ],
+   "chosen": "Frightful Delusion"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 12,
+   "available": [
+    "Curse of Oblivion",
+    "Runic Repetition",
+    "Paraselene"
+   ],
+   "chosen": "Paraselene"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 12,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Bell",
+    "Shimmering Grotto"
+   ],
+   "chosen": "Wooden Stake"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 12,
+   "available": [
+    "Woodland Sleuth",
+    "Burning Vengeance",
+    "Runechanter's Pike"
+   ],
+   "chosen": "Runechanter's Pike"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 12,
+   "available": [
+    "Frightful Delusion",
+    "Dream Twist",
+    "Memory's Journey"
+   ],
+   "chosen": "Frightful Delusion"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 12,
+   "available": [
+    "Think Twice",
+    "Bitterheart Witch",
+    "Stony Silence"
+   ],
+   "chosen": "Bitterheart Witch"
+  },
+  {
+   "seat": 0,
+   "pack": 2,
+   "pick": 13,
+   "available": [
+    "Naturalize",
+    "Sulfur Falls"
+   ],
+   "chosen": "Naturalize"
+  },
+  {
+   "seat": 1,
+   "pack": 2,
+   "pick": 13,
+   "available": [
+    "Bloodcrazed Neonate",
+    "Make a Wish"
+   ],
+   "chosen": "Bloodcrazed Neonate"
+  },
+  {
+   "seat": 2,
+   "pack": 2,
+   "pick": 13,
+   "available": [
+    "Curse of Oblivion",
+    "Runic Repetition"
+   ],
+   "chosen": "Runic Repetition"
+  },
+  {
+   "seat": 3,
+   "pack": 2,
+   "pick": 13,
+   "available": [
+    "Ghoulcaller's Bell",
+    "Shimmering Grotto"
+   ],
+   "chosen": "Shimmering Grotto"
+  },
+  {
+   "seat": 4,
+   "pack": 2,
+   "pick": 13,
+   "available": [
+    "Woodland Sleuth",
+    "Burning Vengeance"
+   ],
+   "chosen": "Woodland Sleuth"
+  },
+  {
+   "seat": 5,
+   "pack": 2,
+   "pick": 13,
+   "available": [
+    "Dream Twist",
+    "Memory's Journey"
+   ],
+   "chosen": "Memory's Journey"
+  },
+  {
+   "seat": 6,
+   "pack": 2,
+   "pick": 13,
+   "available": [
+    "Think Twice",
+    "Stony Silence"
+   ],
+   "chosen": "Think Twice"
+  },
+  {
+   "seat": 7,
+   "pack": 2,
+   "pick": 13,
+   "available": [
+    "Gruesome Deformity",
+    "Wreath of Geists"
+   ],
+   "chosen": "Gruesome Deformity"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 1,
+   "available": [
+    "Grave Bramble",
+    "Avacynian Priest",
+    "Maw of the Mire",
+    "Typhoid Rats",
+    "Harvest Pyre",
+    "Mulch",
+    "Smite the Monstrous",
+    "Armored Skaab",
+    "Trepanation Blade",
+    "Diregraf Ghoul",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Cloistered Youth // Unholy Fiend",
+    "Ghost Quarter"
+   ],
+   "chosen": "Smite the Monstrous"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 1,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Darkthicket Wolf",
+    "Fortress Crab",
+    "Markov Patrician",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Stitched Drake",
+    "Curse of the Pierced Heart",
+    "Diregraf Ghoul",
+    "Ghost Quarter",
+    "Invisible Stalker",
+    "Mentor of the Meek",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Diregraf Ghoul"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 1,
+   "available": [
+    "Kindercatch",
+    "Crossway Vampire",
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Bonds of Faith",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Walking Corpse",
+    "Smite the Monstrous",
+    "Into the Maw of Hell",
+    "Lumberknot",
+    "Full Moon's Rise",
+    "Hinterland Harbor",
+    "Screeching Bat // Stalking Vampire"
+   ],
+   "chosen": "Smite the Monstrous"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 1,
+   "available": [
+    "Forbidden Alchemy",
+    "Elder Cathar",
+    "Corpse Lunge",
+    "Ancient Grudge",
+    "Selhoff Occultist",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Markov Patrician",
+    "Rolling Temblor",
+    "Slayer of the Wicked",
+    "Invisible Stalker",
+    "Splinterfright",
+    "Cloistered Youth // Unholy Fiend"
+   ],
+   "chosen": "Slayer of the Wicked"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 1,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Avacynian Priest",
+    "Moon Heron",
+    "Night Terrors",
+    "Abbey Griffin",
+    "Prey Upon",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Fiend Hunter",
+    "Gallows Warden",
+    "Devil's Play",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Fiend Hunter"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 1,
+   "available": [
+    "Crossway Vampire",
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Moon Heron",
+    "Avacyn's Pilgrim",
+    "Ghoulraiser",
+    "Chapel Geist",
+    "Silent Departure",
+    "Night Revelers",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Rally the Peasants",
+    "Moldgraf Monstrosity",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Crossway Vampire"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 1,
+   "available": [
+    "Feral Ridgewolf",
+    "Selfless Cathar",
+    "Curse of Oblivion",
+    "Victim of Night",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Orchard Spirit",
+    "Think Twice",
+    "Ranger's Guile",
+    "Mausoleum Guard",
+    "Intangible Virtue",
+    "Skirsdag Cultist",
+    "Moorland Haunt",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Victim of Night"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 1,
+   "available": [
+    "Skeletal Grimace",
+    "Festerhide Boar",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Selhoff Occultist",
+    "Brimstone Volley",
+    "Manor Skeleton",
+    "Stitched Drake",
+    "Inquisitor's Flail",
+    "Midnight Haunting",
+    "Battleground Geist",
+    "Angel of Flight Alabaster",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Angel of Flight Alabaster"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 2,
+   "available": [
+    "Skeletal Grimace",
+    "Festerhide Boar",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Selhoff Occultist",
+    "Brimstone Volley",
+    "Manor Skeleton",
+    "Stitched Drake",
+    "Inquisitor's Flail",
+    "Midnight Haunting",
+    "Battleground Geist",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Midnight Haunting"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 2,
+   "available": [
+    "Grave Bramble",
+    "Avacynian Priest",
+    "Maw of the Mire",
+    "Typhoid Rats",
+    "Harvest Pyre",
+    "Mulch",
+    "Armored Skaab",
+    "Trepanation Blade",
+    "Diregraf Ghoul",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Cloistered Youth // Unholy Fiend",
+    "Ghost Quarter"
+   ],
+   "chosen": "Harvest Pyre"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 2,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Darkthicket Wolf",
+    "Fortress Crab",
+    "Markov Patrician",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Stitched Drake",
+    "Curse of the Pierced Heart",
+    "Ghost Quarter",
+    "Invisible Stalker",
+    "Mentor of the Meek",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Stitched Drake"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 2,
+   "available": [
+    "Kindercatch",
+    "Crossway Vampire",
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Bonds of Faith",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Walking Corpse",
+    "Into the Maw of Hell",
+    "Lumberknot",
+    "Full Moon's Rise",
+    "Hinterland Harbor",
+    "Screeching Bat // Stalking Vampire"
+   ],
+   "chosen": "Lumberknot"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 2,
+   "available": [
+    "Forbidden Alchemy",
+    "Elder Cathar",
+    "Corpse Lunge",
+    "Ancient Grudge",
+    "Selhoff Occultist",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Markov Patrician",
+    "Rolling Temblor",
+    "Invisible Stalker",
+    "Splinterfright",
+    "Cloistered Youth // Unholy Fiend"
+   ],
+   "chosen": "Invisible Stalker"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 2,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Avacynian Priest",
+    "Moon Heron",
+    "Night Terrors",
+    "Abbey Griffin",
+    "Prey Upon",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Gallows Warden",
+    "Devil's Play",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Devil's Play"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 2,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Moon Heron",
+    "Avacyn's Pilgrim",
+    "Ghoulraiser",
+    "Chapel Geist",
+    "Silent Departure",
+    "Night Revelers",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Rally the Peasants",
+    "Moldgraf Monstrosity",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Moon Heron"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 2,
+   "available": [
+    "Feral Ridgewolf",
+    "Selfless Cathar",
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Orchard Spirit",
+    "Think Twice",
+    "Ranger's Guile",
+    "Mausoleum Guard",
+    "Intangible Virtue",
+    "Skirsdag Cultist",
+    "Moorland Haunt",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Mausoleum Guard"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 3,
+   "available": [
+    "Feral Ridgewolf",
+    "Selfless Cathar",
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Orchard Spirit",
+    "Think Twice",
+    "Ranger's Guile",
+    "Intangible Virtue",
+    "Skirsdag Cultist",
+    "Moorland Haunt",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Orchard Spirit"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 3,
+   "available": [
+    "Skeletal Grimace",
+    "Festerhide Boar",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Selhoff Occultist",
+    "Brimstone Volley",
+    "Manor Skeleton",
+    "Stitched Drake",
+    "Inquisitor's Flail",
+    "Battleground Geist",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Brimstone Volley"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 3,
+   "available": [
+    "Grave Bramble",
+    "Avacynian Priest",
+    "Maw of the Mire",
+    "Typhoid Rats",
+    "Mulch",
+    "Armored Skaab",
+    "Trepanation Blade",
+    "Diregraf Ghoul",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Cloistered Youth // Unholy Fiend",
+    "Ghost Quarter"
+   ],
+   "chosen": "Avacynian Priest"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 3,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Darkthicket Wolf",
+    "Fortress Crab",
+    "Markov Patrician",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Curse of the Pierced Heart",
+    "Ghost Quarter",
+    "Invisible Stalker",
+    "Mentor of the Meek",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Darkthicket Wolf"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 3,
+   "available": [
+    "Kindercatch",
+    "Crossway Vampire",
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Bonds of Faith",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Walking Corpse",
+    "Into the Maw of Hell",
+    "Full Moon's Rise",
+    "Hinterland Harbor",
+    "Screeching Bat // Stalking Vampire"
+   ],
+   "chosen": "Bonds of Faith"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 3,
+   "available": [
+    "Forbidden Alchemy",
+    "Elder Cathar",
+    "Corpse Lunge",
+    "Ancient Grudge",
+    "Selhoff Occultist",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Markov Patrician",
+    "Rolling Temblor",
+    "Splinterfright",
+    "Cloistered Youth // Unholy Fiend"
+   ],
+   "chosen": "Corpse Lunge"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 3,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Avacynian Priest",
+    "Moon Heron",
+    "Night Terrors",
+    "Abbey Griffin",
+    "Prey Upon",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Gallows Warden",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Moon Heron"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 3,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Avacyn's Pilgrim",
+    "Ghoulraiser",
+    "Chapel Geist",
+    "Silent Departure",
+    "Night Revelers",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Rally the Peasants",
+    "Moldgraf Monstrosity",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Chapel Geist"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 4,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Avacyn's Pilgrim",
+    "Ghoulraiser",
+    "Silent Departure",
+    "Night Revelers",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Rally the Peasants",
+    "Moldgraf Monstrosity",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Rally the Peasants"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 4,
+   "available": [
+    "Feral Ridgewolf",
+    "Selfless Cathar",
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Think Twice",
+    "Ranger's Guile",
+    "Intangible Virtue",
+    "Skirsdag Cultist",
+    "Moorland Haunt",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Skirsdag Cultist"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 4,
+   "available": [
+    "Skeletal Grimace",
+    "Festerhide Boar",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Selhoff Occultist",
+    "Manor Skeleton",
+    "Stitched Drake",
+    "Inquisitor's Flail",
+    "Battleground Geist",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Stitched Drake"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 4,
+   "available": [
+    "Grave Bramble",
+    "Maw of the Mire",
+    "Typhoid Rats",
+    "Mulch",
+    "Armored Skaab",
+    "Trepanation Blade",
+    "Diregraf Ghoul",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Cloistered Youth // Unholy Fiend",
+    "Ghost Quarter"
+   ],
+   "chosen": "Cloistered Youth // Unholy Fiend"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 4,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Fortress Crab",
+    "Markov Patrician",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Curse of the Pierced Heart",
+    "Ghost Quarter",
+    "Invisible Stalker",
+    "Mentor of the Meek",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Mentor of the Meek"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 4,
+   "available": [
+    "Kindercatch",
+    "Crossway Vampire",
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Walking Corpse",
+    "Into the Maw of Hell",
+    "Full Moon's Rise",
+    "Hinterland Harbor",
+    "Screeching Bat // Stalking Vampire"
+   ],
+   "chosen": "Into the Maw of Hell"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 4,
+   "available": [
+    "Forbidden Alchemy",
+    "Elder Cathar",
+    "Ancient Grudge",
+    "Selhoff Occultist",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Markov Patrician",
+    "Rolling Temblor",
+    "Splinterfright",
+    "Cloistered Youth // Unholy Fiend"
+   ],
+   "chosen": "Rolling Temblor"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 4,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Avacynian Priest",
+    "Night Terrors",
+    "Abbey Griffin",
+    "Prey Upon",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Gallows Warden",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Abbey Griffin"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 5,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Avacynian Priest",
+    "Night Terrors",
+    "Prey Upon",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Gallows Warden",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Gallows Warden"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 5,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Avacyn's Pilgrim",
+    "Ghoulraiser",
+    "Silent Departure",
+    "Night Revelers",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Moldgraf Monstrosity",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Night Revelers"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 5,
+   "available": [
+    "Feral Ridgewolf",
+    "Selfless Cathar",
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Think Twice",
+    "Ranger's Guile",
+    "Intangible Virtue",
+    "Moorland Haunt",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Moorland Haunt"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 5,
+   "available": [
+    "Skeletal Grimace",
+    "Festerhide Boar",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Selhoff Occultist",
+    "Manor Skeleton",
+    "Inquisitor's Flail",
+    "Battleground Geist",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Festerhide Boar"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 5,
+   "available": [
+    "Grave Bramble",
+    "Maw of the Mire",
+    "Typhoid Rats",
+    "Mulch",
+    "Armored Skaab",
+    "Trepanation Blade",
+    "Diregraf Ghoul",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Ghost Quarter"
+   ],
+   "chosen": "Typhoid Rats"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 5,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Fortress Crab",
+    "Markov Patrician",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Curse of the Pierced Heart",
+    "Ghost Quarter",
+    "Invisible Stalker",
+    "Hanweir Watchkeep // Bane of Hanweir"
+   ],
+   "chosen": "Hanweir Watchkeep // Bane of Hanweir"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 5,
+   "available": [
+    "Kindercatch",
+    "Crossway Vampire",
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Walking Corpse",
+    "Full Moon's Rise",
+    "Hinterland Harbor",
+    "Screeching Bat // Stalking Vampire"
+   ],
+   "chosen": "Crossway Vampire"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 5,
+   "available": [
+    "Forbidden Alchemy",
+    "Elder Cathar",
+    "Ancient Grudge",
+    "Selhoff Occultist",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Markov Patrician",
+    "Splinterfright",
+    "Cloistered Youth // Unholy Fiend"
+   ],
+   "chosen": "Cloistered Youth // Unholy Fiend"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 6,
+   "available": [
+    "Forbidden Alchemy",
+    "Elder Cathar",
+    "Ancient Grudge",
+    "Selhoff Occultist",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Markov Patrician",
+    "Splinterfright"
+   ],
+   "chosen": "Elder Cathar"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 6,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Avacynian Priest",
+    "Night Terrors",
+    "Prey Upon",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Night Terrors"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 6,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Avacyn's Pilgrim",
+    "Ghoulraiser",
+    "Silent Departure",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Moldgraf Monstrosity",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Silent Departure"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 6,
+   "available": [
+    "Feral Ridgewolf",
+    "Selfless Cathar",
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Think Twice",
+    "Ranger's Guile",
+    "Intangible Virtue",
+    "Thraben Sentry // Thraben Militia"
+   ],
+   "chosen": "Thraben Sentry // Thraben Militia"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 6,
+   "available": [
+    "Skeletal Grimace",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Selhoff Occultist",
+    "Manor Skeleton",
+    "Inquisitor's Flail",
+    "Battleground Geist",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Battleground Geist"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 6,
+   "available": [
+    "Grave Bramble",
+    "Maw of the Mire",
+    "Mulch",
+    "Armored Skaab",
+    "Trepanation Blade",
+    "Diregraf Ghoul",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Ghost Quarter"
+   ],
+   "chosen": "Diregraf Ghoul"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 6,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Fortress Crab",
+    "Markov Patrician",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Curse of the Pierced Heart",
+    "Ghost Quarter",
+    "Invisible Stalker"
+   ],
+   "chosen": "Invisible Stalker"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 6,
+   "available": [
+    "Kindercatch",
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Walking Corpse",
+    "Full Moon's Rise",
+    "Hinterland Harbor",
+    "Screeching Bat // Stalking Vampire"
+   ],
+   "chosen": "Screeching Bat // Stalking Vampire"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 7,
+   "available": [
+    "Kindercatch",
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Walking Corpse",
+    "Full Moon's Rise",
+    "Hinterland Harbor"
+   ],
+   "chosen": "Kindercatch"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 7,
+   "available": [
+    "Forbidden Alchemy",
+    "Ancient Grudge",
+    "Selhoff Occultist",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Markov Patrician",
+    "Splinterfright"
+   ],
+   "chosen": "Markov Patrician"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 7,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Avacynian Priest",
+    "Prey Upon",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Avacynian Priest"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 7,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Avacyn's Pilgrim",
+    "Ghoulraiser",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Moldgraf Monstrosity",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Moldgraf Monstrosity"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 7,
+   "available": [
+    "Feral Ridgewolf",
+    "Selfless Cathar",
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Think Twice",
+    "Ranger's Guile",
+    "Intangible Virtue"
+   ],
+   "chosen": "Selfless Cathar"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 7,
+   "available": [
+    "Skeletal Grimace",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Selhoff Occultist",
+    "Manor Skeleton",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Manor Skeleton"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 7,
+   "available": [
+    "Grave Bramble",
+    "Maw of the Mire",
+    "Mulch",
+    "Armored Skaab",
+    "Trepanation Blade",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Ghost Quarter"
+   ],
+   "chosen": "Armored Skaab"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 7,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Fortress Crab",
+    "Markov Patrician",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Curse of the Pierced Heart",
+    "Ghost Quarter"
+   ],
+   "chosen": "Markov Patrician"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 8,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Fortress Crab",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Curse of the Pierced Heart",
+    "Ghost Quarter"
+   ],
+   "chosen": "Ghost Quarter"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 8,
+   "available": [
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Walking Corpse",
+    "Full Moon's Rise",
+    "Hinterland Harbor"
+   ],
+   "chosen": "Walking Corpse"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 8,
+   "available": [
+    "Forbidden Alchemy",
+    "Ancient Grudge",
+    "Selhoff Occultist",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Splinterfright"
+   ],
+   "chosen": "Selhoff Occultist"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 8,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Prey Upon",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Prey Upon"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 8,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Avacyn's Pilgrim",
+    "Ghoulraiser",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Avacyn's Pilgrim"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 8,
+   "available": [
+    "Feral Ridgewolf",
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Think Twice",
+    "Ranger's Guile",
+    "Intangible Virtue"
+   ],
+   "chosen": "Feral Ridgewolf"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 8,
+   "available": [
+    "Skeletal Grimace",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Selhoff Occultist",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Selhoff Occultist"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 8,
+   "available": [
+    "Grave Bramble",
+    "Maw of the Mire",
+    "Mulch",
+    "Trepanation Blade",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Ghost Quarter"
+   ],
+   "chosen": "Trepanation Blade"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 9,
+   "available": [
+    "Grave Bramble",
+    "Maw of the Mire",
+    "Mulch",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Ghost Quarter"
+   ],
+   "chosen": "Grave Bramble"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 9,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Fortress Crab",
+    "Stitcher's Apprentice",
+    "Mulch",
+    "Curse of the Pierced Heart"
+   ],
+   "chosen": "Curse of the Pierced Heart"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 9,
+   "available": [
+    "Lost in the Mist",
+    "Traveler's Amulet",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Full Moon's Rise",
+    "Hinterland Harbor"
+   ],
+   "chosen": "Lost in the Mist"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 9,
+   "available": [
+    "Forbidden Alchemy",
+    "Ancient Grudge",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow",
+    "Splinterfright"
+   ],
+   "chosen": "Splinterfright"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 9,
+   "available": [
+    "Somberwald Spider",
+    "Hysterical Blindness",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Somberwald Spider"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 9,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Ghoulraiser",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Ghoulraiser"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 9,
+   "available": [
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Think Twice",
+    "Ranger's Guile",
+    "Intangible Virtue"
+   ],
+   "chosen": "Think Twice"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 9,
+   "available": [
+    "Skeletal Grimace",
+    "Gruesome Deformity",
+    "Thraben Purebloods",
+    "Spidery Grasp",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Thraben Purebloods"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 10,
+   "available": [
+    "Skeletal Grimace",
+    "Gruesome Deformity",
+    "Spidery Grasp",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Spidery Grasp"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 10,
+   "available": [
+    "Maw of the Mire",
+    "Mulch",
+    "Full Moon's Rise",
+    "Clifftop Retreat",
+    "Ghost Quarter"
+   ],
+   "chosen": "Clifftop Retreat"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 10,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Fortress Crab",
+    "Stitcher's Apprentice",
+    "Mulch"
+   ],
+   "chosen": "Fortress Crab"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 10,
+   "available": [
+    "Traveler's Amulet",
+    "Shimmering Grotto",
+    "Moonmist",
+    "Full Moon's Rise",
+    "Hinterland Harbor"
+   ],
+   "chosen": "Moonmist"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 10,
+   "available": [
+    "Forbidden Alchemy",
+    "Ancient Grudge",
+    "Traitorous Blood",
+    "Moonmist",
+    "One-Eyed Scarecrow"
+   ],
+   "chosen": "One-Eyed Scarecrow"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 10,
+   "available": [
+    "Hysterical Blindness",
+    "Infernal Plunge",
+    "Think Twice",
+    "Bitterheart Witch",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Bitterheart Witch"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 10,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Village Ironsmith // Ironfang"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 10,
+   "available": [
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Thraben Purebloods",
+    "Ranger's Guile",
+    "Intangible Virtue"
+   ],
+   "chosen": "Thraben Purebloods"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 11,
+   "available": [
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Ranger's Guile",
+    "Intangible Virtue"
+   ],
+   "chosen": "Ranger's Guile"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 11,
+   "available": [
+    "Skeletal Grimace",
+    "Gruesome Deformity",
+    "Inquisitor's Flail",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Village Ironsmith // Ironfang"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 11,
+   "available": [
+    "Maw of the Mire",
+    "Mulch",
+    "Full Moon's Rise",
+    "Ghost Quarter"
+   ],
+   "chosen": "Maw of the Mire"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 11,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Stitcher's Apprentice",
+    "Mulch"
+   ],
+   "chosen": "Mulch"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 11,
+   "available": [
+    "Traveler's Amulet",
+    "Shimmering Grotto",
+    "Full Moon's Rise",
+    "Hinterland Harbor"
+   ],
+   "chosen": "Shimmering Grotto"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 11,
+   "available": [
+    "Forbidden Alchemy",
+    "Ancient Grudge",
+    "Traitorous Blood",
+    "Moonmist"
+   ],
+   "chosen": "Traitorous Blood"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 11,
+   "available": [
+    "Hysterical Blindness",
+    "Infernal Plunge",
+    "Think Twice",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Hysterical Blindness"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 11,
+   "available": [
+    "Wooden Stake",
+    "Ghoulcaller's Chant",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm"
+   ],
+   "chosen": "Ghoulcaller's Chant"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 12,
+   "available": [
+    "Wooden Stake",
+    "Sharpened Pitchfork",
+    "Boneyard Wurm"
+   ],
+   "chosen": "Boneyard Wurm"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 12,
+   "available": [
+    "Curse of Oblivion",
+    "Ancient Grudge",
+    "Intangible Virtue"
+   ],
+   "chosen": "Ancient Grudge"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 12,
+   "available": [
+    "Skeletal Grimace",
+    "Gruesome Deformity",
+    "Inquisitor's Flail"
+   ],
+   "chosen": "Inquisitor's Flail"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 12,
+   "available": [
+    "Mulch",
+    "Full Moon's Rise",
+    "Ghost Quarter"
+   ],
+   "chosen": "Mulch"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 12,
+   "available": [
+    "Cobbled Wings",
+    "Skeletal Grimace",
+    "Stitcher's Apprentice"
+   ],
+   "chosen": "Cobbled Wings"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 12,
+   "available": [
+    "Traveler's Amulet",
+    "Full Moon's Rise",
+    "Hinterland Harbor"
+   ],
+   "chosen": "Traveler's Amulet"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 12,
+   "available": [
+    "Forbidden Alchemy",
+    "Ancient Grudge",
+    "Moonmist"
+   ],
+   "chosen": "Forbidden Alchemy"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 12,
+   "available": [
+    "Infernal Plunge",
+    "Think Twice",
+    "Village Ironsmith // Ironfang"
+   ],
+   "chosen": "Village Ironsmith // Ironfang"
+  },
+  {
+   "seat": 0,
+   "pack": 3,
+   "pick": 13,
+   "available": [
+    "Infernal Plunge",
+    "Think Twice"
+   ],
+   "chosen": "Think Twice"
+  },
+  {
+   "seat": 1,
+   "pack": 3,
+   "pick": 13,
+   "available": [
+    "Wooden Stake",
+    "Sharpened Pitchfork"
+   ],
+   "chosen": "Sharpened Pitchfork"
+  },
+  {
+   "seat": 2,
+   "pack": 3,
+   "pick": 13,
+   "available": [
+    "Curse of Oblivion",
+    "Intangible Virtue"
+   ],
+   "chosen": "Intangible Virtue"
+  },
+  {
+   "seat": 3,
+   "pack": 3,
+   "pick": 13,
+   "available": [
+    "Skeletal Grimace",
+    "Gruesome Deformity"
+   ],
+   "chosen": "Skeletal Grimace"
+  },
+  {
+   "seat": 4,
+   "pack": 3,
+   "pick": 13,
+   "available": [
+    "Full Moon's Rise",
+    "Ghost Quarter"
+   ],
+   "chosen": "Ghost Quarter"
+  },
+  {
+   "seat": 5,
+   "pack": 3,
+   "pick": 13,
+   "available": [
+    "Skeletal Grimace",
+    "Stitcher's Apprentice"
+   ],
+   "chosen": "Skeletal Grimace"
+  },
+  {
+   "seat": 6,
+   "pack": 3,
+   "pick": 13,
+   "available": [
+    "Full Moon's Rise",
+    "Hinterland Harbor"
+   ],
+   "chosen": "Hinterland Harbor"
+  },
+  {
+   "seat": 7,
+   "pack": 3,
+   "pick": 13,
+   "available": [
+    "Ancient Grudge",
+    "Moonmist"
+   ],
+   "chosen": "Ancient Grudge"
+  }
+ ],
+ "usage": [
+  "=== Token Usage ===",
+  "  Draft:  374 calls, 748 in / 174342 out / 7554826 cache_read / 1176800 cache_write, n/a (plan quota; $0.3099 at API rates)",
+  "  Games:  2130 calls, 4260 in / 928178 out / 16779808 cache_read / 3843515 cache_write, n/a (plan quota; $1.1128 at API rates)",
+  "",
+  "  claude-code:claude-haiku-5-5: 2504 calls, 5008in/1102520out/24334634cached/5020315written = n/a (plan quota; $1.4226 at API rates)",
+  "  ---",
+  "  Total: 2504 calls, n/a (plan quota)"
+ ],
+ "health": {
+  "reasks": 19,
+  "unreadable": 0,
+  "panics": 0,
+  "harness_chose": 0,
+  "game_calls": 2130,
+  "out": 928178,
+  "thinking": 718550,
+  "cache_read": 16779808,
+  "cache_write": 3843515,
+  "prompt_unlike": 0,
+  "reask_reasons": [
+   {
+    "who": "game",
+    "reason": "`action` is missing",
+    "count": 3,
+    "answer": "{\"ask_again\":false,\"attack\":[],\"then\":[\"Harvest Pyre\"]}",
+    "thought": "Volley the 3/2 first-strike flyer, Voiceless Spirit, now. Then Harvest Pyre X=1 on the 1/1 Spirit token to clear the air, since their flyers would deal 4 next turn, exactly my life. No attacks into their ground blockers at 4 life."
+   },
+   {
+    "who": "deck",
+    "reason": "Deck has 39 cards (need at least 40). Add more cards or basic lands.",
+    "count": 2,
+    "answer": "{\"lands\":{\"Mountain\":8,\"Swamp\":9},\"maindeck\":[0,1,1,0,1,1,0,0,0,0,0,2,1,0,0,1,0,1,0,0,0,1,1,1,1,1,0,1,1,0,0,0,0,1,2,1,1,1]}",
+    "thought": "Black-red deck: removal (Victim of Night, Devil's Play, Into the Maw, Corpse Lunge), Moan and Ghoulraiser for value, and creatures. Crossway Vampire is only one copy, and I cut Manor Skeleton to reach 23 spells.",
+    "attempt": 2
+   },
+   {
+    "who": "deck",
+    "reason": "'Crossway Vampire' appears 2 time(s) in your maindeck but you only drafted 1 copy/copies.",
+    "count": 1,
+    "answer": "{\"lands\":{\"Mountain\":8,\"Swamp\":9},\"maindeck\":[0,1,2,0,1,1,0,0,0,0,1,2,1,0,0,1,0,1,0,1,0,1,1,1,0,1,0,1,0,0,0,1,0,1,2,1,1,1]}",
+    "thought": "Black-red deck: the deepest colour is black, with red for removal and efficient creatures. I cut Feral Ridgewolf and Rage Thrower to get to 23 playables, and ran 9 Swamp and 8 Mountain for the heavier black count."
+   },
+   {
+    "who": "deck",
+    "reason": "`maindeck` has 36 counts and your pool has 35 numbered rows. Give one count per row, in the order listed (0 to cut that card).",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":8,\"Plains\":9},\"maindeck\":[1,2,0,1,0,0,1,0,0,1,1,0,0,0,0,0,0,0,2,1,0,0,0,3,0,0,0,0,0,1,1,1,1,1,1,1]}",
+    "thought": "GW fliers and answers: three flier threats (Spectral Rider, Voiceless Spirit, Gallows Warden) plus Midnight Haunting and Orchard Spirits, with Fiend Hunter, Smite, Urgent Exorcism and three Spidery Grasp as answers. White is the deeper col\u2026"
+   },
+   {
+    "who": "deck",
+    "reason": "`maindeck` has 41 counts and your pool has 36 numbered rows. Give one count per row, in the order listed (0 to cut that card).",
+    "count": 1,
+    "answer": "{\"lands\":{\"Mountain\":10,\"Swamp\":7},\"maindeck\":[0,0,2,0,0,0,0,0,0,1,0,1,0,0,1,0,1,0,0,1,0,0,0,1,0,0,1,0,1,0,1,0,0,0,2,1,0,0,0,0,0]}",
+    "thought": "Red-black aggro: 14 red and 7 black playables, with removal (Brimstone Volley, Geistflame x2, Harvest Pyre x2, Dead Weight) and the Pitchfork. The 16 creatures lean on cheap two-drops and the Juggernaut, and the sideboard holds Rig, Rollin\u2026"
+   },
+   {
+    "who": "deck",
+    "reason": "`maindeck` has 41 counts and your pool has 38 numbered rows. Give one count per row, in the order listed (0 to cut that card).",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":0,\"Island\":0,\"Mountain\":0,\"Plains\":8,\"Swamp\":9},\"maindeck\":[1,0,0,1,0,0,0,0,1,1,1,1,1,1,0,1,0,0,0,1,2,1,1,0,1,0,2,1,0,0,1,0,2,0,0,1,0,0,0,0,0]}",
+    "thought": "Black-white deck: the black creatures and removal-like cards plus the white fliers and Humans, with the red and green cards left out. I cut Altar's Reap and Butcher's Cleaver to fit 23 spells with 17 lands for 40 cards.",
+    "attempt": 2
+   },
+   {
+    "who": "deck",
+    "reason": "`maindeck` has 52 counts and your pool has 38 numbered rows. Give one count per row, in the order listed (0 to cut that card).",
+    "count": 1,
+    "answer": "{\"lands\":{\"Island\":9,\"Plains\":7},\"maindeck\":[1,2,0,2,0,1,0,0,0,1,0,1,1,0,1,0,0,0,1,0,2,0,0,0,0,1,0,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}",
+    "thought": "Blue-white fliers and tempo: Stitched Drakes, Chapel Geist, Voiceless Spirit and Lantern Spirit as threats, backed by Grasp, Silent Departure, Spectral Flight, Smite, Feeling of Dread and two Blazing Torches. Cut Curse, Cackling Counterpar\u2026"
+   },
+   {
+    "who": "sideboard",
+    "reason": "'Sharpened Pitchfork' appears 2 time(s) in your maindeck but you only drafted 1 copy/copies.",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":0,\"Island\":0,\"Mountain\":9,\"Plains\":0,\"Swamp\":8},\"maindeck\":[0,0,2,1,0,0,0,0,0,1,0,1,1,1,2,0,1,2,0,0,1,1,0,1,0,0,0,0,0,0,2,1,1,1,2,0],\"play_first\":true}",
+    "thought": "Keeping the same 23-spell red-black aggro list with 9 Mountain and 8 Swamp, since it was competitive and game 1 was lost on a single game. Playing first to press the tempo advantage against the white-green opponent's early Spectral Rider a\u2026"
+   },
+   {
+    "who": "sideboard",
+    "reason": "'Think Twice' appears 2 time(s) in your maindeck but you only drafted 1 copy/copies.",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":8,\"Plains\":9},\"maindeck\":[0,0,0,1,2,1,1,0,0,1,2,0,1,0,0,0,0,0,0,1,1,0,0,0,0,0,1,1,2,0,1,1,1,1,1],\"play_first\":true}",
+    "thought": "Keeping the same 23 and 8 Forest / 9 Plains, since the deck won game 1 and the cards already answer the BR threats (Elder Cathar, Fiend Hunter, Smite, Voiceless Spirit). Playing first to press the tempo against a BR deck with cheap creatur\u2026"
+   },
+   {
+    "who": "sideboard",
+    "reason": "'Typhoid Rats' appears 2 time(s) in your maindeck but you only drafted 1 copy/copies.",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":7,\"Island\":0,\"Mountain\":0,\"Plains\":10,\"Swamp\":0},\"maindeck\":[0,1,1,0,2,0,0,1,0,2,1,0,0,0,0,0,0,0,1,1,0,1,1,1,2,1,0,0,1,0,1,2,1,1,0,1],\"play_first\":true}",
+    "thought": "The WB opponent shows fliers (Chapel Geist, Abbey Griffin, Gallows Warden, Angel of Flight Alabaster) and Screeching Bat, which my Rebuke, Urgent Exorcism, Fiend Hunter and Somberwald Spider already answer, so I keep the 23-card GW list un\u2026"
+   },
+   {
+    "who": "sideboard",
+    "reason": "'Wreath of Geists' appears 2 time(s) in your maindeck but you only drafted 1 copy/copies.",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":0,\"Island\":9,\"Mountain\":8,\"Plains\":0,\"Swamp\":0},\"maindeck\":[0,1,2,1,0,0,1,1,0,1,1,1,0,0,0,0,1,1,0,1,2,1,1,0,1,1,0,1,1,0,1,0,0,0,2],\"play_first\":true}",
+    "thought": "The opponent's black-red deck is zombie and vampire heavy, and my Victim of Night copies are not in the pool. The current 23-spell, 17-land build is already reasonable, so I'm keeping it unchanged and choosing to play first for tempo."
+   },
+   {
+    "who": "sideboard",
+    "reason": "Deck has 37 cards (need at least 40). Add more cards or basic lands.",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":7,\"Island\":0,\"Mountain\":0,\"Plains\":10,\"Swamp\":0},\"maindeck\":[0,1,1,0,2,0,0,1,0,2,1,0,0,0,0,0,0,0,1,1,0,1,1,1,2,1,0,1,0,1,0,1,0,0,0,1],\"play_first\":true}",
+    "thought": "Keeping the same 23 spells and 10 Plains / 7 Forest, since the deck's fliers and answers fit the BR ground creatures. Playing first for tempo against a ground-heavy BR deck."
+   },
+   {
+    "who": "sideboard",
+    "reason": "Deck has 39 cards (need at least 40). Add more cards or basic lands.",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":7,\"Island\":0,\"Mountain\":0,\"Plains\":10,\"Swamp\":0},\"maindeck\":[0,1,1,0,2,0,0,1,0,2,1,0,0,0,0,0,1,0,1,0,1,1,1,1,2,0,1,0,1,0,2,0,0,0,1,1],\"play_first\":true}",
+    "thought": "Keeping the same 23 spells and 17 lands: the deck has fliers, answers and Rebuke for their ground werewolves and reach. Playing first to press the tempo against their green creatures."
+   },
+   {
+    "who": "sideboard",
+    "reason": "`maindeck` has 39 counts and your pool has 37 numbered rows. Give one count per row, in the order listed (0 to cut that card).",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":10,\"Island\":0,\"Mountain\":0,\"Plains\":7,\"Swamp\":0},\"maindeck\":[1,2,0,0,1,0,0,0,0,0,0,2,2,1,0,0,1,1,1,1,1,1,0,0,1,0,1,1,0,1,1,2,0,1,0,0,0,0,1],\"play_first\":true}",
+    "thought": "Keeping the same 40-card list, since it won game 1 and the opponent's white removal (Fiend Hunter, Rebuke, Urgent Exorcism) doesn't justify a change yet. Playing first to press the tempo advantage against their slower white-green creatures."
+   },
+   {
+    "who": "sideboard",
+    "reason": "`maindeck` has 40 counts and your pool has 38 numbered rows. Give one count per row, in the order listed (0 to cut that card).",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":0,\"Island\":0,\"Mountain\":8,\"Plains\":0,\"Swamp\":8},\"maindeck\":[0,1,1,0,1,1,1,0,0,0,1,2,0,0,0,1,0,1,0,0,0,0,0,1,0,1,0,1,0,0,0,0,0,1,0,2,1,1,1,0],\"play_first\":true}",
+    "thought": "Keeping the same 24 spells that won game 1, which are mostly B/R with cheap aggressive creatures and removal. Splitting the basics evenly at 8 Mountain and 8 Swamp for the RR and BB costs, and playing first to press the tempo advantage."
+   },
+   {
+    "who": "sideboard",
+    "reason": "`maindeck` has 48 counts and your pool has 35 numbered rows. Give one count per row, in the order listed (0 to cut that card).",
+    "count": 1,
+    "answer": "{\"lands\":{\"Forest\":8,\"Island\":0,\"Mountain\":0,\"Plains\":9,\"Swamp\":0},\"maindeck\":[0,0,0,1,2,1,1,0,0,1,2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"play_first\":true}",
+    "thought": "The deck won game 1 and the opponent's GW werewolf list has no reason to change it, so I'm keeping the same 23 spells and 17 lands. I'll choose to play first to press the early tempo advantage."
+   }
+  ]
+ }
+}
