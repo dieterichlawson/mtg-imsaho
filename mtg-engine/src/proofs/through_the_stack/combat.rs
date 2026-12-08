@@ -9,16 +9,21 @@
 //! against the lines it is of.
 
 use super::dies::are_new_tokens;
-use super::enters::{its_trigger_is_aimed, its_trigger_is_on_the_stack, its_trigger_resolves, A_CREATURE, A_HUMAN, A_STOUT_CREATURE, A_VAMPIRE};
+use super::enters::{its_trigger_is_aimed, its_trigger_is_on_the_stack, its_trigger_resolves, A_CREATURE, A_HUMAN, A_STOUT_CREATURE, A_VAMPIRE, A_WEREWOLF};
 use super::rules::{attacks_with, blocks_with, is_attacking, is_blocking, the_step_ends};
-use super::steps::{is_asked_whether, its_trigger_resolves_as_far_as_it_asks, its_trigger_waits, nothing_has_triggered, on_the_battlefield};
+use super::steps::{a_curse_on, is_asked_whether, its_trigger_resolves_as_far_as_it_asks, its_trigger_waits, nothing_has_triggered, on_the_battlefield};
 use super::*;
+use crate::actions::{CombatPrompt, ResolvedChoice};
+use crate::cards::isd::{blazing_torch::BlazingTorch, bonds_of_faith::BondsOfFaith, curse_of_the_nightly_hunt::CurseOfTheNightlyHunt};
+use crate::cards::isd::{furor_of_the_bitten::FurorOfTheBitten, galvanic_juggernaut::GalvanicJuggernaut, hanweir_watchkeep::HanweirWatchkeep};
+use crate::cards::isd::{invisible_stalker::InvisibleStalker, kruin_outlaw::KruinOutlaw, orchard_spirit::OrchardSpirit, vampire_interloper::VampireInterloper};
+use crate::cards::pacifism::Pacifism;
 use crate::cards::isd::{ashmouth_hound::AshmouthHound, geist_of_saint_traft::GeistOfSaintTraft, grimgrin_corpse_born::GrimgrinCorpseBorn};
 use crate::cards::isd::{hamlet_captain::HamletCaptain, kessig_cagebreakers::KessigCagebreakers, trepanation_blade::TrepanationBlade};
 use crate::cards::isd::{balefire_dragon::BalefireDragon, bloodcrazed_neonate::BloodcrazedNeonate, creepy_doll::CreepyDoll, wooden_stake::WoodenStake};
 use crate::cards::isd::{curiosity::Curiosity, curse_of_stalked_prey::CurseOfStalkedPrey, falkenrath_marauders::FalkenrathMarauders};
 use crate::cards::isd::{rakish_heir::RakishHeir, stromkirk_noble::StromkirkNoble, stromkirk_patrol::StromkirkPatrol, sturmgeist::Sturmgeist};
-use crate::state::AwaitingAction;
+use crate::state::{AwaitingAction, ResolutionChoiceKind};
 
 /// A 0/6 creature card with reach that prints nothing else: it blocks
 /// a creature with flying (CR 702.17b) and deals no damage.
@@ -1018,4 +1023,696 @@ through_the_stack! {
     wooden_stake_destroys_the_vampire_the_equipped_creature_blocks: wooden_stake(Stake::BlocksAVampire);
     wooden_stake_does_not_trigger_when_no_vampire_blocks_the_equipped_creature: wooden_stake(Stake::IsBlockedByNoVampire);
     wooden_stake_does_not_trigger_when_the_equipped_creature_blocks_no_vampire: wooden_stake(Stake::BlocksNoVampire);
+}
+
+/// A 0/6 creature card that prints nothing else: what it blocks or is
+/// blocked by takes no damage from it.
+const A_BARRIER: Plain = Plain { name: "Plain Barrier", power: Some(0), toughness: Some(6), ..A_CREATURE };
+/// A 0/6 creature card with flying that prints nothing else.
+const A_KITE: Plain = Plain { name: "Plain Kite", keywords: &[Keyword::Flying], ..A_BARRIER };
+/// A 0/6 Human creature card that prints nothing else.
+const A_HUMAN_BARRIER: Plain = Plain { name: "Plain Human Barrier", subtypes: &["Human"], ..A_BARRIER };
+/// A 0/6 Vampire creature card that prints nothing else.
+const A_VAMPIRE_BARRIER: Plain = Plain { name: "Plain Vampire Barrier", subtypes: &["Vampire"], ..A_BARRIER };
+/// A 0/6 Zombie creature card that prints nothing else.
+const A_ZOMBIE_BARRIER: Plain = Plain { name: "Plain Zombie Barrier", subtypes: &["Zombie"], ..A_BARRIER };
+/// A 0/7 creature card that prints nothing else.
+const A_BASTION: Plain = Plain { name: "Plain Bastion", power: Some(0), toughness: Some(7), ..A_CREATURE };
+/// A 2/2 creature card with haste that prints nothing else.
+const A_RUNNER: Plain = Plain { name: "Plain Runner", keywords: &[Keyword::Haste], ..A_CREATURE };
+
+/// What the engine offers the player it has asked for their blockers
+/// (`CombatPrompt::ChooseBlockers`): whether `blocker` may block
+/// `attacker`, and the number of creatures `attacker` can't be blocked
+/// by fewer than, 1 where the offer names none.
+fn the_block_offered(state: &GameState, registry: &CardRegistry, blocker: ObjectId, attacker: ObjectId) -> (bool, u32) {
+    let legal = crate::engine::legal_actions(state, registry);
+    let offered = match &legal.combat_prompt {
+        Some(CombatPrompt::ChooseBlockers { legal_blocks, min_blockers, .. }) => (
+            legal_blocks.get(&blocker).is_some_and(|attackers| attackers.contains(&attacker)),
+            min_blockers.get(&attacker).copied().unwrap_or(1),
+        ),
+        _ => panic!("the engine asks for blockers"),
+    };
+    std::mem::forget(legal);
+    offered
+}
+
+/// What the engine offers the player it has asked for their attackers
+/// (`CombatPrompt::ChooseAttackers`): whether `creature` may attack,
+/// and whether it must.
+fn the_attack_offered(state: &GameState, registry: &CardRegistry, creature: ObjectId) -> (bool, bool) {
+    let legal = crate::engine::legal_actions(state, registry);
+    let offered = match &legal.combat_prompt {
+        Some(CombatPrompt::ChooseAttackers { eligible, must_attack, .. }) => (eligible.contains(&creature), must_attack.contains(&creature)),
+        _ => panic!("the engine asks for attackers"),
+    };
+    std::mem::forget(legal);
+    offered
+}
+
+/// The declare attackers step ends and the engine asks the defending
+/// player for their blockers, offering them `blocker` to block
+/// `attacker` with exactly where `may` says (CR 509.1a-b). It is
+/// answered that block all the same: one the rules do not allow the
+/// engine leaves out, and the attacker is unblocked. The engine comes
+/// to its next decision. `expected` is changed to the declare blockers
+/// step.
+fn is_declared_to_block(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, (blocker, attacker): (ObjectId, ObjectId), may: bool) {
+    the_step_ends(state, registry, Step::DeclareBlockers);
+    assert!(the_block_offered(state, registry, blocker, attacker).0 == may);
+    blocks_with(state, registry, &[(blocker, attacker)]);
+    to_the_next_decision(state, registry);
+    assert!(is_blocking(state, blocker, attacker) == may);
+    assert!(state.combat.as_ref().is_some_and(|c| c.blocked_attackers.contains(&attacker)) == may);
+    expected.step = Step::DeclareBlockers;
+}
+
+/// The beginning of combat step ends and the engine asks the active
+/// player for their attackers, offering them `creature` as one that
+/// may attack, and as one that must, exactly where `offered` says (CR
+/// 508.1a, 508.1d). It is answered `creature` at the other player, or
+/// no attacker at all (`declares`). A creature that may not attack the
+/// engine leaves out of the attack, and one that must and can it puts
+/// into it whatever the answer. The engine comes to its next decision.
+/// `expected` is changed to the declare attackers step, with the
+/// creature tapped if it attacks (508.1f): whether it does is
+/// returned.
+fn is_asked_to_attack(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, creature: ObjectId, offered: (bool, bool), declares: bool) -> bool {
+    the_step_ends(state, registry, Step::DeclareAttackers);
+    assert!(the_attack_offered(state, registry, creature) == offered);
+    let named = [creature];
+    attacks_with(state, registry, if declares { &named[..] } else { &named[..0] });
+    to_the_next_decision(state, registry);
+    let (may, must) = offered;
+    let attacks = may && (declares || must);
+    assert!(is_attacking(state, creature) == attacks);
+    expected.step = Step::DeclareAttackers;
+    if attacks {
+        expected.of(creature).tapped = true;
+    }
+    attacks
+}
+
+/// No creature attacks, so no blockers are asked for and no combat
+/// damage is dealt (CR 508.8): each player passes in the declare
+/// attackers step, and the end of combat step begins. `expected` is
+/// changed to that step.
+fn combat_ends_with_no_attack(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+    the_step_ends(state, registry, Step::EndCombat);
+    to_the_next_decision(state, registry);
+    expected.step = Step::EndCombat;
+}
+
+/// A creature card whose text says what can't block it, on the
+/// battlefield under the player `whose` names in the beginning of
+/// combat step of their turn; the other player controls the 0/6
+/// creature `blocker`. It attacks, and the defending player, asked for
+/// their blockers, is offered that creature to block it with exactly
+/// where the text allows (`may`), and answers with that block all the
+/// same.
+///
+/// Where the text allows it the block stands, and combat damage is
+/// dealt: the attacker's is marked on the blocker (CR 510.1c), which
+/// deals none. Where it does not, the engine leaves the block out
+/// (509.1b), the attacker is unblocked and its damage is dealt to the
+/// defending player (510.1b); a card that also says "Whenever this
+/// creature deals combat damage to a player, put a +1/+1 counter on
+/// it." then has that ability on the stack, and with each player's
+/// pass it resolves (`counters`). Nothing else of the game has
+/// changed.
+///
+/// Orchard Spirit's "can't be blocked except by creatures with flying
+/// or reach" asks of a blocker what its own flying asks (702.9b): no
+/// card of the pool takes flying from it, so no board of the pool's
+/// cards tells the two lines apart, and its rows are rows of both.
+fn is_blocked_only_as_its_text_allows((card, name, blocker, may, counters, whose): (Box<dyn CardBehavior>, &'static str, Plain, bool, u32, u8)) {
+    let (mut registry, mut state, card) = board(card);
+    let creature = on_the_battlefield(&mut state, &registry, card, whose);
+    let blocker = a_creature_of(&mut state, &mut registry, blocker, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let printed = oracle::printed(name);
+    has_what_is_printed(&state, &registry, creature, printed);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, creature);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_declared_to_block(&mut state, &registry, &mut expected, (blocker, creature), may);
+    nothing_has_triggered(&state, &registry, &expected);
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+
+    let power = printed.power.expect("a creature");
+    if may {
+        expected.of(blocker).damage += u32::try_from(power).expect("a power of 0 or more");
+    } else {
+        expected.players[usize::from(1 - whose)].life -= power;
+        if counters > 0 {
+            its_trigger_waits(&state, &registry, creature, &mut expected);
+            its_trigger_resolves(&mut state, &registry, creature, None);
+            has_counters_more(&state, &mut expected, creature, counters);
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    stromkirk_noble_is_not_blocked_by_a_human: is_blocked_only_as_its_text_allows((Box::new(StromkirkNoble), "Stromkirk Noble", A_HUMAN_BARRIER, false, 1, 0));
+    stromkirk_noble_of_the_second_player_is_not_blocked_by_a_human: is_blocked_only_as_its_text_allows((Box::new(StromkirkNoble), "Stromkirk Noble", A_HUMAN_BARRIER, false, 1, 1));
+    stromkirk_noble_is_blocked_by_a_creature_that_is_no_human: is_blocked_only_as_its_text_allows((Box::new(StromkirkNoble), "Stromkirk Noble", A_BARRIER, true, 1, 0));
+    stromkirk_noble_is_blocked_by_a_vampire: is_blocked_only_as_its_text_allows((Box::new(StromkirkNoble), "Stromkirk Noble", A_VAMPIRE_BARRIER, true, 1, 0));
+    invisible_stalker_is_not_blocked_by_a_creature: is_blocked_only_as_its_text_allows((Box::new(InvisibleStalker), "Invisible Stalker", A_BARRIER, false, 0, 0));
+    invisible_stalker_of_the_second_player_is_not_blocked_by_a_creature: is_blocked_only_as_its_text_allows((Box::new(InvisibleStalker), "Invisible Stalker", A_BARRIER, false, 0, 1));
+    invisible_stalker_is_not_blocked_by_a_creature_with_flying: is_blocked_only_as_its_text_allows((Box::new(InvisibleStalker), "Invisible Stalker", A_KITE, false, 0, 0));
+    invisible_stalker_is_not_blocked_by_a_creature_with_reach: is_blocked_only_as_its_text_allows((Box::new(InvisibleStalker), "Invisible Stalker", A_BULWARK, false, 0, 0));
+    orchard_spirit_is_not_blocked_by_a_creature_on_the_ground: is_blocked_only_as_its_text_allows((Box::new(OrchardSpirit), "Orchard Spirit", A_BARRIER, false, 0, 0));
+    orchard_spirit_of_the_second_player_is_not_blocked_by_a_creature_on_the_ground: is_blocked_only_as_its_text_allows((Box::new(OrchardSpirit), "Orchard Spirit", A_BARRIER, false, 0, 1));
+    orchard_spirit_is_blocked_by_a_creature_with_flying: is_blocked_only_as_its_text_allows((Box::new(OrchardSpirit), "Orchard Spirit", A_KITE, true, 0, 0));
+    orchard_spirit_is_blocked_by_a_creature_with_reach: is_blocked_only_as_its_text_allows((Box::new(OrchardSpirit), "Orchard Spirit", A_BULWARK, true, 0, 0));
+}
+
+/// Blazing Torch, "Equipped creature can't be blocked by Vampires or
+/// Zombies.", on the battlefield under the player `whose` names beside
+/// a 2/2 of theirs, attached to it or not (`attached`), in the
+/// beginning of combat step of their turn; the other player controls
+/// the 0/6 creature `blocker`. The 2/2 attacks, and the defending
+/// player, asked for their blockers, is offered that creature to block
+/// it with exactly where the text allows (`may`), and answers with
+/// that block all the same.
+///
+/// A Vampire or a Zombie declared as blocking the equipped creature is
+/// left out (CR 509.1b), and the 2/2's damage is dealt to the
+/// defending player; a creature that is neither blocks it, and so does
+/// a Vampire where the Torch is attached to nothing (301.5: it is the
+/// equipped creature the text speaks of), and the damage is marked on
+/// the blocker. Nothing else of the game has changed.
+fn blazing_torch_keeps_blockers_away((blocker, attached, may, whose): (Plain, bool, bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(BlazingTorch));
+    let bearer = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let torch = on_the_battlefield(&mut state, &registry, card, whose);
+    if attached {
+        state.attach(torch, bearer);
+    }
+    let blocker = a_creature_of(&mut state, &mut registry, blocker, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    has_what_is_printed(&state, &registry, torch, oracle::printed("Blazing Torch"));
+    let mut expected = everything(&state, &registry);
+    assert!(expected.of(torch).attached_to == if attached { Some(bearer) } else { None });
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, bearer);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_declared_to_block(&mut state, &registry, &mut expected, (blocker, bearer), may);
+    nothing_has_triggered(&state, &registry, &expected);
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+
+    if may {
+        expected.of(blocker).damage += 2;
+    } else {
+        expected.players[usize::from(1 - whose)].life -= 2;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    blazing_torch_keeps_a_vampire_from_blocking_the_equipped_creature: blazing_torch_keeps_blockers_away((A_VAMPIRE_BARRIER, true, false, 0));
+    blazing_torch_keeps_a_zombie_from_blocking_the_equipped_creature: blazing_torch_keeps_blockers_away((A_ZOMBIE_BARRIER, true, false, 0));
+    blazing_torch_of_the_second_player_keeps_a_zombie_from_blocking_the_equipped_creature: blazing_torch_keeps_blockers_away((A_ZOMBIE_BARRIER, true, false, 1));
+    blazing_torch_lets_a_creature_that_is_neither_block_the_equipped_creature: blazing_torch_keeps_blockers_away((A_HUMAN_BARRIER, true, true, 0));
+    blazing_torch_attached_to_nothing_lets_a_vampire_block_its_controllers_creature: blazing_torch_keeps_blockers_away((A_VAMPIRE_BARRIER, false, true, 0));
+}
+
+/// What Vampire Interloper is asked to do in combat.
+#[derive(Clone, Copy, PartialEq)]
+enum Interloper {
+    /// The other player's 2/2 attacks, and the Interloper is declared
+    /// as blocking it.
+    IsDeclaredABlocker,
+    /// The same, its controller's 0/6 declared as blocking beside it.
+    IsDeclaredABlockerBesideAnother,
+    /// It is declared an attacker in its controller's own turn.
+    Attacks,
+}
+
+/// Vampire Interloper, "This creature can't block.", on the
+/// battlefield under the player `whose` names beside a 0/6 of theirs;
+/// the other player controls a 2/2.
+///
+/// In the other player's turn the 2/2 attacks. The defending player,
+/// asked for their blockers, is offered the 0/6 to block it with and
+/// not the Interloper; declared as blocking all the same, the
+/// Interloper is left out (CR 509.1b), alone or beside the 0/6, which
+/// blocks. Combat damage is dealt: the 2/2's to the defending player
+/// where nothing blocks it, and marked on the 0/6 where that does. In
+/// its controller's own turn the text stops nothing: the Interloper is
+/// offered as an attacker, attacks, and with nothing blocking it deals
+/// its 2 to the other player. Nothing else of the game has changed.
+fn vampire_interloper((how, whose): (Interloper, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(VampireInterloper));
+    let interloper = on_the_battlefield(&mut state, &registry, card, whose);
+    let other = a_creature_of(&mut state, &mut registry, A_BARRIER, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, if how == Interloper::Attacks { whose } else { 1 - whose });
+    has_what_is_printed(&state, &registry, interloper, oracle::printed("Vampire Interloper"));
+    let mut expected = everything(&state, &registry);
+
+    if how == Interloper::Attacks {
+        let attacks = is_asked_to_attack(&mut state, &registry, &mut expected, interloper, (true, false), true);
+        assert!(attacks);
+        nothing_has_triggered(&state, &registry, &expected);
+        are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        expected.players[usize::from(1 - whose)].life -= 2;
+    } else {
+        is_declared_an_attacker(&mut state, &registry, &mut expected, theirs);
+        nothing_has_triggered(&state, &registry, &expected);
+        the_step_ends(&mut state, &registry, Step::DeclareBlockers);
+        assert!(the_block_offered(&state, &registry, interloper, theirs) == (false, 1));
+        assert!(the_block_offered(&state, &registry, other, theirs) == (true, 1));
+        let beside = how == Interloper::IsDeclaredABlockerBesideAnother;
+        let both = [(interloper, theirs), (other, theirs)];
+        blocks_with(&mut state, &registry, if beside { &both[..] } else { &both[..1] });
+        to_the_next_decision(&mut state, &registry);
+        assert!(!is_blocking(&state, interloper, theirs) && is_blocking(&state, other, theirs) == beside);
+        expected.step = Step::DeclareBlockers;
+        nothing_has_triggered(&state, &registry, &expected);
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        if beside {
+            expected.of(other).damage += 2;
+        } else {
+            expected.players[usize::from(whose)].life -= 2;
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    vampire_interloper_declared_a_blocker_does_not_block: vampire_interloper((Interloper::IsDeclaredABlocker, 0));
+    vampire_interloper_of_the_second_player_declared_a_blocker_does_not_block: vampire_interloper((Interloper::IsDeclaredABlocker, 1));
+    vampire_interloper_does_not_block_beside_a_creature_that_does: vampire_interloper((Interloper::IsDeclaredABlockerBesideAnother, 0));
+    vampire_interloper_attacks_all_the_same: vampire_interloper((Interloper::Attacks, 0));
+}
+
+/// What the enchanted creature is asked to do in combat.
+#[derive(Clone, Copy, PartialEq)]
+enum Bound {
+    /// It is declared an attacker in its controller's turn.
+    Attack,
+    /// The other player's 7/7 attacks, and it is declared as blocking
+    /// that.
+    Block,
+}
+
+/// An Aura that says "Enchanted creature can't attack or block."
+/// (Pacifism), or "Enchanted creature gets +2/+2 as long as it's a
+/// Human. Otherwise, it can't attack or block." (Bonds of Faith), on
+/// the battlefield under the player `whose` names, attached to a 0/6
+/// creature, a Human or not (`human`), of theirs (`yours`) or of the
+/// other player's; the creature's opponent controls a 7/7.
+///
+/// The creature is held where the Aura is Pacifism, or Bonds of Faith
+/// on a creature that is no Human, and is then the 0/6 it was; a Human
+/// with Bonds of Faith is a 2/8 (CR 613.4c) and is not held.
+///
+/// Asked to attack in its controller's turn: held, it is not offered
+/// as an attacker, and declared one all the same it is left out of the
+/// attack (508.1a-c): nothing attacks, and the turn goes on to the
+/// end of combat step with no blockers asked for (508.8). Not held, it
+/// attacks, nothing blocks, and it deals its 2 to the other player.
+/// Asked to block the 7/7 in the other player's turn: held, it is not
+/// offered as a blocker, and declared one all the same it is left out
+/// (509.1a-b): the 7/7 deals its damage to the creature's controller.
+/// Not held, it blocks, has 7 damage marked on it and marks 2 on the
+/// 7/7. Nothing else of the game has changed.
+fn cant_attack_or_block((card, name, human, what, whose, yours): (Box<dyn CardBehavior>, &'static str, bool, Bound, u8, bool)) {
+    let (mut registry, mut state, card) = board(card);
+    let of = if yours { whose } else { 1 - whose };
+    let creature = a_creature_of(&mut state, &mut registry, if human { A_HUMAN_BARRIER } else { A_BARRIER }, of);
+    let aura = on_the_battlefield(&mut state, &registry, card, whose);
+    state.attach(aura, creature);
+    let giant = a_creature_of(&mut state, &mut registry, A_GIANT, 1 - of);
+    at_the_beginning_of_combat_of(&mut state, if what == Bound::Attack { of } else { 1 - of });
+    has_what_is_printed(&state, &registry, aura, oracle::printed(name));
+    let mut expected = everything(&state, &registry);
+    let held = !(human && name == "Bonds of Faith");
+    let power = if held { 0 } else { 2 };
+    assert!(expected.of(aura).attached_to == Some(creature));
+    assert!(expected.of(creature).power_now == Some(power) && expected.of(creature).toughness_now == Some(6 + power));
+
+    if what == Bound::Attack {
+        let attacks = is_asked_to_attack(&mut state, &registry, &mut expected, creature, (!held, false), true);
+        assert!(attacks == !held);
+        nothing_has_triggered(&state, &registry, &expected);
+        if attacks {
+            are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            expected.players[usize::from(1 - of)].life -= power;
+        } else {
+            combat_ends_with_no_attack(&mut state, &registry, &mut expected);
+        }
+    } else {
+        is_declared_an_attacker(&mut state, &registry, &mut expected, giant);
+        nothing_has_triggered(&state, &registry, &expected);
+        is_declared_to_block(&mut state, &registry, &mut expected, (creature, giant), !held);
+        nothing_has_triggered(&state, &registry, &expected);
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        if held {
+            expected.players[usize::from(of)].life -= 7;
+        } else {
+            expected.of(creature).damage += 7;
+            expected.of(giant).damage += 2;
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    pacifism_keeps_the_other_players_creature_from_attacking: cant_attack_or_block((Box::new(Pacifism), "Pacifism", false, Bound::Attack, 0, false));
+    pacifism_keeps_the_other_players_creature_from_blocking: cant_attack_or_block((Box::new(Pacifism), "Pacifism", false, Bound::Block, 0, false));
+    pacifism_of_the_second_player_keeps_the_first_players_creature_from_attacking: cant_attack_or_block((Box::new(Pacifism), "Pacifism", false, Bound::Attack, 1, false));
+    pacifism_of_the_second_player_keeps_the_first_players_creature_from_blocking: cant_attack_or_block((Box::new(Pacifism), "Pacifism", false, Bound::Block, 1, false));
+    pacifism_keeps_a_human_from_attacking: cant_attack_or_block((Box::new(Pacifism), "Pacifism", true, Bound::Attack, 0, false));
+    pacifism_keeps_its_controllers_own_creature_from_blocking: cant_attack_or_block((Box::new(Pacifism), "Pacifism", false, Bound::Block, 0, true));
+    bonds_of_faith_keeps_a_creature_that_is_no_human_from_attacking: cant_attack_or_block((Box::new(BondsOfFaith), "Bonds of Faith", false, Bound::Attack, 0, false));
+    bonds_of_faith_keeps_a_creature_that_is_no_human_from_blocking: cant_attack_or_block((Box::new(BondsOfFaith), "Bonds of Faith", false, Bound::Block, 0, false));
+    bonds_of_faith_of_the_second_player_keeps_a_creature_that_is_no_human_from_attacking: cant_attack_or_block((Box::new(BondsOfFaith), "Bonds of Faith", false, Bound::Attack, 1, false));
+    bonds_of_faith_lets_its_controllers_human_attack_as_a_two_eight: cant_attack_or_block((Box::new(BondsOfFaith), "Bonds of Faith", true, Bound::Attack, 0, true));
+    bonds_of_faith_lets_its_controllers_human_block_as_a_two_eight: cant_attack_or_block((Box::new(BondsOfFaith), "Bonds of Faith", true, Bound::Block, 0, true));
+    bonds_of_faith_lets_the_other_players_human_attack_as_a_two_eight: cant_attack_or_block((Box::new(BondsOfFaith), "Bonds of Faith", true, Bound::Attack, 0, false));
+}
+
+/// What a card's text has attack each combat.
+#[derive(Clone, Copy, PartialEq)]
+enum Driven {
+    /// The creature the card is.
+    Itself,
+    /// The creature the card is with its back face up.
+    ItsBackFace,
+    /// The 2/2 the Aura is attached to: its controller's own (`true`),
+    /// or the other player's.
+    WhatItEnchants(bool),
+}
+
+/// Whether a creature is able to attack as its controller's attackers
+/// are declared.
+#[derive(Clone, Copy, PartialEq)]
+enum Able {
+    /// Untapped, and under its controller's control since before the
+    /// turn began.
+    Able,
+    /// Tapped (CR 508.1a).
+    Tapped,
+    /// Come under its controller's control this turn, and without
+    /// haste (302.6).
+    CameThisTurn,
+}
+
+/// A card that says a creature "attacks each combat if able": the
+/// creature it is, the creature its back face is, or the 2/2 the Aura
+/// is attached to (`driven`), the card on the battlefield under the
+/// player `whose` names, in the beginning of combat step of a turn of
+/// the creature's controller; the other player controls a 0/6 with
+/// reach.
+///
+/// The engine asks the active player for their attackers and is
+/// answered none. Where the creature is able to attack it is offered
+/// as one that must, and it attacks all the same (CR 508.1d): it is
+/// tapped (508.1f), the 0/6 blocks it and its combat damage is marked
+/// on that. Tapped, or come under its controller's control this turn,
+/// it is not able (508.1a, 302.6), is offered neither as one that may
+/// attack nor as one that must, and does not attack: the turn goes on
+/// to the end of combat step with no blockers asked for (508.8).
+/// Furor of the Bitten's creature is a 4/4 throughout ("gets +2/+2",
+/// 613.4c). Nothing else of the game has changed.
+fn attacks_each_combat_if_able((card, name, driven, able, whose): (Box<dyn CardBehavior>, &'static str, Driven, Able, u8)) {
+    let (mut registry, mut state, card) = board(card);
+    let of = if driven == Driven::WhatItEnchants(false) { 1 - whose } else { whose };
+    let permanent = on_the_battlefield(&mut state, &registry, card, whose);
+    let creature = if matches!(driven, Driven::WhatItEnchants(_)) {
+        let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, of);
+        state.attach(permanent, creature);
+        creature
+    } else {
+        state.get_object_mut(permanent).expect("just created").is_transformed = driven == Driven::ItsBackFace;
+        permanent
+    };
+    let wall = a_creature_of(&mut state, &mut registry, A_BULWARK, 1 - of);
+    {
+        let o = state.get_object_mut(creature).expect("an object");
+        o.tapped = able == Able::Tapped;
+        o.summoning_sick = able == Able::CameThisTurn;
+    }
+    at_the_beginning_of_combat_of(&mut state, of);
+    has_what_is_printed(&state, &registry, permanent, oracle::printed(name));
+    let mut expected = everything(&state, &registry);
+    let power = expected.of(creature).power_now.expect("a creature");
+    if matches!(driven, Driven::WhatItEnchants(_)) {
+        assert!(expected.of(permanent).attached_to == Some(creature));
+        assert!(power == 4 && expected.of(creature).toughness_now == Some(4));
+    }
+
+    let can = able == Able::Able;
+    let attacks = is_asked_to_attack(&mut state, &registry, &mut expected, creature, (can, can), false);
+    assert!(attacks == can);
+    nothing_has_triggered(&state, &registry, &expected);
+    if attacks {
+        are_declared_blockers(&mut state, &registry, &mut expected, &[(wall, creature)]);
+        nothing_has_triggered(&state, &registry, &expected);
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        expected.of(wall).damage += u32::try_from(power).expect("a power of 0 or more");
+    } else {
+        combat_ends_with_no_attack(&mut state, &registry, &mut expected);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    bloodcrazed_neonate_attacks_though_its_controller_declares_no_attacker: attacks_each_combat_if_able((Box::new(BloodcrazedNeonate), "Bloodcrazed Neonate", Driven::Itself, Able::Able, 0));
+    bloodcrazed_neonate_of_the_second_player_attacks_though_its_controller_declares_no_attacker: attacks_each_combat_if_able((Box::new(BloodcrazedNeonate), "Bloodcrazed Neonate", Driven::Itself, Able::Able, 1));
+    bloodcrazed_neonate_that_is_tapped_does_not_attack: attacks_each_combat_if_able((Box::new(BloodcrazedNeonate), "Bloodcrazed Neonate", Driven::Itself, Able::Tapped, 0));
+    bloodcrazed_neonate_that_came_this_turn_does_not_attack: attacks_each_combat_if_able((Box::new(BloodcrazedNeonate), "Bloodcrazed Neonate", Driven::Itself, Able::CameThisTurn, 0));
+    galvanic_juggernaut_attacks_though_its_controller_declares_no_attacker: attacks_each_combat_if_able((Box::new(GalvanicJuggernaut), "Galvanic Juggernaut", Driven::Itself, Able::Able, 0));
+    galvanic_juggernaut_of_the_second_player_attacks_though_its_controller_declares_no_attacker: attacks_each_combat_if_able((Box::new(GalvanicJuggernaut), "Galvanic Juggernaut", Driven::Itself, Able::Able, 1));
+    galvanic_juggernaut_that_is_tapped_does_not_attack: attacks_each_combat_if_able((Box::new(GalvanicJuggernaut), "Galvanic Juggernaut", Driven::Itself, Able::Tapped, 0));
+    galvanic_juggernaut_that_came_this_turn_does_not_attack: attacks_each_combat_if_able((Box::new(GalvanicJuggernaut), "Galvanic Juggernaut", Driven::Itself, Able::CameThisTurn, 0));
+    bane_of_hanweir_attacks_though_its_controller_declares_no_attacker: attacks_each_combat_if_able((Box::new(HanweirWatchkeep), "Bane of Hanweir", Driven::ItsBackFace, Able::Able, 0));
+    bane_of_hanweir_of_the_second_player_attacks_though_its_controller_declares_no_attacker: attacks_each_combat_if_able((Box::new(HanweirWatchkeep), "Bane of Hanweir", Driven::ItsBackFace, Able::Able, 1));
+    bane_of_hanweir_that_is_tapped_does_not_attack: attacks_each_combat_if_able((Box::new(HanweirWatchkeep), "Bane of Hanweir", Driven::ItsBackFace, Able::Tapped, 0));
+    bane_of_hanweir_that_came_this_turn_does_not_attack: attacks_each_combat_if_able((Box::new(HanweirWatchkeep), "Bane of Hanweir", Driven::ItsBackFace, Able::CameThisTurn, 0));
+    furor_of_the_bitten_has_its_controllers_creature_attack_as_a_four_four: attacks_each_combat_if_able((Box::new(FurorOfTheBitten), "Furor of the Bitten", Driven::WhatItEnchants(true), Able::Able, 0));
+    furor_of_the_bitten_of_the_second_player_has_their_creature_attack_as_a_four_four: attacks_each_combat_if_able((Box::new(FurorOfTheBitten), "Furor of the Bitten", Driven::WhatItEnchants(true), Able::Able, 1));
+    furor_of_the_bitten_has_the_other_players_creature_attack_as_a_four_four: attacks_each_combat_if_able((Box::new(FurorOfTheBitten), "Furor of the Bitten", Driven::WhatItEnchants(false), Able::Able, 0));
+    furor_of_the_bitten_has_no_tapped_creature_attack: attacks_each_combat_if_able((Box::new(FurorOfTheBitten), "Furor of the Bitten", Driven::WhatItEnchants(true), Able::Tapped, 0));
+    furor_of_the_bitten_has_no_creature_that_came_this_turn_attack: attacks_each_combat_if_able((Box::new(FurorOfTheBitten), "Furor of the Bitten", Driven::WhatItEnchants(true), Able::CameThisTurn, 0));
+}
+
+/// The creatures on a board with Curse of the Nightly Hunt, and whose
+/// turn it is.
+#[derive(Clone, Copy, PartialEq)]
+enum Hunted {
+    /// The enchanted player's 2/2, in their turn.
+    One,
+    /// The enchanted player's two 2/2s, in their turn.
+    Two,
+    /// The enchanted player's 2/2, tapped, in their turn.
+    Tapped,
+    /// The enchanted player's 2/2, come under their control this
+    /// turn.
+    CameThisTurn,
+    /// The enchanted player's 2/2 with haste, come under their control
+    /// this turn.
+    WithHasteCameThisTurn,
+    /// The 2/2 of the Curse's controller, in their turn.
+    ItsControllers,
+}
+
+/// Curse of the Nightly Hunt, "Creatures enchanted player controls
+/// attack each combat if able.", on the battlefield under the other
+/// player, attached to the player `cursed` names; the creatures of
+/// `how` under the player whose turn it is, in their beginning of
+/// combat step, and a 0/6 with reach under the defending player.
+///
+/// The engine asks the active player for their attackers and is
+/// answered none. Each creature of the enchanted player that is able
+/// to attack is offered as one that must, and attacks all the same (CR
+/// 508.1d), a creature with haste that came this turn among them
+/// (702.10b); the 0/6 blocks the first, whose 2 damage is marked on
+/// it, and a second deals its 2 to the defending player. One that is
+/// tapped or came this turn without haste is offered as neither and
+/// does not attack (508.1a, 302.6). The creature of the Curse's own
+/// controller is offered as one that may attack and not as one that
+/// must, and with none declared it stays home. Where nothing attacks
+/// the turn goes on to the end of combat step with no blockers asked
+/// for (508.8). Nothing else of the game has changed.
+fn curse_of_the_nightly_hunt((how, cursed): (Hunted, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(CurseOfTheNightlyHunt));
+    let curse = a_curse_on(&mut state, &registry, card, cursed);
+    let active = if how == Hunted::ItsControllers { 1 - cursed } else { cursed };
+    let first = a_creature_of(&mut state, &mut registry, if how == Hunted::WithHasteCameThisTurn { A_RUNNER } else { A_CREATURE }, active);
+    let second = if how == Hunted::Two { Some(a_creature_of(&mut state, &mut registry, A_CREATURE, active)) } else { None };
+    let wall = a_creature_of(&mut state, &mut registry, A_BULWARK, 1 - active);
+    {
+        let o = state.get_object_mut(first).expect("just created");
+        o.tapped = how == Hunted::Tapped;
+        o.summoning_sick = matches!(how, Hunted::CameThisTurn | Hunted::WithHasteCameThisTurn);
+    }
+    at_the_beginning_of_combat_of(&mut state, active);
+    has_what_is_printed(&state, &registry, curse, oracle::printed("Curse of the Nightly Hunt"));
+    let mut expected = everything(&state, &registry);
+    assert!(expected.of(curse).attached_to_player == Some(PlayerId(cursed)) && expected.of(curse).controller == PlayerId(1 - cursed));
+
+    let may = !matches!(how, Hunted::Tapped | Hunted::CameThisTurn);
+    let must = may && how != Hunted::ItsControllers;
+    the_step_ends(&mut state, &registry, Step::DeclareAttackers);
+    assert!(the_attack_offered(&state, &registry, first) == (may, must));
+    if let Some(second) = second {
+        assert!(the_attack_offered(&state, &registry, second) == (true, true));
+    }
+    attacks_with(&mut state, &registry, &[]);
+    to_the_next_decision(&mut state, &registry);
+    assert!(is_attacking(&state, first) == must && !is_attacking(&state, wall));
+    expected.step = Step::DeclareAttackers;
+    expected.of(first).tapped = how == Hunted::Tapped || must;
+    if let Some(second) = second {
+        assert!(is_attacking(&state, second));
+        expected.of(second).tapped = true;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+
+    if must {
+        are_declared_blockers(&mut state, &registry, &mut expected, &[(wall, first)]);
+        nothing_has_triggered(&state, &registry, &expected);
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        expected.of(wall).damage += 2;
+        if second.is_some() {
+            expected.players[usize::from(1 - active)].life -= 2;
+        }
+    } else {
+        combat_ends_with_no_attack(&mut state, &registry, &mut expected);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    curse_of_the_nightly_hunt_has_the_enchanted_players_creature_attack: curse_of_the_nightly_hunt((Hunted::One, 1));
+    curse_of_the_nightly_hunt_on_the_first_player_has_their_creature_attack: curse_of_the_nightly_hunt((Hunted::One, 0));
+    curse_of_the_nightly_hunt_has_both_of_the_enchanted_players_creatures_attack: curse_of_the_nightly_hunt((Hunted::Two, 1));
+    curse_of_the_nightly_hunt_has_no_tapped_creature_attack: curse_of_the_nightly_hunt((Hunted::Tapped, 1));
+    curse_of_the_nightly_hunt_has_no_creature_that_came_this_turn_attack: curse_of_the_nightly_hunt((Hunted::CameThisTurn, 1));
+    curse_of_the_nightly_hunt_has_a_creature_with_haste_that_came_this_turn_attack: curse_of_the_nightly_hunt((Hunted::WithHasteCameThisTurn, 1));
+    curse_of_the_nightly_hunt_does_not_have_its_controllers_creature_attack: curse_of_the_nightly_hunt((Hunted::ItsControllers, 1));
+}
+
+/// Which creature attacks on a board with Kruin Outlaw.
+#[derive(Clone, Copy, PartialEq)]
+enum Pack {
+    /// Terror of Kruin Pass itself, the card's back face: a Werewolf.
+    TheTerror,
+    /// Another Werewolf of its controller's, a 2/2.
+    AnotherWerewolfOfYours,
+    /// A 2/2 of its controller's that is no Werewolf.
+    ACreatureOfYoursThatIsNoWerewolf,
+    /// The other player's Werewolf, a 2/2, attacking the Terror's
+    /// controller.
+    TheOtherPlayersWerewolf,
+    /// Kruin Outlaw, the card with its front face up: a Werewolf too,
+    /// and its text says nothing of menace.
+    TheFrontFace,
+}
+
+/// Kruin Outlaw on the battlefield under the player `whose` names,
+/// its back face up, "Werewolves you control have menace." (Terror of
+/// Kruin Pass), unless the row is of the front face. The creature of
+/// `who` attacks in its controller's turn, and the defending player,
+/// who controls two 0/7 creatures, declares `blockers` of them as
+/// blocking it.
+///
+/// A Werewolf of the Terror's controller, the Terror among them, has
+/// menace, and the engine's offer says it can't be blocked by fewer
+/// than two creatures (CR 702.111b). One blocker declared is left out
+/// (509.1b) and the attacker is unblocked; two block it, and the
+/// engine asks the attacking player for the order of the two (509.2),
+/// which is the order they were made in. A creature that is no
+/// Werewolf, the other player's Werewolf, and the Outlaw with its
+/// front face up have no menace, and one creature blocks each.
+///
+/// Combat damage is dealt, in two steps where the attacker has first
+/// strike or double strike (510.4): the attacker's power, twice over
+/// for the Terror's double strike (702.4b), to the defending player
+/// where it is unblocked, and marked on the first blocker where it is
+/// blocked, which is never lethal to a 0/7. Nothing else of the game
+/// has changed.
+fn terror_of_kruin_pass((who, blockers, whose): (Pack, usize, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(KruinOutlaw));
+    let outlaw = on_the_battlefield(&mut state, &registry, card, whose);
+    state.get_object_mut(outlaw).expect("just created").is_transformed = who != Pack::TheFrontFace;
+    let active = if who == Pack::TheOtherPlayersWerewolf { 1 - whose } else { whose };
+    let attacker = match who {
+        Pack::TheTerror | Pack::TheFrontFace => outlaw,
+        Pack::AnotherWerewolfOfYours | Pack::TheOtherPlayersWerewolf => a_creature_of(&mut state, &mut registry, A_WEREWOLF, active),
+        Pack::ACreatureOfYoursThatIsNoWerewolf => a_creature_of(&mut state, &mut registry, A_CREATURE, active),
+    };
+    let walls = [a_creature_of(&mut state, &mut registry, A_BASTION, 1 - active), a_creature_of(&mut state, &mut registry, A_BASTION, 1 - active)];
+    at_the_beginning_of_combat_of(&mut state, active);
+    has_what_is_printed(&state, &registry, outlaw, oracle::printed(if who == Pack::TheFrontFace { "Kruin Outlaw" } else { "Terror of Kruin Pass" }));
+    let menace = matches!(who, Pack::TheTerror | Pack::AnotherWerewolfOfYours);
+    assert!(state.has_keyword(attacker, Keyword::Menace, &registry) == menace);
+    let mut expected = everything(&state, &registry);
+    let power = expected.of(attacker).power_now.expect("a creature");
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, attacker);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    the_step_ends(&mut state, &registry, Step::DeclareBlockers);
+    for wall in walls {
+        assert!(the_block_offered(&state, &registry, wall, attacker) == (true, if menace { 2 } else { 1 }));
+    }
+    let blocked = !menace || blockers == 2;
+    let declared = [(walls[0], attacker), (walls[1], attacker)];
+    let blocks = Action::DeclareBlockers { assignments: declared[..blockers].to_vec() };
+    play(&mut state, &registry, &blocks);
+    if blocked && blockers == 2 {
+        assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseDamageAssignmentOrder { .. } })
+            if *player == PlayerId(active) && *source == attacker));
+        let order = Action::ResolveChoice { choice: ResolvedChoice::ChosenOrder(vec![0, 1]) };
+        play(&mut state, &registry, &order);
+        std::mem::forget(order);
+    }
+    to_the_next_decision(&mut state, &registry);
+    for (k, wall) in walls.iter().enumerate() {
+        assert!(is_blocking(&state, *wall, attacker) == (blocked && k < blockers));
+    }
+    expected.step = Step::DeclareBlockers;
+    nothing_has_triggered(&state, &registry, &expected);
+
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+    if matches!(who, Pack::TheTerror | Pack::TheFrontFace) {
+        // A second combat damage step, for the creatures that did not
+        // deal theirs in the first and for double strike (CR 510.4).
+        the_step_ends(&mut state, &registry, Step::CombatDamage);
+        to_the_next_decision(&mut state, &registry);
+    }
+    let dealt = if who == Pack::TheTerror { 2 * power } else { power };
+    if blocked {
+        expected.of(walls[0]).damage += u32::try_from(dealt).expect("a power of 0 or more");
+    } else {
+        expected.players[usize::from(1 - active)].life -= dealt;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, blocks));
+}
+
+through_the_stack! {
+    terror_of_kruin_pass_is_not_blocked_by_one_creature: terror_of_kruin_pass((Pack::TheTerror, 1, 0));
+    terror_of_kruin_pass_of_the_second_player_is_not_blocked_by_one_creature: terror_of_kruin_pass((Pack::TheTerror, 1, 1));
+    terror_of_kruin_pass_is_blocked_by_two_creatures: terror_of_kruin_pass((Pack::TheTerror, 2, 0));
+    terror_of_kruin_pass_gives_another_werewolf_of_its_controllers_menace_and_one_creature_does_not_block_it: terror_of_kruin_pass((Pack::AnotherWerewolfOfYours, 1, 0));
+    terror_of_kruin_pass_gives_another_werewolf_of_its_controllers_menace_and_two_creatures_block_it: terror_of_kruin_pass((Pack::AnotherWerewolfOfYours, 2, 0));
+    terror_of_kruin_pass_gives_a_creature_that_is_no_werewolf_no_menace: terror_of_kruin_pass((Pack::ACreatureOfYoursThatIsNoWerewolf, 1, 0));
+    terror_of_kruin_pass_gives_the_other_players_werewolf_no_menace: terror_of_kruin_pass((Pack::TheOtherPlayersWerewolf, 1, 0));
+    kruin_outlaw_with_its_front_face_up_has_no_menace: terror_of_kruin_pass((Pack::TheFrontFace, 1, 0));
 }

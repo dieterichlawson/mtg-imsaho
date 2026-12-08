@@ -468,7 +468,7 @@ through_the_stack! {
 /// A Curse on the battlefield under the player who is not `cursed`,
 /// attached to the player `cursed` names, as it is once it has resolved
 /// (CR 608.3c), there since before this turn.
-fn a_curse_on(state: &mut GameState, registry: &CardRegistry, card: CardId, cursed: u8) -> ObjectId {
+pub(super) fn a_curse_on(state: &mut GameState, registry: &CardRegistry, card: CardId, cursed: u8) -> ObjectId {
     let curse = on_the_battlefield(state, registry, card, 1 - cursed);
     state.get_object_mut(curse).expect("just created").attached_to_player = Some(PlayerId(cursed));
     curse
