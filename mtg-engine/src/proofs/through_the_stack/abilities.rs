@@ -1,0 +1,516 @@
+//! What a card's activated ability does, by hand: "{1}{R}: This creature
+//! gets +2/+0 until end of turn." and its kin. Every row takes the
+//! ability from what the engine offers the player it is asking, with
+//! the mana of the cost the Oracle prints for it in their pool
+//! (`oracle::ability_cost`), plays it through the engine's own loop and
+//! has each player pass until it resolves. No row puts an ability on the
+//! stack or resolves one itself. `scripts/kani/claims.tsv` has each row
+//! against the lines it is of.
+
+use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker, the_ability_of, A_WHELP};
+use super::enters::A_CREATURE;
+use super::rules::{the_damage_is_divided, the_step_ends};
+use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
+use super::*;
+use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf};
+use crate::state::StackEntry;
+
+/// A 3/3 creature card that prints nothing else.
+const A_BRUTE: Plain = Plain { name: "Plain Brute", power: Some(3), toughness: Some(3), ..A_CREATURE };
+
+/// `you` has priority: if the other player has it, they pass, and the
+/// stack is as it was (CR 117.3d).
+fn comes_to_have_priority(state: &mut GameState, registry: &CardRegistry, you: PlayerId) {
+    assert!(state.awaiting_action.is_none());
+    if state.priority_player != Some(you) {
+        let depth = state.stack.len();
+        play(state, registry, &Action::PassPriority);
+        assert!(state.priority_player == Some(you) && state.stack.len() == depth);
+    }
+}
+
+/// The first main phase of a turn of the player `turn` names, the stack
+/// empty, and `you` with priority in it: the active player has it first
+/// (CR 117.3a), and if that is not `you`, has passed.
+fn has_priority_in_a_main_phase_of(state: &mut GameState, registry: &CardRegistry, you: PlayerId, turn: u8) {
+    state.active_player = PlayerId(turn);
+    state.step = Step::PrecombatMain;
+    state.priority_player = Some(PlayerId(turn));
+    comes_to_have_priority(state, registry, you);
+}
+
+/// How much mana a cost of these symbols is.
+fn mana_in(symbols: &[ManaSymbol]) -> u32 {
+    let mut total = 0;
+    for symbol in symbols {
+        total += match *symbol {
+            ManaSymbol::Generic(n) => n,
+            _ => 1,
+        };
+    }
+    total
+}
+
+/// As much mana as a cost of these symbols asks for, none of it of any
+/// colour, in `player`'s pool.
+fn mana_of_no_colour(state: &mut GameState, player: PlayerId, symbols: &[ManaSymbol]) {
+    state.players[usize::from(player.0)].mana_pool.add(ManaType::Colorless, mana_in(symbols));
+}
+
+/// The ability of `source` with no target, the `n`th activated ability
+/// the Oracle prints for the card named `name`, as the engine offers it
+/// to the player with priority once the mana of its printed cost is in
+/// their pool, which was empty (CR 602.1a): the action a seat would
+/// play. The pool is left holding that mana.
+fn is_offered_for_its_cost(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize)) -> Action {
+    let you = state.priority_player.expect("someone has priority");
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    mana_for_symbols(state, you, oracle::ability_cost(name, n));
+    the_ability_of(state, registry, source).expect("the engine offers the ability")
+}
+
+/// What the player who would activate an ability has too little of.
+#[derive(Clone, Copy, PartialEq)]
+enum Short {
+    /// One mana fewer than the cost in their pool.
+    OfOneMana,
+    /// As much mana as the cost, none of it of a colour the cost asks
+    /// for.
+    OfItsColour,
+}
+
+/// The player with priority is offered that ability for its printed cost
+/// ([`is_offered_for_its_cost`]) and, with their pool `short` of it, is
+/// not: the engine does not offer it, and answered with it all the same
+/// plays nothing (CR 602.2b, 601.2h). The whole game is as it was. The
+/// cost the engine has for the ability is then no less than the printed
+/// one, and no mana of another kind pays for the coloured mana in it.
+fn is_not_activated_short(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), short: Short) {
+    let you = state.priority_player.expect("someone has priority");
+    let ability = is_offered_for_its_cost(state, registry, source, (name, n));
+    let cost = oracle::ability_cost(name, n);
+    state.players[usize::from(you.0)].mana_pool.empty();
+    if short == Short::OfOneMana {
+        mana_for_one_less(state, you, cost);
+    } else {
+        assert!(cost.iter().any(|symbol| matches!(symbol, ManaSymbol::Colored(_))));
+        mana_of_no_colour(state, you, cost);
+    }
+    assert!(the_ability_of(state, registry, source).is_none());
+    let before = everything(state, registry);
+    play(state, registry, &ability);
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(state, registry), &before));
+    std::mem::forget(ability);
+}
+
+/// The player with priority plays `ability`, an ability of `source` the
+/// engine has offered them: it is on the stack above what was there, an
+/// ability of that source and theirs (CR 602.2a); every mana in their
+/// pool is spent on it, so that the engine's cost for it is no more than
+/// what the row put there (602.2b, 601.2h); and they have priority
+/// (117.3c). `expected` is changed to that, and the whole game is as it
+/// says: nothing of the ability has happened yet.
+fn is_activated(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, ability: &Action) {
+    let you = state.priority_player.expect("someone has priority");
+    let depth = state.stack.len();
+    play(state, registry, ability);
+    assert!(state.stack.len() == depth + 1 && state.awaiting_action.is_none());
+    assert!(matches!(&state.stack[depth], StackEntry::Ability { source_id, activator, .. } if *source_id == source && *activator == you));
+    expected.stack = depth + 1;
+    expected.players[usize::from(you.0)].mana = 0;
+    expected.priority = Some(you);
+    assert!(the_same(&everything(state, registry), expected));
+}
+
+/// Each player passes in turn and the top of the stack resolves (CR
+/// 117.4, 608.2n): `expected` is changed to a stack one entry shorter
+/// and priority the active player's (117.3b), and to nothing else.
+fn the_top_resolves(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+    all_pass(state, registry);
+    expected.stack -= 1;
+    expected.priority = Some(state.active_player);
+}
+
+/// A creature card with one activated ability, which gives the creature
+/// itself something until end of turn.
+#[derive(Clone, Copy)]
+struct Wolf {
+    name: &'static str,
+    /// The power and toughness the ability gives it.
+    gets: (i32, i32),
+    /// The keywords the ability gives it.
+    gains: &'static [Keyword],
+    /// "Activate only once each turn."
+    once_each_turn: bool,
+}
+
+/// "{1}{R}: This creature gets +2/+0 until end of turn."
+const FERAL_RIDGEWOLF: Wolf = Wolf { name: "Feral Ridgewolf", gets: (2, 0), gains: &[], once_each_turn: false };
+/// "{2}{G}: This creature gets +2/+2 until end of turn. Activate only
+/// once each turn."
+const DARKTHICKET_WOLF: Wolf = Wolf { name: "Darkthicket Wolf", gets: (2, 2), gains: &[], once_each_turn: true };
+/// "{1}{R}: This creature gains first strike until end of turn."
+const KESSIG_WOLF: Wolf = Wolf { name: "Kessig Wolf", gets: (0, 0), gains: &[Keyword::FirstStrike], once_each_turn: false };
+
+impl Wolf {
+    fn card(self) -> Box<dyn CardBehavior> {
+        match self.name {
+            "Feral Ridgewolf" => Box::new(FeralRidgewolf),
+            "Darkthicket Wolf" => Box::new(DarkthicketWolf),
+            _ => Box::new(KessigWolf),
+        }
+    }
+}
+
+/// The permanent `id` of `wolf` is what the Oracle prints with its
+/// ability resolved `times` times this turn: the printed power and
+/// toughness and what the ability gives for each time; and each of the
+/// engine's keywords exactly if the Oracle prints it for the card or,
+/// the ability having resolved, the ability gives it.
+fn the_wolf_is(state: &GameState, registry: &CardRegistry, wolf: Wolf, id: ObjectId, times: i32) {
+    let printed = oracle::printed(wolf.name);
+    assert!(state.effective_power(id, registry) == printed.power.map(|p| p + wolf.gets.0 * times));
+    assert!(state.effective_toughness(id, registry) == printed.toughness.map(|t| t + wolf.gets.1 * times));
+    for k in Keyword::ALL {
+        let has = printed.keywords.contains(&k) || printed.with_its_own.contains(&k) || (times > 0 && wolf.gains.contains(&k));
+        assert!(state.has_keyword(id, k, registry) == has);
+    }
+}
+
+/// The controller of the permanent `id` of `wolf`, who has priority and
+/// an empty pool, is offered its ability for the cost the Oracle prints
+/// and plays it ([`is_offered_for_its_cost`], [`is_activated`]); each
+/// player passes and it resolves. `expected` is changed to that: the
+/// creature has that much more power and toughness, and one effect more
+/// lasts until end of turn. The action that was played.
+fn is_pumped(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, wolf: Wolf, id: ObjectId) -> Action {
+    let ability = is_offered_for_its_cost(state, registry, id, (wolf.name, 0));
+    is_activated(state, registry, expected, id, &ability);
+    the_top_resolves(state, registry, expected);
+    has_been_pumped(expected, wolf, id, 1);
+    ability
+}
+
+/// `expected` with the ability of `wolf` resolved `times` more times
+/// for the permanent `id`, or, where `times` is less than none, with as
+/// many of those effects ended.
+fn has_been_pumped(expected: &mut Everything, wolf: Wolf, id: ObjectId, times: i32) {
+    let seen = expected.of(id);
+    seen.power_now = seen.power_now.map(|p| p + wolf.gets.0 * times);
+    seen.toughness_now = seen.toughness_now.map(|t| t + wolf.gets.1 * times);
+    if times > 0 {
+        expected.effects_until_end_of_turn += 1;
+    } else {
+        expected.effects_until_end_of_turn -= 1;
+    }
+}
+
+/// How a row of [`pumps_itself`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Pump {
+    /// Its controller activates the ability in their own main phase.
+    Once,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// In their own main phase, and again once it has resolved.
+    Twice,
+    NotForOneManaLess,
+    NotForManaOfNoColour,
+    /// In the second player's end step, and the turn ends.
+    UntilEndOfTurn,
+}
+
+/// A creature with one activated ability that gives it something until
+/// end of turn, on the battlefield under the player `whose` names, a
+/// plain creature of each player's beside it. It has what the Oracle
+/// prints for it and nothing of its ability.
+///
+/// Its controller has priority, in their own main phase or in the other
+/// player's, the other player having passed to them (CR 117.1b), with
+/// the mana of the ability's printed cost in their pool. The engine
+/// offers them the ability; played, it is on the stack with that mana
+/// spent and nothing else changed ([`is_activated`]); each player
+/// passes, it resolves, and the creature has what the text gives it:
+/// that much more power and toughness as the layers have it (613.4c),
+/// the keyword, and no keyword besides those it prints. Nothing else of
+/// the game has changed.
+///
+/// Activated a second time the same turn, it has as much again; or, of
+/// a text with "Activate only once each turn.", the engine does not
+/// offer it again, with the first on the stack or once it has resolved,
+/// the mana for it in the pool; and played all the same nothing changes
+/// (602.5b).
+///
+/// It is not offered, and played all the same nothing changes, for one
+/// mana less than the printed cost, nor for as much mana with none of
+/// the colour the cost asks for ([`is_not_activated_short`]).
+///
+/// Activated in the second player's end step, the effect ends with that
+/// turn (514.2): in the upkeep of the next the creature is as printed
+/// again. An ability to activate only once each turn is offered again in
+/// that turn, and resolves as it did.
+fn pumps_itself((wolf, how, whose): (Wolf, Pump, u8)) {
+    let (mut registry, mut state, card) = board(wolf.card());
+    let you = PlayerId(whose);
+    let id = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    has_what_is_printed(&state, &registry, id, oracle::printed(wolf.name));
+    the_wolf_is(&state, &registry, wolf, id, 0);
+
+    match how {
+        Pump::Once | Pump::InTheOtherPlayersTurn => {
+            let turn = if how == Pump::InTheOtherPlayersTurn { 1 - whose } else { whose };
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            let mut expected = everything(&state, &registry);
+            let ability = is_pumped(&mut state, &registry, &mut expected, wolf, id);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_wolf_is(&state, &registry, wolf, id, 1);
+            std::mem::forget(ability);
+        }
+        Pump::Twice if wolf.once_each_turn => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let mut expected = everything(&state, &registry);
+            let cost = oracle::ability_cost(wolf.name, 0);
+            let ability = is_offered_for_its_cost(&mut state, &registry, id, (wolf.name, 0));
+            is_activated(&mut state, &registry, &mut expected, id, &ability);
+            // The mana for a second, with the first on the stack.
+            mana_for_symbols(&mut state, you, cost);
+            expected.players[usize::from(whose)].mana = mana_in(cost);
+            assert!(the_ability_of(&state, &registry, id).is_none());
+            play(&mut state, &registry, &ability);
+            assert!(the_same(&everything(&state, &registry), &expected));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            has_been_pumped(&mut expected, wolf, id, 1);
+            nothing_has_triggered(&state, &registry, &expected);
+            // And with the first resolved.
+            assert!(the_ability_of(&state, &registry, id).is_none());
+            play(&mut state, &registry, &ability);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_wolf_is(&state, &registry, wolf, id, 1);
+            std::mem::forget(ability);
+        }
+        Pump::Twice => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let mut expected = everything(&state, &registry);
+            let first = is_pumped(&mut state, &registry, &mut expected, wolf, id);
+            nothing_has_triggered(&state, &registry, &expected);
+            let second = is_pumped(&mut state, &registry, &mut expected, wolf, id);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_wolf_is(&state, &registry, wolf, id, 2);
+            std::mem::forget((first, second));
+        }
+        Pump::NotForOneManaLess | Pump::NotForManaOfNoColour => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let short = if how == Pump::NotForOneManaLess { Short::OfOneMana } else { Short::OfItsColour };
+            is_not_activated_short(&mut state, &registry, id, (wolf.name, 0), short);
+            the_wolf_is(&state, &registry, wolf, id, 0);
+        }
+        Pump::UntilEndOfTurn => {
+            before_the_turn_of(&mut state, 0);
+            comes_to_have_priority(&mut state, &registry, you);
+            let mut expected = everything(&state, &registry);
+            let ability = is_pumped(&mut state, &registry, &mut expected, wolf, id);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_wolf_is(&state, &registry, wolf, id, 1);
+            the_upkeep_begins(&mut state, &registry, &mut expected, 0);
+            has_been_pumped(&mut expected, wolf, id, -1);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_wolf_is(&state, &registry, wolf, id, 0);
+            if wolf.once_each_turn {
+                comes_to_have_priority(&mut state, &registry, you);
+                let again = is_pumped(&mut state, &registry, &mut expected, wolf, id);
+                nothing_has_triggered(&state, &registry, &expected);
+                the_wolf_is(&state, &registry, wolf, id, 1);
+                std::mem::forget(again);
+            }
+            std::mem::forget(ability);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    feral_ridgewolf_gets_two_more_power_until_end_of_turn: pumps_itself((FERAL_RIDGEWOLF, Pump::Once, 0));
+    feral_ridgewolf_of_the_second_player_gets_two_more_power: pumps_itself((FERAL_RIDGEWOLF, Pump::Once, 1));
+    feral_ridgewolf_gets_two_more_power_in_the_other_players_turn: pumps_itself((FERAL_RIDGEWOLF, Pump::InTheOtherPlayersTurn, 0));
+    feral_ridgewolf_gets_four_more_power_for_its_ability_twice: pumps_itself((FERAL_RIDGEWOLF, Pump::Twice, 0));
+    feral_ridgewolf_is_not_given_power_for_one_mana_less: pumps_itself((FERAL_RIDGEWOLF, Pump::NotForOneManaLess, 0));
+    feral_ridgewolf_is_not_given_power_for_mana_of_no_colour: pumps_itself((FERAL_RIDGEWOLF, Pump::NotForManaOfNoColour, 0));
+    feral_ridgewolf_has_its_printed_power_again_in_the_next_turn: pumps_itself((FERAL_RIDGEWOLF, Pump::UntilEndOfTurn, 0));
+    feral_ridgewolf_of_the_second_player_has_its_printed_power_again_in_the_next_turn: pumps_itself((FERAL_RIDGEWOLF, Pump::UntilEndOfTurn, 1));
+    darkthicket_wolf_gets_two_more_power_and_toughness_until_end_of_turn: pumps_itself((DARKTHICKET_WOLF, Pump::Once, 0));
+    darkthicket_wolf_of_the_second_player_gets_two_more_power_and_toughness: pumps_itself((DARKTHICKET_WOLF, Pump::Once, 1));
+    darkthicket_wolf_gets_two_more_power_and_toughness_in_the_other_players_turn: pumps_itself((DARKTHICKET_WOLF, Pump::InTheOtherPlayersTurn, 0));
+    darkthicket_wolf_is_not_offered_its_ability_twice_in_a_turn: pumps_itself((DARKTHICKET_WOLF, Pump::Twice, 0));
+    darkthicket_wolf_of_the_second_player_is_not_offered_its_ability_twice_in_a_turn: pumps_itself((DARKTHICKET_WOLF, Pump::Twice, 1));
+    darkthicket_wolf_is_not_given_power_and_toughness_for_one_mana_less: pumps_itself((DARKTHICKET_WOLF, Pump::NotForOneManaLess, 0));
+    darkthicket_wolf_is_not_given_power_and_toughness_for_mana_of_no_colour: pumps_itself((DARKTHICKET_WOLF, Pump::NotForManaOfNoColour, 0));
+    darkthicket_wolf_is_as_printed_in_the_next_turn_and_is_offered_its_ability_again: pumps_itself((DARKTHICKET_WOLF, Pump::UntilEndOfTurn, 0));
+    darkthicket_wolf_of_the_second_player_is_as_printed_in_the_next_turn_and_is_offered_its_ability_again: pumps_itself((DARKTHICKET_WOLF, Pump::UntilEndOfTurn, 1));
+    kessig_wolf_gains_first_strike_until_end_of_turn: pumps_itself((KESSIG_WOLF, Pump::Once, 0));
+    kessig_wolf_of_the_second_player_gains_first_strike: pumps_itself((KESSIG_WOLF, Pump::Once, 1));
+    kessig_wolf_gains_first_strike_in_the_other_players_turn: pumps_itself((KESSIG_WOLF, Pump::InTheOtherPlayersTurn, 0));
+    kessig_wolf_has_first_strike_for_its_ability_twice: pumps_itself((KESSIG_WOLF, Pump::Twice, 0));
+    kessig_wolf_does_not_gain_first_strike_for_one_mana_less: pumps_itself((KESSIG_WOLF, Pump::NotForOneManaLess, 0));
+    kessig_wolf_does_not_gain_first_strike_for_mana_of_no_colour: pumps_itself((KESSIG_WOLF, Pump::NotForManaOfNoColour, 0));
+    kessig_wolf_has_no_first_strike_in_the_next_turn: pumps_itself((KESSIG_WOLF, Pump::UntilEndOfTurn, 0));
+    kessig_wolf_of_the_second_player_has_no_first_strike_in_the_next_turn: pumps_itself((KESSIG_WOLF, Pump::UntilEndOfTurn, 1));
+}
+
+/// Feral Ridgewolf, a 1/2 with trample and "{1}{R}: This creature gets
+/// +2/+0 until end of turn.", attacks for the player `whose` names, and
+/// the other player's 1/1 blocks it.
+///
+/// With blockers declared its controller activates the ability, if the
+/// row is `pumped`, and it resolves ([`is_pumped`]). Combat damage is
+/// then dealt. As a 3/2 it has more power than is lethal to its blocker,
+/// and the engine asks its controller how its damage is assigned; they
+/// assign the blocker lethal damage and no more, and the other 2 is
+/// dealt to the defending player (CR 702.19b). As a 1/2 it has no more
+/// than that, the engine asks nothing, and the player is dealt none.
+/// Either way the 1/1 is destroyed and its 1 damage is marked on the
+/// Ridgewolf, and nothing else of the game has changed.
+fn feral_ridgewolf_in_combat((pumped, whose): (bool, u8)) {
+    let wolf = FERAL_RIDGEWOLF;
+    let (mut registry, mut state, card) = board(wolf.card());
+    let id = on_the_battlefield(&mut state, &registry, card, whose);
+    let whelp = a_creature_of(&mut state, &mut registry, A_WHELP, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, id);
+    are_declared_blockers(&mut state, &registry, &mut expected, &[(whelp, id)]);
+    if pumped {
+        let ability = is_pumped(&mut state, &registry, &mut expected, wolf, id);
+        nothing_has_triggered(&state, &registry, &expected);
+        std::mem::forget(ability);
+    }
+    the_step_ends(&mut state, &registry, Step::CombatDamage);
+    the_damage_is_divided(&mut state, &registry, id, pumped.then_some(0));
+    to_the_next_decision(&mut state, &registry);
+
+    expected.step = Step::CombatDamage;
+    expected.is_buried(whelp, 1 - whose);
+    expected.a_creature_died = true;
+    expected.of(id).damage = 1;
+    if pumped {
+        expected.players[usize::from(1 - whose)].life -= 2;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    the_wolf_is(&state, &registry, wolf, id, i32::from(pumped));
+    std::mem::forget((registry, state));
+}
+
+/// Darkthicket Wolf, a 2/2 with "{2}{G}: This creature gets +2/+2 until
+/// end of turn. Activate only once each turn.", under the player `whose`
+/// names, blocks the other player's attacking 3/3.
+///
+/// As printed it is dealt 3 damage, which is lethal to it, and is
+/// destroyed; its 2 is marked on the 3/3. If the row is `pumped`, its
+/// controller, the active player having passed to them with blockers
+/// declared, activates the ability and it resolves ([`is_pumped`]): as a
+/// 4/4 it destroys the 3/3 and has 3 damage marked on it, which is not
+/// lethal to it (CR 704.5g). The turn then ends. The damage marked on
+/// it is removed as the effect ends, at once (514.2), and it is not
+/// destroyed: in its controller's upkeep it is the 2/2 the Oracle
+/// prints, undamaged. Nothing else of the game has changed.
+fn darkthicket_wolf_in_combat((pumped, whose): (bool, u8)) {
+    let wolf = DARKTHICKET_WOLF;
+    let (mut registry, mut state, card) = board(wolf.card());
+    let you = PlayerId(whose);
+    let id = on_the_battlefield(&mut state, &registry, card, whose);
+    let brute = a_creature_of(&mut state, &mut registry, A_BRUTE, 1 - whose);
+    state.is_first_turn = false;
+    at_the_beginning_of_combat_of(&mut state, 1 - whose);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, brute);
+    are_declared_blockers(&mut state, &registry, &mut expected, &[(id, brute)]);
+    if !pumped {
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        expected.is_buried(id, whose);
+        expected.a_creature_died = true;
+        expected.of(brute).damage = 2;
+        nothing_has_triggered(&state, &registry, &expected);
+        std::mem::forget((registry, state));
+        return;
+    }
+    comes_to_have_priority(&mut state, &registry, you);
+    let ability = is_pumped(&mut state, &registry, &mut expected, wolf, id);
+    nothing_has_triggered(&state, &registry, &expected);
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+    expected.is_buried(brute, 1 - whose);
+    expected.a_creature_died = true;
+    expected.of(id).damage = 3;
+    nothing_has_triggered(&state, &registry, &expected);
+    the_wolf_is(&state, &registry, wolf, id, 1);
+
+    the_step_ends(&mut state, &registry, Step::EndCombat);
+    the_step_ends(&mut state, &registry, Step::PostcombatMain);
+    the_step_ends(&mut state, &registry, Step::EndStep);
+    expected.step = Step::EndStep;
+    nothing_has_triggered(&state, &registry, &expected);
+    the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+    has_been_pumped(&mut expected, wolf, id, -1);
+    expected.of(id).damage = 0;
+    expected.a_creature_died = false;
+    nothing_has_triggered(&state, &registry, &expected);
+    the_wolf_is(&state, &registry, wolf, id, 0);
+    std::mem::forget((registry, state, ability));
+}
+
+/// Kessig Wolf, a 3/1 with "{1}{R}: This creature gains first strike
+/// until end of turn.", attacks for the player `whose` names, and the
+/// other player's 2/2 blocks it.
+///
+/// As printed each deals its damage to the other at once and both are
+/// destroyed (CR 510.2, 704.5g). If the row is `pumped`, its controller
+/// activates the ability with blockers declared and it resolves
+/// ([`is_pumped`]): the Wolf deals its 3 in a combat damage step of its
+/// own, the 2/2 is destroyed before it has dealt any, and in the second
+/// combat damage step nothing is left to deal damage to the Wolf
+/// (510.4, 702.7b). It is undamaged, and nothing else of the game has
+/// changed.
+fn kessig_wolf_in_combat((pumped, whose): (bool, u8)) {
+    let wolf = KESSIG_WOLF;
+    let (mut registry, mut state, card) = board(wolf.card());
+    let id = on_the_battlefield(&mut state, &registry, card, whose);
+    let bear = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, id);
+    are_declared_blockers(&mut state, &registry, &mut expected, &[(bear, id)]);
+    if pumped {
+        let ability = is_pumped(&mut state, &registry, &mut expected, wolf, id);
+        nothing_has_triggered(&state, &registry, &expected);
+        std::mem::forget(ability);
+    }
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+    expected.is_buried(bear, 1 - whose);
+    expected.a_creature_died = true;
+    if pumped {
+        nothing_has_triggered(&state, &registry, &expected);
+        the_step_ends(&mut state, &registry, Step::CombatDamage);
+        to_the_next_decision(&mut state, &registry);
+        the_wolf_is(&state, &registry, wolf, id, 1);
+    } else {
+        expected.is_buried(id, whose);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    feral_ridgewolf_given_power_once_blocked_tramples_over_its_blocker: feral_ridgewolf_in_combat((true, 0));
+    feral_ridgewolf_of_the_second_player_given_power_once_blocked_tramples_over_its_blocker: feral_ridgewolf_in_combat((true, 1));
+    feral_ridgewolf_as_printed_deals_no_damage_past_a_blocker_it_only_kills: feral_ridgewolf_in_combat((false, 0));
+    darkthicket_wolf_given_toughness_survives_a_three_three_and_the_end_of_the_turn: darkthicket_wolf_in_combat((true, 0));
+    darkthicket_wolf_of_the_second_player_given_toughness_survives_a_three_three_and_the_end_of_the_turn: darkthicket_wolf_in_combat((true, 1));
+    darkthicket_wolf_as_printed_is_destroyed_by_a_three_three: darkthicket_wolf_in_combat((false, 0));
+    kessig_wolf_given_first_strike_kills_its_blocker_before_it_is_dealt_damage: kessig_wolf_in_combat((true, 0));
+    kessig_wolf_of_the_second_player_given_first_strike_kills_its_blocker_first: kessig_wolf_in_combat((true, 1));
+    kessig_wolf_as_printed_and_its_blocker_destroy_each_other: kessig_wolf_in_combat((false, 0));
+}

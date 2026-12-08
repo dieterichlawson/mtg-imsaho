@@ -198,14 +198,42 @@ def symbols(cost):
     return out, None
 
 
+# One part of an activated ability's cost: mana and tap symbols, or an
+# action that is a cost. And a whole cost before its colon, at the start of
+# a line (an ability word before it or not) or in the quotation marks of an
+# ability the card gives another permanent.
+COST_PART = r'(?:(?:\{[^}]*\})+|(?:Sacrifice|Discard|Exile|Mill|Remove|Tap|Pay) [^,:"]*)'
+ABILITY_COST = re.compile(r'^(?:[A-Z][a-z]+ — )?(' + COST_PART + r'(?:, ' + COST_PART + r')*): ')
+GRANTED_COST = re.compile(r'"(' + COST_PART + r'(?:, ' + COST_PART + r')*): ')
+
+
+def ability_costs(text):
+    """The mana in the cost of each activated ability a face prints, in
+    the order it prints them: each as the cost's mana symbols. A loyalty
+    ability has no such cost and is not among them."""
+    found = []
+    for line in (text or '').split('\n'):
+        m = ABILITY_COST.match(line) or GRANTED_COST.search(line)
+        if m:
+            found.append(''.join(sym for sym in re.findall(r'\{[^}]*\}', m.group(1)) if sym not in ('{T}', '{Q}')))
+    return found
+
+
 def costs():
-    """`oracle.rs`: each pool card's printed cost and flashback cost."""
+    """`oracle.rs`: each pool card's printed cost and flashback cost, and
+    the mana in the cost of each of its activated abilities."""
     oracle = json.load(open(f'{ROOT}/data/oracle_cache.json'))['cards']
-    cast, flashback = [], []
+    cast, flashback, activated = [], [], []
     for module, _, name, _ in pool():
         card = oracle.get(name)
         if card is None:
             sys.exit(f'{module}: the Oracle cache has no card named {name!r}; scripts/oracle_lookup.py fetch it')
+        for face in (card, card.get('back_face')):
+            for n, mana in enumerate(ability_costs(face.get('oracle_text')) if face else []):
+                syms, odd = symbols(mana)
+                if syms is None:
+                    sys.exit(f'{module}: an activated ability\'s cost has {{{odd}}}, which the proofs have no mana symbol for')
+                activated.append(f'        ({json.dumps(face["name"])}, {n}) => &[{", ".join(syms)}],')
         syms, odd = symbols(card.get('mana_cost'))
         if syms is None:
             sys.exit(f'{module}: its cost has {{{odd}}}, which the proofs have no mana symbol for')
@@ -235,6 +263,8 @@ def costs():
         '//! (`data/oracle_cache.json`); not to be edited by hand. The mana cost',
         '//! and the flashback cost the Oracle prints for each card of the pool,',
         '//! by the card\'s name: what a proof gives a caster to cast it with.',
+        '//! The mana in the cost of each activated ability it prints: what a',
+        '//! proof gives a player to activate it with.',
         '//! And what the Oracle prints on the frame of each permanent card, and',
         '//! of each back face, by its name: what a proof holds the permanent to.', '',
         'use super::Printed;',
@@ -257,6 +287,15 @@ def costs():
         'pub(super) fn flashback_cost(name: &str) -> &\'static [ManaSymbol] {',
         '    match name {'] + flashback + [
         '        _ => panic!("the Oracle prints no flashback cost for a card of this name"),',
+        '    }', '}', '',
+        '/// The mana in the cost of an activated ability of the card, or of the',
+        '/// back face, of this name: its `n`th, counting from none, in the order',
+        '/// the Oracle prints them, an ability printed in quotation marks for',
+        '/// another permanent to have among them. None for a cost with no mana',
+        '/// in it ("{T}", "Sacrifice this creature").',
+        'pub(super) fn ability_cost(name: &str, n: usize) -> &\'static [ManaSymbol] {',
+        '    match (name, n) {'] + activated + [
+        '        _ => panic!("the Oracle prints no such activated ability for a card of this name"),',
         '    }', '}', '']) + '\n'
 
 

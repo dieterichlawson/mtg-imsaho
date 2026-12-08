@@ -35,11 +35,11 @@ use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 /// a creature with flying (CR 702.17b) and deals no damage.
 const A_BULWARK: Plain = Plain { name: "Plain Bulwark", power: Some(0), toughness: Some(6), keywords: &[Keyword::Reach], ..A_CREATURE };
 /// A 7/7 creature card that prints nothing else.
-const A_GIANT: Plain = Plain { name: "Plain Giant", power: Some(7), toughness: Some(7), ..A_CREATURE };
+pub(super) const A_GIANT: Plain = Plain { name: "Plain Giant", power: Some(7), toughness: Some(7), ..A_CREATURE };
 
 /// The beginning of combat step of a turn of the player `whose` names,
 /// priority theirs and the stack empty.
-fn at_the_beginning_of_combat_of(state: &mut GameState, whose: u8) {
+pub(super) fn at_the_beginning_of_combat_of(state: &mut GameState, whose: u8) {
     state.active_player = PlayerId(whose);
     state.step = Step::BeginCombat;
     state.priority_player = Some(PlayerId(whose));
@@ -47,7 +47,7 @@ fn at_the_beginning_of_combat_of(state: &mut GameState, whose: u8) {
 
 /// A creature of the plain card `card` on the battlefield under the
 /// player `whose` names, there since before this turn.
-fn a_creature_of(state: &mut GameState, registry: &mut CardRegistry, card: Plain, whose: u8) -> ObjectId {
+pub(super) fn a_creature_of(state: &mut GameState, registry: &mut CardRegistry, card: Plain, whose: u8) -> ObjectId {
     let id = a_card_of(state, registry, card, whose, Zone::Battlefield);
     state.get_object_mut(id).expect("just created").summoning_sick = false;
     id
@@ -578,7 +578,7 @@ through_the_stack! {
 /// attack (CR 508.1m, 508.3a) is on the stack, or has asked for its
 /// target. `expected` is changed to the declare attackers step with
 /// that attacker tapped (508.1f).
-fn is_declared_an_attacker(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, attacker: ObjectId) {
+pub(super) fn is_declared_an_attacker(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, attacker: ObjectId) {
     the_step_ends(state, registry, Step::DeclareAttackers);
     attacks_with(state, registry, &[attacker]);
     to_the_next_decision(state, registry);
@@ -592,7 +592,7 @@ fn is_declared_an_attacker(state: &mut GameState, registry: &CardRegistry, expec
 /// its next decision: what triggered on the block (CR 509.1i, 509.2a)
 /// is on the stack. `expected` is changed to the declare blockers
 /// step.
-fn are_declared_blockers(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, blocks: &[(ObjectId, ObjectId)]) {
+pub(super) fn are_declared_blockers(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, blocks: &[(ObjectId, ObjectId)]) {
     the_step_ends(state, registry, Step::DeclareBlockers);
     blocks_with(state, registry, blocks);
     to_the_next_decision(state, registry);
@@ -605,7 +605,7 @@ fn are_declared_blockers(state: &mut GameState, registry: &CardRegistry, expecte
 /// The declare blockers step ends and the combat damage step begins
 /// with its damage dealt (CR 510.2), the engine come to its next
 /// decision after it. `expected` is changed to that step.
-fn combat_damage_is_dealt(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+pub(super) fn combat_damage_is_dealt(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
     the_step_ends(state, registry, Step::CombatDamage);
     to_the_next_decision(state, registry);
     expected.step = Step::CombatDamage;
@@ -894,7 +894,7 @@ through_the_stack! {
 }
 
 /// A 1/1 creature card that prints nothing else.
-const A_WHELP: Plain = Plain { name: "Plain Whelp", power: Some(1), toughness: Some(1), ..A_CREATURE };
+pub(super) const A_WHELP: Plain = Plain { name: "Plain Whelp", power: Some(1), toughness: Some(1), ..A_CREATURE };
 
 /// What Ashmouth Hound meets in combat.
 #[derive(Clone, Copy, PartialEq)]
@@ -2642,7 +2642,7 @@ const A_ROC: Plain = Plain { name: "Plain Roc", keywords: &[Keyword::Flying], ..
 /// comes by the action that activates it, which names the ability by
 /// its place among the card's and the lands the engine would tap for
 /// its cost.
-fn the_ability_of(state: &GameState, registry: &CardRegistry, source: ObjectId) -> Option<Action> {
+pub(super) fn the_ability_of(state: &GameState, registry: &CardRegistry, source: ObjectId) -> Option<Action> {
     let legal = crate::engine::legal_actions(state, registry);
     let (mut found, mut offered) = (None, 0);
     for action in &legal.actions {

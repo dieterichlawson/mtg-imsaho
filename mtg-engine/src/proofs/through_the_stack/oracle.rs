@@ -2,6 +2,8 @@
 //! (`data/oracle_cache.json`); not to be edited by hand. The mana cost
 //! and the flashback cost the Oracle prints for each card of the pool,
 //! by the card's name: what a proof gives a caster to cast it with.
+//! The mana in the cost of each activated ability it prints: what a
+//! proof gives a player to activate it with.
 //! And what the Oracle prints on the frame of each permanent card, and
 //! of each back face, by its name: what a proof holds the permanent to.
 
@@ -542,6 +544,82 @@ pub(super) fn flashback_cost(name: &str) -> &'static [ManaSymbol] {
         "Travel Preparations" => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::White)],
         "Unburial Rites" => &[ManaSymbol::Generic(3), ManaSymbol::Colored(Color::White)],
         _ => panic!("the Oracle prints no flashback cost for a card of this name"),
+    }
+}
+
+/// The mana in the cost of an activated ability of the card, or of the
+/// back face, of this name: its `n`th, counting from none, in the order
+/// the Oracle prints them, an ability printed in quotation marks for
+/// another permanent to have among them. None for a cost with no mana
+/// in it ("{T}", "Sacrifice this creature").
+pub(super) fn ability_cost(name: &str, n: usize) -> &'static [ManaSymbol] {
+    match (name, n) {
+        ("Avacynian Priest", 0) => &[ManaSymbol::Generic(1)],
+        ("Avacyn's Pilgrim", 0) => &[],
+        ("Back from the Brink", 0) => &[],
+        ("Blazing Torch", 0) => &[],
+        ("Bloodline Keeper", 0) => &[],
+        ("Bloodline Keeper", 1) => &[ManaSymbol::Colored(Color::Black)],
+        ("Lord of Lineage", 0) => &[],
+        ("Brain Weevil", 0) => &[],
+        ("Cellar Door", 0) => &[ManaSymbol::Generic(3)],
+        ("Civilized Scholar", 0) => &[],
+        ("Clifftop Retreat", 0) => &[],
+        ("Darkthicket Wolf", 0) => &[ManaSymbol::Generic(2), ManaSymbol::Colored(Color::Green)],
+        ("Daybreak Ranger", 0) => &[],
+        ("Nightfall Predator", 0) => &[ManaSymbol::Colored(Color::Red)],
+        ("Deranged Assistant", 0) => &[],
+        ("Disciple of Griselbrand", 0) => &[ManaSymbol::Generic(1)],
+        ("Elder of Laurels", 0) => &[ManaSymbol::Generic(3), ManaSymbol::Colored(Color::Green)],
+        ("Evil Twin", 0) => &[ManaSymbol::Colored(Color::Blue), ManaSymbol::Colored(Color::Black)],
+        ("Feral Ridgewolf", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Red)],
+        ("Full Moon's Rise", 0) => &[],
+        ("Gavony Township", 0) => &[],
+        ("Gavony Township", 1) => &[ManaSymbol::Generic(2), ManaSymbol::Colored(Color::Green), ManaSymbol::Colored(Color::White)],
+        ("Ghost Quarter", 0) => &[],
+        ("Ghost Quarter", 1) => &[],
+        ("Ghoulcaller's Bell", 0) => &[],
+        ("Graveyard Shovel", 0) => &[ManaSymbol::Generic(2)],
+        ("Grimgrin, Corpse-Born", 0) => &[],
+        ("Grimoire of the Dead", 0) => &[ManaSymbol::Generic(1)],
+        ("Grimoire of the Dead", 1) => &[],
+        ("Heretic's Punishment", 0) => &[ManaSymbol::Generic(3), ManaSymbol::Colored(Color::Red)],
+        ("Hinterland Harbor", 0) => &[],
+        ("Isolated Chapel", 0) => &[],
+        ("Kessig Wolf", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Red)],
+        ("Kessig Wolf Run", 0) => &[],
+        ("Kessig Wolf Run", 1) => &[ManaSymbol::X, ManaSymbol::Colored(Color::Red), ManaSymbol::Colored(Color::Green)],
+        ("Lantern Spirit", 0) => &[ManaSymbol::Colored(Color::Blue)],
+        ("Ludevic's Test Subject", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Blue)],
+        ("Manor Gargoyle", 0) => &[ManaSymbol::Generic(1)],
+        ("Manor Skeleton", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Black)],
+        ("Mikaeus, the Lunarch", 0) => &[],
+        ("Mikaeus, the Lunarch", 1) => &[],
+        ("Mindshrieker", 0) => &[ManaSymbol::Generic(2)],
+        ("Mirror-Mad Phantasm", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Blue)],
+        ("Moorland Haunt", 0) => &[],
+        ("Moorland Haunt", 1) => &[ManaSymbol::Colored(Color::White), ManaSymbol::Colored(Color::Blue)],
+        ("Nephalia Drownyard", 0) => &[],
+        ("Nephalia Drownyard", 1) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Blue), ManaSymbol::Colored(Color::Black)],
+        ("Olivia Voldaren", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Red)],
+        ("Olivia Voldaren", 1) => &[ManaSymbol::Generic(3), ManaSymbol::Colored(Color::Black), ManaSymbol::Colored(Color::Black)],
+        ("Selfless Cathar", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::White)],
+        ("Shimmering Grotto", 0) => &[],
+        ("Shimmering Grotto", 1) => &[ManaSymbol::Generic(1)],
+        ("Silverchase Fox", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::White)],
+        ("Skeletal Grimace", 0) => &[ManaSymbol::Colored(Color::Black)],
+        ("Skirsdag Cultist", 0) => &[ManaSymbol::Colored(Color::Red)],
+        ("Skirsdag High Priest", 0) => &[],
+        ("Stensia Bloodhall", 0) => &[],
+        ("Stensia Bloodhall", 1) => &[ManaSymbol::Generic(3), ManaSymbol::Colored(Color::Black), ManaSymbol::Colored(Color::Red)],
+        ("Stitcher's Apprentice", 0) => &[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Blue)],
+        ("Sulfur Falls", 0) => &[],
+        ("Traveler's Amulet", 0) => &[ManaSymbol::Generic(1)],
+        ("Tree of Redemption", 0) => &[],
+        ("Ulvenwald Primordials", 0) => &[ManaSymbol::Colored(Color::Green)],
+        ("Woodland Cemetery", 0) => &[],
+        ("Sol Ring", 0) => &[],
+        _ => panic!("the Oracle prints no such activated ability for a card of this name"),
     }
 }
 
