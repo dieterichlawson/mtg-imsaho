@@ -5,18 +5,18 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 | Goal | Now | Done at |
 |---|---|---|
-| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4621 (1990 more were proved of other sources, and are to be run again) | 4621 |
-| 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 250 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 2571 | all |
+| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4659 (1990 more were proved of other sources, and are to be run again) | 4659 |
+| 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 254 with some not yet proved) | 270 |
+| 1. those proofs: proved of written | 0 of 2609 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 870 of 998 (0 with every such proof proved) | 998, proved |
+| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 882 of 998 (0 with every such proof proved) | 998, proved |
 | B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
 | F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 28 in 4 files; 28 accounted for, 13 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 2619 written and not yet run, 1990 proved of other sources than stand) | 0 |
+| 6. proofs that do not finish | 12 (and 2657 written and not yet run, 1990 proved of other sources than stand) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack
@@ -169,7 +169,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | lost_in_the_mist | 0 of 3 | 1 | 0 |
 | ludevics_test_subject | 0 of 5 | 3 | 3 |
 | lumberknot | 0 of 10 | 3 | 0 |
-| make_a_wish | - | 4 | 0 |
+| make_a_wish | 0 of 8 | 4 | 0 |
 | makeshift_mauler | 0 of 7 | 1 | 0 |
 | manor_gargoyle | 0 of 20 | 1 | 2 |
 | manor_skeleton | 0 of 21 | 2 | 1 |
@@ -192,13 +192,13 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | moorland_haunt | 0 of 8 | 1 | 9 |
 | morkrut_banshee | 0 of 7 | 2 | 1 |
 | mountain | 0 of 8 | 1 | 1 |
-| mulch | - | 3 | 0 |
+| mulch | 0 of 9 | 3 | 0 |
 | murder_of_crows | 0 of 14 | 4 | 0 |
 | naturalize | 0 of 12 | 2 | 1 |
 | nephalia_drownyard | 0 of 21 | 4 | 1 |
 | nevermore | 0 of 3 | 1 | 6 |
 | night_revelers | 0 of 8 | 2 | 1 |
-| night_terrors | - | 4 | 0 |
+| night_terrors | 0 of 11 | 4 | 0 |
 | nightbirds_clutches | 0 of 12 | 3 | 1 |
 | olivia_voldaren | 0 of 5 | 3 | 1 |
 | one_eyed_scarecrow | 0 of 7 | 0 | 1 |
@@ -271,7 +271,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | travelers_amulet | 0 of 12 | 2 | 1 |
 | tree_of_redemption | 0 of 18 | 1 | 1 |
 | trepanation_blade | 0 of 15 | 5 | 2 |
-| tribute_to_hunger | - | 2 | 0 |
+| tribute_to_hunger | 0 of 10 | 2 | 0 |
 | typhoid_rats | 0 of 5 | 1 | 0 |
 | ulvenwald_mystics | 0 of 27 | 3 | 0 |
 | unbreathing_horde | 0 of 14 | 2 | 1 |
