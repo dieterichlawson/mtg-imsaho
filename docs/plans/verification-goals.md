@@ -371,6 +371,19 @@ rule the rows lean on is not the rule as it now stands:
   what it does, not to 510.1c. Changing it changes a question every
   seat is asked (the terminal, the LLM prompt and schema, the random
   seat, the page), and is not done yet.
+- Open: Ghost Quarter's "Its controller may search their library for
+  a basic land card, put it onto the battlefield, then shuffle." is
+  asked as one question, a basic land card or none, and none is taken
+  as not searching: the library is not shuffled. The rules also let
+  that player search and find nothing (701.23b), which shuffles,
+  whether a basic land card is in the library or not; the engine
+  offers no way to do that, and with no basic land card there asks
+  nothing. Every outcome the engine produces is one the rules allow;
+  one the rules allow is missing. The rows of Ghost Quarter
+  (`ghost_quarter_destroys_a_land_and_its_controller_does_not_search`,
+  `ghost_quarter_destroys_a_land_whose_controller_has_no_basic_land_card_to_find`)
+  hold the engine to what it does. Offering it is a second question
+  at every seat, and is not done yet.
 
 ## The goals
 

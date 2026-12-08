@@ -20,7 +20,7 @@ use crate::cards::isd::{
     brain_weevil::BrainWeevil, full_moons_rise::FullMoonsRise, selfless_cathar::SelflessCathar, silverchase_fox::SilverchaseFox,
     spectral_flight::SpectralFlight, travelers_amulet::TravelersAmulet,
 };
-use crate::cards::isd::{skirsdag_cultist::SkirsdagCultist, stitchers_apprentice::StitchersApprentice};
+use crate::cards::isd::{blazing_torch::BlazingTorch, ghost_quarter::GhostQuarter, skirsdag_cultist::SkirsdagCultist, stitchers_apprentice::StitchersApprentice};
 use crate::cards::isd::{disciple_of_griselbrand::DiscipleOfGriselbrand, grimgrin_corpse_born::GrimgrinCorpseBorn, smite_the_monstrous::SmiteTheMonstrous};
 use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, CounterType};
@@ -1241,4 +1241,311 @@ through_the_stack! {
     stitchers_apprentice_makes_nothing_for_mana_that_is_not_blue: stitchers_apprentice((Apprentice::NotForManaOfNoColour, 0));
     stitchers_apprentice_makes_nothing_tapped: stitchers_apprentice((Apprentice::NotTapped, 0));
     stitchers_apprentice_makes_nothing_the_turn_it_arrives: stitchers_apprentice((Apprentice::NotTheTurnItArrives, 0));
+}
+
+/// How a row of [`ghost_quarter`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Quarter {
+    /// At the other player's land; they take the Forest.
+    TakesTheForest,
+    TakesTheIsland,
+    /// The other player does not search.
+    Declines,
+    /// At a land of its controller's own; they take the Forest.
+    AtItsControllersLand,
+    AtItself,
+    /// At the other player's land, which has a regeneration shield.
+    AtALandThatRegenerates,
+    /// The other player's library has no basic land card.
+    WithNoBasicLandCard,
+    InTheOtherPlayersTurn,
+    /// The turn the Ghost Quarter came under its controller's control.
+    TheTurnItArrives,
+    IsAimedOnlyAtALand,
+    NotTapped,
+}
+
+/// Ghost Quarter, "{T}, Sacrifice this land: Destroy target land. Its
+/// controller may search their library for a basic land card, put it
+/// onto the battlefield, then shuffle.", on the battlefield under the
+/// player `whose` names. Each player has a land, and the other player a
+/// creature and an artifact. The library of the player whose land it
+/// will be aimed at is a creature card, a Forest, a land card that is
+/// not basic and an Island, or with `WithNoBasicLandCard` no basic land
+/// card; the other library is one card.
+///
+/// Its controller has priority and no mana, and is offered the ability
+/// at each land, their own and the Ghost Quarter itself among them, and
+/// at nothing else ([`is_aimed_only_at`]). Played at one, the Ghost
+/// Quarter is in its owner's graveyard and the ability on the stack with
+/// that target ([`is_sacrificed_for`]). It is a land, not a creature,
+/// and is activated the turn it arrives (CR 602.5a); tapped, it is not
+/// offered, and played all the same nothing changes.
+///
+/// Resolved, the land is in its owner's graveyard (701.8a), and the
+/// engine asks the player who controlled it whether to search, offering
+/// the Forest and the Island and nothing else (701.23a). The card they
+/// name is on the battlefield under their control, untapped, and their
+/// library has been shuffled (701.24a): the three cards left, in
+/// whatever order the engine has put them. Declining, they do not
+/// search, and their library is as it was. A land with a regeneration
+/// shield is not destroyed, tapped instead and its shield used
+/// (701.19a), and its controller is asked all the same (ruling of
+/// 2013-07-01: "The target land's controller gets to search for a basic
+/// land card even if that land wasn't destroyed by Ghost Quarter's
+/// ability."). Nothing else of the game has changed.
+///
+/// Aimed at itself the ability does not resolve, its target gone
+/// (608.2b), and no one is asked anything (ruling of 2006-05-01: "You
+/// won't get to search for a land card.").
+///
+/// With no basic land card in that library the engine asks nothing, and
+/// the library is as it was. The engine does not offer a search that can
+/// find nothing: where the rules let the player search all the same and
+/// shuffle, it takes them not to.
+fn ghost_quarter((how, whose): (Quarter, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GhostQuarter));
+    let you = PlayerId(whose);
+    let other = 1 - whose;
+    let its = ("Ghost Quarter", 1);
+    let quarter = on_the_battlefield(&mut state, &registry, card, whose);
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Land, (other, other));
+    let mine = a_permanent(&mut state, &mut registry, Permanent::Land, (whose, whose));
+    let creature = a_permanent(&mut state, &mut registry, Permanent::Creature, (other, other));
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (other, other));
+    let (land, searcher) = if how == Quarter::AtItsControllersLand { (mine, whose) } else { (theirs, other) };
+    let kinds = if how == Quarter::WithNoBasicLandCard {
+        [InLibrary::ACreatureCard, InLibrary::ALandThatIsNotBasic, InLibrary::ACreatureCard, InLibrary::ACreatureCard]
+    } else {
+        [InLibrary::ACreatureCard, InLibrary::AForest, InLibrary::ALandThatIsNotBasic, InLibrary::AnIsland]
+    };
+    let mut library = [quarter; 4];
+    for (slot, what) in library.iter_mut().zip(kinds) {
+        *slot = in_the_library(&mut state, &mut registry, searcher, what);
+    }
+    a_library(&mut state, &mut registry, 1 - searcher, 1);
+    if how == Quarter::AtALandThatRegenerates {
+        state.add_regeneration_shield(theirs);
+    }
+    if how == Quarter::TheTurnItArrives {
+        state.get_object_mut(quarter).expect("an object").summoning_sick = true;
+    }
+    let turn = if how == Quarter::InTheOtherPlayersTurn { other } else { whose };
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+    match how {
+        Quarter::IsAimedOnlyAtALand => {
+            let at = [Target::Object(theirs), Target::Object(mine), Target::Object(quarter)];
+            let not = [Target::Object(creature), Target::Object(artifact), Target::Player(PlayerId(0)), Target::Player(PlayerId(1))];
+            is_aimed_only_at(&mut state, &registry, quarter, its, &at, &not);
+        }
+        Quarter::NotTapped => is_not_activated(&mut state, &registry, quarter, its, Some(Target::Object(theirs)), Refused::Tapped),
+        Quarter::AtItself => {
+            let mut expected = everything(&state, &registry);
+            is_sacrificed_for(&mut state, &registry, &mut expected, quarter, its, Some(Target::Object(quarter)));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        _ => {
+            let mut expected = everything(&state, &registry);
+            is_sacrificed_for(&mut state, &registry, &mut expected, quarter, its, Some(Target::Object(land)));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            if how == Quarter::AtALandThatRegenerates {
+                let seen = expected.of(land);
+                (seen.tapped, seen.shields) = (true, 0);
+            } else {
+                expected.is_buried(land, searcher);
+            }
+            if how == Quarter::WithNoBasicLandCard {
+                nothing_has_triggered(&state, &registry, &expected);
+                std::mem::forget((registry, state));
+                return;
+            }
+            let (forest, island) = (library[1], library[3]);
+            match &state.awaiting_action {
+                Some(AwaitingAction::ResolutionChoice {
+                    player, source,
+                    choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::FinishLibrarySearch { searcher: by, destination, tapped }, .. },
+                }) => {
+                    assert!(*player == PlayerId(searcher) && *source == quarter && *optional);
+                    assert!(*by == PlayerId(searcher) && *destination == Zone::Battlefield && !*tapped);
+                    assert!(options.len() == 2 && options.contains(&Target::Object(forest)) && options.contains(&Target::Object(island)));
+                }
+                _ => panic!("the engine asks whether to search"),
+            }
+            expected.asked = true;
+            assert!(the_same(&everything(&state, &registry), &expected));
+            expected.asked = false;
+            let taken = match how {
+                Quarter::TakesTheIsland => Some(island),
+                Quarter::Declines => None,
+                _ => Some(forest),
+            };
+            let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(taken.map(Target::Object)) };
+            play(&mut state, &registry, &answer);
+            std::mem::forget(answer);
+            to_the_next_decision(&mut state, &registry);
+            if let Some(card) = taken {
+                let seen = expected.of(card);
+                (seen.zone, seen.sick) = (Zone::Battlefield, true);
+                let mut left = [quarter; 3];
+                let mut n = 0;
+                for id in library {
+                    if id != card {
+                        left[n] = id;
+                        n += 1;
+                    }
+                }
+                assert!(n == 3);
+                expected.players[usize::from(searcher)].library[3] = None;
+                is_shuffled(&state, &mut expected, searcher, &left);
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    ghost_quarter_destroys_the_other_players_land_and_they_find_a_forest: ghost_quarter((Quarter::TakesTheForest, 0));
+    ghost_quarter_of_the_second_player_destroys_the_first_players_land_and_they_find_a_forest: ghost_quarter((Quarter::TakesTheForest, 1));
+    ghost_quarter_destroys_a_land_and_its_controller_finds_the_island_they_choose: ghost_quarter((Quarter::TakesTheIsland, 0));
+    ghost_quarter_destroys_a_land_and_its_controller_does_not_search: ghost_quarter((Quarter::Declines, 0));
+    ghost_quarter_destroys_its_controllers_own_land_and_they_find_a_forest: ghost_quarter((Quarter::AtItsControllersLand, 0));
+    ghost_quarter_aimed_at_itself_does_nothing: ghost_quarter((Quarter::AtItself, 0));
+    ghost_quarter_lets_the_controller_of_a_land_that_regenerates_search_all_the_same: ghost_quarter((Quarter::AtALandThatRegenerates, 0));
+    ghost_quarter_destroys_a_land_whose_controller_has_no_basic_land_card_to_find: ghost_quarter((Quarter::WithNoBasicLandCard, 0));
+    ghost_quarter_destroys_a_land_in_the_other_players_turn: ghost_quarter((Quarter::InTheOtherPlayersTurn, 0));
+    ghost_quarter_destroys_a_land_the_turn_it_arrives: ghost_quarter((Quarter::TheTurnItArrives, 0));
+    ghost_quarter_is_aimed_only_at_a_land: ghost_quarter((Quarter::IsAimedOnlyAtALand, 0));
+    ghost_quarter_destroys_nothing_tapped: ghost_quarter((Quarter::NotTapped, 0));
+}
+
+/// How a row of [`blazing_torch_thrown`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Torch {
+    AtTheOtherPlayer,
+    /// At the other player's 2/6.
+    AtAStoutCreature,
+    /// At the other player's 2/2.
+    AtASmallCreature,
+    AtAPlaneswalker,
+    /// At the creature that carries it.
+    AtItsBearer,
+    InTheOtherPlayersTurn,
+    IsAimedAtAnyTarget,
+    NotTapped,
+    NotTheTurnItArrives,
+    /// The Torch is attached to nothing.
+    NotUnattached,
+    /// The Torch is attached to the other player's creature.
+    NotOnTheOtherPlayersCreature,
+}
+
+/// Blazing Torch, "Equipped creature has "{T}, Sacrifice Blazing Torch:
+/// Blazing Torch deals 2 damage to any target."", on the battlefield
+/// under the player `whose` names, attached to a 2/2 creature of theirs
+/// unless the row says otherwise; the other player has a 2/2, a 2/6, a
+/// planeswalker with three loyalty counters and an artifact.
+///
+/// Its controller has priority and no mana. The engine offers them the
+/// ability as the creature's, at each player, each creature and the
+/// planeswalker and at nothing else, not the artifact nor the Torch (CR
+/// 115.4; [`is_aimed_only_at`]). Played at one, the creature is tapped,
+/// the Torch is in its owner's graveyard, and the ability is on the
+/// stack with that target (602.2b, 601.2h, 701.21a); resolved, 2 damage
+/// has been dealt to the target ([`is_dealt_two`]) and nothing else of
+/// the game has changed. The creature that carried it dies of it too.
+///
+/// It is the creature's ability with {T} in its cost: it is not offered,
+/// and played all the same nothing changes, with the creature tapped or
+/// the turn the creature came under its controller's control (602.5a).
+/// A creature the Torch is not attached to has no such ability. With the
+/// Torch on the other player's creature neither player is offered it
+/// (ruling of 2009-10-01: "the damage ability can't be activated by
+/// either player").
+fn blazing_torch_thrown((how, whose): (Torch, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(BlazingTorch));
+    let you = PlayerId(whose);
+    let other = 1 - whose;
+    let its = ("Blazing Torch", 0);
+    let torch = on_the_battlefield(&mut state, &registry, card, whose);
+    let bearer = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let small = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    let stout = a_permanent(&mut state, &mut registry, Permanent::Stout, (other, other));
+    let walker = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (other, other));
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (other, other));
+    if how == Torch::NotOnTheOtherPlayersCreature {
+        assert!(state.attach(torch, small));
+    } else if how != Torch::NotUnattached {
+        assert!(state.attach(torch, bearer));
+    }
+    let turn = if how == Torch::InTheOtherPlayersTurn { other } else { whose };
+    let at_them = Target::Player(PlayerId(other));
+    match how {
+        Torch::NotUnattached => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            assert!(abilities_offered(&state, &registry, bearer) == 0);
+        }
+        Torch::NotOnTheOtherPlayersCreature => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(other), other);
+            assert!(abilities_offered(&state, &registry, small) == 0);
+            comes_to_have_priority(&mut state, &registry, you);
+            assert!(abilities_offered(&state, &registry, small) == 0);
+        }
+        Torch::IsAimedAtAnyTarget => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            let at = [
+                Target::Player(PlayerId(0)), Target::Player(PlayerId(1)),
+                Target::Object(bearer), Target::Object(small), Target::Object(stout), Target::Object(walker),
+            ];
+            is_aimed_only_at(&mut state, &registry, bearer, its, &at, &[Target::Object(artifact), Target::Object(torch)]);
+        }
+        Torch::NotTapped => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            is_not_activated(&mut state, &registry, bearer, its, Some(at_them), Refused::Tapped);
+        }
+        Torch::NotTheTurnItArrives => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            is_not_activated(&mut state, &registry, bearer, its, Some(at_them), Refused::TheTurnItArrives);
+        }
+        _ => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            let target = match how {
+                Torch::AtAStoutCreature => Target::Object(stout),
+                Torch::AtASmallCreature => Target::Object(small),
+                Torch::AtAPlaneswalker => Target::Object(walker),
+                Torch::AtItsBearer => Target::Object(bearer),
+                _ => at_them,
+            };
+            let mut expected = everything(&state, &registry);
+            assert!(state.players[usize::from(whose)].mana_pool.total() == 0);
+            let ability = the_ability(&state, &registry, bearer, Some(&target)).expect("the engine offers the ability");
+            assert!(matches!(&ability, Action::ActivateAbility { sacrifice: None, .. }));
+            expected.of(bearer).tapped = true;
+            expected.is_buried(torch, whose);
+            is_activated(&mut state, &registry, &mut expected, bearer, &ability);
+            assert!(matches!(state.stack.last(), Some(StackEntry::Ability { targets, .. }) if targets.len() == 1 && targets[0] == target));
+            std::mem::forget(ability);
+            the_top_resolves(&mut state, &registry, &mut expected);
+            is_dealt_two(&mut expected, &target);
+            nothing_has_triggered(&state, &registry, &expected);
+            std::mem::forget(target);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    blazing_torch_thrown_deals_two_damage_to_the_other_player: blazing_torch_thrown((Torch::AtTheOtherPlayer, 0));
+    blazing_torch_of_the_second_player_thrown_deals_two_damage_to_the_first: blazing_torch_thrown((Torch::AtTheOtherPlayer, 1));
+    blazing_torch_thrown_deals_two_damage_to_a_creature_that_survives_it: blazing_torch_thrown((Torch::AtAStoutCreature, 0));
+    blazing_torch_thrown_deals_two_damage_to_a_creature_that_dies_of_it: blazing_torch_thrown((Torch::AtASmallCreature, 0));
+    blazing_torch_thrown_deals_two_damage_to_a_planeswalker: blazing_torch_thrown((Torch::AtAPlaneswalker, 0));
+    blazing_torch_thrown_at_the_creature_that_carries_it_kills_it: blazing_torch_thrown((Torch::AtItsBearer, 0));
+    blazing_torch_is_thrown_in_the_other_players_turn: blazing_torch_thrown((Torch::InTheOtherPlayersTurn, 0));
+    blazing_torch_is_thrown_at_any_target_and_nothing_else: blazing_torch_thrown((Torch::IsAimedAtAnyTarget, 0));
+    blazing_torch_is_not_thrown_by_a_tapped_creature: blazing_torch_thrown((Torch::NotTapped, 0));
+    blazing_torch_is_not_thrown_by_a_creature_the_turn_it_arrives: blazing_torch_thrown((Torch::NotTheTurnItArrives, 0));
+    blazing_torch_attached_to_nothing_gives_no_creature_the_ability: blazing_torch_thrown((Torch::NotUnattached, 0));
+    blazing_torch_on_the_other_players_creature_is_thrown_by_neither_player: blazing_torch_thrown((Torch::NotOnTheOtherPlayersCreature, 0));
 }
