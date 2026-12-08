@@ -31,7 +31,7 @@ const A_LANCER: Plain = Plain { name: "Plain Lancer", keywords: &[Keyword::First
 
 /// `you` has priority: if the other player has it, they pass, and the
 /// stack is as it was (CR 117.3d).
-fn comes_to_have_priority(state: &mut GameState, registry: &CardRegistry, you: PlayerId) {
+pub(super) fn comes_to_have_priority(state: &mut GameState, registry: &CardRegistry, you: PlayerId) {
     assert!(state.awaiting_action.is_none());
     if state.priority_player != Some(you) {
         let depth = state.stack.len();
@@ -43,7 +43,7 @@ fn comes_to_have_priority(state: &mut GameState, registry: &CardRegistry, you: P
 /// The first main phase of a turn of the player `turn` names, the stack
 /// empty, and `you` with priority in it: the active player has it first
 /// (CR 117.3a), and if that is not `you`, has passed.
-fn has_priority_in_a_main_phase_of(state: &mut GameState, registry: &CardRegistry, you: PlayerId, turn: u8) {
+pub(super) fn has_priority_in_a_main_phase_of(state: &mut GameState, registry: &CardRegistry, you: PlayerId, turn: u8) {
     state.active_player = PlayerId(turn);
     state.step = Step::PrecombatMain;
     state.priority_player = Some(PlayerId(turn));
@@ -100,7 +100,7 @@ fn the_ability_aimed_at(state: &GameState, registry: &CardRegistry, source: Obje
 
 /// The ability of `source` the engine offers at `target`, or, of an
 /// ability with no target, the one it offers with none.
-fn the_ability(state: &GameState, registry: &CardRegistry, source: ObjectId, target: Option<&Target>) -> Option<Action> {
+pub(super) fn the_ability(state: &GameState, registry: &CardRegistry, source: ObjectId, target: Option<&Target>) -> Option<Action> {
     match target {
         Some(target) => the_ability_aimed_at(state, registry, source, target),
         None => the_ability_of(state, registry, source),
@@ -109,7 +109,7 @@ fn the_ability(state: &GameState, registry: &CardRegistry, source: ObjectId, tar
 
 /// How many abilities of `source` the engine offers the player it is
 /// asking: one for each target it may be activated at.
-fn abilities_offered(state: &GameState, registry: &CardRegistry, source: ObjectId) -> usize {
+pub(super) fn abilities_offered(state: &GameState, registry: &CardRegistry, source: ObjectId) -> usize {
     let legal = crate::engine::legal_actions(state, registry);
     let offered = legal.actions.iter().filter(|action| matches!(action, Action::ActivateAbility { object_id, .. } if *object_id == source)).count();
     std::mem::forget(legal);
@@ -118,7 +118,7 @@ fn abilities_offered(state: &GameState, registry: &CardRegistry, source: ObjectI
 
 /// Why an ability may not be activated.
 #[derive(Clone, Copy, PartialEq)]
-enum Refused {
+pub(super) enum Refused {
     /// One mana fewer than the cost in the pool of the player who would
     /// activate it.
     ForOneManaLess,
@@ -142,7 +142,7 @@ enum Refused {
 /// than the printed one, and no mana of another kind pays for the
 /// coloured mana in it; and no mana of the source's own pays for an
 /// ability the source is tapped for.
-fn is_not_activated(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), target: Option<Target>, why: Refused) {
+pub(super) fn is_not_activated(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), target: Option<Target>, why: Refused) {
     let you = state.priority_player.expect("someone has priority");
     let cost = oracle::ability_cost(name, n);
     assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
@@ -1168,7 +1168,7 @@ fn is_offered_at(state: &GameState, registry: &CardRegistry, source: ObjectId, t
 /// at none of `not`; and answered with it at one of those all the same,
 /// the engine plays nothing, and the whole game is as it was (CR 115.1,
 /// 602.2b, 601.2c).
-fn is_aimed_only_at(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), at: &[Target], not: &[Target]) {
+pub(super) fn is_aimed_only_at(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), at: &[Target], not: &[Target]) {
     let you = state.priority_player.expect("someone has priority");
     assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
     mana_for_symbols(state, you, oracle::ability_cost(name, n));

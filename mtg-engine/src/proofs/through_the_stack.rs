@@ -4117,6 +4117,7 @@ mod oracle;
 mod permanents;
 mod printed;
 mod rules;
+mod sacrifices;
 mod short;
 mod steps;
 mod times;

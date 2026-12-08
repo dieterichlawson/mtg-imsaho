@@ -903,7 +903,7 @@ enum Witch {
 /// The library of the player `whose` names holds exactly `cards`, in
 /// whatever order the engine's shuffle has left them (CR 701.24a).
 /// `expected` is changed to that order.
-fn is_shuffled(state: &GameState, expected: &mut Everything, whose: u8, cards: &[ObjectId]) {
+pub(super) fn is_shuffled(state: &GameState, expected: &mut Everything, whose: u8, cards: &[ObjectId]) {
     let library = &state.players[usize::from(whose)].library_order;
     assert!(library.len() == cards.len());
     for id in cards {
