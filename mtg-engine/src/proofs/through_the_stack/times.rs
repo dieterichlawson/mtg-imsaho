@@ -170,12 +170,16 @@ a_sorcery_at! { 1
     into_the_maw_of_hell_is_not_cast_in_the_other_players_turn: destroys_a_land_and((Box::new(IntoTheMawOfHell), true, FIRST, 1));
     // lava_axe_takes_five_life_from_the_other_player
     lava_axe_is_not_cast_in_the_other_players_turn: damages_a_player((Box::new(LavaAxe), Amount::Fixed(5), FIRST, 1));
+    // make_a_wish_returns_two_of_the_three_cards_in_its_casters_graveyard
+    make_a_wish_is_not_cast_in_the_other_players_turn: make_a_wish((3, FIRST));
     // maw_of_the_mire_destroys_the_other_players_land_and_gains_four
     maw_of_the_mire_is_not_cast_in_the_other_players_turn: destroys_a_land_and((Box::new(MawOfTheMire), false, FIRST, 1));
     // moan_of_the_unhallowed_makes_its_caster_two_zombies
     moan_of_the_unhallowed_is_not_cast_in_the_other_players_turn: makes_tokens((Box::new(MoanOfTheUnhallowed), 2, (2, 2), Color::Black, "Zombie", None, FIRST));
     // moan_of_the_unhallowed_flashed_back_makes_two_zombies_and_is_exiled
     moan_of_the_unhallowed_is_not_flashed_back_in_the_other_players_turn: makes_tokens((Box::new(MoanOfTheUnhallowed), 2, (2, 2), Color::Black, "Zombie", None, FLASHBACK));
+    // mulch_puts_the_lands_of_the_top_four_into_hand_and_the_rest_into_the_graveyard
+    mulch_is_not_cast_in_the_other_players_turn: mulch(([true, false, true, false, true], 5, FIRST));
     // nightbirds_clutches_at_one_creature_stops_it_blocking
     nightbirds_clutches_is_not_cast_in_the_other_players_turn: does_to_each_of_up_to_two((Box::new(NightbirdsClutches), ToEach::CantBlock, 1, FIRST));
     // nightbirds_clutches_flashed_back_stops_two_blocking_and_is_exiled
@@ -235,12 +239,16 @@ a_sorcery_at! { 2
     into_the_maw_of_hell_is_not_cast_in_its_casters_upkeep: destroys_a_land_and((Box::new(IntoTheMawOfHell), true, FIRST, 1));
     // lava_axe_takes_five_life_from_the_other_player
     lava_axe_is_not_cast_in_its_casters_upkeep: damages_a_player((Box::new(LavaAxe), Amount::Fixed(5), FIRST, 1));
+    // make_a_wish_returns_two_of_the_three_cards_in_its_casters_graveyard
+    make_a_wish_is_not_cast_in_its_casters_upkeep: make_a_wish((3, FIRST));
     // maw_of_the_mire_destroys_the_other_players_land_and_gains_four
     maw_of_the_mire_is_not_cast_in_its_casters_upkeep: destroys_a_land_and((Box::new(MawOfTheMire), false, FIRST, 1));
     // moan_of_the_unhallowed_makes_its_caster_two_zombies
     moan_of_the_unhallowed_is_not_cast_in_its_casters_upkeep: makes_tokens((Box::new(MoanOfTheUnhallowed), 2, (2, 2), Color::Black, "Zombie", None, FIRST));
     // moan_of_the_unhallowed_flashed_back_makes_two_zombies_and_is_exiled
     moan_of_the_unhallowed_is_not_flashed_back_in_its_casters_upkeep: makes_tokens((Box::new(MoanOfTheUnhallowed), 2, (2, 2), Color::Black, "Zombie", None, FLASHBACK));
+    // mulch_puts_the_lands_of_the_top_four_into_hand_and_the_rest_into_the_graveyard
+    mulch_is_not_cast_in_its_casters_upkeep: mulch(([true, false, true, false, true], 5, FIRST));
     // nightbirds_clutches_at_one_creature_stops_it_blocking
     nightbirds_clutches_is_not_cast_in_its_casters_upkeep: does_to_each_of_up_to_two((Box::new(NightbirdsClutches), ToEach::CantBlock, 1, FIRST));
     // nightbirds_clutches_flashed_back_stops_two_blocking_and_is_exiled
@@ -279,7 +287,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 130 rows for 47 cards. Cards with rows by hand and none here, and why:
+// 134 rows for 49 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn

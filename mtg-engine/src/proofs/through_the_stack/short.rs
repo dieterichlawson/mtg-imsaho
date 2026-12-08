@@ -66,6 +66,8 @@ one_mana_short! {
     lightning_bolt_is_not_cast_for_one_mana_less: damages_a_creature((Box::new(LightningBolt), Amount::Fixed(3), (Permanent::Creature, 0), FIRST, 1));
     // lost_in_the_mist_counters_a_spell_and_returns_the_first_players_creature
     lost_in_the_mist_is_not_cast_for_one_mana_less: lost_in_the_mist(0);
+    // make_a_wish_returns_two_of_the_three_cards_in_its_casters_graveyard
+    make_a_wish_is_not_cast_for_one_mana_less: make_a_wish((3, FIRST));
     // maw_of_the_mire_destroys_the_other_players_land_and_gains_four
     maw_of_the_mire_is_not_cast_for_one_mana_less: destroys_a_land_and((Box::new(MawOfTheMire), false, FIRST, 1));
     // midnight_haunting_makes_its_caster_two_flying_spirits
@@ -78,6 +80,8 @@ one_mana_short! {
     moment_of_heroism_is_not_cast_for_one_mana_less: pumps((Box::new(MomentOfHeroism), (2, 2), Some(Keyword::Lifelink), false, FIRST, 0));
     // moonmist_transforms_each_double_faced_human_and_no_other_permanent
     moonmist_is_not_cast_for_one_mana_less: moonmist(FIRST);
+    // mulch_puts_the_lands_of_the_top_four_into_hand_and_the_rest_into_the_graveyard
+    mulch_is_not_cast_for_one_mana_less: mulch(([true, false, true, false, true], 5, FIRST));
     // naturalize_destroys_the_second_players_artifact
     naturalize_is_not_cast_for_one_mana_less: destroys((Box::new(Naturalize), Permanent::Artifact, FIRST, (1, 1), Guard::Nothing));
     // nightbirds_clutches_at_one_creature_stops_it_blocking
@@ -148,4 +152,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 69 rows for 51 cards, 18 of them with a flashback row.
+// 71 rows for 53 cards, 18 of them with a flashback row.

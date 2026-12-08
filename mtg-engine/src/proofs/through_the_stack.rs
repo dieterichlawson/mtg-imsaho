@@ -4107,6 +4107,107 @@ through_the_stack! {
     evil_twin_as_a_copy_without_haste_is_not_activated_the_turn_it_enters: evil_twin(Twin::NotTheTurnItEnters);
 }
 
+use crate::cards::isd::{make_a_wish::MakeAWish, mulch::Mulch};
+
+/// Mulch, "Reveal the top four cards of your library. Put all land cards
+/// revealed this way into your hand and the rest into your graveyard.",
+/// cast and resolved by its caster, whose library is the first `cards`
+/// of the five `top` names from the top down, a land card where it says
+/// true and a creature card where it says false; the other player's is
+/// one card.
+///
+/// The whole game after is the game before with each land card of the
+/// top four in its caster's hand, each other card of them in their
+/// graveyard in the order the library had them, a fifth card still the
+/// library's, and the spell resolved and above them in the graveyard (CR
+/// 608.2n): nothing else. A library of fewer than four cards gives what
+/// it has, and no one has lost for it: nothing is drawn.
+fn mulch((top, cards, cast): ([bool; 5], usize, Cast)) {
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(Mulch));
+    for land in top.iter().take(cards) {
+        let plain = if *land { Permanent::Land.card() } else { A_CREATURE_CARD };
+        let id = a_card_of(&mut state, &mut registry, plain, by, Zone::Library);
+        if by == 0 {
+            state.players[0].library_order.push(id);
+        } else {
+            state.players[1].library_order.push(id);
+        }
+    }
+    a_library(&mut state, &mut registry, 1 - by, 1);
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    cast_and_resolve(&mut state, &registry, spell, Vec::new());
+
+    for land in top.iter().take(cards.min(4)) {
+        expected.takes_the_top_card(by, if *land { Zone::Hand } else { Zone::Graveyard });
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mulch_puts_the_lands_of_the_top_four_into_hand_and_the_rest_into_the_graveyard: mulch(([true, false, true, false, true], 5, FIRST));
+    mulch_cast_by_the_second_player_puts_the_one_land_into_their_hand_and_the_rest_into_their_graveyard: mulch(([false, true, false, false, false], 5, SECOND));
+    mulch_puts_four_lands_into_hand: mulch(([true, true, true, true, false], 5, FIRST));
+    mulch_puts_four_cards_that_are_no_land_into_the_graveyard: mulch(([false, false, false, false, true], 5, FIRST));
+    mulch_takes_both_cards_of_a_library_of_two: mulch(([true, false, false, false, false], 2, FIRST));
+    mulch_takes_nothing_from_an_empty_library: mulch(([false; 5], 0, FIRST));
+}
+
+/// Make a Wish, "Return two cards at random from your graveyard to your
+/// hand.", cast and resolved by its caster with `cards` cards in their
+/// graveyard and one in the other player's.
+///
+/// The whole game after is the game before with two of those cards in
+/// their owner's hand, whichever two of three the engine's randomness
+/// has taken, or the one or none there is; the cards left in the
+/// graveyard in the order they were; and the spell resolved, above them:
+/// nothing else, and the other player's graveyard as it was. The spell is
+/// not one of the two: it is on the stack as it resolves (ruling of
+/// 2011-09-22: "Make a Wish isn't put into its owner's graveyard until
+/// it is finished resolving, so it can't be returned by its own
+/// effect."). One card alone in the graveyard is returned (ruling of
+/// 2011-09-22: "that card will be returned to your hand").
+fn make_a_wish((cards, cast): (usize, Cast)) {
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(MakeAWish));
+    let mut mine = [None; 3];
+    for (k, slot) in mine.iter_mut().enumerate().take(cards) {
+        *slot = Some(a_card_in(&mut state, &mut registry, by, Zone::Graveyard, k % 2 == 0));
+    }
+    a_card_in(&mut state, &mut registry, 1 - by, Zone::Graveyard, true);
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    cast_and_resolve(&mut state, &registry, spell, Vec::new());
+
+    let mut returned = 0;
+    for id in mine.iter().flatten() {
+        if state.get_object(*id).expect("still an object").zone == Zone::Hand {
+            expected.of(*id).zone = Zone::Hand;
+            expected.leaves_the_graveyard(*id, by);
+            returned += 1;
+        }
+    }
+    assert!(returned == cards.min(2));
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    make_a_wish_returns_two_of_the_three_cards_in_its_casters_graveyard: make_a_wish((3, FIRST));
+    make_a_wish_cast_by_the_second_player_returns_two_of_the_three_cards_in_their_graveyard: make_a_wish((3, SECOND));
+    make_a_wish_returns_both_cards_of_a_graveyard_of_two: make_a_wish((2, FIRST));
+    make_a_wish_returns_the_one_card_in_the_graveyard: make_a_wish((1, FIRST));
+    make_a_wish_returns_nothing_from_an_empty_graveyard_and_not_itself: make_a_wish((0, FIRST));
+}
+
 mod abilities;
 mod combat;
 mod counts;
