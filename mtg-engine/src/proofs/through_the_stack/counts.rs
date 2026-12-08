@@ -1,21 +1,23 @@
 //! What a card's text counts, by hand. A creature whose power and
 //! toughness are a number of cards or of permanents its text names: the
 //! four the Oracle prints as */*, and one it prints 3/3 and gives more.
-//! Every row casts the card, or the spell that changes what it counts,
-//! through the engine's own loop for the cost the Oracle prints, and
-//! holds the whole game after to what the text says; the numbers a row
-//! expects are written in the row, not counted from the game. `scripts/kani/claims.tsv` has each row against the lines it is
+//! And an Aura and an Equipment that give the creature they are on as
+//! much as a number of cards in their controller's graveyard. Every row
+//! casts the card, activates it, or casts the spell that changes what it
+//! counts, through the engine's own loop for the cost the Oracle prints,
+//! and holds the whole game after to what the text says; the numbers a
+//! row expects are written in the row, not counted from the game. `scripts/kani/claims.tsv` has each row against the lines it is
 //! of.
 
 use super::combat::a_creature_of;
 use super::dies::are_new_tokens;
-use super::enters::{its_trigger_resolves, A_CREATURE};
+use super::enters::{in_the_graveyard, its_trigger_resolves, A_CREATURE};
 use super::steps::{its_trigger_waits, nothing_has_triggered, on_the_battlefield};
 use super::*;
 use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::{
-    boneyard_wurm::BoneyardWurm, geist_honored_monk::GeistHonoredMonk, scourge_of_geier_reach::ScourgeOfGeierReach,
-    splinterfright::Splinterfright, sturmgeist::Sturmgeist,
+    boneyard_wurm::BoneyardWurm, geist_honored_monk::GeistHonoredMonk, runechanters_pike::RunechantersPike,
+    scourge_of_geier_reach::ScourgeOfGeierReach, splinterfright::Splinterfright, sturmgeist::Sturmgeist, wreath_of_geists::WreathOfGeists,
 };
 
 /// A creature card whose power and toughness its text has follow a
@@ -371,4 +373,225 @@ through_the_stack! {
     scourge_of_geier_reach_of_the_second_player_is_one_smaller_for_a_creature_of_the_first_players_that_dies: follows_what_it_counts((Counts::ScourgeOfGeierReach, Follows::ACreatureOfTheOtherPlayersDies, (1, 1)));
     scourge_of_geier_reach_is_no_smaller_for_a_creature_of_its_controllers_that_dies: follows_what_it_counts((Counts::ScourgeOfGeierReach, Follows::ACreatureOfItsControllersDies, (0, 0)));
     scourge_of_geier_reach_the_other_player_owns_counts_the_creatures_of_its_controllers_opponent: follows_what_it_counts((Counts::ScourgeOfGeierReach, Follows::ACreatureOfTheOtherPlayersDies, (1, 0)));
+}
+
+/// An Aura and an Equipment whose text gives the creature it is on as
+/// much as a number of cards in its controller's graveyard.
+#[derive(Clone, Copy, PartialEq)]
+enum Worn {
+    /// "Enchanted creature gets +X/+X, where X is the number of creature
+    /// cards in your graveyard."
+    WreathOfGeists,
+    /// "Equipped creature has first strike and gets +X/+0, where X is the
+    /// number of instant and sorcery cards in your graveyard.", with
+    /// "Equip {2}".
+    RunechantersPike,
+}
+
+impl Worn {
+    fn card(self) -> Box<dyn CardBehavior> {
+        match self {
+            Worn::WreathOfGeists => Box::new(WreathOfGeists),
+            Worn::RunechantersPike => Box::new(RunechantersPike),
+        }
+    }
+
+    /// The power and toughness its text gives for an X of `x`.
+    fn gives(self, x: i32) -> (i32, i32) {
+        match self {
+            Worn::WreathOfGeists => (x, x),
+            Worn::RunechantersPike => (x, 0),
+        }
+    }
+
+    /// The keywords its text gives.
+    fn keywords(self) -> &'static [Keyword] {
+        match self {
+            Worn::WreathOfGeists => &[],
+            Worn::RunechantersPike => &[Keyword::FirstStrike],
+        }
+    }
+}
+
+/// `n` of the cards `which` counts in the graveyard of the player `whose`
+/// names, and beside them what it does not count. Of Wreath of Geists,
+/// creature cards: a sorcery card in the same graveyard and a creature
+/// card in the other player's. Of Runechanter's Pike, an instant card and
+/// then a sorcery card: a creature card in the same graveyard and an
+/// instant card in the other player's.
+fn the_cards_it_counts(state: &mut GameState, registry: &mut CardRegistry, which: Worn, whose: u8, n: usize) {
+    match which {
+        Worn::WreathOfGeists => {
+            for _ in 0..n {
+                in_the_graveyard(state, registry, A_CREATURE, whose);
+            }
+            in_the_graveyard(state, registry, A_SORCERY_CARD, whose);
+            in_the_graveyard(state, registry, A_CREATURE, 1 - whose);
+        }
+        Worn::RunechantersPike => {
+            for card in [AN_INSTANT_CARD, A_SORCERY_CARD].into_iter().take(n) {
+                in_the_graveyard(state, registry, card, whose);
+            }
+            in_the_graveyard(state, registry, A_CREATURE, whose);
+            in_the_graveyard(state, registry, AN_INSTANT_CARD, 1 - whose);
+        }
+    }
+}
+
+/// The creature `bearer`, a 2/6 that prints no keyword, has what `which`
+/// gives it for an X of `x` and nothing more: the keywords of its text
+/// and no other, and that much power and toughness, which the game
+/// expected has for it too.
+fn bears(state: &GameState, registry: &CardRegistry, expected: &mut Everything, which: Worn, bearer: ObjectId, x: i32) {
+    for k in Keyword::ALL {
+        assert!(state.has_keyword(bearer, k, registry) == which.keywords().contains(&k));
+    }
+    let (power, toughness) = which.gives(x);
+    let seen = expected.of(bearer);
+    (seen.power_now, seen.toughness_now) = (Some(2 + power), Some(6 + toughness));
+    assert!(state.effective_power(bearer, registry) == Some(2 + power) && state.effective_toughness(bearer, registry) == Some(6 + toughness));
+}
+
+/// The Aura or the Equipment put on a 2/6 creature through the loop by
+/// the player `by` names, in their own main phase, with `n` of the cards
+/// its text counts in their graveyard and, beside them, what it does not
+/// count ([`the_cards_it_counts`]). Wreath of Geists is cast at the
+/// creature for the mana of its printed cost, and resolves (CR 303.4f);
+/// Runechanter's Pike, on the battlefield under them, is equipped to it
+/// by the ability the engine offers, for the {2} the Oracle prints
+/// (702.6a). Either leaves the pool empty.
+///
+/// It is attached to the creature, which has the keywords its text gives
+/// and no other, and as much power and toughness more as its text gives
+/// for that number (613.4c): X is the cards of the kind it names in its
+/// controller's graveyard, "your graveyard", and not the other player's,
+/// nor cards of another kind. Where the Wreath is cast at the other
+/// player's creature (`theirs`), X is still of its own controller's
+/// graveyard, and not of the creature's controller's. A second creature
+/// of its controller's is given nothing, and nothing else of the game
+/// has changed.
+fn is_put_on((which, n, theirs, by): (Worn, usize, bool, u8)) {
+    let (mut registry, mut state, card) = board(which.card());
+    let you = PlayerId(by);
+    the_cards_it_counts(&mut state, &mut registry, which, by, n);
+    let of = if theirs { 1 - by } else { by };
+    let bearer = a_permanent(&mut state, &mut registry, Permanent::Stout, (of, of));
+    a_permanent(&mut state, &mut registry, Permanent::Stout, (by, by));
+    let mut expected;
+    let worn = match which {
+        Worn::WreathOfGeists => {
+            let aura = a_spell(&mut state, &registry, card, Cast { by, flashback: false });
+            expected = everything(&state, &registry);
+            cast_and_resolve(&mut state, &registry, aura, vec![Target::Object(bearer)]);
+            let printed = oracle::printed("Wreath of Geists");
+            is_there_as_printed(&state, &registry, aura, printed, you);
+            *expected.of(aura) = printed.on_the_battlefield(*expected.of(aura), 0);
+            aura
+        }
+        Worn::RunechantersPike => {
+            assert!(!theirs);
+            let pike = state.create_card(card, you, Zone::Battlefield, &registry);
+            state.active_player = you;
+            state.step = Step::PrecombatMain;
+            state.priority_player = Some(you);
+            mana_for_symbols(&mut state, you, &[ManaSymbol::Generic(2)]);
+            let equip = the_ability_at(&state, &registry, pike, bearer).expect("the engine offers the equip");
+            expected = everything(&state, &registry);
+            play(&mut state, &registry, &equip);
+            assert!(state.stack.len() == 1 && state.priority_player == Some(you));
+            all_pass(&mut state, &registry);
+            std::mem::forget(equip);
+            pike
+        }
+    };
+    expected.of(worn).attached_to = Some(bearer);
+    expected.players[usize::from(by)].mana = 0;
+    bears(&state, &registry, &mut expected, which, bearer, i32::try_from(n).expect("a few"));
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    wreath_of_geists_gives_nothing_with_no_creature_card_in_its_controllers_graveyard: is_put_on((Worn::WreathOfGeists, 0, false, 0));
+    wreath_of_geists_gives_two_and_two_for_two_creature_cards_in_its_controllers_graveyard: is_put_on((Worn::WreathOfGeists, 2, false, 0));
+    wreath_of_geists_of_the_second_player_gives_two_and_two_for_two_creature_cards_in_their_graveyard: is_put_on((Worn::WreathOfGeists, 2, false, 1));
+    wreath_of_geists_on_the_other_players_creature_counts_its_own_controllers_graveyard: is_put_on((Worn::WreathOfGeists, 2, true, 0));
+    wreath_of_geists_gives_one_and_one_for_one_creature_card_in_its_controllers_graveyard: is_put_on((Worn::WreathOfGeists, 1, false, 0));
+    runechanters_pike_gives_first_strike_and_no_power_with_no_instant_or_sorcery_card_in_its_controllers_graveyard: is_put_on((Worn::RunechantersPike, 0, false, 0));
+    runechanters_pike_gives_first_strike_and_one_power_for_an_instant_card_in_its_controllers_graveyard: is_put_on((Worn::RunechantersPike, 1, false, 0));
+    runechanters_pike_gives_first_strike_and_two_power_for_an_instant_and_a_sorcery_card_in_its_controllers_graveyard: is_put_on((Worn::RunechantersPike, 2, false, 0));
+    runechanters_pike_of_the_second_player_gives_first_strike_and_two_power_for_an_instant_and_a_sorcery_card: is_put_on((Worn::RunechantersPike, 2, false, 1));
+}
+
+/// The Aura or the Equipment on a 2/6 creature of its controller's, the
+/// player `by` names, with one of the cards its text counts in their
+/// graveyard and, beside it, what it does not count
+/// ([`the_cards_it_counts`]): the creature has what an X of one gives.
+/// Its controller, who has another creature as the other player has,
+/// casts Doom Blade at one of those in their main phase, and each player
+/// passes. The whole game after each is what the row says, and X follows
+/// the graveyard as it changes (613.4c; the rulings of 2011-09-22: "The
+/// value of X is constantly updated as creature cards are put into or
+/// removed from your graveyard." and "... as instant cards and sorcery
+/// cards are put into or removed from your graveyard.").
+///
+/// Wreath of Geists gives one more each way once a creature card of its
+/// controller's has come to their graveyard, and no more for one come to
+/// the other player's; Doom Blade, an instant card, is not counted.
+/// Runechanter's Pike gives no more while Doom Blade is on the stack, and
+/// one more power once it has resolved and is in its caster's graveyard
+/// (608.2n), whichever creature it destroyed: the creature card that
+/// comes there with it is not counted.
+fn what_is_worn_follows((which, how, by): (Worn, Follows, u8)) {
+    let (mut registry, mut state, card) = board(which.card());
+    let you = PlayerId(by);
+    let worn = on_the_battlefield(&mut state, &registry, card, by);
+    the_cards_it_counts(&mut state, &mut registry, which, by, 1);
+    let bearer = a_permanent(&mut state, &mut registry, Permanent::Stout, (by, by));
+    assert!(state.attach(worn, bearer));
+    let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, by);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - by);
+    let a_blade = registry.register(Box::new(DoomBlade));
+    state.active_player = you;
+    state.step = Step::PrecombatMain;
+    state.priority_player = Some(you);
+    let blade = holds(&mut state, &registry, a_blade, you);
+    let victim = if how == Follows::ACreatureOfItsControllersDies { yours } else { theirs };
+    // X with the spell resolved.
+    let after = match (which, how) {
+        (Worn::WreathOfGeists, Follows::ACreatureOfItsControllersDies) | (Worn::RunechantersPike, _) => 2,
+        (Worn::WreathOfGeists, _) => 1,
+    };
+    let mut expected = everything(&state, &registry);
+    bears(&state, &registry, &mut expected, which, bearer, 1);
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    casts(&mut state, &registry, blade, vec![Target::Object(victim)]);
+    to_the_next_decision(&mut state, &registry);
+
+    expected.of(blade).zone = Zone::Stack;
+    expected.players[usize::from(by)].mana = 0;
+    expected.stack = 1;
+    bears(&state, &registry, &mut expected, which, bearer, 1);
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    all_pass(&mut state, &registry);
+
+    expected.stack = 0;
+    let its_owner = state.get_object(victim).expect("still an object").owner;
+    expected.is_buried(victim, its_owner.0);
+    expected.a_creature_died = true;
+    expected.has_resolved(blade, Cast { by, flashback: false }, you);
+    bears(&state, &registry, &mut expected, which, bearer, after);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    wreath_of_geists_gives_one_more_for_a_creature_of_its_controllers_that_dies: what_is_worn_follows((Worn::WreathOfGeists, Follows::ACreatureOfItsControllersDies, 0));
+    wreath_of_geists_of_the_second_player_gives_one_more_for_a_creature_of_theirs_that_dies: what_is_worn_follows((Worn::WreathOfGeists, Follows::ACreatureOfItsControllersDies, 1));
+    wreath_of_geists_gives_no_more_for_a_creature_of_the_other_players_that_dies: what_is_worn_follows((Worn::WreathOfGeists, Follows::ACreatureOfTheOtherPlayersDies, 0));
+    runechanters_pike_gives_one_more_power_once_an_instant_its_controller_cast_has_resolved: what_is_worn_follows((Worn::RunechantersPike, Follows::ACreatureOfTheOtherPlayersDies, 0));
+    runechanters_pike_of_the_second_player_gives_one_more_power_once_an_instant_they_cast_has_resolved: what_is_worn_follows((Worn::RunechantersPike, Follows::ACreatureOfTheOtherPlayersDies, 1));
+    runechanters_pike_gives_one_more_power_for_the_instant_and_none_for_the_creature_card_it_buries: what_is_worn_follows((Worn::RunechantersPike, Follows::ACreatureOfItsControllersDies, 0));
 }
