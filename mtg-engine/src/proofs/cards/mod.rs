@@ -1021,6 +1021,38 @@ pub fn no_growing(
     panic!("a list grew past the capacity it was given")
 }
 
+/// Stands in for the global allocator's growing an allocation with what
+/// growing is: a new block of the new size, the old block's bytes at its
+/// start (and the rest zero where zeroed memory was asked for), and the
+/// old block left, as every block of a proof is ([`no_freeing`]). A list
+/// that outgrows its capacity is then the list it was with room for more,
+/// as in a game, and the engine needs no list sized for the proofs.
+///
+/// It is written out because the model CBMC has of `realloc` is what made
+/// [`no_growing`] necessary: this one is an allocation and a copy of a
+/// length that is a constant wherever the list's capacity is, and the
+/// proofs through the stack, whose boards are a few objects, are of that
+/// kind (Lightning Bolt at a planeswalker, played as the game loop plays
+/// it: 890 s and 9.6 million clauses with this, where with `no_growing`
+/// it failed on a list of the engine's that grew).
+#[allow(dead_code)] // named only by `kani::stub`
+pub fn growing(
+    _: &std::alloc::Global,
+    ptr: std::ptr::NonNull<u8>,
+    old: std::alloc::Layout,
+    new: std::alloc::Layout,
+    zeroed: bool,
+) -> Result<std::ptr::NonNull<[u8]>, std::alloc::AllocError> {
+    // SAFETY: `ptr` is a block of `old` (the allocator's contract for
+    // growing), `new` is no smaller, and the new block is another.
+    unsafe {
+        let block = if zeroed { std::alloc::alloc_zeroed(new) } else { std::alloc::alloc(new) };
+        let Some(block) = std::ptr::NonNull::new(block) else { return Err(std::alloc::AllocError) };
+        std::ptr::copy_nonoverlapping(ptr.as_ptr(), block.as_ptr(), old.size());
+        Ok(std::ptr::NonNull::slice_from_raw_parts(block, new.size()))
+    }
+}
+
 /// Stands in for `std::fmt::format`: the game log is for people, and no
 /// rule reads it.
 #[allow(dead_code)] // named only by `kani::stub`

@@ -18,8 +18,12 @@
 //! symbolic execution gets through, and which `submit_action` is defined
 //! as); and `hand_on_priority`, which resolves the top of the stack when
 //! every player has passed. Only `format!`, an object's name for the
-//! log, the log and the allocator's growing and freeing are taken out, as
-//! in `engine_under_card`.
+//! log, the log and the allocator's freeing are taken out, as in
+//! `engine_under_card`; and the allocator's growing a list is written out
+//! as what it is, a new block with the old one's bytes
+//! (`proofs::cards::growing`), where until 2026-12-08 a list that grew
+//! was a failure, and seven rows of a sample of 126 failed on a list of
+//! the engine's own that did.
 //!
 //! Until 2026-11-28 a harness named its action to the engine without
 //! asking what was on offer: `legal_actions` alone, on a board of three
@@ -222,8 +226,7 @@ fn play_in_the_game_loop(state: &mut GameState, registry: &CardRegistry, action:
 
 /// A registry of the blank card and `card`, and a two-player game: the
 /// blank card's id and `card`'s. As `proofs::cards::board`, with room for
-/// the events of a spell's whole life: a list that outgrows what it was
-/// given is a failure (`proofs::cards::no_growing`).
+/// the events of a spell's whole life.
 fn board(card: Box<dyn CardBehavior>) -> (CardRegistry, GameState, CardId, CardId) {
     let mut registry = CardRegistry::new();
     let blank = registry.register(Box::new(crate::proofs::cards::Blank));
@@ -727,7 +730,7 @@ macro_rules! through_the_stack {
         #[kani::unwind($n)]
         #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
         #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
         #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
         #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
         fn $name() {
@@ -744,7 +747,7 @@ macro_rules! in_the_game_loop {
         #[kani::unwind(26)]
         #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
         #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
         #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
         #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
         fn $name() {
@@ -764,7 +767,7 @@ macro_rules! one_mana_short {
         #[kani::unwind(26)]
         #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
         #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
         #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
         #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
         fn $name() {
@@ -787,7 +790,7 @@ macro_rules! an_instant_at {
         #[kani::unwind(26)]
         #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
         #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
         #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
         #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
         fn $name() {
@@ -803,7 +806,7 @@ macro_rules! a_sorcery_at {
         #[kani::unwind(26)]
         #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
         #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
         #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
         #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
         fn $name() {
