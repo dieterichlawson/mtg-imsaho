@@ -70,6 +70,8 @@ an_instant_at! { 1
     think_twice_is_cast_in_the_other_players_turn: draws((Box::new(ThinkTwice), 1, 2, FIRST));
     // think_twice_flashed_back_draws_a_card_and_is_exiled
     think_twice_is_flashed_back_in_the_other_players_turn: draws((Box::new(ThinkTwice), 1, 2, FLASHBACK));
+    // tribute_to_hunger_has_the_other_player_sacrifice_the_creature_they_name_and_gains_its_toughness
+    tribute_to_hunger_is_cast_in_the_other_players_turn: tribute_to_hunger((Tribute::OfTheStoutCreature, FIRST));
     // urgent_exorcism_destroys_the_second_players_spirit
     urgent_exorcism_is_cast_in_the_other_players_turn: destroys((Box::new(UrgentExorcism), Permanent::Spirit, FIRST, (1, 1), Guard::Nothing));
     // vampiric_fury_gives_its_casters_vampires_two_power_and_first_strike
@@ -141,6 +143,8 @@ an_instant_at! { 2
     think_twice_is_cast_in_its_casters_upkeep: draws((Box::new(ThinkTwice), 1, 2, FIRST));
     // think_twice_flashed_back_draws_a_card_and_is_exiled
     think_twice_is_flashed_back_in_its_casters_upkeep: draws((Box::new(ThinkTwice), 1, 2, FLASHBACK));
+    // tribute_to_hunger_has_the_other_player_sacrifice_the_creature_they_name_and_gains_its_toughness
+    tribute_to_hunger_is_cast_in_its_casters_upkeep: tribute_to_hunger((Tribute::OfTheStoutCreature, FIRST));
     // urgent_exorcism_destroys_the_second_players_spirit
     urgent_exorcism_is_cast_in_its_casters_upkeep: destroys((Box::new(UrgentExorcism), Permanent::Spirit, FIRST, (1, 1), Guard::Nothing));
     // vampiric_fury_gives_its_casters_vampires_two_power_and_first_strike
@@ -180,6 +184,8 @@ a_sorcery_at! { 1
     moan_of_the_unhallowed_is_not_flashed_back_in_the_other_players_turn: makes_tokens((Box::new(MoanOfTheUnhallowed), 2, (2, 2), Color::Black, "Zombie", None, FLASHBACK));
     // mulch_puts_the_lands_of_the_top_four_into_hand_and_the_rest_into_the_graveyard
     mulch_is_not_cast_in_the_other_players_turn: mulch(([true, false, true, false, true], 5, FIRST));
+    // night_terrors_exiles_the_creature_card_its_caster_names_from_the_other_players_hand
+    night_terrors_is_not_cast_in_the_other_players_turn: night_terrors((Terrors::ExilesTheCreatureCard, FIRST));
     // nightbirds_clutches_at_one_creature_stops_it_blocking
     nightbirds_clutches_is_not_cast_in_the_other_players_turn: does_to_each_of_up_to_two((Box::new(NightbirdsClutches), ToEach::CantBlock, 1, FIRST));
     // nightbirds_clutches_flashed_back_stops_two_blocking_and_is_exiled
@@ -249,6 +255,8 @@ a_sorcery_at! { 2
     moan_of_the_unhallowed_is_not_flashed_back_in_its_casters_upkeep: makes_tokens((Box::new(MoanOfTheUnhallowed), 2, (2, 2), Color::Black, "Zombie", None, FLASHBACK));
     // mulch_puts_the_lands_of_the_top_four_into_hand_and_the_rest_into_the_graveyard
     mulch_is_not_cast_in_its_casters_upkeep: mulch(([true, false, true, false, true], 5, FIRST));
+    // night_terrors_exiles_the_creature_card_its_caster_names_from_the_other_players_hand
+    night_terrors_is_not_cast_in_its_casters_upkeep: night_terrors((Terrors::ExilesTheCreatureCard, FIRST));
     // nightbirds_clutches_at_one_creature_stops_it_blocking
     nightbirds_clutches_is_not_cast_in_its_casters_upkeep: does_to_each_of_up_to_two((Box::new(NightbirdsClutches), ToEach::CantBlock, 1, FIRST));
     // nightbirds_clutches_flashed_back_stops_two_blocking_and_is_exiled
@@ -287,7 +295,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 134 rows for 49 cards. Cards with rows by hand and none here, and why:
+// 138 rows for 51 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn

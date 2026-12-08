@@ -4107,7 +4107,7 @@ through_the_stack! {
     evil_twin_as_a_copy_without_haste_is_not_activated_the_turn_it_enters: evil_twin(Twin::NotTheTurnItEnters);
 }
 
-use crate::cards::isd::{make_a_wish::MakeAWish, mulch::Mulch};
+use crate::cards::isd::{make_a_wish::MakeAWish, mulch::Mulch, night_terrors::NightTerrors, tribute_to_hunger::TributeToHunger};
 
 /// Mulch, "Reveal the top four cards of your library. Put all land cards
 /// revealed this way into your hand and the rest into your graveyard.",
@@ -4206,6 +4206,216 @@ through_the_stack! {
     make_a_wish_returns_both_cards_of_a_graveyard_of_two: make_a_wish((2, FIRST));
     make_a_wish_returns_the_one_card_in_the_graveyard: make_a_wish((1, FIRST));
     make_a_wish_returns_nothing_from_an_empty_graveyard_and_not_itself: make_a_wish((0, FIRST));
+}
+
+/// How a row of [`night_terrors`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Terrors {
+    /// The hand is a land card, a creature card and a sorcery card, and
+    /// the caster names the creature card.
+    ExilesTheCreatureCard,
+    /// The same, and they name the sorcery card.
+    ExilesTheSorceryCard,
+    /// The same hand, the caster's own.
+    AtItsCaster,
+    /// The hand is a land card and a creature card.
+    OfOneCardThatIsNoLand,
+    /// The hand is two land cards.
+    OfLandsOnly,
+    OfAnEmptyHand,
+    NotAtACreature,
+}
+
+/// Night Terrors, "Target player reveals their hand. You choose a
+/// nonland card from it. Exile that card.", cast by its caster at the
+/// other player, or at themself (ruling of 2014-02-01: "If you target
+/// yourself with this spell, you must reveal your entire hand"); the
+/// player it is not aimed at has one card in hand besides.
+///
+/// As it resolves the engine asks its caster which card, offering the
+/// cards of that hand that are no land and nothing else. The card they
+/// name is in exile and the spell resolved, in its owner's graveyard (CR
+/// 608.2n): nothing else of the game has changed, the land card and the
+/// card not named still in that hand and the other hand as it was. A
+/// hand with one card that is no land has it exiled with nothing asked;
+/// from a hand of lands, or an empty one, nothing is exiled.
+///
+/// It is not cast at a creature: the engine does not offer that cast,
+/// and played all the same nothing changes.
+fn night_terrors((how, cast): (Terrors, Cast)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
+    let by = cast.by;
+    let caster = PlayerId(by);
+    let (mut registry, mut state, card) = board(Box::new(NightTerrors));
+    let at = if how == Terrors::AtItsCaster { by } else { 1 - by };
+    let (lands, others) = match how {
+        Terrors::OfAnEmptyHand => (0, 0),
+        Terrors::OfLandsOnly => (2, 0),
+        Terrors::OfOneCardThatIsNoLand => (1, 1),
+        _ => (1, 2),
+    };
+    for _ in 0..lands {
+        a_card_of(&mut state, &mut registry, Permanent::Land.card(), at, Zone::Hand);
+    }
+    let mut cards = [None; 2];
+    for (k, slot) in cards.iter_mut().enumerate().take(others) {
+        *slot = Some(a_card_in(&mut state, &mut registry, at, Zone::Hand, k == 0));
+    }
+    a_card_in(&mut state, &mut registry, 1 - at, Zone::Hand, true);
+    let creature = a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - by, 1 - by));
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    if how == Terrors::NotAtACreature {
+        cast_is_refused(&mut state, &registry, spell, vec![Target::Object(creature)]);
+        std::mem::forget((registry, state));
+        return;
+    }
+    casts(&mut state, &registry, spell, vec![Target::Player(PlayerId(at))]);
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty());
+
+    if let (Some(first), Some(second)) = (cards[0], cards[1]) {
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::CardEffect { source_id, .. }, .. } }) => {
+                assert!(*player == caster && *source == spell && *source_id == spell && !*optional);
+                assert!(options.len() == 2 && options.contains(&Target::Object(first)) && options.contains(&Target::Object(second)));
+            }
+            _ => panic!("the engine asks its caster which card"),
+        }
+        let named = if how == Terrors::ExilesTheSorceryCard { second } else { first };
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(named))) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        to_the_next_decision(&mut state, &registry);
+        expected.goes_to(named, Zone::Exile);
+    } else if let Some(only) = cards[0] {
+        expected.goes_to(only, Zone::Exile);
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none() && state.stack.is_empty());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    night_terrors_exiles_the_creature_card_its_caster_names_from_the_other_players_hand: night_terrors((Terrors::ExilesTheCreatureCard, FIRST));
+    night_terrors_cast_by_the_second_player_exiles_the_card_they_name_from_the_first_players_hand: night_terrors((Terrors::ExilesTheCreatureCard, SECOND));
+    night_terrors_exiles_the_sorcery_card_its_caster_names: night_terrors((Terrors::ExilesTheSorceryCard, FIRST));
+    night_terrors_aimed_at_its_caster_exiles_the_card_they_name_from_their_own_hand: night_terrors((Terrors::AtItsCaster, FIRST));
+    night_terrors_exiles_the_one_card_that_is_no_land: night_terrors((Terrors::OfOneCardThatIsNoLand, FIRST));
+    night_terrors_exiles_nothing_from_a_hand_of_lands: night_terrors((Terrors::OfLandsOnly, FIRST));
+    night_terrors_exiles_nothing_from_an_empty_hand: night_terrors((Terrors::OfAnEmptyHand, FIRST));
+    night_terrors_is_not_cast_at_a_creature: night_terrors((Terrors::NotAtACreature, FIRST));
+}
+
+/// How a row of [`tribute_to_hunger`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Tribute {
+    /// The other player has a 2/6 and a 2/2 with a +1/+1 counter, and
+    /// names the 2/6.
+    OfTheStoutCreature,
+    /// The same, and they name the 2/2 with the counter.
+    OfTheCreatureWithACounter,
+    /// The other player has the 2/6 alone.
+    OfTheirOneCreature,
+    /// The 2/6 alone, with a regeneration shield.
+    OfACreatureThatWouldRegenerate,
+    WithNoCreature,
+    NotAtItsCaster,
+}
+
+/// Tribute to Hunger, "Target opponent sacrifices a creature of their
+/// choice. You gain life equal to that creature's toughness.", cast by
+/// its caster, who has a creature of their own, at the other player.
+///
+/// As it resolves the engine asks the other player which creature,
+/// offering each creature they control and not the caster's. The one
+/// they name is in its owner's graveyard, sacrificed (CR 701.21a), the
+/// caster has gained its toughness in life (119.3), and the spell has
+/// resolved: nothing else of the game has changed. The toughness is the
+/// one it had on the battlefield, 3 for a 2/2 with a +1/+1 counter
+/// (ruling of 2024-11-08: "Use the sacrificed creature's toughness as it
+/// last existed on the battlefield"). A player with one creature
+/// sacrifices it with nothing asked, a regeneration shield on it
+/// notwithstanding (701.21a: "Sacrificing a permanent doesn't destroy
+/// it, so regeneration ... can't affect this action."), and one with
+/// none sacrifices nothing, the caster gaining nothing.
+///
+/// It is not cast at its caster, who is no opponent of theirs: the
+/// engine does not offer that cast, and played all the same nothing
+/// changes.
+fn tribute_to_hunger((how, cast): (Tribute, Cast)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
+    let by = cast.by;
+    let (me, them) = (usize::from(by), 1 - by);
+    let (mut registry, mut state, card) = board(Box::new(TributeToHunger));
+    let mine = a_permanent(&mut state, &mut registry, Permanent::Creature, (by, by));
+    let stout = if how == Tribute::WithNoCreature { None } else { Some(a_permanent(&mut state, &mut registry, Permanent::Stout, (them, them))) };
+    let grown = if matches!(how, Tribute::OfTheStoutCreature | Tribute::OfTheCreatureWithACounter | Tribute::NotAtItsCaster) {
+        let id = a_permanent(&mut state, &mut registry, Permanent::Creature, (them, them));
+        state.get_object_mut(id).expect("just created").counters.insert(crate::types::CounterType::PlusOnePlusOne, 1);
+        assert!(state.effective_toughness(id, &registry) == Some(3));
+        Some(id)
+    } else {
+        None
+    };
+    if how == Tribute::OfACreatureThatWouldRegenerate {
+        state.add_regeneration_shield(stout.expect("made"));
+    }
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    if how == Tribute::NotAtItsCaster {
+        cast_is_refused(&mut state, &registry, spell, vec![Target::Player(PlayerId(by))]);
+        std::mem::forget((registry, state));
+        return;
+    }
+    casts(&mut state, &registry, spell, vec![Target::Player(PlayerId(them))]);
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty());
+
+    let gone = match (stout, grown) {
+        (Some(stout), Some(grown)) => {
+            match &state.awaiting_action {
+                Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::CardEffect { source_id, .. }, .. } }) => {
+                    assert!(*player == PlayerId(them) && *source == spell && *source_id == spell && !*optional);
+                    assert!(options.len() == 2 && options.contains(&Target::Object(stout)) && options.contains(&Target::Object(grown)));
+                    assert!(!options.contains(&Target::Object(mine)));
+                }
+                _ => panic!("the engine asks the other player which creature"),
+            }
+            let named = if how == Tribute::OfTheCreatureWithACounter { grown } else { stout };
+            let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(named))) };
+            play(&mut state, &registry, &answer);
+            std::mem::forget(answer);
+            to_the_next_decision(&mut state, &registry);
+            Some((named, if named == grown { 3 } else { 6 }))
+        }
+        (Some(stout), None) => Some((stout, 6)),
+        _ => None,
+    };
+    if let Some((gone, toughness)) = gone {
+        expected.is_buried(gone, them);
+        expected.a_creature_died = true;
+        expected.players[me].life += toughness;
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none() && state.stack.is_empty());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    tribute_to_hunger_has_the_other_player_sacrifice_the_creature_they_name_and_gains_its_toughness: tribute_to_hunger((Tribute::OfTheStoutCreature, FIRST));
+    tribute_to_hunger_cast_by_the_second_player_has_the_first_sacrifice_the_creature_they_name: tribute_to_hunger((Tribute::OfTheStoutCreature, SECOND));
+    tribute_to_hunger_gains_the_toughness_the_creature_had_on_the_battlefield: tribute_to_hunger((Tribute::OfTheCreatureWithACounter, FIRST));
+    tribute_to_hunger_has_the_other_player_sacrifice_their_one_creature: tribute_to_hunger((Tribute::OfTheirOneCreature, FIRST));
+    tribute_to_hunger_has_a_creature_that_would_regenerate_sacrificed_all_the_same: tribute_to_hunger((Tribute::OfACreatureThatWouldRegenerate, FIRST));
+    tribute_to_hunger_gains_nothing_from_a_player_with_no_creature: tribute_to_hunger((Tribute::WithNoCreature, FIRST));
+    tribute_to_hunger_is_not_cast_at_its_caster: tribute_to_hunger((Tribute::NotAtItsCaster, FIRST));
 }
 
 mod abilities;

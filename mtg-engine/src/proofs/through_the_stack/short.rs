@@ -84,6 +84,8 @@ one_mana_short! {
     mulch_is_not_cast_for_one_mana_less: mulch(([true, false, true, false, true], 5, FIRST));
     // naturalize_destroys_the_second_players_artifact
     naturalize_is_not_cast_for_one_mana_less: destroys((Box::new(Naturalize), Permanent::Artifact, FIRST, (1, 1), Guard::Nothing));
+    // night_terrors_exiles_the_creature_card_its_caster_names_from_the_other_players_hand
+    night_terrors_is_not_cast_for_one_mana_less: night_terrors((Terrors::ExilesTheCreatureCard, FIRST));
     // nightbirds_clutches_at_one_creature_stops_it_blocking
     nightbirds_clutches_is_not_cast_for_one_mana_less: does_to_each_of_up_to_two((Box::new(NightbirdsClutches), ToEach::CantBlock, 1, FIRST));
     // nightbirds_clutches_flashed_back_stops_two_blocking_and_is_exiled
@@ -140,6 +142,8 @@ one_mana_short! {
     travel_preparations_is_not_cast_for_one_mana_less: does_to_each_of_up_to_two((Box::new(TravelPreparations), ToEach::Counter, 1, FIRST));
     // travel_preparations_flashed_back_puts_two_counters_and_is_exiled
     travel_preparations_is_not_flashed_back_for_one_mana_less: does_to_each_of_up_to_two((Box::new(TravelPreparations), ToEach::Counter, 2, FLASHBACK));
+    // tribute_to_hunger_has_the_other_player_sacrifice_the_creature_they_name_and_gains_its_toughness
+    tribute_to_hunger_is_not_cast_for_one_mana_less: tribute_to_hunger((Tribute::OfTheStoutCreature, FIRST));
     // unburial_rites_returns_a_creature_card_from_your_graveyard
     unburial_rites_is_not_cast_for_one_mana_less: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FIRST, 0));
     // unburial_rites_flashed_back_returns_a_creature_card_and_is_exiled
@@ -152,4 +156,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 71 rows for 53 cards, 18 of them with a flashback row.
+// 73 rows for 55 cards, 18 of them with a flashback row.
