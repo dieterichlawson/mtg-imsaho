@@ -4,7 +4,8 @@ source that is another in the build the proofs are of, and what shows
 that it changes nothing a game does.
 
 The proofs are of the engine built with `cfg(kani)`. Wherever the source
-says `cfg(kani)`, `cfg(not(kani))` or `cfg_attr(kani, ...)` outside the
+says `cfg(kani)`, `cfg(not(kani))`, `cfg_attr(kani, ...)` or names `kani`
+in any other `cfg` (`cfg(any(kani, test))`) outside the
 proofs themselves, the program proved is not the program shipped, and a
 proof of one says of the other only what the difference lets it.
 `scripts/kani/differences.tsv` has a row for each such line (outside
@@ -62,7 +63,7 @@ def differences():
             lines = open(f, errors='replace').read().split('\n')
             for i, line in enumerate(lines):
                 code = line.split('//', 1)[0].strip()
-                if not re.search(r'cfg\(kani\)|cfg\(not\(kani\)\)|cfg_attr\(kani\b', code):
+                if not re.search(r'\bcfg(_attr)?\(.*\bkani\b', code):
                     continue
                 of = next((l.strip() for l in lines[i + 1:] if l.strip() and not l.strip().startswith(('//', '#'))), '')
                 yield rel, code, of if not code.startswith('#!') else '(the crate)'

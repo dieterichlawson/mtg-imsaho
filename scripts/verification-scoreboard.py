@@ -28,7 +28,7 @@ What is counted:
 - layer B: the rules of `scripts/kani-claims.py`'s list, and how many
   have rows in `proofs::through_the_stack::rules` and every one proved;
 - layer F: the lines of the engine's source, outside the proofs and
-  outside comments, that name `cfg(kani)`: where the program proved is
+  outside comments, that name `kani` in a `cfg`: where the program proved is
   not the program shipped; and how many of them something accounts for
   (`scripts/kani-differences.py`, `scripts/kani/differences.tsv`);
 - goal 4: the engine functions a proof stands in for with `kani::stub`,
@@ -83,7 +83,7 @@ def proof_only():
                 continue
             for line in open(f, errors='replace'):
                 code = line.split('//', 1)[0]
-                if re.search(r'cfg\(kani\)|cfg\(not\(kani\)\)|cfg_attr\(kani\b', code):
+                if re.search(r'\bcfg(_attr)?\(.*\bkani\b', code):
                     found[rel] += 1
     return found
 
