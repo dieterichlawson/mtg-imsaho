@@ -1042,6 +1042,8 @@ enum Permanent {
     Zombie,
     /// A creature attacking the player who does not control it (Rebuke).
     Attacker,
+    /// A creature with flying.
+    Flier,
     Artifact,
     Enchantment,
     Land,
@@ -1062,6 +1064,7 @@ impl Permanent {
             Permanent::Vampire => Plain { name: "Plain Vampire", subtypes: &["Vampire"], ..A_CREATURE_CARD },
             Permanent::Werewolf => Plain { name: "Plain Werewolf", subtypes: &["Werewolf"], ..A_CREATURE_CARD },
             Permanent::Zombie => Plain { name: "Plain Zombie", subtypes: &["Zombie"], ..A_CREATURE_CARD },
+            Permanent::Flier => Plain { name: "Plain Flier", keywords: &[Keyword::Flying], ..A_CREATURE_CARD },
             Permanent::Artifact => Plain { name: "Plain Artifact", types: &[CardType::Artifact], power: None, toughness: None, ..A_CREATURE_CARD },
             Permanent::Enchantment => Plain { name: "Plain Enchantment", types: &[CardType::Enchantment], power: None, toughness: None, ..A_CREATURE_CARD },
             Permanent::Land => Plain { name: "Plain Land", cost: None, types: &[CardType::Land], power: None, toughness: None, ..A_CREATURE_CARD },
@@ -3157,8 +3160,8 @@ fn is_there_as_printed(state: &GameState, registry: &CardRegistry, spell: Object
     assert!(o.zone == Zone::Battlefield && o.controller == caster && o.owner == caster);
     assert!(!o.tapped && o.damage_marked == 0);
     has_what_is_printed(state, registry, spell, printed);
-    let sick = printed.types.contains(&CardType::Creature) && !printed.keywords.contains(&Keyword::Haste);
-    assert!(state.has_summoning_sickness(spell, registry) == sick);
+    let hasty = printed.keywords.contains(&Keyword::Haste) || printed.with_its_own.contains(&Keyword::Haste);
+    assert!(state.has_summoning_sickness(spell, registry) == (printed.types.contains(&CardType::Creature) && !hasty));
 }
 
 /// The permanent `spell` has the characteristics `printed` says, as the
@@ -4045,6 +4048,7 @@ through_the_stack! {
 }
 
 mod oracle;
+mod permanents;
 mod printed;
 mod rules;
 mod short;

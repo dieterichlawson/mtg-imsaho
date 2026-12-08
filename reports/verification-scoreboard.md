@@ -5,18 +5,18 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 | Goal | Now | Done at |
 |---|---|---|
-| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 3572 (1990 more were proved of other sources, and are to be run again) | 3572 |
+| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 3597 (1990 more were proved of other sources, and are to be run again) | 3597 |
 | 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 219 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 1522 | all |
+| 1. those proofs: proved of written | 0 of 1547 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 640 of 998 (0 with every such proof proved) | 998, proved |
+| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 651 of 998 (0 with every such proof proved) | 998, proved |
 | B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
 | F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 28 in 4 files; 28 accounted for, 13 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 1570 written and not yet run, 1990 proved of other sources than stand) | 0 |
+| 6. proofs that do not finish | 12 (and 1595 written and not yet run, 1990 proved of other sources than stand) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack
@@ -29,7 +29,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | ambush_viper | 0 of 5 | 1 | 0 |
 | ancient_grudge | 0 of 13 | 1 | 1 |
 | angel_of_flight_alabaster | 0 of 5 | 1 | 0 |
-| angelic_overseer | 0 of 5 | 2 | 1 |
+| angelic_overseer | 0 of 8 | 2 | 1 |
 | armored_skaab | - | 6 | 1 |
 | army_of_the_damned | - | 1 | 0 |
 | ashmouth_hound | 0 of 5 | 2 | 0 |
@@ -37,7 +37,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | avacyns_pilgrim | 0 of 9 | 1 | 1 |
 | back_from_the_brink | 0 of 5 | 2 | 8 |
 | balefire_dragon | 0 of 5 | 2 | 0 |
-| battleground_geist | 0 of 5 | 1 | 1 |
+| battleground_geist | 0 of 7 | 1 | 1 |
 | bitterheart_witch | 0 of 5 | 2 | 2 |
 | blasphemous_act | 0 of 7 | 2 | 0 |
 | blazing_torch | 0 of 10 | 3 | 1 |
@@ -70,7 +70,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | creepy_doll | 0 of 5 | 1 | 0 |
 | crossway_vampire | - | 1 | 1 |
 | curiosity | 0 of 6 | 6 | 1 |
-| curse_of_deaths_hold | 0 of 6 | 1 | 0 |
+| curse_of_deaths_hold | 0 of 9 | 1 | 0 |
 | curse_of_oblivion | 0 of 6 | 6 | 0 |
 | curse_of_stalked_prey | 0 of 6 | 3 | 0 |
 | curse_of_the_bloody_tome | 0 of 6 | 5 | 0 |
@@ -109,9 +109,9 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | forest | 0 of 8 | 1 | 1 |
 | fortress_crab | 0 of 5 | 1 | 0 |
 | frightful_delusion | - | 3 | 2 |
-| full_moons_rise | 0 of 5 | 1 | 2 |
+| full_moons_rise | 0 of 7 | 1 | 2 |
 | furor_of_the_bitten | 0 of 6 | 1 | 1 |
-| gallows_warden | 0 of 5 | 1 | 1 |
+| gallows_warden | 0 of 7 | 1 | 1 |
 | galvanic_juggernaut | 0 of 5 | 2 | 0 |
 | garruk_relentless | 0 of 5 | 8 | 2 |
 | gatstaf_shepherd | 0 of 11 | 2 | 0 |
@@ -126,7 +126,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | ghoulcallers_chant | - | 2 | 0 |
 | ghoulraiser | - | 2 | 1 |
 | giant_growth | 0 of 8 | 1 | 0 |
-| glorious_anthem | 0 of 5 | 1 | 1 |
+| glorious_anthem | 0 of 7 | 1 | 1 |
 | gnaw_to_the_bone | 0 of 11 | 3 | 0 |
 | goblin_piker | 0 of 5 | 1 | 0 |
 | grasp_of_phantoms | 0 of 13 | 2 | 0 |
@@ -141,7 +141,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | hamlet_captain | 0 of 5 | 4 | 18 |
 | hanweir_watchkeep | 0 of 11 | 4 | 0 |
 | harvest_pyre | - | 2 | 0 |
-| heartless_summoning | 0 of 5 | 5 | 1 |
+| heartless_summoning | 0 of 7 | 5 | 1 |
 | heretics_punishment | 0 of 5 | 1 | 1 |
 | hinterland_harbor | - | 3 | 2 |
 | hollowhenge_scavenger | - | 2 | 1 |
@@ -150,7 +150,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | infernal_plunge | 0 of 7 | 1 | 0 |
 | inquisitors_flail | 0 of 10 | 1 | 2 |
 | instigator_gang | 0 of 11 | 4 | 0 |
-| intangible_virtue | 0 of 5 | 1 | 1 |
+| intangible_virtue | 0 of 7 | 1 | 1 |
 | into_the_maw_of_hell | 0 of 6 | 1 | 0 |
 | invisible_stalker | 0 of 5 | 2 | 1 |
 | island | 0 of 8 | 1 | 1 |
@@ -177,7 +177,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | mask_of_avacyn | 0 of 10 | 1 | 2 |
 | mausoleum_guard | 0 of 5 | 1 | 0 |
 | maw_of_the_mire | 0 of 8 | 1 | 0 |
-| mayor_of_avabruck | 0 of 11 | 5 | 0 |
+| mayor_of_avabruck | 0 of 13 | 5 | 0 |
 | memorys_journey | - | 1 | 0 |
 | mentor_of_the_meek | - | 4 | 3 |
 | midnight_haunting | 0 of 5 | 1 | 0 |
@@ -197,11 +197,11 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | naturalize | 0 of 12 | 2 | 1 |
 | nephalia_drownyard | 0 of 8 | 4 | 1 |
 | nevermore | - | 1 | 6 |
-| night_revelers | 0 of 5 | 2 | 1 |
+| night_revelers | 0 of 8 | 2 | 1 |
 | night_terrors | - | 4 | 0 |
 | nightbirds_clutches | 0 of 12 | 3 | 1 |
 | olivia_voldaren | 0 of 5 | 3 | 1 |
-| one_eyed_scarecrow | 0 of 5 | 0 | 1 |
+| one_eyed_scarecrow | 0 of 7 | 0 | 1 |
 | orchard_spirit | 0 of 5 | 1 | 1 |
 | pacifism | 0 of 6 | 1 | 1 |
 | parallel_lives | 0 of 5 | 2 | 1 |
