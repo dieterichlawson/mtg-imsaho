@@ -1981,6 +1981,8 @@ SUCCESSFUL     123s  proofs::kind_map::reading_mana_is_reading_an_ordered_map
 SUCCESSFUL     152s  proofs::kind_map::writing_mana_through_get_mut_writes_that_type
 SUCCESSFUL     142s  proofs::kind_map::or_insert_reaches_the_types_mana_inserting_the_default_first
 SUCCESSFUL      59s  proofs::kind_map::clearing_mana_leaves_none
+SUCCESSFUL       2s  proofs::kind_map::a_new_map_of_counters_holds_none
+SUCCESSFUL       2s  proofs::kind_map::a_new_map_of_mana_holds_none
 SUCCESSFUL       0s  proofs::mana_payment::each_type_has_its_own_slot
 SUCCESSFUL       1s  proofs::mana_payment::counting_a_cost_of_no_symbol_counts_every_pip
 SUCCESSFUL       5s  proofs::mana_payment::counting_a_cost_of_one_symbol_counts_every_pip
@@ -3475,7 +3477,10 @@ SUCCESSFUL      38s  proofs::vec_map::reading_a_vec_map_is_reading_an_ordered_ma
 SUCCESSFUL      52s  proofs::vec_map::writing_through_get_mut_writes_the_keys_value
 SUCCESSFUL      48s  proofs::vec_map::values_mut_reaches_every_value_in_key_order
 SUCCESSFUL      55s  proofs::vec_map::or_insert_reaches_the_keys_value_inserting_the_default_first
+SUCCESSFUL      28s  proofs::vec_map::or_default_reaches_the_keys_value_inserting_the_default_first
+SUCCESSFUL       2s  proofs::vec_map::a_new_map_and_a_new_set_hold_nothing
 SUCCESSFUL      21s  proofs::vec_map::clearing_a_vec_map_leaves_it_empty
 SUCCESSFUL      26s  proofs::vec_map::iterating_a_reference_is_iter
 SUCCESSFUL      20s  proofs::vec_map::inserting_into_a_vec_set_is_inserting_into_an_ordered_set
 SUCCESSFUL      20s  proofs::vec_map::removing_from_a_vec_set_is_removing_from_an_ordered_set
+SUCCESSFUL      26s  proofs::vec_map::one_set_is_a_subset_of_another_exactly_when_the_other_holds_its_every_key

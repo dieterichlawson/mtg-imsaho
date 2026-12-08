@@ -147,6 +147,12 @@ fn clearing<K: Kind>() {
     assert!(agrees(&map, &[None; 6]));
 }
 
+/// A map made by `new` holds nothing: what every other proof here starts
+/// its maps from.
+fn new_holds_none<K: Kind>() {
+    assert!(agrees(&KindMap::<K>::new(), &[None; 6]));
+}
+
 /// Each operation's proof, for each key a `KindMap` is kept for.
 macro_rules! for_each_key {
     ($($name:ident: $op:ident::<$key:ty>),* $(,)?) => {$(
@@ -171,6 +177,8 @@ for_each_key! {
     writing_mana_through_get_mut_writes_that_type: writing_through_get_mut::<ManaType>,
     or_insert_reaches_the_types_mana_inserting_the_default_first: or_insert::<ManaType>,
     clearing_mana_leaves_none: clearing::<ManaType>,
+    a_new_map_of_counters_holds_none: new_holds_none::<CounterType>,
+    a_new_map_of_mana_holds_none: new_holds_none::<ManaType>,
 }
 
 #[kani::proof]

@@ -25,7 +25,8 @@ What is counted:
   have rows in `proofs::through_the_stack::rules` and every one proved;
 - layer F: the lines of the engine's source, outside the proofs and
   outside comments, that name `cfg(kani)`: where the program proved is
-  not the program shipped;
+  not the program shipped; and how many of them something accounts for
+  (`scripts/kani-differences.py`, `scripts/kani/differences.tsv`);
 - goal 4: the engine functions a proof stands in for with `kani::stub`,
   other than the five outside the rules (`format!`, an object's name for
   the log, the log, the allocator's growing and freeing);
@@ -122,6 +123,8 @@ def render():
     lines, claimed, lines_proved = claims.numbers()
     rules, rules_with_rows, rules_proved, rule_rows = claims.rule_numbers()
     differs = proof_only()
+    differ_lines, differ_accounted, differ_good = load('kani-differences').numbers()
+    assert differ_lines == sum(differs.values()), 'scripts/kani-differences.py and this script count the lines that differ alike'
     rulings = load('kani-rulings')
     in_cache, not_ours, ours, accounted, rulings_proved = rulings.numbers(claims)
     through = sum(1 for c in per.values() if c['through'] and c['proved'] == c['through'])
@@ -145,7 +148,8 @@ def render():
            '| 3. changes to a card\'s code its proofs catch | not counted yet | every one |',
            f'| 4. engine functions a proof stands in for, unchecked | {len(stubs)} | 0 |',
            f'| F. lines of the engine\'s source that are another under `cfg(kani)`, the build the proofs are of '
-           f'| {sum(differs.values())} in {len(differs)} files | 0, or each proved to change nothing |',
+           f'| {sum(differs.values())} in {len(differs)} files; {differ_accounted} accounted for, {differ_good} of them by proofs that are '
+           f'proved and tests that are there | 0, or each shown to change nothing |',
            f'| 5. official rulings of the pool\'s cards that a proof through the game accounts for | {accounted} of {ours} ({rulings_proved} proved); '
            f'the Oracle cache has {in_cache + rulings.twice()}, {not_ours} of them of cards not in the pool and {rulings.twice()} twice | {ours}, proved |',
            f'| 6. proofs that do not finish | {len(open_proofs)} (and {len(not_run)} written and not yet run) | 0 |',
@@ -158,7 +162,8 @@ def render():
         out.append(f'| {m} | {mark} | {c["hook"]} | {c["declared"]} |')
     out += ['', '## Engine functions stood in for', '', ', '.join(f'`{s}`' for s in stubs), '']
     out += ['## Where the engine proved is not the engine shipped', '',
-            'Lines of the engine\'s source, outside the proofs, that are another under `cfg(kani)`:', '']
+            'Lines of the engine\'s source, outside the proofs, that are another under `cfg(kani)`',
+            '(`scripts/kani/differences.tsv` has each, and what shows it changes nothing):', '']
     out += [f'- `{f}`: {n}' for f, n in sorted(differs.items())] + ['']
     return '\n'.join(out), (through, -hooks, -len(stubs), -len(open_proofs), claimed, accounted), len(not_run)
 

@@ -166,6 +166,33 @@ fn or_insert_reaches_the_keys_value_inserting_the_default_first() {
     kani::cover!(map.len() == KEYS, "every key held");
 }
 
+/// `entry(key).or_default()` is `or_insert` of the value's default, as
+/// `BTreeMap`'s entry has it: it reaches the key's value, the default put
+/// there first when it held none.
+#[kani::proof]
+#[kani::unwind(5)]
+#[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+fn or_default_reaches_the_keys_value_inserting_the_default_first() {
+    let (mut map, mut reference) = any_map();
+    let (k, key) = any_key();
+    let value: u8 = kani::any();
+    let v = map.entry(key).or_default();
+    assert!(*v == reference[k].unwrap_or(u8::default()));
+    *v = value;
+    reference[k] = Some(value);
+    assert!(agrees(&map, &reference));
+    kani::cover!(map.len() == KEYS, "every key held");
+}
+
+/// A map and a set made by `new` hold nothing: what every other proof
+/// here starts its maps from.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_new_map_and_a_new_set_hold_nothing() {
+    assert!(agrees(&VecMap::new(), &[None; KEYS]));
+    assert!(set_agrees(&crate::vec_map::VecSet::new(), &[false; KEYS]));
+}
+
 /// `clear` leaves no key holding a value.
 #[kani::proof]
 #[kani::unwind(5)]
@@ -246,4 +273,22 @@ fn removing_from_a_vec_set_is_removing_from_an_ordered_set() {
     set.clear();
     assert!(set_agrees(&set, &[false; KEYS]));
     kani::cover!(reference.iter().any(|&h| h), "a key still held before the clear");
+}
+
+/// `is_subset` says whether every key one set holds the other holds too,
+/// as `BTreeSet::is_subset`, and changes neither.
+#[kani::proof]
+#[kani::unwind(5)]
+#[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+fn one_set_is_a_subset_of_another_exactly_when_the_other_holds_its_every_key() {
+    let (one, of_one) = any_set();
+    let (other, of_other) = any_set();
+    let mut within = true;
+    for k in 0..KEYS {
+        within = within && (!of_one[k] || of_other[k]);
+    }
+    assert!(one.is_subset(&other) == within);
+    assert!(set_agrees(&one, &of_one) && set_agrees(&other, &of_other));
+    kani::cover!(within && of_one.iter().any(|&h| h), "a set with a key in it within another");
+    kani::cover!(!within, "a set not within another");
 }

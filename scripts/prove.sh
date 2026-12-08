@@ -238,12 +238,13 @@ case "$what" in
         python3 scripts/kani-printed-rows.py --check
         python3 scripts/kani-claims.py --check
         python3 scripts/kani-rulings.py --check
+        python3 scripts/kani-differences.py --check
         python3 scripts/verification-scoreboard.py --check reports/verification-scoreboard.md | cmp -s - reports/verification-scoreboard.md \
             || { echo "reports/verification-scoreboard.md is not what scripts/verification-scoreboard.py prints, or went the wrong way" >&2; exit 1; }
         # Every test of the engine that reads its sources (grep the tests
         # for read_to_string and "src" to find one added since).
         cargo test -p mtg-engine --test card_characteristics --test card_data_invariants --test characteristics_invariant \
             --test continuous_effects --test engine_knows_no_cards --test replacement_effects --test spell_costs \
-            --test test_suite_guards --test trigger_source_independence ;;
+            --test test_suite_guards --test trigger_source_independence --test proofs_build ;;
     all) prove_verus; prove_kani ;;
 esac

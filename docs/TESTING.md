@@ -132,6 +132,7 @@ establishes an invariant that nothing else would notice being violated:
 
 - `characteristics_invariant.rs` — card code reads characteristics through the accessors
 - `engine_knows_no_cards.rs` — no card names in the engine
+- `proofs_build.rs` — no type of the engine has a destructor of its own, which is what lets the Kani build leave undropped what every other build drops (`scripts/kani/differences.tsv`)
 - `replacement_effects.rs::replacement_has_exactly_one_mechanism`
 - `trigger_source_independence.rs::triggers_are_built_in_one_place`
 - `continuous_effects.rs::continuous_effects_are_read_in_one_place`
