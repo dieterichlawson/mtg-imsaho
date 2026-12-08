@@ -5,18 +5,18 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 | Goal | Now | Done at |
 |---|---|---|
-| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4127 (1990 more were proved of other sources, and are to be run again) | 4127 |
+| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4199 (1990 more were proved of other sources, and are to be run again) | 4199 |
 | 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 247 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 2077 | all |
+| 1. those proofs: proved of written | 0 of 2149 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 806 of 998 (0 with every such proof proved) | 998, proved |
+| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 817 of 998 (0 with every such proof proved) | 998, proved |
 | B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
 | F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 28 in 4 files; 28 accounted for, 13 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 2125 written and not yet run, 1990 proved of other sources than stand) | 0 |
+| 6. proofs that do not finish | 12 (and 2197 written and not yet run, 1990 proved of other sources than stand) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack
@@ -51,7 +51,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | brimstone_volley | 0 of 15 | 6 | 1 |
 | bump_in_the_night | 0 of 12 | 1 | 0 |
 | burning_vengeance | 0 of 5 | 3 | 0 |
-| butchers_cleaver | 0 of 10 | 2 | 2 |
+| butchers_cleaver | 0 of 16 | 2 | 2 |
 | cackling_counterpart | - | 2 | 0 |
 | caravan_vigil | - | 4 | 0 |
 | cellar_door | 0 of 5 | 5 | 0 |
@@ -95,7 +95,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | dream_twist | 0 of 13 | 8 | 0 |
 | elder_cathar | 0 of 11 | 2 | 0 |
 | elder_of_laurels | 0 of 5 | 2 | 2 |
-| elite_inquisitor | 0 of 5 | 5 | 1 |
+| elite_inquisitor | 0 of 17 | 5 | 1 |
 | endless_ranks_of_the_dead | 0 of 12 | 4 | 0 |
 | essence_of_the_wild | 0 of 5 | 2 | 1 |
 | evil_twin | 0 of 13 | 1 | 6 |
@@ -121,7 +121,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | geistcatchers_rig | 0 of 8 | 1 | 1 |
 | geistflame | 0 of 18 | 3 | 1 |
 | ghost_quarter | 0 of 8 | 2 | 2 |
-| ghostly_possession | 0 of 6 | 1 | 1 |
+| ghostly_possession | 0 of 13 | 1 | 1 |
 | ghoulcallers_bell | 0 of 5 | 3 | 1 |
 | ghoulcallers_chant | - | 2 | 0 |
 | ghoulraiser | 0 of 6 | 2 | 1 |
@@ -130,7 +130,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | gnaw_to_the_bone | 0 of 11 | 3 | 0 |
 | goblin_piker | 0 of 5 | 1 | 0 |
 | grasp_of_phantoms | 0 of 13 | 2 | 0 |
-| grave_bramble | 0 of 5 | 3 | 1 |
+| grave_bramble | 0 of 13 | 3 | 1 |
 | graveyard_shovel | 0 of 5 | 5 | 1 |
 | grimgrin_corpse_born | 0 of 12 | 3 | 2 |
 | grimoire_of_the_dead | 0 of 5 | 3 | 6 |
@@ -148,8 +148,8 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | holy_strength | 0 of 6 | 1 | 1 |
 | hysterical_blindness | 0 of 5 | 1 | 1 |
 | infernal_plunge | 0 of 7 | 1 | 0 |
-| inquisitors_flail | 0 of 10 | 1 | 2 |
-| instigator_gang | 0 of 11 | 4 | 0 |
+| inquisitors_flail | 0 of 22 | 1 | 2 |
+| instigator_gang | 0 of 19 | 4 | 0 |
 | intangible_virtue | 0 of 7 | 1 | 1 |
 | into_the_maw_of_hell | 0 of 6 | 1 | 0 |
 | invisible_stalker | 0 of 9 | 2 | 1 |
@@ -274,9 +274,9 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | tribute_to_hunger | - | 2 | 0 |
 | typhoid_rats | 0 of 5 | 1 | 0 |
 | ulvenwald_mystics | 0 of 11 | 3 | 0 |
-| unbreathing_horde | 0 of 7 | 2 | 1 |
+| unbreathing_horde | 0 of 14 | 2 | 1 |
 | unburial_rites | 0 of 12 | 1 | 0 |
-| undead_alchemist | 0 of 5 | 2 | 0 |
+| undead_alchemist | 0 of 17 | 2 | 0 |
 | unruly_mob | 0 of 10 | 2 | 0 |
 | urgent_exorcism | 0 of 10 | 2 | 1 |
 | vampire_interloper | 0 of 9 | 1 | 1 |
