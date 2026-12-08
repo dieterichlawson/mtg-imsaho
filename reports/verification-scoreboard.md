@@ -5,18 +5,18 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 | Goal | Now | Done at |
 |---|---|---|
-| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4574 (1990 more were proved of other sources, and are to be run again) | 4574 |
+| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4621 (1990 more were proved of other sources, and are to be run again) | 4621 |
 | 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 250 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 2524 | all |
+| 1. those proofs: proved of written | 0 of 2571 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 866 of 998 (0 with every such proof proved) | 998, proved |
+| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 870 of 998 (0 with every such proof proved) | 998, proved |
 | B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
 | F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 28 in 4 files; 28 accounted for, 13 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 2572 written and not yet run, 1990 proved of other sources than stand) | 0 |
+| 6. proofs that do not finish | 12 (and 2619 written and not yet run, 1990 proved of other sources than stand) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack
@@ -40,7 +40,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | battleground_geist | 0 of 7 | 1 | 1 |
 | bitterheart_witch | 0 of 11 | 2 | 2 |
 | blasphemous_act | 0 of 7 | 2 | 0 |
-| blazing_torch | 0 of 15 | 3 | 1 |
+| blazing_torch | 0 of 27 | 3 | 1 |
 | bloodcrazed_neonate | 0 of 13 | 2 | 0 |
 | bloodgift_demon | 0 of 10 | 4 | 0 |
 | bloodline_keeper | 0 of 5 | 2 | 8 |
@@ -120,7 +120,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | geist_of_saint_traft | 0 of 7 | 1 | 0 |
 | geistcatchers_rig | 0 of 8 | 1 | 1 |
 | geistflame | 0 of 18 | 3 | 1 |
-| ghost_quarter | 0 of 8 | 2 | 2 |
+| ghost_quarter | 0 of 20 | 2 | 2 |
 | ghostly_possession | 0 of 13 | 1 | 1 |
 | ghoulcallers_bell | 0 of 13 | 3 | 1 |
 | ghoulcallers_chant | - | 2 | 0 |
@@ -239,7 +239,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | skaab_goliath | 0 of 7 | 1 | 0 |
 | skaab_ruinator | 0 of 7 | 1 | 1 |
 | skeletal_grimace | 0 of 22 | 2 | 1 |
-| skirsdag_cultist | 0 of 5 | 3 | 1 |
+| skirsdag_cultist | 0 of 19 | 3 | 1 |
 | skirsdag_high_priest | 0 of 5 | 1 | 2 |
 | slayer_of_the_wicked | 0 of 8 | 1 | 1 |
 | smite_the_monstrous | 0 of 9 | 1 | 1 |
@@ -254,7 +254,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | splinterfright | 0 of 18 | 4 | 0 |
 | stensia_bloodhall | 0 of 20 | 2 | 1 |
 | stitched_drake | 0 of 7 | 1 | 0 |
-| stitchers_apprentice | 0 of 5 | 2 | 1 |
+| stitchers_apprentice | 0 of 14 | 2 | 1 |
 | stony_silence | 0 of 5 | 2 | 1 |
 | stromkirk_noble | 0 of 13 | 2 | 0 |
 | stromkirk_patrol | 0 of 9 | 2 | 0 |
