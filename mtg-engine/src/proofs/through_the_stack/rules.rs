@@ -305,7 +305,7 @@ const UNHURT: Fate = Fate::Marked(0);
 /// `assigns` is an answer, and is answered with it (so many more than
 /// lethal damage to the blocker asked of), after which the damage has
 /// been dealt.
-fn the_damage_is_divided(state: &mut GameState, registry: &CardRegistry, attacker: ObjectId, assigns: Option<usize>) {
+pub(super) fn the_damage_is_divided(state: &mut GameState, registry: &CardRegistry, attacker: ObjectId, assigns: Option<usize>) {
     let asked = matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::AssignCombatDamage { .. } })
         if *player == state.active_player && *source == attacker);
     assert!(asked == assigns.is_some() && (asked || state.awaiting_action.is_none()));
