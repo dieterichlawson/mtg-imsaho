@@ -7,16 +7,20 @@
 //! stack or resolves one itself. `scripts/kani/claims.tsv` has each row
 //! against the lines it is of.
 
-use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker, the_ability_of, A_WHELP};
+use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker, the_ability_of, A_GIANT, A_WHELP};
 use super::enters::A_CREATURE;
-use super::rules::{the_damage_is_divided, the_step_ends};
+use super::rules::{is_blocking, the_damage_is_divided, the_step_ends};
 use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
+use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf};
+use crate::cards::isd::{manor_skeleton::ManorSkeleton, skeletal_grimace::SkeletalGrimace, ulvenwald_mystics::UlvenwaldMystics, victim_of_night::VictimOfNight};
 use crate::state::StackEntry;
 
 /// A 3/3 creature card that prints nothing else.
 const A_BRUTE: Plain = Plain { name: "Plain Brute", power: Some(3), toughness: Some(3), ..A_CREATURE };
+/// A 7/7 creature card with first strike that prints nothing else.
+const A_LANCER: Plain = Plain { name: "Plain Lancer", keywords: &[Keyword::FirstStrike], ..A_GIANT };
 
 /// `you` has priority: if the other player has it, they pass, and the
 /// stack is as it was (CR 117.3d).
@@ -513,4 +517,403 @@ through_the_stack! {
     kessig_wolf_given_first_strike_kills_its_blocker_before_it_is_dealt_damage: kessig_wolf_in_combat((true, 0));
     kessig_wolf_of_the_second_player_given_first_strike_kills_its_blocker_first: kessig_wolf_in_combat((true, 1));
     kessig_wolf_as_printed_and_its_blocker_destroy_each_other: kessig_wolf_in_combat((false, 0));
+}
+
+/// Which card's "Regenerate this creature." a row is of.
+#[derive(Clone, Copy, PartialEq)]
+enum Regenerator {
+    /// "{1}{B}: Regenerate this creature.", of a 1/1.
+    ManorSkeleton,
+    /// The back face of Ulvenwald Mystics, a 5/5 Werewolf: "{G}:
+    /// Regenerate this creature."
+    UlvenwaldPrimordials,
+    /// An Aura on a plain 2/2: "Enchanted creature gets +1/+1 and has
+    /// \"{B}: Regenerate this creature.\""
+    SkeletalGrimace,
+}
+
+/// The creature of a row of [`regenerates`].
+#[derive(Clone, Copy)]
+struct Shielded {
+    creature: ObjectId,
+    /// The Aura it has its ability from, if it has it from one.
+    aura: Option<ObjectId>,
+    /// The name the Oracle prints the ability under.
+    name: &'static str,
+    /// The combat damage it deals: its power.
+    power: u32,
+}
+
+/// A board with that creature on it under the player `whose` names,
+/// there since before this turn, with what the Oracle prints: Manor
+/// Skeleton; Ulvenwald Mystics with its back face up, which is Ulvenwald
+/// Primordials; or a plain 2/2 with Skeletal Grimace attached to it,
+/// both under the same player, a 3/3 for it.
+fn a_regenerator(which: Regenerator, whose: u8) -> (CardRegistry, GameState, Shielded) {
+    match which {
+        Regenerator::ManorSkeleton => {
+            let (registry, mut state, card) = board(Box::new(ManorSkeleton));
+            let creature = on_the_battlefield(&mut state, &registry, card, whose);
+            has_what_is_printed(&state, &registry, creature, oracle::printed("Manor Skeleton"));
+            (registry, state, Shielded { creature, aura: None, name: "Manor Skeleton", power: 1 })
+        }
+        Regenerator::UlvenwaldPrimordials => {
+            let (registry, mut state, card) = board(Box::new(UlvenwaldMystics));
+            let creature = on_the_battlefield(&mut state, &registry, card, whose);
+            state.get_object_mut(creature).expect("just created").is_transformed = true;
+            has_what_is_printed(&state, &registry, creature, oracle::printed("Ulvenwald Primordials"));
+            (registry, state, Shielded { creature, aura: None, name: "Ulvenwald Primordials", power: 5 })
+        }
+        Regenerator::SkeletalGrimace => {
+            let (mut registry, mut state, card) = board(Box::new(SkeletalGrimace));
+            let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+            let aura = on_the_battlefield(&mut state, &registry, card, whose);
+            state.attach(aura, creature);
+            has_what_is_printed(&state, &registry, aura, oracle::printed("Skeletal Grimace"));
+            assert!(state.effective_power(creature, &registry) == Some(3) && state.effective_toughness(creature, &registry) == Some(3));
+            (registry, state, Shielded { creature, aura: Some(aura), name: "Skeletal Grimace", power: 3 })
+        }
+    }
+}
+
+/// The controller of `it`, who has priority and an empty pool, is
+/// offered its ability for the cost the Oracle prints and plays it;
+/// each player passes and it resolves ([`is_offered_for_its_cost`],
+/// [`is_activated`]). `expected` is changed to that: the creature has
+/// one regeneration shield more (CR 701.19a, c).
+fn is_shielded(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, it: Shielded) {
+    let ability = is_offered_for_its_cost(state, registry, it.creature, (it.name, 0));
+    is_activated(state, registry, expected, it.creature, &ability);
+    the_top_resolves(state, registry, expected);
+    expected.of(it.creature).shields += 1;
+    std::mem::forget(ability);
+}
+
+/// `expected` with `it` regenerated in place of destroyed (CR 701.19a):
+/// still on the battlefield, all damage marked on it removed, tapped,
+/// and one shield fewer on it.
+fn has_regenerated(expected: &mut Everything, it: Shielded) {
+    let seen = expected.of(it.creature);
+    seen.tapped = true;
+    seen.damage = 0;
+    seen.shields -= 1;
+}
+
+/// `expected` with `it` destroyed: in its owner `player`'s graveyard,
+/// and after it the Aura that was on it (CR 704.5m).
+fn has_been_destroyed(expected: &mut Everything, it: Shielded, player: u8) {
+    expected.is_buried(it.creature, player);
+    if let Some(aura) = it.aura {
+        expected.is_buried(aura, player);
+    }
+    expected.a_creature_died = true;
+}
+
+/// How a row of [`regenerates`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Regenerate {
+    /// Its controller activates the ability in their own main phase.
+    Once,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    NotForOneManaLess,
+    NotForManaOfNoColour,
+    /// The other player casts a spell that destroys it, in their own
+    /// main phase, and nothing is done about it.
+    IsDestroyed,
+    /// Its controller activates the ability in their own main phase and
+    /// passes; the other player casts that spell at it.
+    ThenIsDestroyed,
+    /// The same, the ability activated twice.
+    TwiceThenIsDestroyed,
+    /// The other player casts that spell in their own main phase, and
+    /// its controller activates the ability with the spell on the stack.
+    InResponse,
+    /// It blocks the other player's 7/7, and nothing is done about it.
+    BlocksAGiant,
+    /// The same, its controller activating the ability once it blocks.
+    ShieldedBlocksAGiant,
+    /// The same, the 7/7 with first strike.
+    ShieldedBlocksAFirstStriker,
+    /// In the second player's end step, and the turn ends.
+    UntilEndOfTurn,
+}
+
+/// A creature with "Regenerate this creature." for a mana cost, its own
+/// or an Aura's ([`a_regenerator`]), under the player `whose` names, a
+/// plain creature of the other player's beside it.
+///
+/// Its controller, with priority in either player's main phase and the
+/// mana of the printed cost in their pool, is offered the ability;
+/// played, it is on the stack with that mana spent ([`is_activated`]);
+/// resolved, the creature has a regeneration shield and nothing else of
+/// the game has changed (CR 701.19a). It is not offered for one mana
+/// less than the printed cost, nor for as much mana of no colour
+/// ([`is_not_activated_short`]).
+///
+/// The other player casts a spell that destroys it: Victim of Night,
+/// "Destroy target non-Vampire, non-Werewolf, non-Zombie creature.", or,
+/// of the Werewolf, Doom Blade, "Destroy target nonblack creature."
+/// Unshielded it is destroyed, and the Aura on it follows it to the
+/// graveyard (704.5m). Shielded, before the spell is cast or with the
+/// spell on the stack, it regenerates: it is still on the battlefield,
+/// tapped, with one shield fewer, the Aura still on it (701.19a). With
+/// two shields one is left.
+///
+/// It blocks a 7/7. Unshielded it is destroyed, its own damage marked
+/// on the 7/7. Shielded once it blocks, its controller having received
+/// priority from the active player, it deals that damage and
+/// regenerates: the 7 damage is removed from it, it is tapped, and it is
+/// no longer blocking (506.4). And blocking a 7/7 with first strike it
+/// regenerates in the first combat damage step and is removed from
+/// combat before the second: it deals no damage, and the 7/7, still a
+/// blocked creature with nothing blocking it, deals none to the
+/// defending player (509.1h, 510.1c).
+///
+/// A shield not used ends with the turn (701.19a: "this turn"; 514.2):
+/// put up in the second player's end step, it is gone in the upkeep of
+/// the next turn. Nothing else of the game has changed in any row.
+fn regenerates((which, how, whose): (Regenerator, Regenerate, u8)) {
+    let (mut registry, mut state, it) = a_regenerator(which, whose);
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+
+    match how {
+        Regenerate::Once | Regenerate::InTheOtherPlayersTurn => {
+            let turn = if how == Regenerate::InTheOtherPlayersTurn { 1 - whose } else { whose };
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            let mut expected = everything(&state, &registry);
+            is_shielded(&mut state, &registry, &mut expected, it);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Regenerate::NotForOneManaLess | Regenerate::NotForManaOfNoColour => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let short = if how == Regenerate::NotForOneManaLess { Short::OfOneMana } else { Short::OfItsColour };
+            is_not_activated_short(&mut state, &registry, it.creature, (it.name, 0), short);
+        }
+        Regenerate::IsDestroyed | Regenerate::ThenIsDestroyed | Regenerate::TwiceThenIsDestroyed | Regenerate::InResponse => {
+            let werewolf = which == Regenerator::UlvenwaldPrimordials;
+            let a_spell: Box<dyn CardBehavior> = if werewolf { Box::new(DoomBlade) } else { Box::new(VictimOfNight) };
+            let a_spell = registry.register(a_spell);
+            let in_your_turn = how == Regenerate::ThenIsDestroyed || how == Regenerate::TwiceThenIsDestroyed;
+            let active = if in_your_turn { you } else { other };
+            state.active_player = active;
+            state.step = Step::PrecombatMain;
+            state.priority_player = Some(active);
+            let spell = holds(&mut state, &registry, a_spell, other);
+            let mut expected = everything(&state, &registry);
+            let cast = Cast { by: 1 - whose, flashback: false };
+            match how {
+                Regenerate::IsDestroyed => {
+                    cast_and_resolve(&mut state, &registry, spell, vec![Target::Object(it.creature)]);
+                    has_been_destroyed(&mut expected, it, whose);
+                }
+                Regenerate::InResponse => {
+                    casts(&mut state, &registry, spell, vec![Target::Object(it.creature)]);
+                    expected.of(spell).zone = Zone::Stack;
+                    expected.players[usize::from(1 - whose)].mana = 0;
+                    expected.stack = 1;
+                    assert!(the_same(&everything(&state, &registry), &expected));
+                    comes_to_have_priority(&mut state, &registry, you);
+                    is_shielded(&mut state, &registry, &mut expected, it);
+                    assert!(the_same(&everything(&state, &registry), &expected));
+                    the_top_resolves(&mut state, &registry, &mut expected);
+                    has_regenerated(&mut expected, it);
+                }
+                _ => {
+                    is_shielded(&mut state, &registry, &mut expected, it);
+                    if how == Regenerate::TwiceThenIsDestroyed {
+                        is_shielded(&mut state, &registry, &mut expected, it);
+                    }
+                    nothing_has_triggered(&state, &registry, &expected);
+                    comes_to_have_priority(&mut state, &registry, other);
+                    cast_and_resolve(&mut state, &registry, spell, vec![Target::Object(it.creature)]);
+                    has_regenerated(&mut expected, it);
+                }
+            }
+            expected.has_resolved(spell, cast, active);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Regenerate::BlocksAGiant | Regenerate::ShieldedBlocksAGiant | Regenerate::ShieldedBlocksAFirstStriker => {
+            let strikes_first = how == Regenerate::ShieldedBlocksAFirstStriker;
+            let giant = a_creature_of(&mut state, &mut registry, if strikes_first { A_LANCER } else { A_GIANT }, 1 - whose);
+            at_the_beginning_of_combat_of(&mut state, 1 - whose);
+            let mut expected = everything(&state, &registry);
+            is_declared_an_attacker(&mut state, &registry, &mut expected, giant);
+            are_declared_blockers(&mut state, &registry, &mut expected, &[(it.creature, giant)]);
+            if how != Regenerate::BlocksAGiant {
+                comes_to_have_priority(&mut state, &registry, you);
+                is_shielded(&mut state, &registry, &mut expected, it);
+                nothing_has_triggered(&state, &registry, &expected);
+            }
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            if how == Regenerate::BlocksAGiant {
+                expected.of(giant).damage = it.power;
+                has_been_destroyed(&mut expected, it, whose);
+            } else {
+                has_regenerated(&mut expected, it);
+                assert!(!is_blocking(&state, it.creature, giant));
+                if strikes_first {
+                    nothing_has_triggered(&state, &registry, &expected);
+                    the_step_ends(&mut state, &registry, Step::CombatDamage);
+                    to_the_next_decision(&mut state, &registry);
+                } else {
+                    expected.of(giant).damage = it.power;
+                }
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Regenerate::UntilEndOfTurn => {
+            before_the_turn_of(&mut state, 0);
+            comes_to_have_priority(&mut state, &registry, you);
+            let mut expected = everything(&state, &registry);
+            is_shielded(&mut state, &registry, &mut expected, it);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_upkeep_begins(&mut state, &registry, &mut expected, 0);
+            expected.of(it.creature).shields = 0;
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    manor_skeleton_has_a_regeneration_shield_for_its_ability: regenerates((Regenerator::ManorSkeleton, Regenerate::Once, 0));
+    manor_skeleton_of_the_second_player_has_a_regeneration_shield_for_its_ability: regenerates((Regenerator::ManorSkeleton, Regenerate::Once, 1));
+    manor_skeleton_has_a_regeneration_shield_in_the_other_players_turn: regenerates((Regenerator::ManorSkeleton, Regenerate::InTheOtherPlayersTurn, 0));
+    manor_skeleton_is_not_shielded_for_one_mana_less: regenerates((Regenerator::ManorSkeleton, Regenerate::NotForOneManaLess, 0));
+    manor_skeleton_is_not_shielded_for_mana_of_no_colour: regenerates((Regenerator::ManorSkeleton, Regenerate::NotForManaOfNoColour, 0));
+    manor_skeleton_unshielded_is_destroyed_by_victim_of_night: regenerates((Regenerator::ManorSkeleton, Regenerate::IsDestroyed, 0));
+    manor_skeleton_regenerates_from_victim_of_night: regenerates((Regenerator::ManorSkeleton, Regenerate::ThenIsDestroyed, 0));
+    manor_skeleton_of_the_second_player_regenerates_from_victim_of_night: regenerates((Regenerator::ManorSkeleton, Regenerate::ThenIsDestroyed, 1));
+    manor_skeleton_with_two_shields_has_one_left_after_victim_of_night: regenerates((Regenerator::ManorSkeleton, Regenerate::TwiceThenIsDestroyed, 0));
+    manor_skeleton_regenerates_for_its_ability_in_response_to_victim_of_night: regenerates((Regenerator::ManorSkeleton, Regenerate::InResponse, 0));
+    manor_skeleton_unshielded_is_destroyed_blocking_a_seven_seven: regenerates((Regenerator::ManorSkeleton, Regenerate::BlocksAGiant, 0));
+    manor_skeleton_regenerates_blocking_a_seven_seven_and_is_removed_from_combat: regenerates((Regenerator::ManorSkeleton, Regenerate::ShieldedBlocksAGiant, 0));
+    manor_skeleton_of_the_second_player_regenerates_blocking_a_seven_seven: regenerates((Regenerator::ManorSkeleton, Regenerate::ShieldedBlocksAGiant, 1));
+    manor_skeleton_that_regenerates_from_first_strike_damage_deals_none: regenerates((Regenerator::ManorSkeleton, Regenerate::ShieldedBlocksAFirstStriker, 0));
+    manor_skeleton_has_no_shield_left_in_the_next_turn: regenerates((Regenerator::ManorSkeleton, Regenerate::UntilEndOfTurn, 0));
+    manor_skeleton_of_the_second_player_has_no_shield_left_in_the_next_turn: regenerates((Regenerator::ManorSkeleton, Regenerate::UntilEndOfTurn, 1));
+    ulvenwald_primordials_has_a_regeneration_shield_for_its_ability: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::Once, 0));
+    ulvenwald_primordials_of_the_second_player_has_a_regeneration_shield_for_its_ability: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::Once, 1));
+    ulvenwald_primordials_has_a_regeneration_shield_in_the_other_players_turn: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::InTheOtherPlayersTurn, 0));
+    ulvenwald_primordials_is_not_shielded_for_no_mana: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::NotForOneManaLess, 0));
+    ulvenwald_primordials_is_not_shielded_for_mana_of_no_colour: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::NotForManaOfNoColour, 0));
+    ulvenwald_primordials_unshielded_is_destroyed_by_doom_blade: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::IsDestroyed, 0));
+    ulvenwald_primordials_regenerates_from_doom_blade: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::ThenIsDestroyed, 0));
+    ulvenwald_primordials_of_the_second_player_regenerates_from_doom_blade: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::ThenIsDestroyed, 1));
+    ulvenwald_primordials_with_two_shields_has_one_left_after_doom_blade: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::TwiceThenIsDestroyed, 0));
+    ulvenwald_primordials_regenerates_for_its_ability_in_response_to_doom_blade: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::InResponse, 0));
+    ulvenwald_primordials_unshielded_is_destroyed_blocking_a_seven_seven: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::BlocksAGiant, 0));
+    ulvenwald_primordials_regenerates_blocking_a_seven_seven_and_is_removed_from_combat: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::ShieldedBlocksAGiant, 0));
+    ulvenwald_primordials_that_regenerates_from_first_strike_damage_deals_none: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::ShieldedBlocksAFirstStriker, 0));
+    ulvenwald_primordials_has_no_shield_left_in_the_next_turn: regenerates((Regenerator::UlvenwaldPrimordials, Regenerate::UntilEndOfTurn, 0));
+    skeletal_grimace_gives_the_enchanted_creature_a_regeneration_shield_for_its_ability: regenerates((Regenerator::SkeletalGrimace, Regenerate::Once, 0));
+    skeletal_grimace_of_the_second_player_gives_their_creature_a_regeneration_shield: regenerates((Regenerator::SkeletalGrimace, Regenerate::Once, 1));
+    skeletal_grimace_gives_a_regeneration_shield_in_the_other_players_turn: regenerates((Regenerator::SkeletalGrimace, Regenerate::InTheOtherPlayersTurn, 0));
+    skeletal_grimace_gives_no_shield_for_no_mana: regenerates((Regenerator::SkeletalGrimace, Regenerate::NotForOneManaLess, 0));
+    skeletal_grimace_gives_no_shield_for_mana_of_no_colour: regenerates((Regenerator::SkeletalGrimace, Regenerate::NotForManaOfNoColour, 0));
+    skeletal_grimace_goes_to_the_graveyard_with_an_unshielded_creature: regenerates((Regenerator::SkeletalGrimace, Regenerate::IsDestroyed, 0));
+    skeletal_grimace_stays_on_the_creature_that_regenerates_from_victim_of_night: regenerates((Regenerator::SkeletalGrimace, Regenerate::ThenIsDestroyed, 0));
+    skeletal_grimace_of_the_second_player_stays_on_the_creature_that_regenerates: regenerates((Regenerator::SkeletalGrimace, Regenerate::ThenIsDestroyed, 1));
+    skeletal_grimace_gives_two_shields_and_one_is_left_after_victim_of_night: regenerates((Regenerator::SkeletalGrimace, Regenerate::TwiceThenIsDestroyed, 0));
+    skeletal_grimace_has_the_creature_regenerate_in_response_to_victim_of_night: regenerates((Regenerator::SkeletalGrimace, Regenerate::InResponse, 0));
+    skeletal_grimace_on_an_unshielded_creature_that_blocks_a_seven_seven_goes_with_it: regenerates((Regenerator::SkeletalGrimace, Regenerate::BlocksAGiant, 0));
+    skeletal_grimace_has_the_creature_regenerate_blocking_a_seven_seven: regenerates((Regenerator::SkeletalGrimace, Regenerate::ShieldedBlocksAGiant, 0));
+    skeletal_grimace_has_the_creature_that_regenerates_from_first_strike_damage_deal_none: regenerates((Regenerator::SkeletalGrimace, Regenerate::ShieldedBlocksAFirstStriker, 0));
+    skeletal_grimace_leaves_no_shield_in_the_next_turn: regenerates((Regenerator::SkeletalGrimace, Regenerate::UntilEndOfTurn, 0));
+}
+
+/// Ulvenwald Primordials under the player `whose` names, in the second
+/// player's end step of a turn in which the first player cast two
+/// spells. Each player passes, and in the first player's upkeep its
+/// ability, "At the beginning of each upkeep, if a player cast two or
+/// more spells last turn, transform this creature.", is on the stack.
+///
+/// Its controller, with priority and {G}, activates "{G}: Regenerate
+/// this creature." with that on the stack; it resolves first, and the
+/// Primordials has a shield; then the triggered ability resolves, and
+/// the permanent is Ulvenwald Mystics as the Oracle prints it, the
+/// shield still on it. The other player casts Doom Blade at it, and it
+/// regenerates. The ruling of 2011-09-22: "You can regenerate Ulvenwald
+/// Primordials in response to the triggered ability that would
+/// transform it. If you do, the regeneration shield will apply to
+/// Ulvenwald Mystics that turn." Nothing else of the game has changed.
+/// And the front face prints no such ability: its controller, with
+/// priority and {G}, is offered none.
+fn ulvenwald_primordials_regenerates_before_it_transforms(whose: u8) {
+    let (mut registry, mut state, it) = a_regenerator(Regenerator::UlvenwaldPrimordials, whose);
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let a_doom_blade = registry.register(Box::new(DoomBlade));
+    let blade = state.create_card(a_doom_blade, other, Zone::Hand, &registry);
+    state.num_spells_cast_this_turn.insert(PlayerId(0), 2);
+    before_the_turn_of(&mut state, 0);
+    let mut expected = everything(&state, &registry);
+
+    the_upkeep_begins(&mut state, &registry, &mut expected, 0);
+    assert!(state.stack.len() == 1 && state.awaiting_action.is_none() && state.priority_player == Some(PlayerId(0)));
+    expected.stack = 1;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    comes_to_have_priority(&mut state, &registry, you);
+    is_shielded(&mut state, &registry, &mut expected, it);
+    assert!(the_same(&everything(&state, &registry), &expected));
+    has_what_is_printed(&state, &registry, it.creature, oracle::printed("Ulvenwald Primordials"));
+
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let mystics = oracle::printed("Ulvenwald Mystics");
+    let seen = expected.of(it.creature);
+    seen.transformed = false;
+    (seen.power_now, seen.toughness_now) = (mystics.power, mystics.toughness);
+    nothing_has_triggered(&state, &registry, &expected);
+    has_what_is_printed(&state, &registry, it.creature, mystics);
+
+    comes_to_have_priority(&mut state, &registry, other);
+    mana_for_symbols(&mut state, other, oracle::cost("Doom Blade"));
+    cast_and_resolve(&mut state, &registry, blade, vec![Target::Object(it.creature)]);
+    expected.has_resolved(blade, Cast { by: 1 - whose, flashback: false }, PlayerId(0));
+    has_regenerated(&mut expected, it);
+    nothing_has_triggered(&state, &registry, &expected);
+    has_what_is_printed(&state, &registry, it.creature, mystics);
+
+    // The ability is the back face's: with {G} in their pool, the
+    // controller of Ulvenwald Mystics is offered none.
+    comes_to_have_priority(&mut state, &registry, you);
+    mana_for_symbols(&mut state, you, oracle::ability_cost(it.name, 0));
+    assert!(the_ability_of(&state, &registry, it.creature).is_none());
+    std::mem::forget((registry, state));
+}
+
+/// Skeletal Grimace under one player's control on a creature of the
+/// other's, the player `whose` names. The creature has the ability, and
+/// its controller is the one who may activate it (CR 602.2): the
+/// Aura's controller, with priority in their own main phase and {B} in
+/// their pool, is offered no ability of the creature or of the Aura;
+/// they pass, and the creature's controller, with {B}, is offered it,
+/// activates it, and the creature has a regeneration shield. Nothing
+/// else of the game has changed: the Aura's controller still has their
+/// mana.
+fn skeletal_grimace_on_the_other_players_creature(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(SkeletalGrimace));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let aura = on_the_battlefield(&mut state, &registry, card, 1 - whose);
+    state.attach(aura, creature);
+    let it = Shielded { creature, aura: Some(aura), name: "Skeletal Grimace", power: 3 };
+    has_priority_in_a_main_phase_of(&mut state, &registry, other, 1 - whose);
+    mana_for_symbols(&mut state, other, oracle::ability_cost(it.name, 0));
+    assert!(the_ability_of(&state, &registry, creature).is_none() && the_ability_of(&state, &registry, aura).is_none());
+    let mut expected = everything(&state, &registry);
+    assert!(expected.of(creature).power_now == Some(3) && expected.of(creature).toughness_now == Some(3));
+
+    comes_to_have_priority(&mut state, &registry, you);
+    is_shielded(&mut state, &registry, &mut expected, it);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    ulvenwald_primordials_regenerated_before_it_transforms_has_the_shield_as_ulvenwald_mystics: ulvenwald_primordials_regenerates_before_it_transforms(0);
+    ulvenwald_primordials_of_the_second_player_regenerated_before_it_transforms_has_the_shield: ulvenwald_primordials_regenerates_before_it_transforms(1);
+    skeletal_grimace_has_the_creatures_controller_and_not_its_own_activate_the_ability: skeletal_grimace_on_the_other_players_creature(0);
+    skeletal_grimace_of_the_first_player_has_the_second_players_creature_regenerate: skeletal_grimace_on_the_other_players_creature(1);
 }
