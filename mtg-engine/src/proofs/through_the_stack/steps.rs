@@ -42,7 +42,7 @@ fn before_the_turn_of(state: &mut GameState, whose: u8) {
 /// changed to that: the next turn, theirs, in its upkeep, each permanent
 /// of theirs untapped and none of them new. A row whose card holds a
 /// permanent down says so after.
-fn the_upkeep_begins(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, whose: u8) {
+pub(super) fn the_upkeep_begins(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, whose: u8) {
     play(state, registry, &Action::PassPriority);
     play(state, registry, &Action::PassPriority);
     assert!(state.step == Step::Cleanup);
@@ -62,7 +62,7 @@ fn the_upkeep_begins(state: &mut GameState, registry: &CardRegistry, expected: &
 
 /// The card on the battlefield under the player `whose` names, there
 /// since before this turn.
-fn on_the_battlefield(state: &mut GameState, registry: &CardRegistry, card: CardId, whose: u8) -> ObjectId {
+pub(super) fn on_the_battlefield(state: &mut GameState, registry: &CardRegistry, card: CardId, whose: u8) -> ObjectId {
     let id = state.create_card(card, PlayerId(whose), Zone::Battlefield, registry);
     state.get_object_mut(id).expect("just created").summoning_sick = false;
     id
@@ -70,14 +70,14 @@ fn on_the_battlefield(state: &mut GameState, registry: &CardRegistry, card: Card
 
 /// Nothing has triggered and nothing is asked: the stack is empty, the
 /// active player has priority, and the whole game is as `expected`.
-fn nothing_has_triggered(state: &GameState, registry: &CardRegistry, expected: &Everything) {
+pub(super) fn nothing_has_triggered(state: &GameState, registry: &CardRegistry, expected: &Everything) {
     assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(state.active_player));
     assert!(the_same(&everything(state, registry), expected));
 }
 
 /// The trigger of `source` is on the stack with no target and nothing
 /// else is, the whole game otherwise as `expected` (CR 603.3b).
-fn its_trigger_waits(state: &GameState, registry: &CardRegistry, source: ObjectId, expected: &mut Everything) {
+pub(super) fn its_trigger_waits(state: &GameState, registry: &CardRegistry, source: ObjectId, expected: &mut Everything) {
     its_trigger_is_on_the_stack(state, source, None);
     expected.stack = 1;
     assert!(the_same(&everything(state, registry), expected));
@@ -86,7 +86,7 @@ fn its_trigger_waits(state: &GameState, registry: &CardRegistry, source: ObjectI
 
 /// Each player passes and the trigger on the stack resolves as far as
 /// the first thing it asks, if it asks anything: the stack is empty.
-fn its_trigger_resolves_as_far_as_it_asks(state: &mut GameState, registry: &CardRegistry) {
+pub(super) fn its_trigger_resolves_as_far_as_it_asks(state: &mut GameState, registry: &CardRegistry) {
     let active = state.active_player;
     play(state, registry, &Action::PassPriority);
     assert!(state.priority_player == Some(PlayerId(1 - active.0)) && state.stack.len() == 1);
@@ -97,9 +97,8 @@ fn its_trigger_resolves_as_far_as_it_asks(state: &mut GameState, registry: &Card
 
 /// The engine asks the player `asked` names a yes or a no of `source`
 /// and nothing else, the whole game otherwise as `expected`; they answer
-/// `yes`, and after that nothing is asked, the stack is empty and
-/// priority is the active player's.
-fn is_asked_whether(state: &mut GameState, registry: &CardRegistry, source: ObjectId, asked: u8, yes: bool, expected: &mut Everything) {
+/// `yes`, and the engine comes to its next decision.
+pub(super) fn answers_whether(state: &mut GameState, registry: &CardRegistry, source: ObjectId, asked: u8, yes: bool, expected: &mut Everything) {
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, source: of, choice: ResolutionChoiceKind::YesNo { source_card, .. } }) => {
             assert!(*player == PlayerId(asked) && *of == source && *source_card == source);
@@ -113,6 +112,13 @@ fn is_asked_whether(state: &mut GameState, registry: &CardRegistry, source: Obje
     play(state, registry, &answer);
     std::mem::forget(answer);
     to_the_next_decision(state, registry);
+}
+
+/// The same ([`answers_whether`]), of a text that asks nothing after
+/// its yes or no: nothing is asked, the stack is empty and priority is
+/// the active player's.
+pub(super) fn is_asked_whether(state: &mut GameState, registry: &CardRegistry, source: ObjectId, asked: u8, yes: bool, expected: &mut Everything) {
+    answers_whether(state, registry, source, asked, yes, expected);
     assert!(state.awaiting_action.is_none() && state.stack.is_empty() && state.priority_player == Some(state.active_player));
 }
 

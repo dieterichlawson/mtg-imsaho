@@ -84,7 +84,7 @@ fn a_fighter(state: &mut GameState, registry: &mut CardRegistry, whose: u8, figh
 
 /// The first player's beginning of combat step, priority theirs and the
 /// stack empty.
-fn at_the_beginning_of_combat(state: &mut GameState) {
+pub(super) fn at_the_beginning_of_combat(state: &mut GameState) {
     state.active_player = PlayerId(0);
     state.step = Step::BeginCombat;
     state.priority_player = Some(PlayerId(0));
