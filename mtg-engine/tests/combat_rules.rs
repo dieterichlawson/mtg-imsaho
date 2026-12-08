@@ -1458,3 +1458,35 @@ fn a_token_that_enters_attacking_can_be_blocked() {
         "the block against the token is recorded (CR 509.1h)");
     assert!(c.blocked_attackers.contains(&token));
 }
+
+/// A token put onto the battlefield attacking is attacking without having
+/// been declared (CR 508.4c), and that is all the exception there is: it
+/// still came under its controller's control this turn, so a `{T}` cost is
+/// beyond it until their next turn begins (CR 302.6, 602.5a). The helper
+/// used to clear the mark, which let a Wolf that was untapped again and
+/// handed a Blazing Torch throw it the turn it was made.
+#[test]
+fn a_token_that_enters_attacking_still_cannot_pay_a_tap_cost() {
+    use mtg_engine::actions::ResolvedChoice;
+
+    let reg = registry();
+    let mut state = game_at_step(Step::DeclareAttackers, P0);
+    let attacker = ready_creature(&mut state, P0, 2, 2);
+    declare_combat(&mut state, &[(attacker, P1, &[])]);
+    let token = state.create_token_with_subtypes("", P0, 2, 2, vec![Color::Green], vec![CardType::Creature],
+        vec![], vec!["Wolf".into()], &reg)[0];
+    mtg_engine::cards::helpers::tokens_enter_combat_attacking(&mut state, attacker, P0, &[token], &reg);
+    let mut state = engine::submit_action(
+        &state,
+        &Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Player(P1))) },
+        &reg,
+    );
+    assert!(state.combat.as_ref().is_some_and(|c| c.attackers.contains_key(&token)), "test precondition: the token attacks");
+    assert!(state.get_object(token).unwrap().tapped, "and it arrived tapped");
+
+    assert!(state.has_summoning_sickness(token, &reg), "the token arrived this turn (CR 302.6)");
+    state.get_object_mut(token).unwrap().tapped = false;
+    assert!(!state.can_pay_tap_cost(token, &reg), "untapped again, it still can't pay {{T}} this turn (CR 602.5a)");
+    assert!(state.can_pay_tap_cost(attacker, &reg) == !state.get_object(attacker).unwrap().tapped,
+        "while the creature that was there all along is held back by nothing but being tapped");
+}

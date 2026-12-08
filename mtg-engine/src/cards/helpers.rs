@@ -394,12 +394,13 @@ pub fn tokens_enter_combat_attacking(
     let Some((&first, rest)) = token_ids.split_first() else { return };
     for &token_id in token_ids {
         // "tapped and attacking" — the token arrives that way; nothing tapped
-        // it. Summoning sickness restricts *declaring* attackers (CR 302.6),
-        // which never happened, so it does not apply.
+        // it. It was never declared an attacker, so the half of CR 302.6
+        // that restricts attacking has nothing to stop (CR 508.4c). The
+        // other half still holds: the token came under its controller's
+        // control this turn, and a `{T}` ability it is given before their
+        // next turn begins can't be activated (CR 602.5a). So the mark of
+        // having just arrived stays on it, as on any other token.
         state.arrives_tapped(token_id);
-        if let Some(obj) = state.get_object_mut(token_id) {
-            obj.summoning_sick = false;
-        }
     }
     let options = token_attack_options(state, controller, registry);
     let source_name = state.obj_name(source_id);
