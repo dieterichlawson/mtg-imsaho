@@ -58,8 +58,10 @@ fn engine_sources() -> Vec<PathBuf> {
 }
 
 /// What lets [`engine_sources`] leave `src/proofs/` out: the module is
-/// declared once, in `lib.rs`, and only for a Kani build. Were it ever part
-/// of the engine a game runs, its card names would be the engine's.
+/// declared once, in `lib.rs`, and only for a Kani build and for the build
+/// of the crate's own tests, which run the proofs that play a game as tests
+/// too. Neither is the engine a game runs. Were it ever part of that, its
+/// card names would be the engine's.
 #[test]
 fn the_proofs_are_no_part_of_the_engine_that_ships() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -68,8 +70,8 @@ fn the_proofs_are_no_part_of_the_engine_that_ships() {
     let declared: Vec<usize> = lines.iter().enumerate()
         .filter(|(_, l)| l.ends_with("mod proofs;")).map(|(i, _)| i).collect();
     assert_eq!(declared.len(), 1, "`mod proofs;` is declared once in lib.rs");
-    assert!(declared[0] > 0 && lines[declared[0] - 1] == "#[cfg(kani)]",
-        "`mod proofs;` is behind `#[cfg(kani)]`, on the line above it");
+    assert!(declared[0] > 0 && lines[declared[0] - 1] == "#[cfg(any(kani, test))]",
+        "`mod proofs;` is behind `#[cfg(any(kani, test))]`, on the line above it");
     for path in engine_sources() {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(!text.contains("crate::proofs::") || text.lines().all(|l| !l.contains("crate::proofs::") || l.trim_start().starts_with("//")),

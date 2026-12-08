@@ -28,7 +28,12 @@ written from, and this script writes those claims itself. Of a creature
 card: its cost (cast for exactly that, and not for a mana less), its type
 line (on the battlefield with those types and that power and toughness,
 and cast at no other time than its own) and, with the keyword's rule,
-each of its keyword lines (it is on the battlefield with those keywords).
+each of its keyword lines (it is on the battlefield with those keywords;
+a line with protection from something on it too is not read whole, and
+is not claimed by them), and "As an additional cost to cast this spell,
+exile [so many] creature cards from your graveyard" (cast, the engine
+asks for that many of them and exiles them, and it is not cast with one
+too few there or by exiling a card that is no creature card).
 Of a land: its type line (played, it is on the battlefield with those
 types, and it is played once a turn, in its owner's own main phase).
 Of a card whose faces transform it at an upkeep by the spells cast the
@@ -104,8 +109,11 @@ LAND = ('_played_by_the_first_player_is_there_as_printed', '_played_by_the_secon
 FLASHED_BACK = ('_is_not_flashed_back_for_one_mana_less',
                 '_is_flashed_back_in_the_other_players_turn', '_is_not_flashed_back_in_the_other_players_turn',
                 '_is_flashed_back_in_its_casters_upkeep', '_is_not_flashed_back_in_its_casters_upkeep')
+# And of a card cast by exiling creature cards from its caster's graveyard:
+# not with a card too few there, and not by exiling a card that is none.
+NOT_EXILED = ('_is_not_cast_with_a_creature_card_too_few_to_exile', '_is_not_cast_exiling_a_card_that_is_no_creature_card')
 WRITTEN = (ENTERS + TIMES + SHORT + FLASHED_BACK + LAND + ATTACHED + NOT_ENCHANTED + EQUIPPED + NOT_EQUIPPED + TAPPED
-           + TO_BACK + STAYS_FRONT + TO_FRONT + STAYS_BACK)
+           + TO_BACK + STAYS_FRONT + TO_FRONT + STAYS_BACK + NOT_EXILED)
 # The rules the rows of proofs::through_the_stack::rules are of, each the
 # beginning of its rows' names: the keywords, and what is no keyword's.
 RULES = ('combat', 'turn', 'summoning_sickness', 'flying', 'reach', 'intimidate', 'first_strike', 'double_strike', 'deathtouch',
@@ -160,8 +168,8 @@ def printed(rows_module):
             for n, line in enumerate(l.strip() for l in (face.get('oracle_text') or '').split('\n') if l.strip()):
                 if wolf and line == wolf[0 if face is card else 1]:
                     yield module, face['name'], line, 'day' if face is card else 'night', []
-                elif wolf and face is not card and rows_module.own_keywords(line):
-                    yield module, face['name'], line, 'back keywords', rows_module.own_keywords(line)
+                elif wolf and face is not card and rows_module.own_keywords(line, False):
+                    yield module, face['name'], line, 'back keywords', rows_module.own_keywords(line, False)
                 elif line in aura[3]:
                     # A line of an Aura its rows read whole: what it
                     # enchants, or what it gives the creature.
@@ -172,8 +180,13 @@ def printed(rows_module):
                     yield module, face['name'], line, 'equip', []
                 elif equipment and equipment[0] is not None and line in equipment[4]:
                     yield module, face['name'], line, 'equipped', [k for k in equipment[3] if k.lower() in re.sub(r'\s', '', line).lower()]
+                elif face is card and rows_module.exiles_to_cast(card) and line.startswith('As an additional cost to cast this spell, exile'):
+                    yield module, face['name'], line, 'exile', []
                 else:
-                    yield module, face['name'], line, 'text', rows_module.own_keywords(line) if face is card else []
+                    # A line with protection from something beside its
+                    # keywords is not read whole by the rows written from
+                    # it, and they do not claim it.
+                    yield module, face['name'], line, 'text', rows_module.own_keywords(line, False) if face is card else []
 
 
 def harnesses():
@@ -250,6 +263,8 @@ def render(of=None):
             written = rows_of(TO_BACK + STAYS_BACK)
             if written:
                 written += [f'rule:{re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower()}' for k in keywords]
+        elif kind == 'exile':
+            written = rows_of(ENTERS + NOT_EXILED)
         elif kind == 'enchant':
             written = rows_of(ATTACHED + NOT_ENCHANTED)
         elif kind == 'equip':

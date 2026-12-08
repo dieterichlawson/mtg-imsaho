@@ -26,7 +26,7 @@
 //! the engine's own that did.
 //!
 //! The cards of a board are cards: the one a row is of, and plain cards
-//! (`proofs::cards::Plain`) that print a cost, types, a power and
+//! (`proofs::plain::Plain`) that print a cost, types, a power and
 //! toughness and no text, each made as a game makes a deck's cards
 //! (`GameState::create_card`). Until 2026-12-08 they were objects of a
 //! card printing nothing with their types and power written onto them,
@@ -65,7 +65,7 @@
 use crate::actions::{Action, Target};
 use crate::cards::{CardBehavior, CardRegistry};
 use crate::ids::{CardId, ObjectId, PlayerId};
-use crate::proofs::cards::Plain;
+use crate::proofs::plain::Plain;
 use crate::state::GameState;
 use crate::types::{CardType, ManaSymbol, ManaType, Step, Zone};
 
@@ -87,11 +87,59 @@ fn play(state: &mut GameState, registry: &CardRegistry, action: &Action) {
                 // ask is of a cast that went through, which this one
                 // has just been shown not to; nothing after this line
                 // is part of what the row says.
-                kani::assume(false);
+                the_row_ends_here();
             }
         }
     }
     played(state, registry, action);
+}
+
+/// Where a row ends before its family's last line ([`play`]). To Kani
+/// that is an assumption nothing satisfies: no path goes on from it. Run
+/// as a test it unwinds to [`a_row`], which ends the test there.
+fn the_row_ends_here() -> ! {
+    #[cfg(kani)]
+    {
+        kani::assume(false);
+        unreachable!()
+    }
+    #[cfg(not(kani))]
+    std::panic::resume_unwind(Box::new(TheRowEndsHere))
+}
+
+/// What a row run as a test unwinds with where it ends early
+/// ([`the_row_ends_here`]).
+#[cfg(not(kani))]
+struct TheRowEndsHere;
+
+/// A row, run. To Kani each harness is a program of its own and this is
+/// the row and nothing more. Run as tests the rows are one program: what
+/// a row sets for itself ([`ONE_MANA_SHORT`] and the rest) is first put
+/// back to what a program starts with, the rows are run one at a time,
+/// and a row that ends early ([`the_row_ends_here`]) ends there, a test
+/// that passed; any other panic is the test's failure.
+#[cfg(kani)]
+fn a_row(row: impl FnOnce()) {
+    row();
+}
+
+#[cfg(not(kani))]
+fn a_row(row: impl FnOnce()) {
+    use core::sync::atomic::Ordering::Relaxed;
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // A row that failed held it as it did: that is no reason for the
+    // next to fail.
+    let _held = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    ONE_MANA_SHORT.store(false, Relaxed);
+    TO_BE_REFUSED.store(false, Relaxed);
+    AT_ANOTHER_TIME.store(0, Relaxed);
+    THE_CARD.store(u32::MAX, Relaxed);
+    IN_THE_GAME_LOOP.store(false, Relaxed);
+    if let Err(why) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(row)) {
+        if !why.is::<TheRowEndsHere>() {
+            std::panic::resume_unwind(why);
+        }
+    }
 }
 
 /// [`play`], of every row: the body of the engine's game loop for one
@@ -236,7 +284,7 @@ fn play_in_the_game_loop(state: &mut GameState, registry: &CardRegistry, action:
 }
 
 /// A registry of `card`, and a two-player game: the card's id. Every
-/// other card of the board is a plain card (`proofs::cards::Plain`),
+/// other card of the board is a plain card (`proofs::plain::Plain`),
 /// registered as the board is laid: no object of a board here is of a
 /// card that prints nothing, with what it is written onto it by the proof.
 fn board(card: Box<dyn CardBehavior>) -> (CardRegistry, GameState, CardId) {
@@ -265,6 +313,11 @@ const A_CREATURE_CARD: Plain = Plain {
 /// A sorcery card for {2} that prints no text: a card that is no creature
 /// card and no permanent card.
 const A_SORCERY_CARD: Plain = Plain { name: "Plain Sorcery", types: &[CardType::Sorcery], power: None, toughness: None, ..A_CREATURE_CARD };
+/// An instant card for {1} that prints no text.
+const AN_INSTANT_CARD: Plain = Plain {
+    name: "Plain Instant", cost: Some(&[crate::types::ManaSymbol::Generic(1)]), types: &[CardType::Instant],
+    power: None, toughness: None, ..A_CREATURE_CARD
+};
 
 /// A card of the plain card `card` in `zone`, its owner the player
 /// `whose`, made as a game's cards are (`GameState::create_card`).
@@ -275,6 +328,9 @@ fn a_card_of(state: &mut GameState, registry: &mut CardRegistry, card: Plain, wh
 
 fn a_game() -> GameState {
     let mut state = GameState::new(2);
+    // The objects are a list to Kani and an ordered map to a game
+    // (`vec_map`), and a map has no room to be given.
+    #[cfg(kani)]
     state.objects.reserve(24);
     state.until_end_of_turn.reserve(8);
     // Room for 32 events and no more. The list is an action's own (each
@@ -565,7 +621,7 @@ fn draws((card, n, cards, cast): (Box<dyn CardBehavior>, usize, usize, Cast)) {
             *slot = None;
         }
         expected.has_resolved(spell, cast, state.active_player);
-        assert!(everything(&state, &registry) == expected);
+        assert!(the_same(&everything(&state, &registry), &expected));
     } else {
         // A draw from a library too small ends the game as the state-based
         // actions are checked, before anyone has priority again.
@@ -612,7 +668,7 @@ fn cast_is_refused_as(state: &mut GameState, registry: &CardRegistry, cast: Acti
     assert!(state.get_object(spell).expect("still an object").zone == zone && state.stack.len() == depth && state.awaiting_action.is_none());
     assert!(state.players[usize::from(caster.0)].mana_pool.total() == pool && state.priority_player == Some(caster));
     // And nothing else of the game is other than it was.
-    assert!(everything(state, registry) == before);
+    assert!(the_same(&everything(state, registry), &before));
     std::mem::forget(cast);
 }
 
@@ -620,6 +676,7 @@ fn cast_is_refused_as(state: &mut GameState, registry: &CardRegistry, cast: Acti
 /// permanent carries. Not what the engine keeps for its own use (how
 /// often it has changed zone, what it last was): a rule reads none of it.
 #[derive(Clone, Copy, PartialEq)]
+#[cfg_attr(not(kani), derive(Debug))]
 struct Seen {
     zone: Zone,
     owner: PlayerId,
@@ -645,6 +702,7 @@ struct Seen {
 
 /// What a game can see of one player.
 #[derive(Clone, Copy, PartialEq)]
+#[cfg_attr(not(kani), derive(Debug))]
 struct SeenOfAPlayer {
     life: i32,
     lost: bool,
@@ -661,6 +719,7 @@ struct SeenOfAPlayer {
 /// nothing else is done" of the whole game, where a neighbour and the
 /// life totals were looked at.
 #[derive(Clone, Copy, PartialEq)]
+#[cfg_attr(not(kani), derive(Debug))]
 struct Everything {
     objects: [Option<Seen>; 24],
     players: [SeenOfAPlayer; 2],
@@ -673,6 +732,30 @@ struct Everything {
     priority: Option<PlayerId>,
     asked: bool,
     a_creature_died: bool,
+}
+
+/// Whether the game seen is the game expected. Run as a test, one that
+/// is not says where: each part of the game that is not as expected,
+/// as it is and as it was expected.
+fn the_same(seen: &Everything, expected: &Everything) -> bool {
+    #[cfg(not(kani))]
+    if seen != expected {
+        for (id, (seen, expected)) in seen.objects.iter().zip(&expected.objects).enumerate() {
+            if seen != expected {
+                eprintln!("object {id}:\n      is {seen:?}\n  not as {expected:?}");
+            }
+        }
+        for (player, (seen, expected)) in seen.players.iter().zip(&expected.players).enumerate() {
+            if seen != expected {
+                eprintln!("player {player}:\n      is {seen:?}\n  not as {expected:?}");
+            }
+        }
+        let rest = |e: &Everything| (e.stack, e.effects_until_end_of_turn, e.damage_waiting, e.turn, e.step, e.active, e.priority, e.asked, e.a_creature_died);
+        if rest(seen) != rest(expected) {
+            eprintln!("the stack, effects until end of turn, damage waiting, turn, step, active player, priority, asked, a creature died:\n      is {:?}\n  not as {:?}", rest(seen), rest(expected));
+        }
+    }
+    seen == expected
 }
 
 fn everything(state: &GameState, registry: &CardRegistry) -> Everything {
@@ -819,15 +902,18 @@ macro_rules! through_the_stack {
         through_the_stack! { unwind(26) $($name: $proof($open);)* }
     };
     (unwind($n:literal) $($name:ident: $proof:ident($open:expr);)*) => {$(
-        #[kani::proof]
-        #[kani::unwind($n)]
-        #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
-        #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
-        #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
-        #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+        #[cfg_attr(kani, kani::proof)]
+        #[cfg_attr(kani, kani::unwind($n))]
+        #[cfg_attr(kani, kani::stub(std::fmt::format, crate::proofs::cards::no_format))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log))]
+        #[cfg_attr(not(kani), test)]
         fn $name() {
-            $proof($open);
+            a_row(|| {
+                $proof($open);
+            });
         }
     )*};
 }
@@ -836,16 +922,19 @@ macro_rules! through_the_stack {
 /// ([`play_in_the_game_loop`]).
 macro_rules! in_the_game_loop {
     ($($name:ident: $proof:ident($open:expr);)*) => {$(
-        #[kani::proof]
-        #[kani::unwind(26)]
-        #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
-        #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
-        #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
-        #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+        #[cfg_attr(kani, kani::proof)]
+        #[cfg_attr(kani, kani::unwind(26))]
+        #[cfg_attr(kani, kani::stub(std::fmt::format, crate::proofs::cards::no_format))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log))]
+        #[cfg_attr(not(kani), test)]
         fn $name() {
-            IN_THE_GAME_LOOP.store(true, core::sync::atomic::Ordering::Relaxed);
-            $proof($open);
+            a_row(|| {
+                IN_THE_GAME_LOOP.store(true, core::sync::atomic::Ordering::Relaxed);
+                $proof($open);
+            });
         }
     )*};
 }
@@ -856,17 +945,20 @@ macro_rules! in_the_game_loop {
 /// casts it and has it resolve (`through_the_stack/short.rs`).
 macro_rules! one_mana_short {
     ($($name:ident: $proof:ident($open:expr);)*) => {$(
-        #[kani::proof]
-        #[kani::unwind(26)]
-        #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
-        #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
-        #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
-        #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+        #[cfg_attr(kani, kani::proof)]
+        #[cfg_attr(kani, kani::unwind(26))]
+        #[cfg_attr(kani, kani::stub(std::fmt::format, crate::proofs::cards::no_format))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log))]
+        #[cfg_attr(not(kani), test)]
         fn $name() {
-            ONE_MANA_SHORT.store(true, core::sync::atomic::Ordering::Relaxed);
-            TO_BE_REFUSED.store(true, core::sync::atomic::Ordering::Relaxed);
-            $proof($open);
+            a_row(|| {
+                ONE_MANA_SHORT.store(true, core::sync::atomic::Ordering::Relaxed);
+                TO_BE_REFUSED.store(true, core::sync::atomic::Ordering::Relaxed);
+                $proof($open);
+            });
         }
     )*};
 }
@@ -879,33 +971,39 @@ macro_rules! one_mana_short {
 /// saying which a card is (`through_the_stack/times.rs`).
 macro_rules! an_instant_at {
     ($when:literal $($name:ident: $proof:ident($open:expr);)*) => {$(
-        #[kani::proof]
-        #[kani::unwind(26)]
-        #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
-        #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
-        #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
-        #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+        #[cfg_attr(kani, kani::proof)]
+        #[cfg_attr(kani, kani::unwind(26))]
+        #[cfg_attr(kani, kani::stub(std::fmt::format, crate::proofs::cards::no_format))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log))]
+        #[cfg_attr(not(kani), test)]
         fn $name() {
-            AT_ANOTHER_TIME.store($when, core::sync::atomic::Ordering::Relaxed);
-            $proof($open);
+            a_row(|| {
+                AT_ANOTHER_TIME.store($when, core::sync::atomic::Ordering::Relaxed);
+                $proof($open);
+            });
         }
     )*};
 }
 
 macro_rules! a_sorcery_at {
     ($when:literal $($name:ident: $proof:ident($open:expr);)*) => {$(
-        #[kani::proof]
-        #[kani::unwind(26)]
-        #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
-        #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing)]
-        #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
-        #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+        #[cfg_attr(kani, kani::proof)]
+        #[cfg_attr(kani, kani::unwind(26))]
+        #[cfg_attr(kani, kani::stub(std::fmt::format, crate::proofs::cards::no_format))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log))]
+        #[cfg_attr(not(kani), test)]
         fn $name() {
-            AT_ANOTHER_TIME.store($when, core::sync::atomic::Ordering::Relaxed);
-            TO_BE_REFUSED.store(true, core::sync::atomic::Ordering::Relaxed);
-            $proof($open);
+            a_row(|| {
+                AT_ANOTHER_TIME.store($when, core::sync::atomic::Ordering::Relaxed);
+                TO_BE_REFUSED.store(true, core::sync::atomic::Ordering::Relaxed);
+                $proof($open);
+            });
         }
     )*};
 }
@@ -1077,7 +1175,7 @@ fn destroys((card, what, cast, (owner, controller), guard): (Box<dyn CardBehavio
         }
     }
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let o = state.get_object(target).expect("still an object");
     let attacking = state.combat.as_ref().is_some_and(|c| c.attackers.contains_key(&target));
@@ -1167,7 +1265,7 @@ fn does_nothing_once_its_target_is_gone((card, what, answer, cast): (Box<dyn Car
     expected.a_creature_died = what.is_a_creature();
     expected.players[usize::from(other)].mana = 0;
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(state.stack.is_empty());
     assert!(state.get_object(target).expect("still an object").zone == Zone::Graveyard);
@@ -1308,7 +1406,7 @@ fn pumps((card, (power_up, toughness_up), keyword, untaps, cast, controller): (B
     *pumped = Seen { power_now: pumped.power_now.map(|p| p + power_up), toughness_now: pumped.toughness_now.map(|t| t + toughness_up), tapped: pumped.tapped && !untaps, ..*pumped };
     expected.effects_until_end_of_turn = state.until_end_of_turn.len();
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(read(&state, target) == (pt.0.map(|p| p + power_up), pt.1.map(|t| t + toughness_up)));
     if let Some(keyword) = keyword {
@@ -1418,7 +1516,7 @@ fn damages_a_creature((card, amount, (what, marked), cast, controller): (Box<dyn
     } else {
         expected.of(target).damage = marked + n;
     }
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let o = state.get_object(target).expect("still an object");
     if i64::from(marked + n) >= i64::from(toughness) {
@@ -1451,7 +1549,7 @@ fn damages_a_player((card, amount, cast, at): (Box<dyn CardBehavior>, Amount, Ca
     // from the player and the spell resolved: nothing else.
     expected.players[usize::from(at)].life -= i32::try_from(n).expect("small");
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     for p in 0..2u8 {
         let lost = if p == at { i32::try_from(n).expect("small") } else { 0 };
@@ -1488,7 +1586,7 @@ fn damages_a_planeswalker((card, amount, loyalty, cast, controller): (Box<dyn Ca
     } else {
         expected.of(target).counters = loyalty - n;
     }
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let o = state.get_object(target).expect("still an object");
     if n >= loyalty {
@@ -1618,7 +1716,7 @@ fn mills((card, n, cards, cast, who): (Box<dyn CardBehavior>, usize, usize, Cast
         expected.takes_the_top_card(who, Zone::Graveyard);
     }
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     let player = &state.players[usize::from(who)];
     // The caster's graveyard holds the spell too, on top, if it rests there.
     let theirs = player.graveyard_order.len() - usize::from(cast.by == who && !cast.flashback);
@@ -1660,7 +1758,7 @@ fn makes_tokens((card, n, (power, toughness), colour, subtype, keyword, cast): (
         expected.is_a_new_token(ObjectId(spell.0 + k), cast.by, (power, toughness));
     }
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(state.objects.len() == objects + usize::try_from(n).expect("a few"));
     for k in 1..=n {
@@ -1703,7 +1801,7 @@ fn gnaw_to_the_bone((creatures, cast): (usize, Cast)) {
     // the spell resolved: nothing else.
     expected.players[usize::from(you)].life += 2 * i32::try_from(creatures).expect("a few");
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(state.players[usize::from(you)].life == 20 + 2 * i32::try_from(creatures).expect("a few"));
     assert!(state.players[usize::from(other)].life == 20);
@@ -1733,7 +1831,7 @@ fn bump_in_the_night(cast: Cast) {
     // spell resolved: nothing else.
     expected.players[usize::from(at)].life -= 3;
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(state.players[usize::from(at)].life == 17 && state.players[usize::from(cast.by)].life == 20);
     assert!(!state.players[0].lost && !state.players[1].lost);
@@ -1876,7 +1974,7 @@ fn gives_each((card, does, cast): (Box<dyn CardBehavior>, ToAll, Cast)) {
     // engine's own; what they come to is what was read above.
     expected.effects_until_end_of_turn = state.until_end_of_turn.len();
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     assert!(rests(&state, spell, cast));
     std::mem::forget((registry, state));
 }
@@ -1965,7 +2063,7 @@ fn does_to_each_of_up_to_two((card, does, targets, cast): (Box<dyn CardBehavior>
     // cannot block was asked of the engine above.
     expected.effects_until_end_of_turn = state.until_end_of_turn.len();
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     assert!(rests(&state, spell, cast));
     std::mem::forget((registry, state));
 }
@@ -2047,7 +2145,7 @@ fn silent_departure((cast, (owner, controller)): (Cast, (u8, u8))) {
     // owner's hand and the spell resolved: nothing else.
     expected.goes_to(target, Zone::Hand);
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let o = state.get_object(target).expect("still an object");
     assert!(o.zone == Zone::Hand && o.controller == PlayerId(owner) && o.owner == PlayerId(owner) && !o.tapped && o.damage_marked == 0);
@@ -2075,7 +2173,7 @@ fn grasp_of_phantoms((cards, cast, (owner, controller)): (usize, Cast, (u8, u8))
     // of its owner's library and the spell resolved: nothing else.
     expected.is_put_on_top(target, owner);
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let o = state.get_object(target).expect("still an object");
     assert!(o.zone == Zone::Library && o.controller == PlayerId(owner) && !o.tapped && o.damage_marked == 0);
@@ -2111,7 +2209,7 @@ fn swords_to_plowshares((what, cast, (owner, controller)): (Permanent, Cast, (u8
     expected.goes_to(target, Zone::Exile);
     expected.players[usize::from(controller)].life += power;
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let o = state.get_object(target).expect("still an object");
     assert!(o.zone == Zone::Exile && o.controller == PlayerId(owner) && o.owner == PlayerId(owner));
@@ -2153,7 +2251,7 @@ fn traitorous_blood((cast, controller): (Cast, u8)) {
     seen.sick = seen.sick || controller != cast.by;
     expected.effects_until_end_of_turn = state.until_end_of_turn.len();
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(as_it_is(&state, target) == Some(AsItWas { tapped: false, controller: PlayerId(cast.by), ..before }));
     assert!(state.get_object(target).expect("still an object").owner == PlayerId(controller));
@@ -2192,7 +2290,7 @@ fn moves_a_card((card, from, to, cast, whose): (Box<dyn CardBehavior>, Zone, Zon
         (seen.sick, seen.power_now, seen.toughness_now) = (true, Some(2), Some(2));
     }
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let o = state.get_object(target).expect("still an object");
     assert!(o.zone == to && o.owner == PlayerId(whose) && o.controller == PlayerId(whose) && !o.tapped);
@@ -2240,7 +2338,7 @@ fn runic_repetition((cast, yours): (Cast, bool)) {
         // owner's hand and the spell resolved: nothing else.
         expected.of(target).zone = Zone::Hand;
         expected.has_resolved(spell, cast, state.active_player);
-        assert!(everything(&state, &registry) == expected);
+        assert!(the_same(&everything(&state, &registry), &expected));
         let o = state.get_object(target).expect("still an object");
         assert!(o.zone == Zone::Hand && o.owner == PlayerId(owner) && o.controller == PlayerId(owner));
         assert!(rests(&state, spell, cast));
@@ -2392,7 +2490,7 @@ fn counters((card, fate, first, by, flashback): (Box<dyn CardBehavior>, Countere
         expected.is_buried(victim, first);
     }
     expected.has_resolved(counter, Cast { by, flashback: false }, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state, action));
 }
 
@@ -2433,7 +2531,7 @@ fn lost_in_the_mist(controller: u8) {
     expected.is_buried(victim, 0);
     expected.goes_to(permanent, Zone::Hand);
     expected.has_resolved(counter, SECOND, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -2491,7 +2589,7 @@ fn sacrifices_a_creature_to((card, draws, cast): (Box<dyn CardBehavior>, bool, C
     } else {
         expected.players[usize::from(you)].mana = 3;
     }
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -2553,7 +2651,7 @@ fn prey_upon((cast, theirs): (Cast, Permanent)) {
             expected.of(f).damage = was.damage + 2;
         }
     }
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     assert!(as_it_is(&state, beside) == beside_before);
     assert!(state.players[0].life == 20 && state.players[1].life == 20);
     assert!(rests(&state, spell, cast));
@@ -2561,14 +2659,16 @@ fn prey_upon((cast, theirs): (Cast, Permanent)) {
 }
 
 /// Prey Upon where its text pairs no two creatures, or is answered with
-/// two it does not pair. With two creatures of its caster's and none of
-/// the other player's, or the other way about, there is no pair for it:
-/// the engine does not offer the cast, and it is not played (CR 601.2c).
-/// With one of each the engine offers the cast and asks for its targets;
-/// answered with the other player's creature first and its caster's own
-/// second, the answer is refused: the question stands, nothing is paid,
-/// the card is still in its caster's hand, and nothing else of the game
-/// has changed.
+/// a creature it does not pair. With two creatures of its caster's and
+/// none of the other player's, or the other way about, there is no pair
+/// for it: the engine does not offer the cast, and it is not played (CR
+/// 601.2c). With one of each the engine offers the cast and asks for its
+/// targets; answered with the other player's creature where it asks for
+/// its caster's own, the cast is undone (601.2: a cast a player cannot
+/// complete is illegal, and the game returns to the moment before it was
+/// proposed): nothing is asked any longer, nothing is paid, the card is
+/// in its caster's hand, and the whole game is as it was before the cast
+/// was begun.
 fn prey_upon_is_not_cast_at((first, second): (u8, u8)) {
     use crate::actions::ResolvedChoice;
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
@@ -2579,19 +2679,19 @@ fn prey_upon_is_not_cast_at((first, second): (u8, u8)) {
     if first == second {
         cast_is_refused(&mut state, &registry, spell, Vec::new());
     } else {
+        let before = everything(&state, &registry);
         let cast = the_cast(&state, &registry, spell, Vec::new());
         play(&mut state, &registry, &cast);
         let most = match &state.awaiting_action {
             Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTargetSet { max, .. }, .. }) if *player == PlayerId(0) => *max,
             _ => panic!("the engine asks for the targets"),
         };
-        let before = everything(&state, &registry);
         let wrong = [Target::Object(fighters[0]), Target::Object(fighters[1])];
         let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTargetSet(wrong[..most.min(2)].to_vec()) };
         play(&mut state, &registry, &answer);
-        assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseTargetSet { .. }, .. })));
+        assert!(state.awaiting_action.is_none() && state.priority_player == Some(PlayerId(0)));
         assert!(state.stack.is_empty() && state.get_object(spell).expect("still an object").zone == Zone::Hand);
-        assert!(everything(&state, &registry) == before);
+        assert!(the_same(&everything(&state, &registry), &before));
         std::mem::forget((cast, answer));
     }
     std::mem::forget((registry, state));
@@ -2631,7 +2731,7 @@ fn destroys_a_land_and((card, thirteen, cast, controller): (Box<dyn CardBehavior
     } else {
         expected.players[usize::from(cast.by)].life += 4;
     }
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let l = state.get_object(land).expect("still an object");
     assert!(l.zone == Zone::Graveyard && l.owner == PlayerId(controller));
@@ -2747,7 +2847,7 @@ fn paraselene((cast, indestructible): (Cast, bool)) {
     }
     expected.players[usize::from(cast.by)].life += if indestructible { 1 } else { 2 };
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(state.get_object(enchantments[0]).expect("still an object").zone == Zone::Graveyard);
     assert!(state.get_object(enchantments[1]).expect("still an object").zone == if indestructible { Zone::Battlefield } else { Zone::Graveyard });
@@ -2784,7 +2884,7 @@ fn rolling_temblor((cast, flying): (Cast, bool)) {
     expected.of(creatures[0]).damage = 2;
     expected.of(creatures[1]).damage = if flying { 0 } else { 2 };
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(as_it_is(&state, creatures[0]) == Some(AsItWas { damage: 2, ..before[0] }));
     assert!(as_it_is(&state, creatures[1]) == Some(AsItWas { damage: if flying { 0 } else { 2 }, ..before[1] }));
@@ -2832,7 +2932,7 @@ fn blasphemous_act((creatures, cast): (usize, Cast)) {
         expected.is_buried(creature.expect("made"), if k == 0 { cast.by } else { 1 - cast.by });
         expected.a_creature_died = true;
     }
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     assert!(as_it_is(&state, artifact) == artifact_before && artifact_before.is_some());
     assert!(state.players[0].life == 20 && state.players[1].life == 20);
     assert!(rests(&state, spell, cast));
@@ -2861,7 +2961,7 @@ fn sever_the_bloodline(cast: Cast) {
     expected.goes_to(target, Zone::Exile);
     expected.goes_to(namesake, Zone::Exile);
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     let (t, n) = (state.get_object(target).expect("still an object"), state.get_object(namesake).expect("still an object"));
     assert!(t.zone == Zone::Exile && t.owner == PlayerId(other) && n.zone == Zone::Exile && n.owner == PlayerId(you));
@@ -2897,7 +2997,7 @@ fn spider_spawning((creatures, cast): (u64, Cast)) {
         expected.is_a_new_token(ObjectId(spell.0 + k), cast.by, (1, 2));
     }
     expected.has_resolved(spell, cast, state.active_player);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     assert!(state.objects.len() == objects + usize::try_from(creatures).expect("a few"));
     for k in 1..=creatures {
@@ -2975,6 +3075,15 @@ struct Printed {
     /// A planeswalker's.
     loyalty: Option<u32>,
     keywords: &'static [Keyword],
+    /// What its text adds to its own power and toughness for each
+    /// creature the other player controls ("This creature gets +1/+1 for
+    /// each creature your opponents control"); nothing, of a text that
+    /// has no such line.
+    for_each_opposing_creature: (i32, i32),
+    /// The keywords its text gives it as long as it has one of those it
+    /// prints ("This creature has indestructible as long as it has
+    /// defender"): it has them too, wherever it has what it prints.
+    with_its_own: &'static [Keyword],
 }
 
 /// A permanent card cast by `cast` for exactly the mana its printed cost
@@ -3016,9 +3125,9 @@ fn enters_as_printed((card, printed, cast): (Box<dyn CardBehavior>, Printed, Cas
     assert!(state.players[0].graveyard_order.is_empty() && state.players[1].graveyard_order.is_empty());
     // The whole game after is the game before with the card on the
     // battlefield, new there this turn, and the mana spent: nothing else.
-    *expected.of(spell) = printed.on_the_battlefield(*expected.of(spell));
+    *expected.of(spell) = printed.on_the_battlefield(*expected.of(spell), 1);
     expected.players[usize::from(cast.by)].mana = 0;
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -3027,8 +3136,17 @@ impl Printed {
     /// was seen of it in its caster's hand: on the battlefield, come
     /// under its controller's control this turn, with its printed power
     /// and toughness and its printed loyalty in counters.
-    fn on_the_battlefield(self, card: Seen) -> Seen {
-        Seen { zone: Zone::Battlefield, sick: true, power_now: self.power, toughness_now: self.toughness, counters: self.loyalty.unwrap_or(0), ..card }
+    fn on_the_battlefield(self, card: Seen, opposing: i32) -> Seen {
+        let (power_now, toughness_now) = self.among(opposing);
+        Seen { zone: Zone::Battlefield, sick: true, power_now, toughness_now, counters: self.loyalty.unwrap_or(0), ..card }
+    }
+
+    /// Its power and toughness with `opposing` creatures under the other
+    /// player's control: the printed ones and what its own text adds for
+    /// each.
+    fn among(self, opposing: i32) -> (Option<i32>, Option<i32>) {
+        let (power, toughness) = self.for_each_opposing_creature;
+        (self.power.map(|p| p + power * opposing), self.toughness.map(|t| t + toughness * opposing))
     }
 }
 
@@ -3050,8 +3168,15 @@ fn is_there_as_printed(state: &GameState, registry: &CardRegistry, spell: Object
 /// others.
 fn has_what_is_printed(state: &GameState, registry: &CardRegistry, spell: ObjectId, printed: Printed) {
     let o = state.get_object(spell).expect("still an object");
-    assert!(state.effective_power(spell, registry) == printed.power);
-    assert!(state.effective_toughness(spell, registry) == printed.toughness);
+    let mut opposing = 0;
+    for other in state.objects.values() {
+        if other.zone == Zone::Battlefield && other.controller != o.controller && state.has_card_type(other.id, CardType::Creature, registry) {
+            opposing += 1;
+        }
+    }
+    let (power, toughness) = printed.among(opposing);
+    assert!(state.effective_power(spell, registry) == power);
+    assert!(state.effective_toughness(spell, registry) == toughness);
     assert!(o.counters.get(&crate::types::CounterType::Loyalty).copied() == printed.loyalty);
     assert!(o.counters.len() == usize::from(printed.loyalty.is_some()));
     assert!(state.is_legendary(spell, registry) == printed.legendary);
@@ -3065,9 +3190,133 @@ fn has_what_is_printed(state: &GameState, registry: &CardRegistry, spell: Object
         assert!(subtypes.iter().any(|s| s == subtype));
     }
     for k in Keyword::ALL {
-        assert!(state.has_keyword(spell, k, registry) == printed.keywords.contains(&k));
+        assert!(state.has_keyword(spell, k, registry) == (printed.keywords.contains(&k) || printed.with_its_own.contains(&k)));
     }
     std::mem::forget(subtypes);
+}
+
+/// How a card whose cast exiles creature cards from its caster's
+/// graveyard is cast in a row of [`enters_having_exiled`].
+#[derive(Clone, Copy, PartialEq)]
+enum Exiling {
+    /// By this player, for its cost and the cards its text asks for.
+    TheCards(u8),
+    ForOneManaLess,
+    InTheOtherPlayersTurn,
+    InItsCastersUpkeep,
+    /// With one creature card fewer in the graveyard than its text asks
+    /// for.
+    ACreatureCardTooFew,
+    /// A card that is no creature card named among those to exile.
+    ACardThatIsNoCreatureCard,
+}
+
+/// A permanent card with "As an additional cost to cast this spell, exile
+/// [so many] creature card[s] from your graveyard", cast for its printed
+/// cost from its caster's hand in their own main phase, their graveyard
+/// a card that is no creature card and one creature card more than the
+/// text asks for (CR 601.2b, 601.2f-h). The engine offers the cast and,
+/// once it is begun, asks its caster which cards to exile: exactly so
+/// many, of the creature cards of their graveyard and of no other card,
+/// with nothing paid yet. Answered with the first so many of them, the
+/// spell is on the stack, its mana paid and those cards in exile;
+/// resolved, the card is on the battlefield as printed
+/// ([`is_there_as_printed`]). The creature card not chosen and the other
+/// card are still in the graveyard in their order, and nothing else of
+/// the game has changed, a creature of the other player's beside it
+/// among it.
+///
+/// And the cast is not made, the whole game as it was: for one mana less,
+/// in the other player's turn and in its caster's upkeep (a card with
+/// flash is cast then, and none of these has it), each with the cards to
+/// exile there; with a creature card too few in the graveyard, which the
+/// engine does not offer; and answered with the card that is no creature
+/// card among those to exile, which undoes the cast (601.2).
+fn enters_having_exiled((card, printed, exiles, how): (Box<dyn CardBehavior>, Printed, usize, Exiling)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    assert!((1..=3).contains(&exiles) && !printed.keywords.contains(&Keyword::Flash));
+    let (mut registry, mut state, card) = board(card);
+    let by = if let Exiling::TheCards(by) = how { by } else { 0 };
+    let caster = PlayerId(by);
+    a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - by, 1 - by));
+    (state.active_player, state.step) = match how {
+        Exiling::InTheOtherPlayersTurn => (PlayerId(1 - by), Step::PrecombatMain),
+        Exiling::InItsCastersUpkeep => (caster, Step::Upkeep),
+        _ => (caster, Step::PrecombatMain),
+    };
+    state.priority_player = Some(caster);
+    let other = a_card_in(&mut state, &mut registry, by, Zone::Graveyard, false);
+    let there = if how == Exiling::ACreatureCardTooFew { exiles - 1 } else { exiles + 1 };
+    let mut dead = [None; 4];
+    for slot in dead.iter_mut().take(there) {
+        *slot = Some(a_card_in(&mut state, &mut registry, by, Zone::Graveyard, true));
+    }
+    let spell = state.create_card(card, caster, Zone::Hand, &registry);
+    if how == Exiling::ForOneManaLess {
+        mana_for_one_less(&mut state, caster, printed.cost);
+    } else {
+        mana_for_symbols(&mut state, caster, printed.cost);
+    }
+    let pool = state.players[usize::from(by)].mana_pool.total();
+    let mut expected = everything(&state, &registry);
+
+    match how {
+        Exiling::ForOneManaLess | Exiling::InTheOtherPlayersTurn | Exiling::InItsCastersUpkeep | Exiling::ACreatureCardTooFew => {
+            cast_is_refused(&mut state, &registry, spell, Vec::new());
+        }
+        Exiling::TheCards(_) | Exiling::ACardThatIsNoCreatureCard => {
+            let cast = the_cast(&state, &registry, spell, Vec::new());
+            play(&mut state, &registry, &cast);
+            match &state.awaiting_action {
+                Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseExileFromGraveyard { options, min, max, source_id, .. }, .. }) => {
+                    assert!(*player == caster && *source_id == spell && *min == exiles && *max == exiles);
+                    assert!(options.len() == there && !options.contains(&other));
+                    for id in dead.iter().flatten() {
+                        assert!(options.contains(id));
+                    }
+                }
+                _ => panic!("the engine asks which cards to exile"),
+            }
+            // Nothing is paid until the cards are named.
+            assert!(state.get_object(spell).expect("still an object").zone == Zone::Hand && state.stack.is_empty());
+            assert!(state.players[usize::from(by)].mana_pool.total() == pool);
+            let mut chosen = Vec::with_capacity(exiles);
+            for id in dead.iter().flatten().take(exiles) {
+                chosen.push(*id);
+            }
+            if how == Exiling::ACardThatIsNoCreatureCard {
+                chosen[0] = other;
+            }
+            let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenExileSet(chosen.clone()) };
+            play(&mut state, &registry, &answer);
+            assert!(state.awaiting_action.is_none() && state.priority_player == Some(caster));
+            if how == Exiling::ACardThatIsNoCreatureCard {
+                assert!(state.get_object(spell).expect("still an object").zone == Zone::Hand && state.stack.is_empty());
+            } else {
+                assert!(state.get_object(spell).expect("still an object").zone == Zone::Stack && state.stack.len() == 1);
+                assert!(state.stack[0].as_spell() == Some(spell) && state.players[usize::from(by)].mana_pool.total() == 0);
+                for id in &chosen {
+                    assert!(state.get_object(*id).expect("still an object").zone == Zone::Exile);
+                }
+                all_pass(&mut state, &registry);
+                assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+                is_there_as_printed(&state, &registry, spell, printed, caster);
+                *expected.of(spell) = printed.on_the_battlefield(*expected.of(spell), 1);
+                for id in &chosen {
+                    expected.of(*id).zone = Zone::Exile;
+                }
+                let mut graveyard = [None; 6];
+                (graveyard[0], graveyard[1]) = (Some(other), dead[exiles]);
+                expected.players[usize::from(by)].graveyard = graveyard;
+                expected.players[usize::from(by)].mana = 0;
+            }
+            assert!(the_same(&everything(&state, &registry), &expected));
+            std::mem::forget((cast, answer, chosen));
+        }
+    }
+    assert!(state.players[0].life == 20 && state.players[1].life == 20);
+    std::mem::forget((registry, state));
 }
 
 /// A permanent card cast for its printed cost less one mana, a generic one
@@ -3120,10 +3369,10 @@ fn is_cast_only_at_its_time((card, printed, at): (Box<dyn CardBehavior>, Printed
         is_there_as_printed(&state, &registry, spell, printed, caster);
         // As in its caster's own main phase, and priority is the active
         // player's once it has resolved (CR 117.3b).
-        *expected.of(spell) = printed.on_the_battlefield(*expected.of(spell));
+        *expected.of(spell) = printed.on_the_battlefield(*expected.of(spell), 0);
         expected.players[0].mana = 0;
         expected.priority = Some(state.active_player);
-        assert!(everything(&state, &registry) == expected);
+        assert!(the_same(&everything(&state, &registry), &expected));
     } else {
         cast_is_refused(&mut state, &registry, spell, Vec::new());
     }
@@ -3174,7 +3423,7 @@ fn enters_attached((card, printed, cast, enchants): (Box<dyn CardBehavior>, Prin
     cast_and_resolve(&mut state, &registry, aura, vec![target]);
 
     is_there_as_printed(&state, &registry, aura, printed, PlayerId(you));
-    *expected.of(aura) = printed.on_the_battlefield(*expected.of(aura));
+    *expected.of(aura) = printed.on_the_battlefield(*expected.of(aura), 0);
     match (enchants, creature) {
         (Enchants::Creature { gets, has }, Some(creature)) => {
             expected.of(aura).attached_to = Some(creature);
@@ -3190,7 +3439,7 @@ fn enters_attached((card, printed, cast, enchants): (Box<dyn CardBehavior>, Prin
         _ => expected.of(aura).attached_to_player = Some(PlayerId(other)),
     }
     expected.players[usize::from(you)].mana = 0;
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -3293,7 +3542,7 @@ fn equips((card, cost, gets, has, exactly, how): (Box<dyn CardBehavior>, &'stati
             None => (state.effective_power(creature, &registry), state.effective_toughness(creature, &registry)),
         };
         expected.players[0].mana = 0;
-        assert!(everything(&state, &registry) == expected);
+        assert!(the_same(&everything(&state, &registry), &expected));
         std::mem::forget((registry, state, equip));
         return;
     }
@@ -3319,7 +3568,7 @@ fn equips((card, cost, gets, has, exactly, how): (Box<dyn CardBehavior>, &'stati
     let before = everything(&state, &registry);
     play(&mut state, &registry, &action);
     assert!(state.stack.is_empty() && state.awaiting_action.is_none());
-    assert!(everything(&state, &registry) == before);
+    assert!(the_same(&everything(&state, &registry), &before));
     std::mem::forget((registry, state, action));
 }
 
@@ -3379,7 +3628,7 @@ fn transforms_at_an_upkeep((card, whose, on_its_back, spells, transforms, after)
     let seen = expected.of(permanent);
     seen.transformed = on_its_back != transforms;
     (seen.power_now, seen.toughness_now) = (after.power, after.toughness);
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -3394,9 +3643,12 @@ enum Tap {
 }
 
 /// A permanent with one mana ability, "{T}: Add" so much mana, on the
-/// battlefield under the first player, who has priority and holds a card
-/// they could cast with a mana (so that the engine's loop asks them for a
-/// decision and does not pass for them). The engine offers them exactly
+/// battlefield under the first player, who has priority and holds an
+/// instant card they could cast with a mana, in either player's turn (so
+/// that the engine's loop asks them for a decision and does not pass for
+/// them: with an artifact card in hand it passed for them in the other
+/// player's turn, when they could cast nothing, and no seat was ever
+/// asked for the mana the row had them make). The engine offers them exactly
 /// one mana ability of the permanent, and the row takes that action from
 /// the offer, as a seat would.
 ///
@@ -3411,11 +3663,10 @@ enum Tap {
 /// came under its controller's control (302.6).
 fn taps_for((card, mana, how): (Box<dyn CardBehavior>, &'static [(ManaType, u32)], Tap)) {
     let (mut registry, mut state, card) = board(card);
-    let to_cast = registry.register(Box::new(crate::cards::isd::blazing_torch::BlazingTorch));
     let you = PlayerId(0);
     let source = state.create_card(card, you, Zone::Battlefield, &registry);
     state.get_object_mut(source).expect("just created").summoning_sick = false;
-    state.create_card(to_cast, you, Zone::Hand, &registry);
+    a_card_of(&mut state, &mut registry, AN_INSTANT_CARD, 0, Zone::Hand);
     state.active_player = if how == Tap::ForItsManaInTheOtherPlayersTurn { PlayerId(1) } else { you };
     state.step = Step::PrecombatMain;
     state.priority_player = Some(you);
@@ -3444,7 +3695,7 @@ fn taps_for((card, mana, how): (Box<dyn CardBehavior>, &'static [(ManaType, u32)
         assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(you));
         expected.of(source).tapped = true;
         expected.players[0].mana = total;
-        assert!(everything(&state, &registry) == expected);
+        assert!(the_same(&everything(&state, &registry), &expected));
     } else {
         let o = state.get_object_mut(source).expect("just created");
         if how == Tap::NotWhenTapped {
@@ -3455,7 +3706,7 @@ fn taps_for((card, mana, how): (Box<dyn CardBehavior>, &'static [(ManaType, u32)
         let before = everything(&state, &registry);
         play(&mut state, &registry, &tap);
         assert!(state.players[0].mana_pool.total() == 0);
-        assert!(everything(&state, &registry) == before);
+        assert!(the_same(&everything(&state, &registry), &before));
     }
     std::mem::forget((registry, state, tap));
 }
@@ -3483,9 +3734,9 @@ fn is_played_as_printed((card, printed, by): (Box<dyn CardBehavior>, Printed, u8
 
     is_there_as_printed(&state, &registry, land, printed, player);
     assert!(state.stack.is_empty() && state.awaiting_action.is_none());
-    *expected.of(land) = printed.on_the_battlefield(*expected.of(land));
+    *expected.of(land) = printed.on_the_battlefield(*expected.of(land), 0);
     expected.players[usize::from(by)].land_plays = 0;
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state, action));
 }
 
@@ -3521,8 +3772,277 @@ fn is_not_played((card, when): (Box<dyn CardBehavior>, NoLand)) {
     play(&mut state, &registry, &action);
 
     assert!(state.get_object(land).expect("still an object").zone == Zone::Hand);
-    assert!(everything(&state, &registry) == before);
+    assert!(the_same(&everything(&state, &registry), &before));
     std::mem::forget((registry, state, action));
+}
+
+/// A creature card that prints a name, a subtype, a power and toughness
+/// and a keyword that Evil Twin does not: a 1/3 Vampire with haste. What
+/// is a copy of it has each of them, and may be tapped for a cost the
+/// turn it enters (CR 302.6, 702.10b).
+const A_HASTY_CREATURE_CARD: Plain = Plain {
+    name: "Plain Hasty Vampire", subtypes: &["Vampire"], power: Some(1), toughness: Some(3), keywords: &[Keyword::Haste], ..A_CREATURE_CARD
+};
+
+/// What a plain card prints, as a row asks it of a permanent
+/// ([`has_what_is_printed`]).
+fn what_it_prints(card: Plain) -> Printed {
+    Printed {
+        cost: card.cost.unwrap_or(&[]), basic: false, legendary: false, types: card.types, subtypes: card.subtypes,
+        power: card.power, toughness: card.toughness, loyalty: card.loyalty, keywords: card.keywords,
+        for_each_opposing_creature: (0, 0), with_its_own: &[],
+    }
+}
+
+/// How Evil Twin is cast, what its controller has it enter as, and what
+/// is tried with the ability it has as a copy, in a row of [`evil_twin`].
+#[derive(Clone, Copy, PartialEq)]
+enum Twin {
+    /// Cast by `by`, who has it enter as a copy of the other player's
+    /// creature, or of `its_own` controller's.
+    Copies { by: u8, its_own: bool },
+    /// Its controller has it enter as a copy of nothing.
+    CopiesNothing,
+    /// Cast with no creature on the battlefield.
+    WithNoCreatureToCopy,
+    /// Its controller answers with a permanent that is no creature.
+    NotAPermanentThatIsNoCreature,
+    NotForOneManaLess,
+    NotInTheOtherPlayersTurn,
+    NotInItsCastersUpkeep,
+    /// A copy of the other player's creature, which has haste: its
+    /// ability is activated at that creature.
+    DestroysWhatItCopied,
+    /// The same ability named at its controller's creature, of another
+    /// name.
+    NotACreatureOfAnotherName,
+    /// The same ability with one mana of its cost.
+    NotForOneManaOfItsTwo,
+    /// A copy of its controller's creature, which has no haste: the
+    /// mana of the ability's cost in its controller's pool.
+    NotTheTurnItEnters,
+}
+
+/// Evil Twin, {2}{U}{B}: "You may have this creature enter as a copy of
+/// any creature on the battlefield, except it has '{U}{B}, {T}: Destroy
+/// target creature with the same name as this creature.'"
+///
+/// Its caster has a creature, a 4/2; the other player a 1/3 Vampire with
+/// haste, tapped and with a +1/+1 counter on it, and an artifact. Cast
+/// from its caster's hand in their main phase for the Oracle's cost, it
+/// is on the stack and the pool empty; each player passes, and before
+/// anyone has priority again the engine asks its controller, who may
+/// answer with none, which creature it enters as a copy of: the two
+/// creatures and not the artifact (CR 614.12a: the choice is made
+/// before it enters; and it is a choice of a creature, not a target).
+/// Until that is answered it is not on the battlefield.
+///
+/// Answered with a creature, it is on the battlefield under its caster a
+/// copy of that creature: with its name, its printed types, subtypes,
+/// power and toughness and keywords and no other (707.2), and not tapped
+/// and with no counter where the creature copied is both (707.2: a copy
+/// has what is printed, not what the creature has been given). It came
+/// under its controller's control this turn. Nothing else of the game has
+/// changed: the creature copied is as it was.
+///
+/// Answered with none, or with no creature on the battlefield to ask of,
+/// it enters as the 0/0 it prints and is put into its owner's graveyard
+/// before anyone has priority (704.5f): a creature has died this turn,
+/// and the card there is the 0/0 Shapeshifter creature card it prints. An
+/// answer of the artifact is not taken: the question stands, and the game
+/// is as it was.
+///
+/// As a copy of the Vampire it has haste, and with {U}{B} then in its
+/// controller's pool the engine offers its ability at the Vampire and at
+/// itself, which has that name too, and at nothing else. Activated at
+/// the Vampire, it is tapped and the mana spent with the ability on the
+/// stack; resolved, the Vampire is in its owner's graveyard (destroyed:
+/// 701.8a in the rules of 2026-06-19, 701.7a in the numbering the rows
+/// above were written by) and
+/// nothing else has changed. The same activation is not made, and the
+/// game is as it was, named at the 4/2 of another name or with one mana
+/// of the two. As a copy of the 4/2, which has no haste, no ability of
+/// it is offered the turn it enters (302.6).
+///
+/// And the cast is refused with the whole game as it was for one mana
+/// less, in the other player's turn and in its caster's upkeep.
+fn evil_twin(how: Twin) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
+    use crate::types::Color;
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::evil_twin::EvilTwin));
+    let by = if let Twin::Copies { by, .. } = how { by } else { 0 };
+    let (caster, me) = (PlayerId(by), usize::from(by));
+    let cost = oracle::cost("Evil Twin");
+    // Its type line and its power and toughness, as the Oracle has them.
+    let as_printed = Printed { cost, subtypes: &["Shapeshifter"], power: Some(0), toughness: Some(0), ..what_it_prints(A_CREATURE_CARD) };
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - by, 1 - by));
+    let creatures = if how == Twin::WithNoCreatureToCopy {
+        None
+    } else {
+        let mine = a_permanent(&mut state, &mut registry, Permanent::Monstrous, (by, by));
+        let theirs = a_card_of(&mut state, &mut registry, A_HASTY_CREATURE_CARD, 1 - by, Zone::Battlefield);
+        let o = state.get_object_mut(theirs).expect("just created");
+        o.tapped = true;
+        o.counters.insert(crate::types::CounterType::PlusOnePlusOne, 1);
+        Some((mine, theirs))
+    };
+    (state.active_player, state.step) = match how {
+        Twin::NotInTheOtherPlayersTurn => (PlayerId(1 - by), Step::PrecombatMain),
+        Twin::NotInItsCastersUpkeep => (caster, Step::Upkeep),
+        _ => (caster, Step::PrecombatMain),
+    };
+    state.priority_player = Some(caster);
+    let spell = state.create_card(card, caster, Zone::Hand, &registry);
+    if how == Twin::NotForOneManaLess {
+        mana_for_one_less(&mut state, caster, cost);
+    } else {
+        mana_for_symbols(&mut state, caster, cost);
+    }
+    let mut expected = everything(&state, &registry);
+
+    if matches!(how, Twin::NotForOneManaLess | Twin::NotInTheOtherPlayersTurn | Twin::NotInItsCastersUpkeep) {
+        cast_is_refused(&mut state, &registry, spell, Vec::new());
+        std::mem::forget((registry, state));
+        return;
+    }
+    casts(&mut state, &registry, spell, Vec::new());
+    play(&mut state, &registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(PlayerId(1 - by)) && state.stack.len() == 1);
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    assert!(state.stack.is_empty());
+    expected.players[me].mana = 0;
+
+    let Some((mine, theirs)) = creatures else {
+        // Nothing to be a copy of: nothing is asked, and it has entered
+        // as it is printed and died of it.
+        assert!(state.awaiting_action.is_none() && state.priority_player == Some(caster));
+        has_what_is_printed(&state, &registry, spell, as_printed);
+        expected.is_buried(spell, by);
+        expected.a_creature_died = true;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        std::mem::forget((registry, state));
+        return;
+    };
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect, .. } }) => {
+            assert!(*player == caster && *source == spell && *optional);
+            assert!(matches!(effect, PendingEffect::EnterAsCopy { object } if *object == spell));
+            assert!(options.len() == 2 && options.contains(&Target::Object(mine)) && options.contains(&Target::Object(theirs)));
+        }
+        _ => panic!("the engine asks what it enters as a copy of"),
+    }
+    assert!(state.get_object(spell).expect("still an object").zone != Zone::Battlefield);
+    let copied = match how {
+        Twin::CopiesNothing => None,
+        Twin::NotAPermanentThatIsNoCreature => Some(artifact),
+        Twin::Copies { its_own: true, .. } | Twin::NotTheTurnItEnters => Some(mine),
+        _ => Some(theirs),
+    };
+    let asked = everything(&state, &registry);
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(copied.map(Target::Object)) };
+    play(&mut state, &registry, &answer);
+    std::mem::forget(answer);
+    if how == Twin::NotAPermanentThatIsNoCreature {
+        assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseTarget { .. }, .. })));
+        assert!(the_same(&everything(&state, &registry), &asked));
+        std::mem::forget((registry, state));
+        return;
+    }
+    to_the_next_decision(&mut state, &registry);
+    assert!(state.awaiting_action.is_none() && state.stack.is_empty() && state.priority_player == Some(caster));
+    let Some(copied) = copied else {
+        has_what_is_printed(&state, &registry, spell, as_printed);
+        expected.is_buried(spell, by);
+        expected.a_creature_died = true;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        std::mem::forget((registry, state));
+        return;
+    };
+    let printed = what_it_prints(if copied == theirs { A_HASTY_CREATURE_CARD } else { Permanent::Monstrous.card() });
+    is_there_as_printed(&state, &registry, spell, printed, caster);
+    let (its_name, that_name) = (state.name_of(spell, &registry), state.name_of(copied, &registry));
+    assert!(its_name == that_name);
+    std::mem::forget((its_name, that_name));
+    *expected.of(spell) = Seen { power: printed.power, toughness: printed.toughness, ..printed.on_the_battlefield(*expected.of(spell), 1) };
+    if let Twin::Copies { .. } = how {
+        assert!(the_same(&everything(&state, &registry), &expected));
+        std::mem::forget((registry, state));
+        return;
+    }
+
+    // Its ability, with the mana of its cost then in its controller's pool.
+    let ability_cost = &[ManaSymbol::Colored(Color::Blue), ManaSymbol::Colored(Color::Black)];
+    mana_for_symbols(&mut state, caster, ability_cost);
+    let legal = crate::engine::legal_actions(&state, &registry);
+    let (mut at_the_one_copied, mut at_itself, mut others) = (None, false, 0);
+    for action in &legal.actions {
+        if let Action::ActivateAbility { object_id, targets, .. } = action {
+            if *object_id != spell {
+                continue;
+            }
+            if targets.len() == 1 && targets[0] == Target::Object(theirs) && at_the_one_copied.is_none() {
+                at_the_one_copied = Some(action.clone());
+            } else if targets.len() == 1 && targets[0] == Target::Object(spell) && !at_itself {
+                at_itself = true;
+            } else {
+                others += 1;
+            }
+        }
+    }
+    std::mem::forget(legal);
+    if how == Twin::NotTheTurnItEnters {
+        assert!(at_the_one_copied.is_none() && !at_itself && others == 0);
+        expected.players[me].mana = 2;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        std::mem::forget((registry, state));
+        return;
+    }
+    assert!(at_itself && others == 0);
+    let ability = at_the_one_copied.expect("the engine offers its ability at the creature it is a copy of");
+    if how == Twin::DestroysWhatItCopied {
+        play(&mut state, &registry, &ability);
+        assert!(state.stack.len() == 1 && state.players[me].mana_pool.total() == 0 && state.priority_player == Some(caster));
+        assert!(state.get_object(spell).expect("still an object").tapped);
+        all_pass(&mut state, &registry);
+        assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+        expected.of(spell).tapped = true;
+        expected.is_buried(theirs, 1 - by);
+        expected.a_creature_died = true;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        std::mem::forget((registry, state, ability));
+        return;
+    }
+    let action = if how == Twin::NotACreatureOfAnotherName {
+        let Action::ActivateAbility { object_id, ability_index, tap_plan, sacrifice, x_value, source_card_id, .. } = ability else { panic!("an ability") };
+        Action::ActivateAbility { object_id, ability_index, targets: vec![Target::Object(mine)], tap_plan, sacrifice, x_value, source_card_id }
+    } else {
+        state.players[me].mana_pool.empty();
+        mana_for_one_less(&mut state, caster, ability_cost);
+        ability
+    };
+    let before = everything(&state, &registry);
+    play(&mut state, &registry, &action);
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &before));
+    std::mem::forget((registry, state, action));
+}
+
+through_the_stack! {
+    evil_twin_cast_by_the_first_player_enters_as_a_copy_of_the_other_players_creature: evil_twin(Twin::Copies { by: 0, its_own: false });
+    evil_twin_cast_by_the_second_player_enters_as_a_copy_of_the_other_players_creature: evil_twin(Twin::Copies { by: 1, its_own: false });
+    evil_twin_enters_as_a_copy_of_its_controllers_own_creature: evil_twin(Twin::Copies { by: 0, its_own: true });
+    evil_twin_made_a_copy_of_nothing_enters_as_printed_and_dies: evil_twin(Twin::CopiesNothing);
+    evil_twin_with_no_creature_to_copy_enters_as_printed_and_dies: evil_twin(Twin::WithNoCreatureToCopy);
+    evil_twin_is_not_made_a_copy_of_a_permanent_that_is_no_creature: evil_twin(Twin::NotAPermanentThatIsNoCreature);
+    evil_twin_is_not_cast_for_one_mana_less: evil_twin(Twin::NotForOneManaLess);
+    evil_twin_is_not_cast_in_the_other_players_turn: evil_twin(Twin::NotInTheOtherPlayersTurn);
+    evil_twin_is_not_cast_in_its_casters_upkeep: evil_twin(Twin::NotInItsCastersUpkeep);
+    evil_twin_as_a_copy_destroys_the_creature_it_copied: evil_twin(Twin::DestroysWhatItCopied);
+    evil_twin_as_a_copy_is_not_activated_at_a_creature_of_another_name: evil_twin(Twin::NotACreatureOfAnotherName);
+    evil_twin_as_a_copy_is_not_activated_for_one_mana_of_its_two: evil_twin(Twin::NotForOneManaOfItsTwo);
+    evil_twin_as_a_copy_without_haste_is_not_activated_the_turn_it_enters: evil_twin(Twin::NotTheTurnItEnters);
 }
 
 mod oracle;

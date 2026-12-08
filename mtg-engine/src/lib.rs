@@ -32,5 +32,7 @@ pub mod attachment;
 #[cfg(any(kani, test))]
 pub mod kind_map;
 pub mod vec_map;
-#[cfg(kani)]
+// Compiled for tests too: the proofs that play a game through the engine
+// (`proofs::through_the_stack`) are run as tests as well, of this build.
+#[cfg(any(kani, test))]
 mod proofs;

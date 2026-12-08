@@ -14,7 +14,7 @@
 //! `first_strike_...`), which is how `scripts/kani-claims.py` knows
 //! whether a keyword's rule is proved: every row of that name is.
 //!
-//! The creatures are plain cards (`proofs::cards::Plain`): each prints the
+//! The creatures are plain cards (`proofs::plain::Plain`): each prints the
 //! power, toughness, cost, card types and keywords a row gives it and no
 //! text, and is a card of the game as a deck's are, so that one that dies
 //! is in its owner's graveyard the creature card it was.
@@ -157,13 +157,13 @@ fn an_attack((attacker, attacks): (Fighter, bool)) {
     let taps = attacks && !attacker.keywords.contains(&Keyword::Vigilance);
     expected.of(creature).tapped = attacker.tapped || taps;
     expected.step = Step::DeclareAttackers;
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
 
     the_step_ends(&mut state, &registry, if attacks { Step::DeclareBlockers } else { Step::EndCombat });
     expected.step = state.step;
     expected.priority = Some(if attacks { PlayerId(1) } else { PlayerId(0) });
     expected.asked = attacks;
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -192,7 +192,7 @@ fn a_block((attacker, blocker, blocks): (Fighter, Fighter, bool)) {
     assert!(is_blocking(&state, blocking, attacking) == blocks && is_attacking(&state, attacking));
     expected.of(attacking).tapped = !attacker.keywords.contains(&Keyword::Vigilance);
     expected.step = Step::DeclareBlockers;
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -292,7 +292,7 @@ fn a_combat((attacker, blocker, assigns, outcome): (Fighter, Option<Fighter>, Op
     // own, and whether the engine keeps one for a creature that has died
     // is its own affair: nothing can ask it of a card in a graveyard.
     expected.effects_until_end_of_turn = state.until_end_of_turn.len();
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -370,7 +370,7 @@ fn a_double_block((attacker, first, more, outcome, second): (Fighter, usize, Opt
         }
     }
     expected.effects_until_end_of_turn = state.until_end_of_turn.len();
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state, blocks, order));
 }
 
@@ -397,7 +397,7 @@ fn hexproof((yours, card): (bool, Box<dyn CardBehavior>)) {
         (seen.power_now, seen.toughness_now) = (Some(5), Some(5));
         expected.effects_until_end_of_turn = state.until_end_of_turn.len();
         expected.has_resolved(spell, FIRST, state.active_player);
-        assert!(everything(&state, &registry) == expected);
+        assert!(the_same(&everything(&state, &registry), &expected));
     } else {
         cast_is_refused(&mut state, &registry, spell, vec![Target::Object(creature)]);
     }
@@ -476,7 +476,9 @@ through_the_stack! {
 /// game has changed.
 fn the_turn_ends((): ()) {
     let (mut registry, mut state) = a_table();
-    let mine = a_fighter(&mut state, &mut registry, 0, Fighter { tapped: true, ..with(&[Keyword::Flying]) });
+    let mine = a_fighter(&mut state, &mut registry, 0, Fighter { tapped: true, ..A_BEAR });
+    // An effect that lasts until end of turn has given it flying.
+    state.until_end_of_turn.push(crate::state::TemporaryEffect::GrantKeyword { target: mine, keyword: Keyword::Flying });
     let theirs = a_fighter(&mut state, &mut registry, 1, Fighter { tapped: true, sick: true, ..A_WALL });
     state.get_object_mut(mine).expect("just created").damage_marked = 1;
     state.get_object_mut(theirs).expect("just created").damage_marked = 3;
@@ -505,7 +507,7 @@ fn the_turn_ends((): ()) {
     expected.players[1].land_plays = 1;
     expected.effects_until_end_of_turn = 0;
     expected.a_creature_died = false;
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -535,7 +537,7 @@ fn the_upkeep_ends(first_turn: bool) {
         expected.takes_the_top_card(0, Zone::Hand);
     }
     assert!(state.priority_player == Some(PlayerId(0)) && state.awaiting_action.is_none());
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -568,7 +570,7 @@ fn the_hand_is_discarded_to_seven((): ()) {
     expected.active = PlayerId(1);
     expected.step = Step::Upkeep;
     expected.priority = Some(PlayerId(1));
-    assert!(everything(&state, &registry) == expected);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state, discard));
 }
 

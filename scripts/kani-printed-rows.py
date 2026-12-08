@@ -89,9 +89,15 @@ list of the keywords a card mentions has those too.
 
 A card is left out, and said so at the foot of the file, when:
 - the Oracle cache has no card of its name;
-- its text has something happen as it enters (the word "enters"): what
-  the game looks like once it has resolved is then that ability's proof
-  to say;
+- its text has something happen as it enters (the word "enters"), or may
+  have it enter as something else ("have this creature enter as a
+  copy"): what the game looks like once it has resolved is then that
+  ability's proof to say (Evil Twin's is the family `evil_twin` of
+  `through_the_stack.rs`, with its own rows of a mana short and of
+  another time, and none is written of it here);
+- it has an additional cost other than "exile [so many] creature cards
+  from your graveyard" (a card with that one is cast by
+  `enters_having_exiled`, which names the cards);
 - its cost has a symbol the proofs' mana does not know (X, hybrid), or it
   has none;
 - its power or toughness is not a number;
@@ -116,6 +122,9 @@ ALREADY_AT_ANOTHER_TIME = {'counterspell': 'cast in response to the other player
                            'lost_in_the_mist': 'cast in response to the other player\'s spell, in their turn',
                            'rebuke': 'cast at an attacking creature, in the declare attackers step of the other player\'s turn'}
 BY_HAND = f'{ROOT}/mtg-engine/src/proofs/through_the_stack.rs'
+# The permanent cards with a family by hand, which has its own rows of the
+# card cast a mana short and at another time: no row is written of them here.
+WITH_A_FAMILY_OF_ITS_OWN = {'evil_twin'}
 # The rows by hand that are not of a card cast and resolved as its text says.
 NOT_A_CAST = re.compile(r'is_not_cast|does_nothing|in_the_game_loop|at_no_creature')
 COLORS = {'W': 'White', 'U': 'Blue', 'B': 'Black', 'R': 'Red', 'G': 'Green'}
@@ -143,18 +152,35 @@ def pool():
             yield module, f'crate::cards::{sub}{module}::{struct.group(1)}', name.group(1), 'CardType::Creature' in src
 
 
-def own_keywords(text):
-    """The engine's keywords among those on lines of nothing but keywords."""
+def own_keywords(text, beside_protection=True):
+    """The engine's keywords among those on lines of nothing but keywords.
+    Without `beside_protection`, a line that has protection from something
+    on it too is not read: for whoever asks whether the line is read
+    whole."""
     found = []
     for line in text.split('\n'):
         parts = [p.strip().lower() for p in re.split(r'[,;]', re.sub(r'\([^)]*\)', '', line))]
         parts = [p for p in parts if p]
         # A keyword line may hold keywords the engine has no `Keyword` for
-        # (protection, transform's reminder): only a line every part of
-        # which is one of the engine's is read here.
-        if parts and all(p in KEYWORDS for p in parts):
-            found += [KEYWORDS[p] for p in parts]
+        # (transform's reminder): only a line every part of which is one
+        # of the engine's is read here. Protection is the one such keyword
+        # that shares a line with the engine's ("Defender, protection
+        # from Zombies"; "Protection from Vampires, from Werewolves, and
+        # from Zombies"): the engine keeps it apart from its keywords, and
+        # the line's other parts are read.
+        protection = lambda p: re.fullmatch(r'(and )?(protection )?from [a-z -]+', p)
+        if parts and all(p in KEYWORDS or (beside_protection and protection(p)) for p in parts):
+            found += [KEYWORDS[p] for p in parts if p in KEYWORDS]
     return found
+
+
+def exiles_to_cast(card):
+    """How many creature cards "As an additional cost to cast this spell,
+    exile ... from your graveyard" asks for; None of a card with no such
+    line."""
+    m = re.search(r'^As an additional cost to cast this spell, exile (a|two|three) creature cards? from your graveyard\.',
+                  card.get('oracle_text') or '', re.M)
+    return m and {'a': 1, 'two': 2, 'three': 3}[m.group(1)]
 
 
 def symbols(cost):
@@ -311,6 +337,10 @@ def printed(card, face=None):
     text = card.get('oracle_text') or ''
     if re.search(r'\benters\b', text):
         return None, 'its text has something happen as it enters'
+    if re.search(r'\bhave this \w+ enter\b', text):
+        return None, 'its text may have it enter as something else (its rows are a family by hand)'
+    if 'additional cost' in text and not exiles_to_cast(card):
+        return None, 'it has an additional cost these rows do not pay'
     cost, odd = symbols(card.get('mana_cost'))
     if cost is None or 'ManaSymbol::X' in cost:
         return None, f'its cost has {{{odd or "X"}}}'
@@ -340,11 +370,19 @@ def printed(card, face=None):
     unknown = set(types.split()) - set(TYPES) - {'Legendary', 'Basic'}
     if unknown:
         return None, f'its type line has {" ".join(sorted(unknown))}'
-    return ('Printed { cost: &[%s], basic: %s, legendary: %s, types: &[%s], subtypes: &[%s], power: %s, toughness: %s, loyalty: %s, keywords: &[%s] }' % (
+    # What its text gives the card itself on the boards of these rows:
+    # power and toughness for each creature of the other player's, and a
+    # keyword as long as it has one it prints.
+    each = re.search(r'^This creature gets \+(\d+)/\+(\d+) for each creature your opponents control\.', text, re.M)
+    with_its_own = [KEYWORDS[m.group(1)] for m in re.finditer(r'^This creature has ([a-z ]+) as long as it has ([a-z ]+)\.', text, re.M)
+                    if m.group(1) in KEYWORDS and KEYWORDS.get(m.group(2)) in keywords]
+    return ('Printed { cost: &[%s], basic: %s, legendary: %s, types: &[%s], subtypes: &[%s], power: %s, toughness: %s, loyalty: %s, keywords: &[%s], '
+            'for_each_opposing_creature: (%s, %s), with_its_own: &[%s] }' % (
         ', '.join(cost), 'true' if 'Basic' in types.split() else 'false', 'true' if 'Legendary' in types.split() else 'false',
         ', '.join(f'CardType::{t}' for t in TYPES if t in types.split()),
         ', '.join(json.dumps(s) for s in subtypes.split()), power, toughness, loyalty,
-        ', '.join(f'Keyword::{k}' for k in keywords))), None
+        ', '.join(f'Keyword::{k}' for k in keywords), each.group(1) if each else 0, each.group(2) if each else 0,
+        ', '.join(f'Keyword::{k}' for k in with_its_own))), None
 
 
 def render():
@@ -420,6 +458,17 @@ def render():
             at_time[1].append(f'    {module}_is_not_cast_in_the_other_players_turn: {call};')
             at_time[2].append(f'    {module}_is_not_cast_in_its_casters_upkeep: {call};')
             continue
+        exiles = exiles_to_cast(card)
+        if exiles:
+            call = lambda how: f'enters_having_exiled((Box::new({path}), {data}, {exiles}, Exiling::{how}))'
+            rows.append(f'    {module}_cast_by_the_first_player_enters_as_printed: {call("TheCards(0)")};')
+            rows.append(f'    {module}_cast_by_the_second_player_enters_as_printed: {call("TheCards(1)")};')
+            rows.append(f'    {module}_is_not_cast_for_one_mana_less: {call("ForOneManaLess")};')
+            rows.append(f'    {module}_is_not_cast_in_the_other_players_turn: {call("InTheOtherPlayersTurn")};')
+            rows.append(f'    {module}_is_not_cast_in_its_casters_upkeep: {call("InItsCastersUpkeep")};')
+            rows.append(f'    {module}_is_not_cast_with_a_creature_card_too_few_to_exile: {call("ACreatureCardTooFew")};')
+            rows.append(f'    {module}_is_not_cast_exiling_a_card_that_is_no_creature_card: {call("ACardThatIsNoCreatureCard")};')
+            continue
         for who, cast in (('first', 'FIRST'), ('second', 'SECOND')):
             rows.append(f'    {module}_cast_by_the_{who}_player_enters_as_printed: enters_as_printed((Box::new({path}), {data}, {cast}));')
         rows.append(f'    {module}_is_not_cast_for_one_mana_less: is_not_cast_for_one_mana_less((Box::new({path}), {data}));')
@@ -463,6 +512,8 @@ def first_rows():
         module = next((m for m in modules if name.startswith(m + '_')), None)
         if module is None:
             sys.exit(f'{name}: a row of through_the_stack.rs that is of no card of the pool')
+        if module in WITH_A_FAMILY_OF_ITS_OWN:
+            continue
         if not NOT_A_CAST.search(name):
             (flashed if 'flashed_back' in name else first).setdefault(module, (name, call))
     for module in flashed:

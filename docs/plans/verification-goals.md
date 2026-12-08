@@ -245,6 +245,56 @@ results of the harnesses that name the card so, and no others; a row
 or a function added to the proofs, or a comment changed, none. The
 1,990 have no fingerprint and are all to be run again.
 
+### The rows are tests of the shipped build too
+
+A row of `proofs::through_the_stack` leaves nothing to the solver: its
+board, its cast and every answer are written out, and it is one game.
+So each is compiled as a test as well (`cfg(any(kani, test))`), and
+`cargo test` plays all of them on the engine as it is built for a game:
+1,570 rows in under a second (2026-12-08). A test is not the proof. Kani
+follows the row through the proofs' build and holds every step to no
+panic, no overflow and no read out of bounds; the test plays it once on
+the shipped build, which no proof can build, with the maps and the
+formatting the proofs' build has others for
+(`scripts/kani/differences.tsv`). What the tests are for:
+
+- a row is right before a machine is paid to prove it. The first run
+  had 66 of 1,554 rows fail, every one a row that had been written and
+  not yet run to a result;
+- a row that passes on both builds says the two builds play that game
+  alike;
+- a change to the engine is held to every row in seconds, which is what
+  mutating the engine's code against the rows needs (goal 3).
+
+What the 66 were, and what was done:
+
+- 36 rows of Auras and Curses: an Aura that had resolved was not marked
+  as having come under its controller's control this turn, where every
+  other permanent is. The engine cleared the mark for Auras, for Curses,
+  for a Curse that Bitterheart Witch puts onto the battlefield and for
+  a land played. Nothing of the pool reads it off any of them (only a
+  creature is held back by it, CR 302.6), and a land that became a
+  creature the turn it was played would have attacked. The engine no
+  longer clears it.
+- 12 rows of mana abilities: the board gave the player nothing to do
+  with the mana, and the game loop does not ask a player with nothing
+  but mana to make. The board has an instant in their hand now.
+- 8 rows of the four cards cast by exiling creature cards from a
+  graveyard: their rows of a mana short and of another time were refused
+  for want of the cards to exile, not for the reason they named. They
+  have a family of their own, which pays the cost and has rows of the
+  cost not paid.
+- 6 rows of Grave Bramble, Manor Gargoyle and Scourge of Geier Reach:
+  the rows did not read "Defender, protection from Zombies" as a line
+  with defender on it, "has indestructible as long as it has defender",
+  or "+1/+1 for each creature your opponents control".
+- 2 rows of Evil Twin, which is no 0/0 once it has entered: it has a
+  family by hand, of what it copies and of the ability it has as a copy.
+- a row of Prey Upon cast with the wrong creature named first, which
+  expected the cast to stand: the engine undoes it (CR 601.2), and the
+  row says so now.
+- a row of the turn's end, wrong since the boards were made of cards.
+
 ## The goals
 
 **0. A scoreboard.** `scripts/verification-scoreboard.py` writes
