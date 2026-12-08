@@ -4109,6 +4109,7 @@ through_the_stack! {
 
 mod abilities;
 mod combat;
+mod counts;
 mod dies;
 mod enters;
 mod oracle;
