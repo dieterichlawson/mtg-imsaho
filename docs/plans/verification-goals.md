@@ -220,6 +220,40 @@ left as it was or of a shield used, and Doom Blade at a regenerating
 creature the reverse. An unreached assertion that is the case's own
 would be a proof of nothing, and is now visible as one.
 
+A sizing run on 2026-12-08 (run 48031035481, at cb50f459) put 56 rows
+through the stack on one rented machine (Spot r7a.8xlarge, 32 cores and
+246 GB), ten at once, a solver given 22 GB and 3,000 s a run. The
+script stopped it at 320 minutes with its results kept and gave the
+machine back; a sweep after it found none left. 53 of the 56 had a
+result: 31 SUCCESSFUL (389 s to 8,542 s, the median 1,451 s), 9 over
+the 22 GB, 9 out of time, and 4 FAILED. The 4 are rows of Auras
+entering attached (Dead Weight, Holy Strength, Spectral Flight, Bonds
+of Faith), failed on the comparison of the whole game at a commit
+before the engine stopped clearing an Aura's mark of having come this
+turn (below): Kani and the tests found the same thing, and as tests the
+four pass on the code as it stands.
+
+The 53 took 36.9 hours of solver between them, 0.70 of an hour a row
+whatever came of it. At that rate the 2,125 rows there are on
+2026-12-08 are about 1,480 hours of one share: 148 hours of that
+machine with ten at once, about $185 at the $1.25 an hour the runs are
+held under, with a row in three left without a result at that memory
+and time. That is past the $100 a month the runs may spend without
+asking, so no full run of the rows has been dispatched, and the
+scoreboard counts none of them proved.
+
+What such a run would add to the tests is narrower than its price. A
+row leaves nothing to the solver, so Kani follows the one game the test
+plays, and a test already stops at a failed assertion, a panic, an
+overflow and an index out of bounds on it. What Kani's result has that
+the test's has not is that the same game was played on the proofs'
+build too, with the stand-ins that build has. Whether a row's test on
+the shipped build, recorded with the fingerprint a Kani result is
+recorded with, is to count as the row's run, and Kani kept for the
+proofs that do leave something to the solver, changes what "proved"
+means on the scoreboard. It is asked of the goals' owner and not
+decided here; until it is, the scoreboard counts Kani's results alone.
+
 ### What a recorded result is a result of
 
 A proof is of the code it ran on, and the code goes on being written:
@@ -294,6 +328,39 @@ What the 66 were, and what was done:
   expected the cast to stand: the engine undoes it (CR 601.2), and the
   row says so now.
 - a row of the turn's end, wrong since the boards were made of cards.
+
+### What the rows written since have found
+
+Each family of rows is run as tests before it is kept, and then with
+some of its expectations changed, to see the rows that should fail do
+and no others. Two families failed as written on the engine, and one
+rule the rows lean on is not the rule as it now stands:
+
+- A token that died left its id in its owner's graveyard order after
+  it had ceased to exist (CR 111.7): found by the rows of "when a
+  creature dies", fixed in 9e1299b9, with an invariant that every id
+  in a graveyard's order is a card in that graveyard.
+- A token put onto the battlefield attacking (Geist of Saint Traft's
+  Angel, Kessig Cagebreakers' Wolves) was marked as not having come
+  under its controller's control this turn. It is attacking without
+  having been declared (508.4c) and is still held from a `{T}` cost
+  (302.6, 602.5a): a Wolf untapped again and handed a Blazing Torch
+  could have thrown it the turn it was made. Found by the rows of
+  those two cards, fixed in d7fac085.
+- Open: the engine asks the attacking player, as blockers are
+  declared, for the order damage is assigned among two or more
+  creatures blocking one attacker, and has each assigned lethal damage
+  before the next is assigned any. The Comprehensive Rules effective
+  2026-11-06 list "Damage Assignment Order" as obsolete: the
+  attacker's controller divides the damage among the blockers as they
+  choose as it is dealt (510.1c), and 509.2 is the active player's
+  priority. So a 4/4 blocked by two 3/3s may assign 2 and 2 by the
+  rules and not by the engine, and the choice is made before the
+  players may respond where the rules make it after. The rows of two
+  blockers (`a_double_block`, Terror of Kruin Pass) hold the engine to
+  what it does, not to 510.1c. Changing it changes a question every
+  seat is asked (the terminal, the LLM prompt and schema, the random
+  seat, the page), and is not done yet.
 
 ## The goals
 
