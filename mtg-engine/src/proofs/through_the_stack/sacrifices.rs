@@ -8,9 +8,9 @@
 //! `scripts/kani/claims.tsv` has each row against the lines it is of.
 
 use super::abilities::{has_priority_in_a_main_phase_of, is_activated, is_aimed_only_at, is_not_activated, the_ability, the_top_resolves, Refused};
-use super::abilities::{abilities_offered, comes_to_have_priority};
+use super::abilities::{abilities_offered, comes_to_have_priority, mana_of_no_colour};
 use super::combat::a_creature_of;
-use super::dies::is_shuffled;
+use super::dies::{are_new_tokens, is_shuffled};
 use super::enters::A_CREATURE;
 use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
@@ -20,9 +20,10 @@ use crate::cards::isd::{
     brain_weevil::BrainWeevil, full_moons_rise::FullMoonsRise, selfless_cathar::SelflessCathar, silverchase_fox::SilverchaseFox,
     spectral_flight::SpectralFlight, travelers_amulet::TravelersAmulet,
 };
+use crate::cards::isd::{skirsdag_cultist::SkirsdagCultist, stitchers_apprentice::StitchersApprentice};
 use crate::cards::isd::{disciple_of_griselbrand::DiscipleOfGriselbrand, grimgrin_corpse_born::GrimgrinCorpseBorn, smite_the_monstrous::SmiteTheMonstrous};
-use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
-use crate::types::CounterType;
+use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind, StackEntry};
+use crate::types::{Color, CounterType};
 
 /// The player with priority, their pool empty, is offered the `n`th
 /// activated ability the Oracle prints for the card named `name`, an
@@ -919,4 +920,325 @@ through_the_stack! {
     grimgrin_is_paid_for_only_with_another_creature_of_its_controllers: grimgrin((Grim::IsPaidOnlyWithAnotherCreatureOfItsControllers, 0));
     grimgrin_is_not_paid_for_with_no_other_creature: grimgrin((Grim::WithNoOtherCreature, 0));
     grimgrin_destroyed_with_its_ability_on_the_stack_gets_no_counter: grimgrin((Grim::DestroyedInResponse, 0));
+}
+
+/// `expected` after 2 damage is dealt to `at`: a player has lost 2 life
+/// (CR 120.3a); a planeswalker has two loyalty counters fewer (120.3c);
+/// a creature of toughness greater than 2 has 2 damage marked on it
+/// (120.3e), and one of toughness 2 or less has been destroyed for it
+/// and is in its owner's graveyard by the time anyone has priority
+/// (704.5g).
+fn is_dealt_two(expected: &mut Everything, at: &Target) {
+    match at {
+        Target::Player(player) => expected.players[usize::from(player.0)].life -= 2,
+        Target::Object(id) => {
+            let seen = *expected.of(*id);
+            match seen.toughness_now {
+                None => expected.of(*id).counters -= 2,
+                Some(toughness) if toughness <= 2 => {
+                    expected.is_buried(*id, seen.owner.0);
+                    expected.a_creature_died = true;
+                }
+                Some(_) => expected.of(*id).damage += 2,
+            }
+        }
+        Target::Illegal => panic!("a target"),
+    }
+}
+
+/// The engine offers the player with priority the ability of `source`
+/// once at each of `targets` for each creature of `paid` sacrificed, and
+/// in no other way.
+fn is_offered_at_each_for_each(state: &GameState, registry: &CardRegistry, source: ObjectId, targets: &[Target], paid: &[ObjectId]) {
+    assert!(targets.len() <= 8 && paid.len() <= 2);
+    let legal = crate::engine::legal_actions(state, registry);
+    let mut times = [[0u8; 2]; 8];
+    for action in &legal.actions {
+        if let Action::ActivateAbility { object_id, targets: at, sacrifice, .. } = action {
+            if *object_id == source {
+                assert!(at.len() == 1);
+                let t = targets.iter().position(|target| *target == at[0]).expect("at one of them");
+                let p = paid.iter().position(|id| Some(*id) == *sacrifice).expect("for one of them");
+                times[t][p] += 1;
+            }
+        }
+    }
+    std::mem::forget(legal);
+    for row in times.iter().take(targets.len()) {
+        for n in row.iter().take(paid.len()) {
+            assert!(*n == 1);
+        }
+    }
+}
+
+/// As [`is_not_activated`], of an ability the creature `paid` is
+/// sacrificed for: offered at `target` with `paid` for its printed cost,
+/// it is not offered at all for the reason `why` gives, and answered
+/// with it all the same the engine plays nothing.
+fn is_not_paid_for(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), (target, paid): (Target, ObjectId), why: Refused) {
+    let you = state.priority_player.expect("someone has priority");
+    let cost = oracle::ability_cost(name, n);
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    mana_for_symbols(state, you, cost);
+    let ability = the_ability_paid_with(state, registry, source, Some(&target), Some(paid)).expect("the engine offers the ability");
+    match why {
+        Refused::ForOneManaLess => {
+            state.players[usize::from(you.0)].mana_pool.empty();
+            mana_for_one_less(state, you, cost);
+        }
+        Refused::ForManaOfNoColour => {
+            state.players[usize::from(you.0)].mana_pool.empty();
+            mana_of_no_colour(state, you, cost);
+        }
+        Refused::Tapped => {
+            state.get_object_mut(source).expect("an object").tapped = true;
+        }
+        Refused::TheTurnItArrives => {
+            state.get_object_mut(source).expect("an object").summoning_sick = true;
+        }
+    }
+    assert!(abilities_offered(state, registry, source) == 0);
+    is_refused(state, registry, &ability);
+    std::mem::forget((ability, target));
+}
+
+/// How a row of [`skirsdag_cultist`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Cultist {
+    AtTheOtherPlayer,
+    AtItsController,
+    /// At the other player's 2/6.
+    AtAStoutCreature,
+    /// At the other player's 2/2.
+    AtASmallCreature,
+    AtAPlaneswalker,
+    /// At the other player, the Cultist itself sacrificed for it.
+    SacrificingItself,
+    /// At the creature that is sacrificed for it.
+    AtTheCreatureSacrificed,
+    InTheOtherPlayersTurn,
+    IsOfferedAtEachTargetForEachCreature,
+    NotForOneManaLess,
+    NotForManaOfNoColour,
+    NotTapped,
+    NotTheTurnItArrives,
+}
+
+/// Skirsdag Cultist, "{R}, {T}, Sacrifice a creature: This creature
+/// deals 2 damage to any target.", on the battlefield under the player
+/// `whose` names with a 2/2 creature of theirs; the other player has a
+/// 2/2, a 2/6, a planeswalker with three loyalty counters and an
+/// artifact.
+///
+/// Its controller has priority with {R} in their pool. The engine offers
+/// them the ability once at each player, each creature and the
+/// planeswalker (CR 115.4) for each of the two creatures they control,
+/// the Cultist among them, and in no other way: answered with it at the
+/// artifact, or with the other player's creature, the artifact or
+/// nothing sacrificed, it plays nothing (701.21a). Played, the Cultist
+/// is tapped, the creature is in its owner's graveyard and the ability
+/// on the stack with that target ([`is_paid_with`]); resolved, 2 damage
+/// has been dealt to the target ([`is_dealt_two`]) and nothing else of
+/// the game has changed. Sacrificed for its own ability, the Cultist
+/// deals the damage all the same, as it last existed (608.2h, 113.7a).
+/// Aimed at the creature that is then sacrificed for it, the ability
+/// does not resolve, its target gone (608.2b), and nothing else changes.
+///
+/// It is not offered, and played all the same nothing changes, for no
+/// mana, for one mana that is not red, with the Cultist tapped, or the
+/// turn the Cultist came under its controller's control (602.5a).
+fn skirsdag_cultist((how, whose): (Cultist, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(SkirsdagCultist));
+    let you = PlayerId(whose);
+    let other = 1 - whose;
+    let its = ("Skirsdag Cultist", 0);
+    let cultist = on_the_battlefield(&mut state, &registry, card, whose);
+    let mine = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let small = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    let stout = a_permanent(&mut state, &mut registry, Permanent::Stout, (other, other));
+    let walker = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (other, other));
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (other, other));
+    has_what_is_printed(&state, &registry, cultist, oracle::printed("Skirsdag Cultist"));
+    let turn = if how == Cultist::InTheOtherPlayersTurn { other } else { whose };
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+    let at_them = Target::Player(PlayerId(other));
+    match how {
+        Cultist::IsOfferedAtEachTargetForEachCreature => {
+            mana_for_symbols(&mut state, you, oracle::ability_cost(its.0, its.1));
+            let targets = [
+                Target::Player(PlayerId(0)), Target::Player(PlayerId(1)),
+                Target::Object(cultist), Target::Object(mine), Target::Object(small), Target::Object(stout), Target::Object(walker),
+            ];
+            is_offered_at_each_for_each(&state, &registry, cultist, &targets, &[cultist, mine]);
+            let offered = the_ability_paid_with(&state, &registry, cultist, Some(&at_them), Some(mine)).expect("the engine offers the ability");
+            for paid in [Some(small), Some(artifact), None] {
+                let forged = paid_with(&offered, paid);
+                is_refused(&mut state, &registry, &forged);
+                std::mem::forget(forged);
+            }
+            let mut forged = offered.clone();
+            if let Action::ActivateAbility { targets, .. } = &mut forged {
+                targets[0] = Target::Object(artifact);
+            }
+            is_refused(&mut state, &registry, &forged);
+            std::mem::forget((forged, offered, targets));
+        }
+        Cultist::NotForOneManaLess => is_not_paid_for(&mut state, &registry, cultist, its, (at_them, mine), Refused::ForOneManaLess),
+        Cultist::NotForManaOfNoColour => is_not_paid_for(&mut state, &registry, cultist, its, (at_them, mine), Refused::ForManaOfNoColour),
+        Cultist::NotTapped => is_not_paid_for(&mut state, &registry, cultist, its, (at_them, mine), Refused::Tapped),
+        Cultist::NotTheTurnItArrives => is_not_paid_for(&mut state, &registry, cultist, its, (at_them, mine), Refused::TheTurnItArrives),
+        _ => {
+            let (target, paid) = match how {
+                Cultist::AtItsController => (Target::Player(you), mine),
+                Cultist::AtAStoutCreature => (Target::Object(stout), mine),
+                Cultist::AtASmallCreature => (Target::Object(small), mine),
+                Cultist::AtAPlaneswalker => (Target::Object(walker), mine),
+                Cultist::SacrificingItself => (at_them, cultist),
+                Cultist::AtTheCreatureSacrificed => (Target::Object(mine), mine),
+                _ => (at_them, mine),
+            };
+            let mut expected = everything(&state, &registry);
+            expected.of(cultist).tapped = true;
+            is_paid_with(&mut state, &registry, &mut expected, cultist, its, Some(target.clone()), paid);
+            the_top_resolves(&mut state, &registry, &mut expected);
+            if how != Cultist::AtTheCreatureSacrificed {
+                is_dealt_two(&mut expected, &target);
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+            std::mem::forget(target);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    skirsdag_cultist_deals_two_damage_to_the_other_player_for_a_creature_sacrificed: skirsdag_cultist((Cultist::AtTheOtherPlayer, 0));
+    skirsdag_cultist_of_the_second_player_deals_two_damage_to_the_first_for_a_creature_sacrificed: skirsdag_cultist((Cultist::AtTheOtherPlayer, 1));
+    skirsdag_cultist_deals_two_damage_to_its_controller: skirsdag_cultist((Cultist::AtItsController, 0));
+    skirsdag_cultist_deals_two_damage_to_a_creature_that_survives_it: skirsdag_cultist((Cultist::AtAStoutCreature, 0));
+    skirsdag_cultist_deals_two_damage_to_a_creature_that_dies_of_it: skirsdag_cultist((Cultist::AtASmallCreature, 0));
+    skirsdag_cultist_deals_two_damage_to_a_planeswalker: skirsdag_cultist((Cultist::AtAPlaneswalker, 0));
+    skirsdag_cultist_sacrificed_for_its_own_ability_deals_the_damage_all_the_same: skirsdag_cultist((Cultist::SacrificingItself, 0));
+    skirsdag_cultist_aimed_at_the_creature_sacrificed_for_it_deals_no_damage: skirsdag_cultist((Cultist::AtTheCreatureSacrificed, 0));
+    skirsdag_cultist_deals_two_damage_in_the_other_players_turn: skirsdag_cultist((Cultist::InTheOtherPlayersTurn, 0));
+    skirsdag_cultist_is_offered_at_each_target_for_each_creature_of_its_controllers: skirsdag_cultist((Cultist::IsOfferedAtEachTargetForEachCreature, 0));
+    skirsdag_cultist_deals_no_damage_for_no_mana: skirsdag_cultist((Cultist::NotForOneManaLess, 0));
+    skirsdag_cultist_deals_no_damage_for_mana_that_is_not_red: skirsdag_cultist((Cultist::NotForManaOfNoColour, 0));
+    skirsdag_cultist_deals_no_damage_tapped: skirsdag_cultist((Cultist::NotTapped, 0));
+    skirsdag_cultist_deals_no_damage_the_turn_it_arrives: skirsdag_cultist((Cultist::NotTheTurnItArrives, 0));
+}
+
+/// How a row of [`stitchers_apprentice`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Apprentice {
+    SacrificesTheToken,
+    SacrificesItself,
+    SacrificesAnotherCreature,
+    /// The token, in the other player's main phase.
+    InTheOtherPlayersTurn,
+    NotForOneManaLess,
+    NotForManaOfNoColour,
+    NotTapped,
+    NotTheTurnItArrives,
+}
+
+/// Stitcher's Apprentice, "{1}{U}, {T}: Create a 2/2 blue Homunculus
+/// creature token, then sacrifice a creature.", on the battlefield under
+/// the player `whose` names with a 2/2 creature of theirs, and a 2/2 of
+/// the other player's.
+///
+/// Its controller has priority with {1}{U} in their pool and is offered
+/// the ability with nothing to sacrifice for it; played, the Apprentice
+/// is tapped and the ability on the stack ([`is_activated`]). As it
+/// resolves there is one new permanent, a 2/2 blue Homunculus creature
+/// token under its controller's control (CR 111.1), and with the stack
+/// empty and no one given priority the engine asks them which creature
+/// to sacrifice (ruling of 2018-12-07: "Nothing can happen between the
+/// two"), offering the Apprentice, the other creature of theirs and the
+/// token, and not the other player's creature. The one they name is
+/// sacrificed (ruling of 2018-12-07: "could be the Homunculus you've
+/// just created. It could also be Stitcher's Apprentice itself."): a
+/// card is in its owner's graveyard (701.21a), and the token is gone
+/// from the game by the time anyone has priority (704.5d). Nothing else
+/// has changed.
+///
+/// It is not offered, and played all the same nothing changes, for one
+/// mana less, for two mana neither of them blue, with the Apprentice
+/// tapped, or the turn it came under its controller's control (602.5a).
+fn stitchers_apprentice((how, whose): (Apprentice, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(StitchersApprentice));
+    let you = PlayerId(whose);
+    let its = ("Stitcher's Apprentice", 0);
+    let apprentice = on_the_battlefield(&mut state, &registry, card, whose);
+    let mine = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let last = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    has_what_is_printed(&state, &registry, apprentice, oracle::printed("Stitcher's Apprentice"));
+    let turn = if how == Apprentice::InTheOtherPlayersTurn { 1 - whose } else { whose };
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+    let why = match how {
+        Apprentice::NotForOneManaLess => Some(Refused::ForOneManaLess),
+        Apprentice::NotForManaOfNoColour => Some(Refused::ForManaOfNoColour),
+        Apprentice::NotTapped => Some(Refused::Tapped),
+        Apprentice::NotTheTurnItArrives => Some(Refused::TheTurnItArrives),
+        _ => None,
+    };
+    if let Some(why) = why {
+        is_not_activated(&mut state, &registry, apprentice, its, None, why);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let mut expected = everything(&state, &registry);
+
+    mana_for_symbols(&mut state, you, oracle::ability_cost(its.0, its.1));
+    let ability = the_ability(&state, &registry, apprentice, None).expect("the engine offers the ability");
+    assert!(matches!(&ability, Action::ActivateAbility { sacrifice: None, .. }));
+    expected.of(apprentice).tapped = true;
+    is_activated(&mut state, &registry, &mut expected, apprentice, &ability);
+    std::mem::forget(ability);
+    the_top_resolves(&mut state, &registry, &mut expected);
+
+    are_new_tokens(&state, &registry, &mut expected, (last, 1, whose), (2, 2), Color::Blue, "Homunculus", &[]);
+    let token = ObjectId(last.0 + 1);
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::SacrificeCreature { .. }, .. } }) => {
+            assert!(*player == you && *source == apprentice && !*optional);
+            assert!(options.len() == 3);
+            for id in [apprentice, mine, token] {
+                assert!(options.contains(&Target::Object(id)));
+            }
+        }
+        _ => panic!("the engine asks which creature"),
+    }
+    expected.asked = true;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    expected.asked = false;
+    let gone = match how {
+        Apprentice::SacrificesItself => apprentice,
+        Apprentice::SacrificesAnotherCreature => mine,
+        _ => token,
+    };
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(gone))) };
+    play(&mut state, &registry, &answer);
+    std::mem::forget(answer);
+    to_the_next_decision(&mut state, &registry);
+    if gone == token {
+        expected.objects[usize::try_from(token.0).expect("a small id")] = None;
+    } else {
+        expected.is_buried(gone, whose);
+    }
+    expected.a_creature_died = true;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    stitchers_apprentice_makes_a_homunculus_and_its_controller_sacrifices_it: stitchers_apprentice((Apprentice::SacrificesTheToken, 0));
+    stitchers_apprentice_of_the_second_player_makes_a_homunculus_and_they_sacrifice_it: stitchers_apprentice((Apprentice::SacrificesTheToken, 1));
+    stitchers_apprentice_makes_a_homunculus_and_is_sacrificed_itself: stitchers_apprentice((Apprentice::SacrificesItself, 0));
+    stitchers_apprentice_makes_a_homunculus_and_its_controller_sacrifices_another_creature: stitchers_apprentice((Apprentice::SacrificesAnotherCreature, 0));
+    stitchers_apprentice_makes_a_homunculus_in_the_other_players_turn: stitchers_apprentice((Apprentice::InTheOtherPlayersTurn, 0));
+    stitchers_apprentice_makes_nothing_for_one_mana_less: stitchers_apprentice((Apprentice::NotForOneManaLess, 0));
+    stitchers_apprentice_makes_nothing_for_mana_that_is_not_blue: stitchers_apprentice((Apprentice::NotForManaOfNoColour, 0));
+    stitchers_apprentice_makes_nothing_tapped: stitchers_apprentice((Apprentice::NotTapped, 0));
+    stitchers_apprentice_makes_nothing_the_turn_it_arrives: stitchers_apprentice((Apprentice::NotTheTurnItArrives, 0));
 }

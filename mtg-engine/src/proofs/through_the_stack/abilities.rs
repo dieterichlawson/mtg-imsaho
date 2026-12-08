@@ -64,7 +64,7 @@ fn mana_in(symbols: &[ManaSymbol]) -> u32 {
 
 /// As much mana as a cost of these symbols asks for, none of it of any
 /// colour, in `player`'s pool.
-fn mana_of_no_colour(state: &mut GameState, player: PlayerId, symbols: &[ManaSymbol]) {
+pub(super) fn mana_of_no_colour(state: &mut GameState, player: PlayerId, symbols: &[ManaSymbol]) {
     state.players[usize::from(player.0)].mana_pool.add(ManaType::Colorless, mana_in(symbols));
 }
 
