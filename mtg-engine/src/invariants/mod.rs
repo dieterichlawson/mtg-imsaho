@@ -123,6 +123,32 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
         }
     }
 
+    // A graveyard's order lists cards that are in that graveyard, each once
+    // (CR 404.2 — the pile has an order, and a place in it is a card's). One
+    // direction only: a card put into a graveyard takes its place in the
+    // order as it arrives (`move_object`), but a position that begins with a
+    // card already there need not list it, and `objects_in_zone` puts such
+    // cards after the listed ones.
+    for p in &state.players {
+        let mut seen = std::collections::HashSet::new();
+        for &id in &p.graveyard_order {
+            if !seen.insert(id) {
+                v.push(format!("p{}: {} listed twice in graveyard_order", p.id.0, id.0));
+            }
+            match state.get_object(id) {
+                None => v.push(format!("p{}: graveyard_order lists missing object {}", p.id.0, id.0)),
+                Some(o) => {
+                    if o.zone != Zone::Graveyard {
+                        v.push(format!("p{}: graveyard_order lists {} but its zone is {:?}", p.id.0, id.0, o.zone));
+                    }
+                    if o.owner != p.id {
+                        v.push(format!("p{}: graveyard_order lists {} owned by p{}", p.id.0, id.0, o.owner.0));
+                    }
+                }
+            }
+        }
+    }
+
     // Nothing is attached to a permanent and to a player at once.
     for obj in state.objects_in_id_order() {
         if obj.attached_to.is_some() && obj.attached_to_player.is_some() {

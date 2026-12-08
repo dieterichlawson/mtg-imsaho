@@ -1441,15 +1441,21 @@ impl GameState {
     /// (CR 111.7: a token outside the battlefield; CR 707.10: a copy of a
     /// spell that left the stack).
     ///
-    /// Dropping it from `self.objects` is most of it, because every zone but
-    /// one is derived from that map and so empties itself. The exception is a
-    /// library, whose order is a list of object ids kept alongside; an id left
-    /// there is a card that can be drawn and isn't — the draw comes up empty,
-    /// the hand doesn't grow, and a player who should have decked out doesn't.
+    /// Dropping it from `self.objects` is most of it, because a zone's
+    /// members are derived from that map and so the zone empties itself. The
+    /// exceptions are the two zones whose order is a list of object ids kept
+    /// alongside. An id left in a library's is a card that can be drawn and
+    /// isn't — the draw comes up empty, the hand doesn't grow, and a player
+    /// who should have decked out doesn't. An id left in a graveyard's
+    /// (CR 404.2) is a place in the pile held by nothing: every creature
+    /// token that died left one there for the rest of the game, which no
+    /// listing of the graveyard showed (`objects_in_zone` passes over an id
+    /// with no object) and which the pile itself, read as it stands, did.
     pub fn cease_to_exist(&mut self, id: ObjectId) {
         self.objects.remove(&id);
         for player in &mut self.players {
             player.library_order.retain(|&other| other != id);
+            player.graveyard_order.retain(|&other| other != id);
         }
     }
 
