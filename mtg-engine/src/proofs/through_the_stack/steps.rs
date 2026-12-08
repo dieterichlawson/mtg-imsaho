@@ -1,16 +1,18 @@
 //! What a card's text has happen at a step of the turn, by hand: "doesn't
-//! untap during your untap step" and "At the beginning of your upkeep,
-//! ...". No row here puts a trigger on the stack or takes a turn's step
-//! itself: each begins in the step before, each player passes, and the
-//! engine's own loop ends that step and begins the next
-//! (`to_the_next_decision`), finds what triggers there and asks what it
-//! asks. `scripts/kani/claims.tsv` has each row against the lines it is
-//! of.
+//! untap during your untap step", "At the beginning of your upkeep, ..."
+//! and "At the beginning of your end step, ...". No row here puts a
+//! trigger on the stack or takes a turn's step itself: each begins in the
+//! step before, each player passes, and the engine's own loop ends that
+//! step and begins the next (`to_the_next_decision`), finds what
+//! triggers there and asks what it asks. `scripts/kani/claims.tsv` has
+//! each row against the lines it is of.
 
-use super::enters::{a_basic_land, in_the_graveyard, is_cast_at_and_resolves, its_trigger_is_aimed, its_trigger_is_on_the_stack, its_trigger_resolves};
+use super::enters::{a_basic_land, a_creature_dies, in_the_graveyard, is_cast_at_and_resolves, its_trigger_is_aimed, its_trigger_is_on_the_stack, its_trigger_resolves};
 use super::enters::{Basic, A_CREATURE, A_ZOMBIE};
+use super::rules::{attacks_with, blocks_with, the_step_ends};
 use super::*;
 use crate::actions::ResolvedChoice;
+use crate::cards::isd::{civilized_scholar::CivilizedScholar, mayor_of_avabruck::MayorOfAvabruck, reaper_from_the_abyss::ReaperFromTheAbyss};
 use crate::cards::isd::{angel_of_flight_alabaster::AngelOfFlightAlabaster, bloodgift_demon::BloodgiftDemon, charmbreaker_devils::CharmbreakerDevils};
 use crate::cards::isd::{claustrophobia::Claustrophobia, cloistered_youth::CloisteredYouth, curse_of_oblivion::CurseOfOblivion};
 use crate::cards::isd::{curse_of_the_bloody_tome::CurseOfTheBloodyTome, curse_of_the_pierced_heart::CurseOfThePiercedHeart};
@@ -971,4 +973,274 @@ through_the_stack! {
     splinterfright_mills_the_one_card_there_is_and_grows_by_one: splinterfright((1, 0, true));
     splinterfright_mills_nothing_from_an_empty_library: splinterfright((0, 0, true));
     splinterfright_does_not_trigger_in_the_other_players_upkeep: splinterfright((3, 0, false));
+}
+
+/// The second main phase of the player `whose` names, the stack empty
+/// and priority theirs, in a game past its first turn.
+fn in_the_second_main_phase_of(state: &mut GameState, whose: u8) {
+    state.is_first_turn = false;
+    state.active_player = PlayerId(whose);
+    state.step = Step::PostcombatMain;
+    state.priority_player = Some(PlayerId(whose));
+}
+
+/// Each player passes in that main phase and it ends; the end step
+/// begins (CR 513.1), and the game comes to the first thing the engine
+/// asks of anyone there. `expected` is changed to that step.
+fn the_end_step_begins(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+    the_step_ends(state, registry, Step::EndStep);
+    to_the_next_decision(state, registry);
+    expected.step = Step::EndStep;
+}
+
+/// Cloistered Youth on the battlefield under the player `whose` names,
+/// with its other face up, Unholy Fiend, "At the beginning of your end
+/// step, you lose 1 life.", or its front face. A second main phase
+/// ends and an end step begins: its controller's, or the other
+/// player's.
+///
+/// With Unholy Fiend up in its controller's end step the ability is on
+/// the stack with no target; each player passes and it resolves: its
+/// controller has a life less (CR 119.3) and the other player as much
+/// as before. In the other player's end step, or with the front face
+/// up, which has no such ability, nothing triggers. The permanent has
+/// the face it had as the Oracle prints it, and nothing else of the
+/// game has changed but the step.
+fn unholy_fiend((whose, on_its_back, in_its_controllers_end_step): (u8, bool, bool)) {
+    let (registry, mut state, card) = board(Box::new(CloisteredYouth));
+    let fiend = on_the_battlefield(&mut state, &registry, card, whose);
+    state.get_object_mut(fiend).expect("just created").is_transformed = on_its_back;
+    in_the_second_main_phase_of(&mut state, if in_its_controllers_end_step { whose } else { 1 - whose });
+    let mut expected = everything(&state, &registry);
+
+    the_end_step_begins(&mut state, &registry, &mut expected);
+
+    if on_its_back && in_its_controllers_end_step {
+        its_trigger_waits(&state, &registry, fiend, &mut expected);
+        its_trigger_resolves(&mut state, &registry, fiend, None);
+        expected.players[usize::from(whose)].life -= 1;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    has_what_is_printed(&state, &registry, fiend, oracle::printed(if on_its_back { "Unholy Fiend" } else { "Cloistered Youth" }));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    unholy_fiend_takes_a_life_from_the_first_player_in_their_end_step: unholy_fiend((0, true, true));
+    unholy_fiend_takes_a_life_from_the_second_player_in_their_end_step: unholy_fiend((1, true, true));
+    unholy_fiend_does_not_trigger_in_the_other_players_end_step: unholy_fiend((0, true, false));
+    cloistered_youth_front_face_up_does_not_trigger_in_its_controllers_end_step: unholy_fiend((0, false, true));
+}
+
+/// Mayor of Avabruck on the battlefield under the player `whose` names
+/// with its other face up, Howlpack Alpha, "Each other creature you
+/// control that's a Werewolf or a Wolf gets +1/+1." and "At the
+/// beginning of your end step, create a 2/2 green Wolf creature
+/// token.", or its front face. Beside it they control a 2/2 Werewolf
+/// and a 2/2 creature that is neither a Werewolf nor a Wolf, and the
+/// other player a 2/2 Werewolf. A second main phase ends and an end
+/// step begins: its controller's, or the other player's.
+///
+/// With Howlpack Alpha up, its controller's Werewolf is a 3/3 as the
+/// layers have it (CR 613.4c) and their other creature, the other
+/// player's Werewolf and Howlpack Alpha itself are as printed. In its
+/// controller's end step the ability is on the stack with no target;
+/// each player passes and it resolves: one new permanent, a token, a
+/// green Wolf creature under its controller that is a 2/2 (111.1,
+/// 111.2) and, being a Wolf of theirs, a 3/3 as the layers have it. In
+/// the other player's end step, or with the front face up, nothing
+/// triggers. Nothing else of the game has changed but the step.
+fn howlpack_alpha((whose, on_its_back, in_its_controllers_end_step): (u8, bool, bool)) {
+    let (mut registry, mut state, card) = board(Box::new(MayorOfAvabruck));
+    let alpha = on_the_battlefield(&mut state, &registry, card, whose);
+    state.get_object_mut(alpha).expect("just created").is_transformed = on_its_back;
+    let werewolf = a_permanent(&mut state, &mut registry, Permanent::Werewolf, (whose, whose));
+    let creature = a_permanent(&mut state, &mut registry, Permanent::Creature, (whose, whose));
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Werewolf, (1 - whose, 1 - whose));
+    let objects = state.objects.len();
+    in_the_second_main_phase_of(&mut state, if in_its_controllers_end_step { whose } else { 1 - whose });
+    let mut expected = everything(&state, &registry);
+    let boosted = if on_its_back { Some(3) } else { Some(2) };
+    assert!(expected.of(werewolf).power_now == boosted && expected.of(werewolf).toughness_now == boosted);
+    for id in [creature, theirs] {
+        assert!(expected.of(id).power_now == Some(2) && expected.of(id).toughness_now == Some(2));
+    }
+
+    the_end_step_begins(&mut state, &registry, &mut expected);
+
+    if on_its_back && in_its_controllers_end_step {
+        its_trigger_waits(&state, &registry, alpha, &mut expected);
+        its_trigger_resolves(&mut state, &registry, alpha, None);
+        let token = ObjectId(theirs.0 + 1);
+        expected.is_a_new_token(token, whose, (2, 2));
+        (expected.of(token).power_now, expected.of(token).toughness_now) = (Some(3), Some(3));
+        let t = state.get_object(token).expect("made");
+        assert!(state.objects.len() == objects + 1 && t.is_token && state.is_creature(token, &registry));
+        assert!(t.colors == [Color::Green] && t.subtypes.len() == 1 && t.subtypes[0] == "Wolf");
+        for keyword in Keyword::ALL {
+            assert!(!state.has_keyword(token, keyword, &registry));
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    has_what_is_printed(&state, &registry, alpha, oracle::printed(if on_its_back { "Howlpack Alpha" } else { "Mayor of Avabruck" }));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    howlpack_alpha_makes_a_wolf_in_the_first_players_end_step: howlpack_alpha((0, true, true));
+    howlpack_alpha_makes_a_wolf_in_the_second_players_end_step: howlpack_alpha((1, true, true));
+    howlpack_alpha_does_not_trigger_in_the_other_players_end_step: howlpack_alpha((0, true, false));
+    mayor_of_avabruck_front_face_up_does_not_trigger_in_its_controllers_end_step: howlpack_alpha((0, false, true));
+}
+
+/// What Homicidal Brute has done by the end step.
+#[derive(Clone, Copy, PartialEq)]
+enum Brute {
+    /// Its controller's end step, in a turn it did not attack in.
+    DidNotAttack,
+    /// It attacked the other player this turn and was not blocked.
+    Attacked,
+    /// The other player's end step.
+    NotInItsControllersEndStep,
+    /// The front face, Civilized Scholar, is up.
+    TheFrontFace,
+}
+
+/// Civilized Scholar on the battlefield under the player `whose` names
+/// with its other face up, Homicidal Brute, "At the beginning of your
+/// end step, if this creature didn't attack this turn, tap this
+/// creature, then transform it.", or its front face.
+///
+/// For a turn it did not attack in, a second main phase ends and its
+/// controller's end step begins: the ability is on the stack with no
+/// target; each player passes and it resolves: the permanent is tapped
+/// (CR 701.26a) and has transformed (701.27a), Civilized Scholar as the
+/// Oracle prints it. For a turn it attacked in, the row is the first
+/// player's turn from the beginning of combat: the engine asks for
+/// attackers and is given it, the other player declares no blocker, it
+/// deals its five combat damage to them, and each step is passed
+/// through to the end step, where nothing triggers (603.4) and it is
+/// Homicidal Brute still, tapped from its attack. In the other
+/// player's end step, or with the front face up, nothing triggers
+/// either. Nothing else of the game has changed but the step.
+fn homicidal_brute((how, whose): (Brute, u8)) {
+    let (registry, mut state, card) = board(Box::new(CivilizedScholar));
+    let brute = on_the_battlefield(&mut state, &registry, card, whose);
+    state.get_object_mut(brute).expect("just created").is_transformed = how != Brute::TheFrontFace;
+    let was = oracle::printed(if how == Brute::TheFrontFace { "Civilized Scholar" } else { "Homicidal Brute" });
+    if how == Brute::Attacked {
+        assert!(whose == 0);
+        state.is_first_turn = false;
+        state.active_player = PlayerId(0);
+        state.step = Step::BeginCombat;
+        state.priority_player = Some(PlayerId(0));
+    } else {
+        in_the_second_main_phase_of(&mut state, if how == Brute::NotInItsControllersEndStep { 1 - whose } else { whose });
+    }
+    has_what_is_printed(&state, &registry, brute, was);
+    let mut expected = everything(&state, &registry);
+
+    if how == Brute::Attacked {
+        the_step_ends(&mut state, &registry, Step::DeclareAttackers);
+        attacks_with(&mut state, &registry, &[brute]);
+        the_step_ends(&mut state, &registry, Step::DeclareBlockers);
+        blocks_with(&mut state, &registry, &[]);
+        the_step_ends(&mut state, &registry, Step::CombatDamage);
+        to_the_next_decision(&mut state, &registry);
+        the_step_ends(&mut state, &registry, Step::EndCombat);
+        to_the_next_decision(&mut state, &registry);
+        the_step_ends(&mut state, &registry, Step::PostcombatMain);
+        to_the_next_decision(&mut state, &registry);
+        expected.of(brute).tapped = true;
+        expected.players[1].life -= 5;
+    }
+    the_end_step_begins(&mut state, &registry, &mut expected);
+
+    if how == Brute::DidNotAttack {
+        its_trigger_waits(&state, &registry, brute, &mut expected);
+        its_trigger_resolves(&mut state, &registry, brute, None);
+        let scholar = oracle::printed("Civilized Scholar");
+        has_what_is_printed(&state, &registry, brute, scholar);
+        let seen = expected.of(brute);
+        seen.tapped = true;
+        seen.transformed = false;
+        (seen.power_now, seen.toughness_now) = (scholar.power, scholar.toughness);
+    } else {
+        has_what_is_printed(&state, &registry, brute, was);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    homicidal_brute_of_the_first_player_that_did_not_attack_is_tapped_and_transforms: homicidal_brute((Brute::DidNotAttack, 0));
+    homicidal_brute_of_the_second_player_that_did_not_attack_is_tapped_and_transforms: homicidal_brute((Brute::DidNotAttack, 1));
+    homicidal_brute_that_attacked_does_not_transform: homicidal_brute((Brute::Attacked, 0));
+    homicidal_brute_does_not_trigger_in_the_other_players_end_step: homicidal_brute((Brute::NotInItsControllersEndStep, 0));
+    civilized_scholar_front_face_up_does_not_trigger_in_its_controllers_end_step: homicidal_brute((Brute::TheFrontFace, 0));
+}
+
+/// Reaper from the Abyss, "Morbid — At the beginning of each end step,
+/// if a creature died this turn, destroy target non-Demon creature.",
+/// on the battlefield under the player `whose` names, with `creatures`
+/// 2/2 creatures that are no Demons beside it: the first the other
+/// player's, the second its controller's. In the second main phase of
+/// the player `end_step_of` names a creature of the other player's has
+/// died, the engine's own doing, or none has; the phase ends and the
+/// end step begins.
+///
+/// If no creature died this turn nothing triggers (CR 603.4). If one
+/// did, in either player's end step: with no creature but the Reaper,
+/// a Demon, the ability has no legal target and is not put on the
+/// stack (603.3d); with one, it is on the stack aimed at that creature,
+/// nothing asked; with two, the engine asks its controller which of
+/// the two, the Reaper not among them, and is answered the second.
+/// Each player passes and it resolves: that creature is destroyed, in
+/// its owner's graveyard (701.8a). Nothing else of the game has
+/// changed but the step.
+fn reaper_from_the_abyss((creatures, died, whose, end_step_of): (usize, bool, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(ReaperFromTheAbyss));
+    let reaper = on_the_battlefield(&mut state, &registry, card, whose);
+    let mut there = [reaper; 2];
+    for (i, slot) in there.iter_mut().enumerate().take(creatures) {
+        let controller = if i == 0 { 1 - whose } else { whose };
+        *slot = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
+    }
+    in_the_second_main_phase_of(&mut state, end_step_of);
+    if died {
+        a_creature_dies(&mut state, &mut registry, 1 - whose);
+    }
+    let mut expected = everything(&state, &registry);
+
+    the_end_step_begins(&mut state, &registry, &mut expected);
+
+    if died && creatures > 0 {
+        let target = there[creatures - 1];
+        if creatures > 1 {
+            expected.asked = true;
+            assert!(the_same(&everything(&state, &registry), &expected));
+            expected.asked = false;
+            its_trigger_is_aimed(&mut state, &registry, reaper, &there[..creatures], &[], Target::Object(target));
+        }
+        its_trigger_is_on_the_stack(&state, reaper, Some(Target::Object(target)));
+        expected.stack = 1;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        expected.stack = 0;
+        its_trigger_resolves(&mut state, &registry, reaper, None);
+        let owner = expected.of(target).owner.0;
+        expected.is_buried(target, owner);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    has_what_is_printed(&state, &registry, reaper, oracle::printed("Reaper from the Abyss"));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    reaper_from_the_abyss_after_a_death_destroys_the_one_creature_in_its_controllers_end_step: reaper_from_the_abyss((1, true, 0, 0));
+    reaper_from_the_abyss_after_a_death_destroys_the_one_creature_in_the_other_players_end_step: reaper_from_the_abyss((1, true, 0, 1));
+    reaper_from_the_abyss_of_the_second_player_after_a_death_destroys_the_one_creature: reaper_from_the_abyss((1, true, 1, 1));
+    reaper_from_the_abyss_after_a_death_destroys_the_creature_chosen_of_two: reaper_from_the_abyss((2, true, 0, 0));
+    reaper_from_the_abyss_after_a_death_with_no_other_creature_does_not_trigger: reaper_from_the_abyss((0, true, 0, 0));
+    reaper_from_the_abyss_with_no_death_does_not_trigger: reaper_from_the_abyss((2, false, 0, 0));
+    reaper_from_the_abyss_with_no_death_does_not_trigger_in_the_other_players_end_step: reaper_from_the_abyss((2, false, 0, 1));
 }
