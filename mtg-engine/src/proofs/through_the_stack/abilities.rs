@@ -13,7 +13,7 @@ use super::rules::{is_blocking, the_damage_is_divided, the_step_ends};
 use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
 use crate::cards::doom_blade::DoomBlade;
-use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf};
+use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf, lantern_spirit::LanternSpirit};
 use crate::cards::isd::{manor_skeleton::ManorSkeleton, skeletal_grimace::SkeletalGrimace, ulvenwald_mystics::UlvenwaldMystics, victim_of_night::VictimOfNight};
 use crate::state::StackEntry;
 
@@ -916,4 +916,155 @@ through_the_stack! {
     ulvenwald_primordials_of_the_second_player_regenerated_before_it_transforms_has_the_shield: ulvenwald_primordials_regenerates_before_it_transforms(1);
     skeletal_grimace_has_the_creatures_controller_and_not_its_own_activate_the_ability: skeletal_grimace_on_the_other_players_creature(0);
     skeletal_grimace_of_the_first_player_has_the_second_players_creature_regenerate: skeletal_grimace_on_the_other_players_creature(1);
+}
+
+/// How a row of [`lantern_spirit`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Lantern {
+    /// Its controller activates the ability in their own main phase.
+    Returns,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    NotForNoMana,
+    NotForManaOfNoColour,
+    /// It is the other player's card, under the control of the player
+    /// the row names, in the other player's main phase.
+    OfTheOtherPlayers,
+    /// The other player casts Victim of Night at it, and its controller
+    /// activates the ability with the spell on the stack.
+    InResponseToVictimOfNight,
+    /// Its controller activates the ability twice before either
+    /// resolves.
+    Twice,
+    /// It blocks the other player's 7/7, and its controller activates
+    /// the ability once it blocks.
+    HavingBlocked,
+}
+
+/// Lantern Spirit, "Flying" and "{U}: Return this creature to its
+/// owner's hand.", on the battlefield under the player `whose` names, a
+/// plain creature of each player's beside it, with what the Oracle
+/// prints.
+///
+/// Its controller, with priority in either player's main phase and {U}
+/// in their pool, is offered the ability; played, it is on the stack
+/// with the mana spent ([`is_activated`]); resolved, the card is in its
+/// owner's hand, a new object there (CR 400.7), and nothing else of the
+/// game has changed. With an empty pool, or with one mana of no colour,
+/// it is not offered, and played all the same nothing changes.
+///
+/// Of a Spirit one player owns and the other controls, the ruling of
+/// 2011-09-22, "Only Lantern Spirit's controller may activate its
+/// ability.": its owner, with priority and {U}, is not offered it; its
+/// controller is, and the card goes to its owner's hand, not to theirs.
+///
+/// Activated with Victim of Night on the stack aimed at it, the ability
+/// resolves first; the spell, its one target no longer where it was, is
+/// put into its owner's graveyard having done nothing (608.2b).
+/// Activated twice before either resolves, the first to resolve returns
+/// it and the second does nothing: the card in hand is not the
+/// permanent it was (400.7). And activated once it has blocked a 7/7,
+/// it is dealt no combat damage, and the 7/7, blocked still with
+/// nothing blocking it, deals none (509.1h, 510.1c).
+fn lantern_spirit((how, whose): (Lantern, u8)) {
+    const ITS_ABILITY: (&str, usize) = ("Lantern Spirit", 0);
+    let (mut registry, mut state, card) = board(Box::new(LanternSpirit));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let owner = if how == Lantern::OfTheOtherPlayers { 1 - whose } else { whose };
+    let spirit = on_the_battlefield(&mut state, &registry, card, owner);
+    state.get_object_mut(spirit).expect("just created").controller = you;
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    has_what_is_printed(&state, &registry, spirit, oracle::printed("Lantern Spirit"));
+
+    match how {
+        Lantern::Returns | Lantern::InTheOtherPlayersTurn | Lantern::OfTheOtherPlayers => {
+            let turn = if how == Lantern::Returns { whose } else { 1 - whose };
+            has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(turn), turn);
+            if how == Lantern::OfTheOtherPlayers {
+                mana_for_symbols(&mut state, other, oracle::ability_cost(ITS_ABILITY.0, ITS_ABILITY.1));
+                assert!(the_ability_of(&state, &registry, spirit).is_none());
+            }
+            comes_to_have_priority(&mut state, &registry, you);
+            let mut expected = everything(&state, &registry);
+            is_returned(&mut state, &registry, &mut expected, spirit, ITS_ABILITY);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Lantern::NotForNoMana | Lantern::NotForManaOfNoColour => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let short = if how == Lantern::NotForNoMana { Short::OfOneMana } else { Short::OfItsColour };
+            is_not_activated_short(&mut state, &registry, spirit, ITS_ABILITY, short);
+        }
+        Lantern::InResponseToVictimOfNight => {
+            let a_victim = registry.register(Box::new(VictimOfNight));
+            has_priority_in_a_main_phase_of(&mut state, &registry, other, 1 - whose);
+            let victim = holds(&mut state, &registry, a_victim, other);
+            let mut expected = everything(&state, &registry);
+            casts(&mut state, &registry, victim, vec![Target::Object(spirit)]);
+            expected.of(victim).zone = Zone::Stack;
+            expected.players[usize::from(1 - whose)].mana = 0;
+            expected.stack = 1;
+            assert!(the_same(&everything(&state, &registry), &expected));
+            comes_to_have_priority(&mut state, &registry, you);
+            is_returned(&mut state, &registry, &mut expected, spirit, ITS_ABILITY);
+            assert!(the_same(&everything(&state, &registry), &expected));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            expected.has_resolved(victim, Cast { by: 1 - whose, flashback: false }, other);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Lantern::Twice => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let mut expected = everything(&state, &registry);
+            let first = is_offered_for_its_cost(&mut state, &registry, spirit, ITS_ABILITY);
+            is_activated(&mut state, &registry, &mut expected, spirit, &first);
+            let second = is_offered_for_its_cost(&mut state, &registry, spirit, ITS_ABILITY);
+            is_activated(&mut state, &registry, &mut expected, spirit, &second);
+            the_top_resolves(&mut state, &registry, &mut expected);
+            expected.goes_to(spirit, Zone::Hand);
+            assert!(the_same(&everything(&state, &registry), &expected));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+            std::mem::forget((first, second));
+        }
+        Lantern::HavingBlocked => {
+            let giant = a_creature_of(&mut state, &mut registry, A_GIANT, 1 - whose);
+            at_the_beginning_of_combat_of(&mut state, 1 - whose);
+            let mut expected = everything(&state, &registry);
+            is_declared_an_attacker(&mut state, &registry, &mut expected, giant);
+            are_declared_blockers(&mut state, &registry, &mut expected, &[(spirit, giant)]);
+            comes_to_have_priority(&mut state, &registry, you);
+            is_returned(&mut state, &registry, &mut expected, spirit, ITS_ABILITY);
+            nothing_has_triggered(&state, &registry, &expected);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+/// The controller of `spirit`, who has priority and an empty pool, is
+/// offered its ability for the cost the Oracle prints and plays it;
+/// each player passes and it resolves. `expected` is changed to that:
+/// the card is in its owner's hand.
+fn is_returned(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, spirit: ObjectId, its_ability: (&str, usize)) {
+    let ability = is_offered_for_its_cost(state, registry, spirit, its_ability);
+    is_activated(state, registry, expected, spirit, &ability);
+    the_top_resolves(state, registry, expected);
+    expected.goes_to(spirit, Zone::Hand);
+    std::mem::forget(ability);
+}
+
+through_the_stack! {
+    lantern_spirit_returns_to_its_owners_hand: lantern_spirit((Lantern::Returns, 0));
+    lantern_spirit_of_the_second_player_returns_to_its_owners_hand: lantern_spirit((Lantern::Returns, 1));
+    lantern_spirit_returns_to_its_owners_hand_in_the_other_players_turn: lantern_spirit((Lantern::InTheOtherPlayersTurn, 0));
+    lantern_spirit_does_not_return_for_no_mana: lantern_spirit((Lantern::NotForNoMana, 0));
+    lantern_spirit_does_not_return_for_mana_of_no_colour: lantern_spirit((Lantern::NotForManaOfNoColour, 0));
+    lantern_spirit_is_returned_by_its_controller_to_its_owners_hand: lantern_spirit((Lantern::OfTheOtherPlayers, 0));
+    lantern_spirit_the_second_player_controls_is_returned_to_the_first_players_hand: lantern_spirit((Lantern::OfTheOtherPlayers, 1));
+    lantern_spirit_returned_in_response_leaves_victim_of_night_no_target: lantern_spirit((Lantern::InResponseToVictimOfNight, 0));
+    lantern_spirit_of_the_second_player_returned_in_response_leaves_victim_of_night_no_target: lantern_spirit((Lantern::InResponseToVictimOfNight, 1));
+    lantern_spirit_returned_twice_returns_once: lantern_spirit((Lantern::Twice, 0));
+    lantern_spirit_returned_once_it_has_blocked_is_dealt_no_damage: lantern_spirit((Lantern::HavingBlocked, 0));
+    lantern_spirit_of_the_first_player_returned_once_it_has_blocked_is_dealt_no_damage: lantern_spirit((Lantern::HavingBlocked, 1));
 }
