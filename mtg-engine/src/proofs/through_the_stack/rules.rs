@@ -14,10 +14,10 @@
 //! `first_strike_...`), which is how `scripts/kani-claims.py` knows
 //! whether a keyword's rule is proved: every row of that name is.
 //!
-//! The creatures are the blank card's, with the power, toughness, colour
-//! and card types a row gives them and each keyword given by an effect
-//! until end of turn. That is one of the ways a creature has a keyword,
-//! and the rules ask the same question of every way (`has_keyword`).
+//! The creatures are plain cards (`proofs::cards::Plain`): each prints the
+//! power, toughness, cost, card types and keywords a row gives it and no
+//! text, and is a card of the game as a deck's are, so that one that dies
+//! is in its owner's graveyard the creature card it was.
 //!
 //! And the turn around a combat: its end, the cleanup and untap steps no
 //! player has priority in, the draw, and the hand a player keeps.
@@ -27,7 +27,7 @@
 
 use super::*;
 use crate::actions::ResolvedChoice;
-use crate::state::{AwaitingAction, ResolutionChoiceKind, TemporaryEffect};
+use crate::state::{AwaitingAction, ResolutionChoiceKind};
 
 /// A creature for a row.
 #[derive(Clone, Copy)]
@@ -54,18 +54,31 @@ const fn with(keywords: &'static [Keyword]) -> Fighter {
     Fighter { keywords, ..A_BEAR }
 }
 
-fn a_fighter(state: &mut GameState, blank: CardId, whose: u8, fighter: Fighter) -> ObjectId {
-    let id = state.create_object(blank, PlayerId(whose), Zone::Battlefield, Some(fighter.power), Some(fighter.toughness));
+/// The names a row's creature cards go by: a row has at most three kinds
+/// of creature.
+const NAMES: [&str; 3] = ["Plain Creature", "Another Plain Creature", "A Third Plain Creature"];
+
+/// `fighter` on the battlefield, the player `whose` its owner and
+/// controller: a permanent of a plain card that prints its power, its
+/// toughness, its keywords, the cost its colour comes of ({1}{B} for a
+/// black one and {2} for the rest) and its types. Two fighters that print
+/// alike are two of one card.
+fn a_fighter(state: &mut GameState, registry: &mut CardRegistry, whose: u8, fighter: Fighter) -> ObjectId {
+    let card = Plain {
+        name: "",
+        cost: Some(if fighter.black { ONE_AND_BLACK } else { TWO }),
+        types: if fighter.artifact { &[CardType::Artifact, CardType::Creature] } else { &[CardType::Creature] },
+        subtypes: &[],
+        power: Some(fighter.power),
+        toughness: Some(fighter.toughness),
+        keywords: fighter.keywords,
+        loyalty: None,
+    };
+    let card = card.id_among(registry, &NAMES);
+    let id = state.create_card(card, PlayerId(whose), Zone::Battlefield, registry);
     let o = state.get_object_mut(id).expect("just created");
-    o.card_types = if fighter.artifact { vec![CardType::Artifact, CardType::Creature] } else { vec![CardType::Creature] };
-    if fighter.black {
-        o.colors = vec![Color::Black];
-    }
     o.tapped = fighter.tapped;
     o.summoning_sick = fighter.sick;
-    for &keyword in fighter.keywords {
-        state.until_end_of_turn.push(TemporaryEffect::GrantKeyword { target: id, keyword });
-    }
     id
 }
 
@@ -131,9 +144,9 @@ fn is_blocking(state: &GameState, blocker: ObjectId, attacker: ObjectId) -> bool
 /// no blockers asked for and no damage dealt (508.8). Either way nothing
 /// else of the game has changed.
 fn an_attack((attacker, attacks): (Fighter, bool)) {
-    let (registry, mut state, blank, _) = board(Box::new(crate::proofs::cards::OtherBlank));
-    let creature = a_fighter(&mut state, blank, 0, attacker);
-    let theirs = a_fighter(&mut state, blank, 1, A_BEAR);
+    let (mut registry, mut state) = a_table();
+    let creature = a_fighter(&mut state, &mut registry, 0, attacker);
+    let theirs = a_fighter(&mut state, &mut registry, 1, A_BEAR);
     at_the_beginning_of_combat(&mut state);
     let mut expected = everything(&state, &registry);
 
@@ -164,9 +177,9 @@ fn an_attack((attacker, attacks): (Fighter, bool)) {
 /// nothing of the game has changed but the attacker tapped for its
 /// attack.
 fn a_block((attacker, blocker, blocks): (Fighter, Fighter, bool)) {
-    let (registry, mut state, blank, _) = board(Box::new(crate::proofs::cards::OtherBlank));
-    let attacking = a_fighter(&mut state, blank, 0, attacker);
-    let blocking = a_fighter(&mut state, blank, 1, blocker);
+    let (mut registry, mut state) = a_table();
+    let attacking = a_fighter(&mut state, &mut registry, 0, attacker);
+    let blocking = a_fighter(&mut state, &mut registry, 1, blocker);
     at_the_beginning_of_combat(&mut state);
     let mut expected = everything(&state, &registry);
 
@@ -226,9 +239,9 @@ struct Outcome {
 /// indestructible (702.12b); and damage from a source with lifelink has
 /// its controller gain that much life (702.15b).
 fn a_combat((attacker, blocker, assigns, outcome): (Fighter, Option<Fighter>, Option<usize>, Outcome)) {
-    let (registry, mut state, blank, _) = board(Box::new(crate::proofs::cards::OtherBlank));
-    let attacking = a_fighter(&mut state, blank, 0, attacker);
-    let blocking = blocker.map(|b| a_fighter(&mut state, blank, 1, b));
+    let (mut registry, mut state) = a_table();
+    let attacking = a_fighter(&mut state, &mut registry, 0, attacker);
+    let blocking = blocker.map(|b| a_fighter(&mut state, &mut registry, 1, b));
     at_the_beginning_of_combat(&mut state);
     let mut expected = everything(&state, &registry);
 
@@ -313,9 +326,9 @@ fn the_damage_is_divided(state: &mut GameState, registry: &CardRegistry, attacke
 /// `outcome` says, its `blocker` the fate of the one first in the order
 /// and `second` the other's, and nothing else of it has changed.
 fn a_double_block((attacker, first, more, outcome, second): (Fighter, usize, Option<usize>, Outcome, Fate)) {
-    let (registry, mut state, blank, _) = board(Box::new(crate::proofs::cards::OtherBlank));
-    let attacking = a_fighter(&mut state, blank, 0, attacker);
-    let blockers = [a_fighter(&mut state, blank, 1, A_BEAR), a_fighter(&mut state, blank, 1, A_BEAR)];
+    let (mut registry, mut state) = a_table();
+    let attacking = a_fighter(&mut state, &mut registry, 0, attacker);
+    let blockers = [a_fighter(&mut state, &mut registry, 1, A_BEAR), a_fighter(&mut state, &mut registry, 1, A_BEAR)];
     at_the_beginning_of_combat(&mut state);
     let mut expected = everything(&state, &registry);
 
@@ -374,8 +387,8 @@ fn menace_is_not_blocked_by_one((): ()) {
 /// Blade cast at the other player's is refused and nothing is done, and
 /// Giant Growth cast at its caster's own resolves and gives it +3/+3.
 fn hexproof((yours, card): (bool, Box<dyn CardBehavior>)) {
-    let (registry, mut state, blank, card) = board(card);
-    let creature = a_fighter(&mut state, blank, if yours { 0 } else { 1 }, with(&[Keyword::Hexproof]));
+    let (mut registry, mut state, card) = board(card);
+    let creature = a_fighter(&mut state, &mut registry, if yours { 0 } else { 1 }, with(&[Keyword::Hexproof]));
     let spell = a_spell(&mut state, &registry, card, FIRST);
     if yours {
         let mut expected = everything(&state, &registry);
@@ -462,9 +475,9 @@ through_the_stack! {
 /// tapped: it is not its controller's untap step. Nothing else of the
 /// game has changed.
 fn the_turn_ends((): ()) {
-    let (registry, mut state, blank, _) = board(Box::new(crate::proofs::cards::OtherBlank));
-    let mine = a_fighter(&mut state, blank, 0, Fighter { tapped: true, ..with(&[Keyword::Flying]) });
-    let theirs = a_fighter(&mut state, blank, 1, Fighter { tapped: true, sick: true, ..A_WALL });
+    let (mut registry, mut state) = a_table();
+    let mine = a_fighter(&mut state, &mut registry, 0, Fighter { tapped: true, ..with(&[Keyword::Flying]) });
+    let theirs = a_fighter(&mut state, &mut registry, 1, Fighter { tapped: true, sick: true, ..A_WALL });
     state.get_object_mut(mine).expect("just created").damage_marked = 1;
     state.get_object_mut(theirs).expect("just created").damage_marked = 3;
     state.players[0].mana_pool.add(ManaType::Colorless, 2);
@@ -504,9 +517,9 @@ fn the_turn_ends((): ()) {
 /// left in a pool is lost as the upkeep ends (500.4). Priority is the
 /// active player's, and nothing else of the game has changed.
 fn the_upkeep_ends(first_turn: bool) {
-    let (registry, mut state, blank, _) = board(Box::new(crate::proofs::cards::OtherBlank));
-    a_library(&mut state, blank, 0, 2);
-    a_library(&mut state, blank, 1, 1);
+    let (mut registry, mut state) = a_table();
+    a_library(&mut state, &mut registry, 0, 2);
+    a_library(&mut state, &mut registry, 1, 1);
     state.players[1].mana_pool.add(ManaType::Green, 1);
     state.is_first_turn = first_turn;
     state.active_player = PlayerId(0);
@@ -533,10 +546,10 @@ fn the_upkeep_ends(first_turn: bool) {
 /// graveyard, the seven are still in their hand, and the turn goes on to
 /// the second player's upkeep. Nothing else of the game has changed.
 fn the_hand_is_discarded_to_seven((): ()) {
-    let (registry, mut state, blank, _) = board(Box::new(crate::proofs::cards::OtherBlank));
+    let (mut registry, mut state) = a_table();
     let mut hand = [ObjectId(0); 8];
     for slot in &mut hand {
-        *slot = state.create_object(blank, PlayerId(0), Zone::Hand, None, None);
+        *slot = a_card_of(&mut state, &mut registry, A_CREATURE_CARD, 0, Zone::Hand);
     }
     state.active_player = PlayerId(0);
     state.step = Step::EndStep;

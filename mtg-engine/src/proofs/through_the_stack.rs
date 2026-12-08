@@ -25,6 +25,16 @@
 //! was a failure, and seven rows of a sample of 126 failed on a list of
 //! the engine's own that did.
 //!
+//! The cards of a board are cards: the one a row is of, and plain cards
+//! (`proofs::cards::Plain`) that print a cost, types, a power and
+//! toughness and no text, each made as a game makes a deck's cards
+//! (`GameState::create_card`). Until 2026-12-08 they were objects of a
+//! card printing nothing with their types and power written onto them,
+//! which the engine takes from an object that leaves the battlefield
+//! (CR 400.7): the creature Silent Departure returned came to its owner's
+//! hand a card of no type and no power, and three rows of that sample
+//! failed on it.
+//!
 //! Until 2026-11-28 a harness named its action to the engine without
 //! asking what was on offer: `legal_actions` alone, on a board of three
 //! objects, ran out of memory at 11 GB. It did so in the seeded hashing
@@ -55,6 +65,7 @@
 use crate::actions::{Action, Target};
 use crate::cards::{CardBehavior, CardRegistry};
 use crate::ids::{CardId, ObjectId, PlayerId};
+use crate::proofs::cards::Plain;
 use crate::state::GameState;
 use crate::types::{CardType, ManaSymbol, ManaType, Step, Zone};
 
@@ -224,15 +235,42 @@ fn play_in_the_game_loop(state: &mut GameState, registry: &CardRegistry, action:
     assert!(answered);
 }
 
-/// A registry of the blank card and `card`, and a two-player game: the
-/// blank card's id and `card`'s. As `proofs::cards::board`, with room for
-/// the events of a spell's whole life.
-fn board(card: Box<dyn CardBehavior>) -> (CardRegistry, GameState, CardId, CardId) {
+/// A registry of `card`, and a two-player game: the card's id. Every
+/// other card of the board is a plain card (`proofs::cards::Plain`),
+/// registered as the board is laid: no object of a board here is of a
+/// card that prints nothing, with what it is written onto it by the proof.
+fn board(card: Box<dyn CardBehavior>) -> (CardRegistry, GameState, CardId) {
     let mut registry = CardRegistry::new();
-    let blank = registry.register(Box::new(crate::proofs::cards::Blank));
     let card = registry.register(card);
     THE_CARD.store(card.0, core::sync::atomic::Ordering::Relaxed);
-    (registry, a_game(), blank, card)
+    (registry, a_game(), card)
+}
+
+/// A registry of no card yet and that game, for a row of the rules: no
+/// card is the one a row is of.
+fn a_table() -> (CardRegistry, GameState) {
+    THE_CARD.store(0, core::sync::atomic::Ordering::Relaxed);
+    (CardRegistry::new(), a_game())
+}
+
+const TWO: &[crate::types::ManaSymbol] = &[crate::types::ManaSymbol::Generic(2)];
+const ONE_AND_BLACK: &[crate::types::ManaSymbol] =
+    &[crate::types::ManaSymbol::Generic(1), crate::types::ManaSymbol::Colored(crate::types::Color::Black)];
+
+/// A creature card that prints a 2/2 for {2} and nothing more.
+const A_CREATURE_CARD: Plain = Plain {
+    name: "Plain Creature", cost: Some(TWO), types: &[CardType::Creature], subtypes: &[],
+    power: Some(2), toughness: Some(2), keywords: &[], loyalty: None,
+};
+/// A sorcery card for {2} that prints no text: a card that is no creature
+/// card and no permanent card.
+const A_SORCERY_CARD: Plain = Plain { name: "Plain Sorcery", types: &[CardType::Sorcery], power: None, toughness: None, ..A_CREATURE_CARD };
+
+/// A card of the plain card `card` in `zone`, its owner the player
+/// `whose`, made as a game's cards are (`GameState::create_card`).
+fn a_card_of(state: &mut GameState, registry: &mut CardRegistry, card: Plain, whose: u8, zone: Zone) -> ObjectId {
+    let card = card.id_in(registry);
+    state.create_card(card, PlayerId(whose), zone, registry)
 }
 
 fn a_game() -> GameState {
@@ -401,6 +439,61 @@ fn casts(state: &mut GameState, registry: &CardRegistry, spell: ObjectId, target
     casts_as(state, registry, cast);
 }
 
+/// `spell` cast at `targets` as a seat casts a spell the engine asks the
+/// targets of once the cast is begun: one with two targets, or with "up
+/// to" so many (CR 601.2c). The engine offers such a spell as a cast that
+/// names no target, and then asks for a set of them, once or a slot at a
+/// time. The cast is played as offered, and each question is answered
+/// with the next of `targets` that the question offers, as many as it
+/// takes; every question is the caster's, and takes at least the fewest
+/// it asks for. Then the spell is on the stack with every one of
+/// `targets` named, its cost paid and priority its caster's.
+fn casts_choosing(state: &mut GameState, registry: &CardRegistry, spell: ObjectId, targets: &[Target]) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    let caster = state.priority_player.expect("the caster has priority");
+    let depth = state.stack.len();
+    let cast = the_cast(state, registry, spell, Vec::new());
+    play(state, registry, &cast);
+    let mut named = 0;
+    for _ in 0..3 {
+        let answer = match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTargetSet { options, min, max, .. }, .. }) => {
+                assert!(*player == caster);
+                let mut answer = Vec::with_capacity(targets.len());
+                for target in &targets[named..] {
+                    if answer.len() < *max && options.contains(target) {
+                        answer.push(target.clone());
+                    } else {
+                        break;
+                    }
+                }
+                assert!(answer.len() >= *min);
+                answer
+            }
+            _ => break,
+        };
+        named += answer.len();
+        let reply = Action::ResolveChoice { choice: ResolvedChoice::ChosenTargetSet(answer) };
+        play(state, registry, &reply);
+        std::mem::forget(reply);
+    }
+    assert!(named == targets.len() && state.awaiting_action.is_none());
+    assert!(state.get_object(spell).expect("still an object").zone == Zone::Stack && state.stack.len() == depth + 1);
+    assert!(state.stack[depth].as_spell() == Some(spell));
+    assert!(state.players[usize::from(caster.0)].mana_pool.total() == 0 && state.priority_player == Some(caster));
+    std::mem::forget(cast);
+}
+
+/// [`casts_choosing`], each player's pass in turn, and what is checked
+/// before the next player would receive priority.
+fn cast_choosing_and_resolve(state: &mut GameState, registry: &CardRegistry, spell: ObjectId, targets: &[Target]) {
+    casts_choosing(state, registry, spell, targets);
+    assert!(state.stack.len() == 1);
+    all_pass(state, registry);
+    assert!(state.stack.is_empty());
+}
+
 /// Each player passes in turn, the one with priority first (CR 117.4): the
 /// top of the stack resolves, and what is checked before the next player
 /// would receive priority is checked (117.5). The stack stays as it is
@@ -441,12 +534,12 @@ fn cast_and_resolve_as(state: &mut GameState, registry: &CardRegistry, cast: Act
 /// checked.
 fn draws((card, n, cards, cast): (Box<dyn CardBehavior>, usize, usize, Cast)) {
     let caster = cast.by;
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let mut libraries = [[None; 3]; 2];
     for p in 0..2u8 {
         // The other player's library is one card, to be found untouched.
         for k in 0..(if p == caster { cards } else { 1 }) {
-            let id = state.create_object(blank, PlayerId(p), Zone::Library, None, None);
+            let id = a_card_of(&mut state, &mut registry, A_CREATURE_CARD, p, Zone::Library);
             if p == 0 {
                 state.players[0].library_order.push(id);
             } else {
@@ -828,7 +921,7 @@ through_the_stack! {
 
 use crate::cards::{lava_axe::LavaAxe, lightning_bolt::LightningBolt};
 
-/// What a permanent on a board here is: a permanent of the blank card,
+/// What a permanent on a board here is: a permanent of a plain card,
 /// made each of these.
 #[derive(Clone, Copy, PartialEq)]
 enum Permanent {
@@ -859,45 +952,41 @@ enum Permanent {
 }
 
 impl Permanent {
-    fn is_creature(self) -> bool {
-        !matches!(self, Permanent::Artifact | Permanent::Enchantment | Permanent::Land | Permanent::Planeswalker)
+    /// The card a permanent of this kind is: a plain card that prints it.
+    fn card(self) -> Plain {
+        match self {
+            Permanent::Creature | Permanent::Attacker => A_CREATURE_CARD,
+            Permanent::Black => Plain { name: "Plain Black Creature", cost: Some(ONE_AND_BLACK), ..A_CREATURE_CARD },
+            Permanent::Monstrous => Plain { name: "Plain Monster", power: Some(4), ..A_CREATURE_CARD },
+            Permanent::Stout => Plain { name: "Plain Wall", toughness: Some(6), ..A_CREATURE_CARD },
+            Permanent::Spirit => Plain { name: "Plain Spirit", subtypes: &["Spirit"], ..A_CREATURE_CARD },
+            Permanent::Human => Plain { name: "Plain Human", subtypes: &["Human"], ..A_CREATURE_CARD },
+            Permanent::Vampire => Plain { name: "Plain Vampire", subtypes: &["Vampire"], ..A_CREATURE_CARD },
+            Permanent::Werewolf => Plain { name: "Plain Werewolf", subtypes: &["Werewolf"], ..A_CREATURE_CARD },
+            Permanent::Zombie => Plain { name: "Plain Zombie", subtypes: &["Zombie"], ..A_CREATURE_CARD },
+            Permanent::Artifact => Plain { name: "Plain Artifact", types: &[CardType::Artifact], power: None, toughness: None, ..A_CREATURE_CARD },
+            Permanent::Enchantment => Plain { name: "Plain Enchantment", types: &[CardType::Enchantment], power: None, toughness: None, ..A_CREATURE_CARD },
+            Permanent::Land => Plain { name: "Plain Land", cost: None, types: &[CardType::Land], power: None, toughness: None, ..A_CREATURE_CARD },
+            Permanent::Planeswalker => Plain {
+                name: "Plain Planeswalker", types: &[CardType::Planeswalker], power: None, toughness: None, loyalty: Some(3), ..A_CREATURE_CARD
+            },
+        }
     }
 }
 
-/// A permanent of the blank card on the battlefield, `owner`'s card under
-/// `controller`, `what` it is, untapped and undamaged; a creature is a 2/2
-/// (a 4/2 if `Monstrous`, a 2/6 if `Stout`). An attacker is attacking the
-/// player who does not control it. Nothing about it is left to the
-/// solver: what varies is a harness for each value.
-fn a_permanent(state: &mut GameState, blank: CardId, what: Permanent, (owner, controller): (u8, u8)) -> ObjectId {
-    use crate::types::{Color, CounterType};
-    let (power, toughness) = match what {
-        Permanent::Monstrous => (Some(4), Some(2)),
-        Permanent::Stout => (Some(2), Some(6)),
-        _ if what.is_creature() => (Some(2), Some(2)),
-        _ => (None, None),
-    };
-    let id = state.create_object(blank, PlayerId(owner), Zone::Battlefield, power, toughness);
+/// A permanent on the battlefield, `owner`'s card under `controller`,
+/// untapped and undamaged: a plain card that prints what `what` is, a
+/// creature a 2/2 for {2} (a 4/2 if `Monstrous`, a 2/6 if `Stout`, for
+/// {1}{B} if `Black`), a planeswalker with the three loyalty counters it
+/// prints. An attacker is attacking the player who does not control it.
+/// Nothing about it is left to the solver: what varies is a harness for
+/// each value.
+fn a_permanent(state: &mut GameState, registry: &mut CardRegistry, what: Permanent, (owner, controller): (u8, u8)) -> ObjectId {
+    let id = a_card_of(state, registry, what.card(), owner, Zone::Battlefield);
     let o = state.get_object_mut(id).expect("just created");
-    o.card_types = vec![match what {
-        Permanent::Artifact => CardType::Artifact,
-        Permanent::Enchantment => CardType::Enchantment,
-        Permanent::Land => CardType::Land,
-        Permanent::Planeswalker => CardType::Planeswalker,
-        _ => CardType::Creature,
-    }];
     o.controller = PlayerId(controller);
-    match what {
-        Permanent::Black => o.colors = vec![Color::Black],
-        Permanent::Spirit => o.subtypes = vec!["Spirit".to_string()],
-        Permanent::Human => o.subtypes = vec!["Human".to_string()],
-        Permanent::Vampire => o.subtypes = vec!["Vampire".to_string()],
-        Permanent::Werewolf => o.subtypes = vec!["Werewolf".to_string()],
-        Permanent::Zombie => o.subtypes = vec!["Zombie".to_string()],
-        Permanent::Planeswalker => {
-            o.counters.insert(CounterType::Loyalty, 3);
-        }
-        _ => {}
+    if what == Permanent::Planeswalker {
+        o.counters.insert(crate::types::CounterType::Loyalty, 3);
     }
     if what == Permanent::Attacker {
         let mut combat = state.combat.take().unwrap_or_else(crate::state::CombatState::new);
@@ -958,13 +1047,13 @@ enum Guard {
 /// spell cast so rests.
 fn destroys((card, what, cast, (owner, controller), guard): (Box<dyn CardBehavior>, Permanent, Cast, (u8, u8), Guard)) {
     use crate::state::TemporaryEffect;
-    let (registry, mut state, blank, card) = board(card);
-    let target = a_permanent(&mut state, blank, what, (owner, controller));
-    let beside = a_permanent(&mut state, blank, what, (owner, controller));
+    let (mut registry, mut state, card) = board(card);
+    let target = a_permanent(&mut state, &mut registry, what, (owner, controller));
+    let beside = a_permanent(&mut state, &mut registry, what, (owner, controller));
     match guard {
         Guard::Nothing => {}
         Guard::Shield => state.get_object_mut(target).expect("just created").regeneration_shields = 1,
-        // As an effect until end of turn: the blank card prints no keyword.
+        // As an effect until end of turn, the plain card printing no keyword.
         Guard::Indestructible => state.until_end_of_turn.push(TemporaryEffect::GrantKeyword { target, keyword: Keyword::Indestructible }),
     }
     let spell = a_spell(&mut state, &registry, card, cast);
@@ -1014,8 +1103,8 @@ fn destroys((card, what, cast, (owner, controller), guard): (Box<dyn CardBehavio
 /// not let it target, `controller`'s: the engine refuses the cast (CR
 /// 601.2c) and nothing is done, to the permanent or to anything else.
 fn is_not_cast_at((card, what, cast, controller): (Box<dyn CardBehavior>, Permanent, Cast, u8)) {
-    let (registry, mut state, blank, card) = board(card);
-    let target = a_permanent(&mut state, blank, what, (controller, controller));
+    let (mut registry, mut state, card) = board(card);
+    let target = a_permanent(&mut state, &mut registry, what, (controller, controller));
     let spell = a_spell(&mut state, &registry, card, cast);
     if what == Permanent::Attacker {
         in_the_declare_attackers_step(&mut state, controller);
@@ -1037,11 +1126,11 @@ fn is_not_cast_at((card, what, cast, controller): (Box<dyn CardBehavior>, Perman
 /// is made, no effect is left, no player's life has changed, and a second
 /// permanent beside the target is as it was.
 fn does_nothing_once_its_target_is_gone((card, what, answer, cast): (Box<dyn CardBehavior>, Permanent, Box<dyn CardBehavior>, Cast)) {
-    let (mut registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let answer = registry.register(answer);
     let other = 1 - cast.by;
-    let target = a_permanent(&mut state, blank, what, (other, other));
-    let beside = a_permanent(&mut state, blank, what, (other, other));
+    let target = a_permanent(&mut state, &mut registry, what, (other, other));
+    let beside = a_permanent(&mut state, &mut registry, what, (other, other));
     let spell = a_spell(&mut state, &registry, card, cast);
     let response = holds(&mut state, &registry, answer, PlayerId(other));
     if what == Permanent::Attacker {
@@ -1196,9 +1285,9 @@ through_the_stack! {
 /// second creature beside it reads what it read before, and the spell is
 /// in its caster's graveyard.
 fn pumps((card, (power_up, toughness_up), keyword, untaps, cast, controller): (Box<dyn CardBehavior>, (i32, i32), Option<crate::types::Keyword>, bool, Cast, u8)) {
-    let (registry, mut state, blank, card) = board(card);
-    let target = a_permanent(&mut state, blank, Permanent::Creature, (controller, controller));
-    let beside = a_permanent(&mut state, blank, Permanent::Creature, (controller, controller));
+    let (mut registry, mut state, card) = board(card);
+    let target = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
+    let beside = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
     // Tapped, both, where the text untaps its target: the one is untapped and the other not.
     state.get_object_mut(target).expect("just created").tapped = untaps;
     state.get_object_mut(beside).expect("just created").tapped = untaps;
@@ -1304,9 +1393,9 @@ impl Amount {
 /// was (120.3e). A second creature beside it is as it was, no player's
 /// life has changed, and the spell rests where a spell cast so rests.
 fn damages_a_creature((card, amount, (what, marked), cast, controller): (Box<dyn CardBehavior>, Amount, (Permanent, u32), Cast, u8)) {
-    let (registry, mut state, blank, card) = board(card);
-    let target = a_permanent(&mut state, blank, what, (controller, controller));
-    let beside = a_permanent(&mut state, blank, what, (controller, controller));
+    let (mut registry, mut state, card) = board(card);
+    let target = a_permanent(&mut state, &mut registry, what, (controller, controller));
+    let beside = a_permanent(&mut state, &mut registry, what, (controller, controller));
     state.get_object_mut(target).expect("just created").damage_marked = marked;
     let n = amount.on(&mut state);
     let spell = a_spell(&mut state, &registry, card, cast);
@@ -1349,8 +1438,8 @@ fn damages_a_creature((card, amount, (what, marked), cast, controller): (Box<dyn
 /// creature of each player's is as it was, and the spell is in its
 /// caster's graveyard.
 fn damages_a_player((card, amount, cast, at): (Box<dyn CardBehavior>, Amount, Cast, u8)) {
-    let (registry, mut state, blank, card) = board(card);
-    let creatures = [a_permanent(&mut state, blank, Permanent::Creature, (0, 0)), a_permanent(&mut state, blank, Permanent::Creature, (1, 1))];
+    let (mut registry, mut state, card) = board(card);
+    let creatures = [a_permanent(&mut state, &mut registry, Permanent::Creature, (0, 0)), a_permanent(&mut state, &mut registry, Permanent::Creature, (1, 1))];
     let n = amount.on(&mut state);
     let spell = a_spell(&mut state, &registry, card, cast);
     let before = [as_it_is(&state, creatures[0]), as_it_is(&state, creatures[1])];
@@ -1379,8 +1468,8 @@ fn damages_a_player((card, amount, cast, at): (Box<dyn CardBehavior>, Amount, Ca
 /// player's life has changed, and the spell is in its caster's graveyard.
 fn damages_a_planeswalker((card, amount, loyalty, cast, controller): (Box<dyn CardBehavior>, Amount, u32, Cast, u8)) {
     use crate::types::CounterType;
-    let (registry, mut state, blank, card) = board(card);
-    let target = a_permanent(&mut state, blank, Permanent::Planeswalker, (controller, controller));
+    let (mut registry, mut state, card) = board(card);
+    let target = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (controller, controller));
     state.get_object_mut(target).expect("just created").counters.insert(CounterType::Loyalty, loyalty);
     let n = amount.on(&mut state);
     let spell = a_spell(&mut state, &registry, card, cast);
@@ -1476,11 +1565,11 @@ through_the_stack! {
     brimstone_volley_does_nothing_once_its_target_is_gone: does_nothing_once_its_target_is_gone((Box::new(BrimstoneVolley), Permanent::Creature, Box::new(DoomBlade), FIRST));
 }
 
-/// `cards` cards of the blank card in `who`'s library, top first.
-fn a_library(state: &mut GameState, blank: CardId, who: u8, cards: usize) -> [Option<ObjectId>; 4] {
+/// `cards` plain creature cards in `who`'s library, top first.
+fn a_library(state: &mut GameState, registry: &mut CardRegistry, who: u8, cards: usize) -> [Option<ObjectId>; 4] {
     let mut library = [None; 4];
     for slot in library.iter_mut().take(cards) {
-        let id = state.create_object(blank, PlayerId(who), Zone::Library, None, None);
+        let id = a_card_of(state, registry, A_CREATURE_CARD, who, Zone::Library);
         // A branch on the player, not an index by it: `proofs::actions::
         // library` says why.
         if who == 0 {
@@ -1493,14 +1582,10 @@ fn a_library(state: &mut GameState, blank: CardId, who: u8, cards: usize) -> [Op
     library
 }
 
-/// A card of the blank card in `zone`, the player `whose` names its owner;
-/// a creature card (a 2/2) if `creature`.
-fn a_card_in(state: &mut GameState, blank: CardId, whose: u8, zone: Zone, creature: bool) -> ObjectId {
-    let pt = if creature { Some(2) } else { None };
-    let id = state.create_object(blank, PlayerId(whose), zone, pt, pt);
-    if creature {
-        state.get_object_mut(id).expect("just created").card_types = vec![CardType::Creature];
-    }
+/// A plain card in `zone`, the player `whose` names its owner: a creature
+/// card (a 2/2) if `creature`, and a sorcery card if not.
+fn a_card_in(state: &mut GameState, registry: &mut CardRegistry, whose: u8, zone: Zone, creature: bool) -> ObjectId {
+    let id = a_card_of(state, registry, if creature { A_CREATURE_CARD } else { A_SORCERY_CARD }, whose, zone);
     if zone == Zone::Graveyard {
         if whose == 0 {
             state.players[0].graveyard_order.push(id);
@@ -1518,9 +1603,9 @@ fn a_card_in(state: &mut GameState, blank: CardId, whose: u8, zone: Zone, creatu
 /// an empty library has not drawn from one and has not lost (701.17b,
 /// 704.5b). The other player's library is untouched.
 fn mills((card, n, cards, cast, who): (Box<dyn CardBehavior>, usize, usize, Cast, u8)) {
-    let (registry, mut state, blank, card) = board(card);
-    let library = a_library(&mut state, blank, who, cards);
-    let other = a_library(&mut state, blank, 1 - who, 1);
+    let (mut registry, mut state, card) = board(card);
+    let library = a_library(&mut state, &mut registry, who, cards);
+    let other = a_library(&mut state, &mut registry, 1 - who, 1);
     let spell = a_spell(&mut state, &registry, card, cast);
     let mut expected = everything(&state, &registry);
 
@@ -1560,8 +1645,8 @@ fn mills((card, n, cards, cast, who): (Box<dyn CardBehavior>, usize, usize, Cast
 /// 111.2), read back through the engine's own characteristics; the two
 /// creatures are as they were, and nothing else was made.
 fn makes_tokens((card, n, (power, toughness), colour, subtype, keyword, cast): (Box<dyn CardBehavior>, u64, (i32, i32), crate::types::Color, &str, Option<crate::types::Keyword>, Cast)) {
-    let (registry, mut state, blank, card) = board(card);
-    let creatures = [a_permanent(&mut state, blank, Permanent::Creature, (0, 0)), a_permanent(&mut state, blank, Permanent::Creature, (1, 1))];
+    let (mut registry, mut state, card) = board(card);
+    let creatures = [a_permanent(&mut state, &mut registry, Permanent::Creature, (0, 0)), a_permanent(&mut state, &mut registry, Permanent::Creature, (1, 1))];
     let spell = a_spell(&mut state, &registry, card, cast);
     let (objects, before) = (state.objects.len(), [as_it_is(&state, creatures[0]), as_it_is(&state, creatures[1])]);
     let you = PlayerId(cast.by);
@@ -1601,13 +1686,13 @@ fn makes_tokens((card, n, (power, toughness), colour, subtype, keyword, cast): (
 /// player's: its caster has twice that many life more (CR 119.3), the
 /// other player as much as before, and every card is where it was.
 fn gnaw_to_the_bone((creatures, cast): (usize, Cast)) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::gnaw_to_the_bone::GnawToTheBone));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::gnaw_to_the_bone::GnawToTheBone));
     let (you, other) = (cast.by, 1 - cast.by);
     for _ in 0..creatures {
-        a_card_in(&mut state, blank, you, Zone::Graveyard, true);
+        a_card_in(&mut state, &mut registry, you, Zone::Graveyard, true);
     }
-    a_card_in(&mut state, blank, you, Zone::Graveyard, false);
-    a_card_in(&mut state, blank, other, Zone::Graveyard, true);
+    a_card_in(&mut state, &mut registry, you, Zone::Graveyard, false);
+    a_card_in(&mut state, &mut registry, other, Zone::Graveyard, true);
     let spell = a_spell(&mut state, &registry, card, cast);
     let buried = [state.players[0].graveyard_order.len(), state.players[1].graveyard_order.len()];
     let mut expected = everything(&state, &registry);
@@ -1635,8 +1720,8 @@ fn gnaw_to_the_bone((creatures, cast): (usize, Cast)) {
 /// not lost, its caster as many as before, and a creature of each
 /// player's is as it was.
 fn bump_in_the_night(cast: Cast) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::bump_in_the_night::BumpInTheNight));
-    let creatures = [a_permanent(&mut state, blank, Permanent::Creature, (0, 0)), a_permanent(&mut state, blank, Permanent::Creature, (1, 1))];
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::bump_in_the_night::BumpInTheNight));
+    let creatures = [a_permanent(&mut state, &mut registry, Permanent::Creature, (0, 0)), a_permanent(&mut state, &mut registry, Permanent::Creature, (1, 1))];
     let spell = a_spell(&mut state, &registry, card, cast);
     let before = [as_it_is(&state, creatures[0]), as_it_is(&state, creatures[1])];
     let at = 1 - cast.by;
@@ -1661,7 +1746,7 @@ fn bump_in_the_night(cast: Cast) {
 /// let it target (`at`): the engine refuses the cast (CR 601.2c) and
 /// nothing is done.
 fn is_not_cast_at_the_player((card, cast, at): (Box<dyn CardBehavior>, Cast, u8)) {
-    let (registry, mut state, _, card) = board(card);
+    let (registry, mut state, card) = board(card);
     let spell = a_spell(&mut state, &registry, card, cast);
 
     cast_is_refused(&mut state, &registry, spell, vec![Target::Player(PlayerId(at))]);
@@ -1748,13 +1833,13 @@ enum ToAll {
 /// creatures there as it resolves), and each other creature reads what it
 /// read before; nothing is tapped, damaged or moved.
 fn gives_each((card, does, cast): (Box<dyn CardBehavior>, ToAll, Cast)) {
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let (you, other) = (cast.by, 1 - cast.by);
     let creatures = [
-        a_permanent(&mut state, blank, Permanent::Creature, (you, you)),
-        a_permanent(&mut state, blank, Permanent::Vampire, (you, you)),
-        a_permanent(&mut state, blank, Permanent::Vampire, (other, other)),
-        a_permanent(&mut state, blank, Permanent::Human, (other, other)),
+        a_permanent(&mut state, &mut registry, Permanent::Creature, (you, you)),
+        a_permanent(&mut state, &mut registry, Permanent::Vampire, (you, you)),
+        a_permanent(&mut state, &mut registry, Permanent::Vampire, (other, other)),
+        a_permanent(&mut state, &mut registry, Permanent::Human, (other, other)),
     ];
     let spell = a_spell(&mut state, &registry, card, cast);
     let read = |state: &GameState, id| (state.effective_power(id, &registry), state.effective_toughness(id, &registry));
@@ -1812,18 +1897,19 @@ enum ToEach {
 /// beside them: each one targeted has had `does` done to it, read back
 /// through the engine (a counter and the +1/+1 it gives, CR 122.1a,
 /// 613.4c; tapped, 701.21a; unable to block), and each not targeted is as
-/// it was. With no target the engine asks for the set (601.2c), and the
-/// cast goes on from the answer that names none.
+/// it was. The engine asks for the set of targets once the cast is begun
+/// (601.2c), nothing yet paid, and the cast goes on from the answer,
+/// which names none, one or both.
 fn does_to_each_of_up_to_two((card, does, targets, cast): (Box<dyn CardBehavior>, ToEach, usize, Cast)) {
     use crate::actions::ResolvedChoice;
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
     use crate::types::CounterType;
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let other = 1 - cast.by;
     let creatures = [
-        a_permanent(&mut state, blank, Permanent::Creature, (other, other)),
-        a_permanent(&mut state, blank, Permanent::Creature, (other, other)),
-        a_permanent(&mut state, blank, Permanent::Creature, (other, other)),
+        a_permanent(&mut state, &mut registry, Permanent::Creature, (other, other)),
+        a_permanent(&mut state, &mut registry, Permanent::Creature, (other, other)),
+        a_permanent(&mut state, &mut registry, Permanent::Creature, (other, other)),
     ];
     let spell = a_spell(&mut state, &registry, card, cast);
     let chosen = [Target::Object(creatures[0]), Target::Object(creatures[1])];
@@ -1834,22 +1920,20 @@ fn does_to_each_of_up_to_two((card, does, targets, cast): (Box<dyn CardBehavior>
     }
     let mut expected = everything(&state, &registry);
 
-    if targets == 0 {
+    {
         let caster = PlayerId(cast.by);
         let action = the_cast(&state, &registry, spell, Vec::new());
         play(&mut state, &registry, &action);
         // Asked which, with nothing paid and the card where it was.
         assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTargetSet { min: 0, max: 2, .. }, .. }) if *player == caster));
         assert!(state.stack.is_empty() && state.players[usize::from(cast.by)].mana_pool.total() > 0);
-        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTargetSet(Vec::new()) };
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTargetSet(chosen[..targets].to_vec()) };
         play(&mut state, &registry, &answer);
         assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell) && state.awaiting_action.is_none());
         assert!(state.players[usize::from(cast.by)].mana_pool.total() == 0 && state.priority_player == Some(caster));
         all_pass(&mut state, &registry);
         assert!(state.stack.is_empty());
         std::mem::forget((action, answer));
-    } else {
-        cast_and_resolve(&mut state, &registry, spell, chosen[..targets].to_vec());
     }
 
     for (i, &c) in creatures.iter().enumerate() {
@@ -1950,9 +2034,9 @@ through_the_stack! {
 /// and untapped (CR 400.7), whoever controlled it; a second creature
 /// beside it is as it was.
 fn silent_departure((cast, (owner, controller)): (Cast, (u8, u8))) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::silent_departure::SilentDeparture));
-    let target = a_permanent(&mut state, blank, Permanent::Creature, (owner, controller));
-    let beside = a_permanent(&mut state, blank, Permanent::Creature, (owner, controller));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::silent_departure::SilentDeparture));
+    let target = a_permanent(&mut state, &mut registry, Permanent::Creature, (owner, controller));
+    let beside = a_permanent(&mut state, &mut registry, Permanent::Creature, (owner, controller));
     let spell = a_spell(&mut state, &registry, card, cast);
     let beside_before = as_it_is(&state, beside);
     let mut expected = everything(&state, &registry);
@@ -1979,9 +2063,9 @@ fn silent_departure((cast, (owner, controller)): (Cast, (u8, u8))) {
 /// owner's library (CR 401.4), a card there and no longer a permanent, and
 /// the cards that were there are under it in the order they were.
 fn grasp_of_phantoms((cards, cast, (owner, controller)): (usize, Cast, (u8, u8))) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::grasp_of_phantoms::GraspOfPhantoms));
-    let library = a_library(&mut state, blank, owner, cards);
-    let target = a_permanent(&mut state, blank, Permanent::Creature, (owner, controller));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::grasp_of_phantoms::GraspOfPhantoms));
+    let library = a_library(&mut state, &mut registry, owner, cards);
+    let target = a_permanent(&mut state, &mut registry, Permanent::Creature, (owner, controller));
     let spell = a_spell(&mut state, &registry, card, cast);
     let mut expected = everything(&state, &registry);
 
@@ -2011,9 +2095,9 @@ fn grasp_of_phantoms((cards, cast, (owner, controller)): (usize, Cast, (u8, u8))
 /// has that much life more (119.3), the other as much as before; a second
 /// creature beside it is as it was.
 fn swords_to_plowshares((what, cast, (owner, controller)): (Permanent, Cast, (u8, u8))) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::swords_to_plowshares::SwordsToPlowshares));
-    let target = a_permanent(&mut state, blank, what, (owner, controller));
-    let beside = a_permanent(&mut state, blank, what, (owner, controller));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::swords_to_plowshares::SwordsToPlowshares));
+    let target = a_permanent(&mut state, &mut registry, what, (owner, controller));
+    let beside = a_permanent(&mut state, &mut registry, what, (owner, controller));
     let spell = a_spell(&mut state, &registry, card, cast);
     let power = if what == Permanent::Monstrous { 4 } else { 2 };
     let beside_before = as_it_is(&state, beside);
@@ -2047,9 +2131,9 @@ fn swords_to_plowshares((what, cast, (owner, controller)): (Permanent, Cast, (u8
 /// keywords, its damage is as it was, and a second creature beside it is
 /// as it was and has neither keyword.
 fn traitorous_blood((cast, controller): (Cast, u8)) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::traitorous_blood::TraitorousBlood));
-    let target = a_permanent(&mut state, blank, Permanent::Creature, (controller, controller));
-    let beside = a_permanent(&mut state, blank, Permanent::Creature, (controller, controller));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::traitorous_blood::TraitorousBlood));
+    let target = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
+    let beside = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
     state.get_object_mut(target).expect("just created").tapped = true;
     state.get_object_mut(beside).expect("just created").tapped = true;
     let spell = a_spell(&mut state, &registry, card, cast);
@@ -2087,9 +2171,9 @@ fn traitorous_blood((cast, controller): (Cast, u8)) {
 /// from there, and on the battlefield untapped, a creature and summoning
 /// sick (302.6); a second card beside it where it was is where it was.
 fn moves_a_card((card, from, to, cast, whose): (Box<dyn CardBehavior>, Zone, Zone, Cast, u8)) {
-    let (registry, mut state, blank, card) = board(card);
-    let target = a_card_in(&mut state, blank, whose, from, true);
-    let beside = a_card_in(&mut state, blank, whose, from, true);
+    let (mut registry, mut state, card) = board(card);
+    let target = a_card_in(&mut state, &mut registry, whose, from, true);
+    let beside = a_card_in(&mut state, &mut registry, whose, from, true);
     let spell = a_spell(&mut state, &registry, card, cast);
     let mut expected = everything(&state, &registry);
 
@@ -2126,8 +2210,8 @@ fn moves_a_card((card, from, to, cast, whose): (Box<dyn CardBehavior>, Zone, Zon
 /// where its text does not let it target that card: the engine refuses
 /// the cast (CR 601.2c), and the card is where it was.
 fn is_not_cast_at_the_card((card, zone, creature, cast, whose): (Box<dyn CardBehavior>, Zone, bool, Cast, u8)) {
-    let (registry, mut state, blank, card) = board(card);
-    let target = a_card_in(&mut state, blank, whose, zone, creature);
+    let (mut registry, mut state, card) = board(card);
+    let target = a_card_in(&mut state, &mut registry, whose, zone, creature);
     let spell = a_spell(&mut state, &registry, card, cast);
 
     cast_is_refused(&mut state, &registry, spell, vec![Target::Object(target)]);
@@ -2142,11 +2226,11 @@ fn is_not_cast_at_the_card((card, zone, creature, cast, whose): (Box<dyn CardBeh
 /// exiled card beside it is still in exile. At one the other player owns
 /// (`yours` false), the engine refuses the cast and nothing moves.
 fn runic_repetition((cast, yours): (Cast, bool)) {
-    let (mut registry, mut state, blank, card) = board(Box::new(crate::cards::isd::runic_repetition::RunicRepetition));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::runic_repetition::RunicRepetition));
     let flashback = registry.register(Box::new(ThinkTwice));
     let owner = if yours { cast.by } else { 1 - cast.by };
-    let target = state.create_object(flashback, PlayerId(owner), Zone::Exile, None, None);
-    let beside = a_card_in(&mut state, blank, cast.by, Zone::Exile, false);
+    let target = state.create_card(flashback, PlayerId(owner), Zone::Exile, &registry);
+    let beside = a_card_in(&mut state, &mut registry, cast.by, Zone::Exile, false);
     let spell = a_spell(&mut state, &registry, card, cast);
 
     if yours {
@@ -2263,9 +2347,9 @@ enum Countered {
 /// Think Twice cast with flashback, which is exiled whichever counter it
 /// was (702.34a).
 fn counters((card, fate, first, by, flashback): (Box<dyn CardBehavior>, Countered, u8, u8, bool)) {
-    let (mut registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let victim_card = registry.register(if flashback { Box::new(ThinkTwice) as Box<dyn CardBehavior> } else { Box::new(Divination) });
-    let library = a_library(&mut state, blank, first, 2);
+    let library = a_library(&mut state, &mut registry, first, 2);
     let victim = a_spell(&mut state, &registry, victim_card, Cast { by: first, flashback });
     let counter = holds(&mut state, &registry, card, PlayerId(by));
     let mut expected = everything(&state, &registry);
@@ -2319,11 +2403,11 @@ fn counters((card, fate, first, by, flashback): (Box<dyn CardBehavior>, Countere
 /// creature is in its owner's hand (CR 701.5a, 400.3); a second creature
 /// is as it was.
 fn lost_in_the_mist(controller: u8) {
-    let (mut registry, mut state, blank, card) = board(Box::new(crate::cards::isd::lost_in_the_mist::LostInTheMist));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::lost_in_the_mist::LostInTheMist));
     let victim_card = registry.register(Box::new(Divination));
-    let library = a_library(&mut state, blank, 0, 2);
-    let permanent = a_permanent(&mut state, blank, Permanent::Creature, (controller, controller));
-    let beside = a_permanent(&mut state, blank, Permanent::Creature, (controller, controller));
+    let library = a_library(&mut state, &mut registry, 0, 2);
+    let permanent = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
+    let beside = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
     let victim = a_spell(&mut state, &registry, victim_card, FIRST);
     let counter = holds(&mut state, &registry, card, PlayerId(1));
     let beside_before = as_it_is(&state, beside);
@@ -2331,7 +2415,7 @@ fn lost_in_the_mist(controller: u8) {
 
     casts(&mut state, &registry, victim, Vec::new());
     play(&mut state, &registry, &Action::PassPriority);
-    casts(&mut state, &registry, counter, vec![Target::Object(victim), Target::Object(permanent)]);
+    casts_choosing(&mut state, &registry, counter, &[Target::Object(victim), Target::Object(permanent)]);
     all_pass(&mut state, &registry);
 
     assert!(state.stack.is_empty());
@@ -2361,12 +2445,12 @@ fn lost_in_the_mist(controller: u8) {
 /// has drawn the top two of their library of three, or Infernal Plunge's
 /// has three red mana and no other in their pool (106.4).
 fn sacrifices_a_creature_to((card, draws, cast): (Box<dyn CardBehavior>, bool, Cast)) {
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let you = cast.by;
-    let library = a_library(&mut state, blank, you, 3);
-    let paid = a_permanent(&mut state, blank, Permanent::Creature, (you, you));
-    let kept = a_permanent(&mut state, blank, Permanent::Creature, (you, you));
-    let theirs = a_permanent(&mut state, blank, Permanent::Creature, (1 - you, 1 - you));
+    let library = a_library(&mut state, &mut registry, you, 3);
+    let paid = a_permanent(&mut state, &mut registry, Permanent::Creature, (you, you));
+    let kept = a_permanent(&mut state, &mut registry, Permanent::Creature, (you, you));
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - you, 1 - you));
     let spell = a_spell(&mut state, &registry, card, cast);
     let before = [as_it_is(&state, kept), as_it_is(&state, theirs)];
     let mut expected = everything(&state, &registry);
@@ -2416,8 +2500,8 @@ fn sacrifices_a_creature_to((card, draws, cast): (Box<dyn CardBehavior>, bool, C
 /// to take: the engine refuses the cast (CR 601.2h) and nothing is paid
 /// or sacrificed.
 fn is_not_cast_without_its_sacrifice((card, names_theirs, cast): (Box<dyn CardBehavior>, bool, Cast)) {
-    let (registry, mut state, blank, card) = board(card);
-    let theirs = a_permanent(&mut state, blank, Permanent::Creature, (1 - cast.by, 1 - cast.by));
+    let (mut registry, mut state, card) = board(card);
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - cast.by, 1 - cast.by));
     let spell = a_spell(&mut state, &registry, card, cast);
     let before = as_it_is(&state, theirs);
     let Action::CastSpell { object_id, targets, exile_count, exile_ids, alternative_cost, tap_plan, .. } = the_cast(&state, &registry, spell, Vec::new()) else { panic!("a cast") };
@@ -2437,10 +2521,10 @@ fn is_not_cast_without_its_sacrifice((card, names_theirs, cast): (Box<dyn CardBe
 /// battlefield with 2 more marked than before; a third creature is as it
 /// was and no player's life has changed.
 fn prey_upon((cast, theirs): (Cast, Permanent)) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::prey_upon::PreyUpon));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::prey_upon::PreyUpon));
     let (you, other) = (cast.by, 1 - cast.by);
-    let fighters = [a_permanent(&mut state, blank, Permanent::Creature, (you, you)), a_permanent(&mut state, blank, theirs, (other, other))];
-    let beside = a_permanent(&mut state, blank, Permanent::Creature, (other, other));
+    let fighters = [a_permanent(&mut state, &mut registry, Permanent::Creature, (you, you)), a_permanent(&mut state, &mut registry, theirs, (other, other))];
+    let beside = a_permanent(&mut state, &mut registry, Permanent::Creature, (other, other));
     let spell = a_spell(&mut state, &registry, card, cast);
     let mut before = [(None, 0); 2];
     for (i, &f) in fighters.iter().enumerate() {
@@ -2449,7 +2533,7 @@ fn prey_upon((cast, theirs): (Cast, Permanent)) {
     let beside_before = as_it_is(&state, beside);
     let mut expected = everything(&state, &registry);
 
-    cast_and_resolve(&mut state, &registry, spell, vec![Target::Object(fighters[0]), Target::Object(fighters[1])]);
+    cast_choosing_and_resolve(&mut state, &registry, spell, &[Target::Object(fighters[0]), Target::Object(fighters[1])]);
 
     // The whole game after is the game before with the spell resolved
     // and each fighter with 2 more damage, or dead of it and in its
@@ -2476,18 +2560,40 @@ fn prey_upon((cast, theirs): (Cast, Permanent)) {
     std::mem::forget((registry, state));
 }
 
-/// Prey Upon cast at two creatures its text does not pair: both its
-/// caster's, or both the other player's, or the two the wrong way round.
-/// The engine refuses the cast (CR 601.2c).
+/// Prey Upon where its text pairs no two creatures, or is answered with
+/// two it does not pair. With two creatures of its caster's and none of
+/// the other player's, or the other way about, there is no pair for it:
+/// the engine does not offer the cast, and it is not played (CR 601.2c).
+/// With one of each the engine offers the cast and asks for its targets;
+/// answered with the other player's creature first and its caster's own
+/// second, the answer is refused: the question stands, nothing is paid,
+/// the card is still in its caster's hand, and nothing else of the game
+/// has changed.
 fn prey_upon_is_not_cast_at((first, second): (u8, u8)) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::prey_upon::PreyUpon));
-    let fighters = [a_permanent(&mut state, blank, Permanent::Creature, (first, first)), a_permanent(&mut state, blank, Permanent::Creature, (second, second))];
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::prey_upon::PreyUpon));
+    let fighters = [a_permanent(&mut state, &mut registry, Permanent::Creature, (first, first)), a_permanent(&mut state, &mut registry, Permanent::Creature, (second, second))];
     let spell = a_spell(&mut state, &registry, card, FIRST);
-    let before = [as_it_is(&state, fighters[0]), as_it_is(&state, fighters[1])];
 
-    cast_is_refused(&mut state, &registry, spell, vec![Target::Object(fighters[0]), Target::Object(fighters[1])]);
-
-    assert!(as_it_is(&state, fighters[0]) == before[0] && as_it_is(&state, fighters[1]) == before[1]);
+    if first == second {
+        cast_is_refused(&mut state, &registry, spell, Vec::new());
+    } else {
+        let cast = the_cast(&state, &registry, spell, Vec::new());
+        play(&mut state, &registry, &cast);
+        let most = match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTargetSet { max, .. }, .. }) if *player == PlayerId(0) => *max,
+            _ => panic!("the engine asks for the targets"),
+        };
+        let before = everything(&state, &registry);
+        let wrong = [Target::Object(fighters[0]), Target::Object(fighters[1])];
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTargetSet(wrong[..most.min(2)].to_vec()) };
+        play(&mut state, &registry, &answer);
+        assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseTargetSet { .. }, .. })));
+        assert!(state.stack.is_empty() && state.get_object(spell).expect("still an object").zone == Zone::Hand);
+        assert!(everything(&state, &registry) == before);
+        std::mem::forget((cast, answer));
+    }
     std::mem::forget((registry, state));
 }
 
@@ -2498,16 +2604,19 @@ fn prey_upon_is_not_cast_at((first, second): (u8, u8)) {
 /// damage to its second target, a creature of the other player's, which
 /// is destroyed (704.5g), a second creature as it was.
 fn destroys_a_land_and((card, thirteen, cast, controller): (Box<dyn CardBehavior>, bool, Cast, u8)) {
-    let (registry, mut state, blank, card) = board(card);
-    let land = a_permanent(&mut state, blank, Permanent::Land, (controller, controller));
-    let other_land = a_permanent(&mut state, blank, Permanent::Land, (controller, controller));
-    let creatures = [a_permanent(&mut state, blank, Permanent::Stout, (1 - cast.by, 1 - cast.by)), a_permanent(&mut state, blank, Permanent::Stout, (1 - cast.by, 1 - cast.by))];
+    let (mut registry, mut state, card) = board(card);
+    let land = a_permanent(&mut state, &mut registry, Permanent::Land, (controller, controller));
+    let other_land = a_permanent(&mut state, &mut registry, Permanent::Land, (controller, controller));
+    let creatures = [a_permanent(&mut state, &mut registry, Permanent::Stout, (1 - cast.by, 1 - cast.by)), a_permanent(&mut state, &mut registry, Permanent::Stout, (1 - cast.by, 1 - cast.by))];
     let spell = a_spell(&mut state, &registry, card, cast);
     let before = [as_it_is(&state, other_land), as_it_is(&state, creatures[0]), as_it_is(&state, creatures[1])];
-    let targets = if thirteen { vec![Target::Object(land), Target::Object(creatures[0])] } else { vec![Target::Object(land)] };
     let mut expected = everything(&state, &registry);
 
-    cast_and_resolve(&mut state, &registry, spell, targets);
+    if thirteen {
+        cast_choosing_and_resolve(&mut state, &registry, spell, &[Target::Object(land), Target::Object(creatures[0])]);
+    } else {
+        cast_and_resolve(&mut state, &registry, spell, vec![Target::Object(land)]);
+    }
 
     // The whole game after is the game before with the land in its
     // owner's graveyard, destroyed as the spell resolved and so under
@@ -2617,9 +2726,9 @@ through_the_stack! {
 /// destroyed (119.3), the other player as much as before.
 fn paraselene((cast, indestructible): (Cast, bool)) {
     use crate::state::TemporaryEffect;
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::paraselene::Paraselene));
-    let enchantments = [a_permanent(&mut state, blank, Permanent::Enchantment, (0, 0)), a_permanent(&mut state, blank, Permanent::Enchantment, (1, 1))];
-    let creature = a_permanent(&mut state, blank, Permanent::Creature, (1 - cast.by, 1 - cast.by));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::paraselene::Paraselene));
+    let enchantments = [a_permanent(&mut state, &mut registry, Permanent::Enchantment, (0, 0)), a_permanent(&mut state, &mut registry, Permanent::Enchantment, (1, 1))];
+    let creature = a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - cast.by, 1 - cast.by));
     if indestructible {
         state.until_end_of_turn.push(TemporaryEffect::GrantKeyword { target: enchantments[1], keyword: Keyword::Indestructible });
     }
@@ -2657,9 +2766,9 @@ fn paraselene((cast, indestructible): (Cast, bool)) {
 /// left the battlefield, and no player's life has changed.
 fn rolling_temblor((cast, flying): (Cast, bool)) {
     use crate::state::TemporaryEffect;
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::rolling_temblor::RollingTemblor));
-    let creatures = [a_permanent(&mut state, blank, Permanent::Stout, (0, 0)), a_permanent(&mut state, blank, Permanent::Stout, (1, 1))];
-    let artifact = a_permanent(&mut state, blank, Permanent::Artifact, (1, 1));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::rolling_temblor::RollingTemblor));
+    let creatures = [a_permanent(&mut state, &mut registry, Permanent::Stout, (0, 0)), a_permanent(&mut state, &mut registry, Permanent::Stout, (1, 1))];
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (1, 1));
     if flying {
         state.until_end_of_turn.push(TemporaryEffect::GrantKeyword { target: creatures[1], keyword: Keyword::Flying });
     }
@@ -2694,13 +2803,13 @@ fn rolling_temblor((cast, flying): (Cast, bool)) {
 /// creature has been destroyed (704.5g), the artifact is as it was and no
 /// player's life has changed.
 fn blasphemous_act((creatures, cast): (usize, Cast)) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::blasphemous_act::BlasphemousAct));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::blasphemous_act::BlasphemousAct));
     let mut made = [None; 2];
     for (k, slot) in made.iter_mut().enumerate().take(creatures) {
         let whose = if k == 0 { cast.by } else { 1 - cast.by };
-        *slot = Some(a_permanent(&mut state, blank, Permanent::Stout, (whose, whose)));
+        *slot = Some(a_permanent(&mut state, &mut registry, Permanent::Stout, (whose, whose)));
     }
-    let artifact = a_permanent(&mut state, blank, Permanent::Artifact, (1 - cast.by, 1 - cast.by));
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - cast.by, 1 - cast.by));
     let spell = a_spell(&mut state, &registry, card, cast);
     let artifact_before = as_it_is(&state, artifact);
     let mut expected = everything(&state, &registry);
@@ -2736,12 +2845,11 @@ fn blasphemous_act((creatures, cast): (usize, Cast)) {
 /// and one of another name: the two of that name are in exile, each its
 /// owner's (CR 406.1), and the third is as it was.
 fn sever_the_bloodline(cast: Cast) {
-    let (mut registry, mut state, blank, card) = board(Box::new(crate::cards::isd::sever_the_bloodline::SeverTheBloodline));
-    let unlike = registry.register(Box::new(crate::proofs::cards::OtherBlank));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::sever_the_bloodline::SeverTheBloodline));
     let (you, other) = (cast.by, 1 - cast.by);
-    let target = a_permanent(&mut state, blank, Permanent::Creature, (other, other));
-    let namesake = a_permanent(&mut state, blank, Permanent::Creature, (you, you));
-    let stranger = a_permanent(&mut state, unlike, Permanent::Creature, (other, other));
+    let target = a_permanent(&mut state, &mut registry, Permanent::Creature, (other, other));
+    let namesake = a_permanent(&mut state, &mut registry, Permanent::Creature, (you, you));
+    let stranger = a_permanent(&mut state, &mut registry, Permanent::Human, (other, other));
     let spell = a_spell(&mut state, &registry, card, cast);
     let before = as_it_is(&state, stranger);
     let mut expected = everything(&state, &registry);
@@ -2770,12 +2878,12 @@ fn sever_the_bloodline(cast: Cast) {
 /// its caster (CR 111.1, 111.2), read back through the engine's own
 /// characteristics, and nothing else made.
 fn spider_spawning((creatures, cast): (u64, Cast)) {
-    let (registry, mut state, blank, card) = board(Box::new(crate::cards::isd::spider_spawning::SpiderSpawning));
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::spider_spawning::SpiderSpawning));
     for _ in 0..creatures {
-        a_card_in(&mut state, blank, cast.by, Zone::Graveyard, true);
+        a_card_in(&mut state, &mut registry, cast.by, Zone::Graveyard, true);
     }
-    a_card_in(&mut state, blank, cast.by, Zone::Graveyard, false);
-    a_card_in(&mut state, blank, 1 - cast.by, Zone::Graveyard, true);
+    a_card_in(&mut state, &mut registry, cast.by, Zone::Graveyard, false);
+    a_card_in(&mut state, &mut registry, 1 - cast.by, Zone::Graveyard, true);
     let you = PlayerId(cast.by);
     let spell = a_spell(&mut state, &registry, card, cast);
     let objects = state.objects.len();
@@ -2888,9 +2996,9 @@ struct Printed {
 /// writes them from the Oracle's text, and says which cards it leaves
 /// and why.
 fn enters_as_printed((card, printed, cast): (Box<dyn CardBehavior>, Printed, Cast)) {
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let caster = PlayerId(cast.by);
-    let beside = a_permanent(&mut state, blank, Permanent::Creature, (1 - cast.by, 1 - cast.by));
+    let beside = a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - cast.by, 1 - cast.by));
     state.active_player = caster;
     state.step = Step::PrecombatMain;
     state.priority_player = Some(caster);
@@ -2971,7 +3079,7 @@ fn has_what_is_printed(state: &GameState, registry: &CardRegistry, spell: Object
 /// nothing is done (CR 601.2h). With [`enters_as_printed`], the engine's
 /// cost for the card is the printed cost from both sides.
 fn is_not_cast_for_one_mana_less((card, printed): (Box<dyn CardBehavior>, Printed)) {
-    let (registry, mut state, _, card) = board(card);
+    let (registry, mut state, card) = board(card);
     let caster = PlayerId(0);
     state.active_player = caster;
     state.step = Step::PrecombatMain;
@@ -3000,7 +3108,7 @@ enum At {
 /// and is there as printed; without, the cast is refused and nothing is
 /// done.
 fn is_cast_only_at_its_time((card, printed, at): (Box<dyn CardBehavior>, Printed, At)) {
-    let (registry, mut state, _, card) = board(card);
+    let (registry, mut state, card) = board(card);
     let caster = PlayerId(0);
     (state.active_player, state.step) = match at {
         At::TheOtherPlayersTurn => (PlayerId(1), Step::PrecombatMain),
@@ -3053,12 +3161,12 @@ enum Enchants {
 /// read the line), what the engine has for them is left to the line's
 /// own rows.
 fn enters_attached((card, printed, cast, enchants): (Box<dyn CardBehavior>, Printed, Cast, Enchants)) {
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let (you, other) = (cast.by, 1 - cast.by);
     let creature = match enchants {
         Enchants::Creature { .. } => {
-            let creature = a_permanent(&mut state, blank, Permanent::Stout, (other, other));
-            a_permanent(&mut state, blank, Permanent::Stout, (other, other));
+            let creature = a_permanent(&mut state, &mut registry, Permanent::Stout, (other, other));
+            a_permanent(&mut state, &mut registry, Permanent::Stout, (other, other));
             Some(creature)
         }
         Enchants::Player => None,
@@ -3095,10 +3203,10 @@ fn enters_attached((card, printed, cast, enchants): (Box<dyn CardBehavior>, Prin
 /// no creature, one that enchants a player at a creature. The engine
 /// refuses the cast and nothing is done.
 fn is_not_cast_to_enchant((card, enchants): (Box<dyn CardBehavior>, Enchants)) {
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let wrong = match enchants {
-        Enchants::Creature { .. } => a_permanent(&mut state, blank, Permanent::Artifact, (1, 1)),
-        Enchants::Player => a_permanent(&mut state, blank, Permanent::Creature, (1, 1)),
+        Enchants::Creature { .. } => a_permanent(&mut state, &mut registry, Permanent::Artifact, (1, 1)),
+        Enchants::Player => a_permanent(&mut state, &mut registry, Permanent::Creature, (1, 1)),
     };
     let aura = a_spell(&mut state, &registry, card, FIRST);
 
@@ -3157,12 +3265,12 @@ enum Equip {
 /// other player's turn; or in its controller's upkeep (702.6a: "Activate
 /// only as a sorcery").
 fn equips((card, cost, gets, has, exactly, how): (Box<dyn CardBehavior>, &'static [ManaSymbol], Option<(i32, i32)>, &'static [Keyword], bool, Equip)) {
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let you = PlayerId(0);
     let equipment = state.create_card(card, you, Zone::Battlefield, &registry);
-    let creature = a_permanent(&mut state, blank, Permanent::Stout, (0, 0));
-    a_permanent(&mut state, blank, Permanent::Stout, (0, 0));
-    let theirs = a_permanent(&mut state, blank, Permanent::Stout, (1, 1));
+    let creature = a_permanent(&mut state, &mut registry, Permanent::Stout, (0, 0));
+    a_permanent(&mut state, &mut registry, Permanent::Stout, (0, 0));
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Stout, (1, 1));
     state.active_player = you;
     state.step = Step::PrecombatMain;
     state.priority_player = Some(you);
@@ -3239,7 +3347,7 @@ fn equips((card, cost, gets, has, exactly, how): (Box<dyn CardBehavior>, &'stati
 /// untapped and undamaged where it was, and nothing else of the game has
 /// changed but the turn.
 fn transforms_at_an_upkeep((card, whose, on_its_back, spells, transforms, after): (Box<dyn CardBehavior>, u8, bool, (u32, u32), bool, Printed)) {
-    let (registry, mut state, _, card) = board(card);
+    let (registry, mut state, card) = board(card);
     let permanent = state.create_card(card, PlayerId(whose), Zone::Battlefield, &registry);
     let o = state.get_object_mut(permanent).expect("just created");
     o.summoning_sick = false;
@@ -3306,7 +3414,7 @@ enum Tap {
 /// the permanent is tapped (602.5b), or, of a creature, in the turn it
 /// came under its controller's control (302.6).
 fn taps_for((card, mana, how): (Box<dyn CardBehavior>, &'static [(ManaType, u32)], Tap)) {
-    let (mut registry, mut state, _, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let to_cast = registry.register(Box::new(crate::cards::isd::blazing_torch::BlazingTorch));
     let you = PlayerId(0);
     let source = state.create_card(card, you, Zone::Battlefield, &registry);
@@ -3364,9 +3472,9 @@ fn taps_for((card, mana, how): (Box<dyn CardBehavior>, &'static [(ManaType, u32)
 /// not go on the stack, and nothing else of the game has changed, a
 /// creature of the other player's beside it among it.
 fn is_played_as_printed((card, printed, by): (Box<dyn CardBehavior>, Printed, u8)) {
-    let (registry, mut state, blank, card) = board(card);
+    let (mut registry, mut state, card) = board(card);
     let player = PlayerId(by);
-    a_permanent(&mut state, blank, Permanent::Creature, (1 - by, 1 - by));
+    a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - by, 1 - by));
     state.active_player = player;
     state.step = Step::PrecombatMain;
     state.priority_player = Some(player);
@@ -3399,7 +3507,7 @@ enum NoLand {
 /// A land card its owner tries to play when they may not: it is not
 /// played. It is still in their hand, and the whole game is as it was.
 fn is_not_played((card, when): (Box<dyn CardBehavior>, NoLand)) {
-    let (registry, mut state, _, card) = board(card);
+    let (registry, mut state, card) = board(card);
     let player = PlayerId(0);
     (state.active_player, state.step) = match when {
         NoLand::ASecondThisTurn => (player, Step::PrecombatMain),
