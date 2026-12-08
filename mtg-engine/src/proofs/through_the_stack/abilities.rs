@@ -19,6 +19,7 @@ use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::avacynian_priest::AvacynianPriest;
 use crate::cards::isd::{gavony_township::GavonyTownship, nephalia_drownyard::NephaliaDrownyard, stensia_bloodhall::StensiaBloodhall};
 use crate::cards::isd::{cellar_door::CellarDoor, graveyard_shovel::GraveyardShovel};
+use crate::cards::isd::{ghoulcallers_bell::GhoulcallersBell, tree_of_redemption::TreeOfRedemption};
 use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf, lantern_spirit::LanternSpirit};
 use crate::cards::isd::{manor_skeleton::ManorSkeleton, skeletal_grimace::SkeletalGrimace, ulvenwald_mystics::UlvenwaldMystics, victim_of_night::VictimOfNight};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
@@ -1870,4 +1871,296 @@ through_the_stack! {
     cellar_door_buries_a_card_the_turn_it_arrives: cellar_door((Door::TheTurnItArrives, 0));
     cellar_door_buries_nothing_for_one_mana_less: cellar_door((Door::NotForOneManaLess, 0));
     cellar_door_tapped_buries_nothing: cellar_door((Door::NotWhenTapped, 0));
+}
+
+/// How a row of [`ghoulcallers_bell`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Bell {
+    Rings,
+    /// The other player's library is empty.
+    WithALibraryEmpty,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The Bell came under its controller's control this turn.
+    TheTurnItArrives,
+    /// In the other player's end step, and again in its controller's
+    /// upkeep after.
+    EachTurn,
+    NotWhenTapped,
+}
+
+/// The controller of `bell`, who has priority, is offered its ability
+/// with no mana in their pool and plays it ([`is_tapped_for`]); each
+/// player passes and it resolves. `expected` is changed to that: the top
+/// card of each library that has one is in its owner's graveyard.
+fn the_bell_rings(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, bell: ObjectId) {
+    is_tapped_for(state, registry, expected, bell, ("Ghoulcaller's Bell", 0), None);
+    the_top_resolves(state, registry, expected);
+    for player in 0..2u8 {
+        if expected.players[usize::from(player)].library[0].is_some() {
+            expected.takes_the_top_card(player, Zone::Graveyard);
+        }
+    }
+}
+
+/// Ghoulcaller's Bell, "{T}: Each player mills a card.", on the
+/// battlefield under the player `whose` names with what the Oracle
+/// prints, a plain creature of each player's beside it and two cards in
+/// each player's library.
+///
+/// Its controller, with priority in either player's main phase and no
+/// mana, is offered the ability; played, it is on the stack with the
+/// Bell tapped ([`is_tapped_for`]); each player passes and it resolves:
+/// the top card of each player's library, and that card only, is in its
+/// owner's graveyard (CR 701.17a), and nothing else of the game has
+/// changed. A player whose library is empty mills nothing and has not
+/// lost for it (701.17b), and the other player mills all the same.
+///
+/// An artifact is no creature for rule 302.6 to hold: the ability is
+/// activated the turn the Bell arrives. Tapped, it is not offered, and
+/// played all the same nothing changes ([`is_not_activated`]). Rung in
+/// the other player's end step, the Bell is untapped in its controller's
+/// untap step (502.3) and rings again in their upkeep.
+fn ghoulcallers_bell((how, whose): (Bell, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GhoulcallersBell));
+    let you = PlayerId(whose);
+    let bell = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    has_what_is_printed(&state, &registry, bell, oracle::printed("Ghoulcaller's Bell"));
+    a_library(&mut state, &mut registry, whose, 2);
+    a_library(&mut state, &mut registry, 1 - whose, if how == Bell::WithALibraryEmpty { 0 } else { 2 });
+
+    match how {
+        Bell::Rings | Bell::WithALibraryEmpty | Bell::InTheOtherPlayersTurn | Bell::TheTurnItArrives => {
+            if how == Bell::TheTurnItArrives {
+                state.get_object_mut(bell).expect("just created").summoning_sick = true;
+            }
+            let turn = if how == Bell::InTheOtherPlayersTurn { 1 - whose } else { whose };
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            let mut expected = everything(&state, &registry);
+            the_bell_rings(&mut state, &registry, &mut expected, bell);
+            nothing_has_triggered(&state, &registry, &expected);
+            let milled = [1, if how == Bell::WithALibraryEmpty { 0 } else { 1 }];
+            for (player, milled) in [whose, 1 - whose].into_iter().zip(milled) {
+                let player = &state.players[usize::from(player)];
+                assert!(player.graveyard_order.len() == milled && !player.has_drawn_from_empty && !player.lost);
+            }
+        }
+        Bell::EachTurn => {
+            before_the_turn_of(&mut state, whose);
+            comes_to_have_priority(&mut state, &registry, you);
+            let mut expected = everything(&state, &registry);
+            the_bell_rings(&mut state, &registry, &mut expected, bell);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_bell_rings(&mut state, &registry, &mut expected, bell);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(state.players[0].library_order.is_empty() && state.players[1].library_order.is_empty());
+        }
+        Bell::NotWhenTapped => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            is_not_activated(&mut state, &registry, bell, ("Ghoulcaller's Bell", 0), None, Refused::Tapped);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    ghoulcallers_bell_has_each_player_mill_a_card: ghoulcallers_bell((Bell::Rings, 0));
+    ghoulcallers_bell_of_the_second_player_has_each_player_mill_a_card: ghoulcallers_bell((Bell::Rings, 1));
+    ghoulcallers_bell_has_a_player_with_no_library_mill_nothing: ghoulcallers_bell((Bell::WithALibraryEmpty, 0));
+    ghoulcallers_bell_rings_in_the_other_players_turn: ghoulcallers_bell((Bell::InTheOtherPlayersTurn, 0));
+    ghoulcallers_bell_rings_the_turn_it_arrives: ghoulcallers_bell((Bell::TheTurnItArrives, 0));
+    ghoulcallers_bell_rings_in_each_of_two_turns: ghoulcallers_bell((Bell::EachTurn, 0));
+    ghoulcallers_bell_of_the_second_player_rings_in_each_of_two_turns: ghoulcallers_bell((Bell::EachTurn, 1));
+    ghoulcallers_bell_tapped_does_not_ring: ghoulcallers_bell((Bell::NotWhenTapped, 0));
+}
+
+/// How a row of [`tree_of_redemption`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Tree {
+    /// At 20 life.
+    Exchanges,
+    AtFiveLife,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// Skeletal Grimace is attached to it, and its controller is at 7
+    /// life.
+    WithSkeletalGrimace,
+    /// The other player casts Victim of Night at it with the ability on
+    /// the stack.
+    DestroyedInResponse,
+    /// In the other player's end step, and again in its controller's
+    /// upkeep after.
+    AndBackTheNextTurn,
+    /// Its controller is at 2 life, and 2 damage is marked on it.
+    WithDamageOnIt,
+    NotWhenTapped,
+    NotTheTurnItArrives,
+}
+
+/// The controller of `tree`, the player `whose` names, who has priority,
+/// is offered its ability with no mana in their pool and plays it
+/// ([`is_tapped_for`]); each player passes and it resolves. `expected`
+/// is changed to that: their life total is what its toughness was, and
+/// its toughness is what their life total was and whatever `more`
+/// another effect adds to it (CR 701.12g, 613.4b-c).
+fn is_exchanged(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, tree: ObjectId, whose: u8, more: i32) {
+    is_tapped_for(state, registry, expected, tree, ("Tree of Redemption", 0), None);
+    the_top_resolves(state, registry, expected);
+    let life = expected.players[usize::from(whose)].life;
+    let toughness = expected.of(tree).toughness_now.expect("a creature");
+    expected.players[usize::from(whose)].life = toughness;
+    expected.of(tree).toughness_now = Some(life + more);
+}
+
+/// Tree of Redemption, "{T}: Exchange your life total with this
+/// creature's toughness.", a 0/13, on the battlefield under the player
+/// `whose` names since before this turn with what the Oracle prints, a
+/// plain creature of each player's beside it.
+///
+/// Its controller, with priority in either player's main phase and no
+/// mana, is offered the ability; played, it is on the stack with the
+/// Tree tapped ([`is_tapped_for`]); each player passes and it resolves:
+/// from 20 life they are at 13 and the Tree's toughness is 20, from 5
+/// they are at 13 and it is 5 (CR 701.12g: each value becomes what the
+/// other was, the player gaining or losing the life that takes). Its
+/// power, the other player's life and everything else of the game are as
+/// they were.
+///
+/// The exchange does not end with the turn: made in the other player's
+/// end step, the Tree is a 0/20 still in its controller's upkeep, and
+/// the ability, activated again there, puts both back.
+///
+/// With Skeletal Grimace on it, a 1/14, and its controller at 7 life,
+/// the ruling of 2018-03-16, "Any toughness-modifying effects, counters,
+/// Auras, or Equipment will apply after its toughness is set to your
+/// former life total.": they are at 14 life and the Tree's toughness is
+/// 8, the 7 it was set to and the Aura's 1 (613.4b-c).
+///
+/// Destroyed by Victim of Night with the ability on the stack, the
+/// ruling of the same day, "If Tree of Redemption isn't on the
+/// battlefield when its activated ability resolves, the exchange can't
+/// happen and the ability will have no effect.": the ability resolves
+/// and its controller's life is what it was.
+///
+/// With 2 damage marked on it and its controller at 2 life, they are at
+/// 13 and the Tree, its toughness 2, has lethal damage and is destroyed
+/// (704.5g).
+///
+/// The ability is not offered, and played all the same nothing changes,
+/// with the Tree tapped, or in the turn it came under its controller's
+/// control (602.5a) ([`is_not_activated`]).
+fn tree_of_redemption((how, whose): (Tree, u8)) {
+    const ITS_ABILITY: (&str, usize) = ("Tree of Redemption", 0);
+    let (mut registry, mut state, card) = board(Box::new(TreeOfRedemption));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let tree = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    has_what_is_printed(&state, &registry, tree, oracle::printed("Tree of Redemption"));
+    assert!(state.players[0].life == 20 && state.players[1].life == 20);
+    let life = match how {
+        Tree::AtFiveLife => 5,
+        Tree::WithSkeletalGrimace => 7,
+        Tree::WithDamageOnIt => 2,
+        _ => 20,
+    };
+    state.players[usize::from(whose)].life = life;
+    let is = |state: &GameState, life: i32, toughness: i32| {
+        state.players[usize::from(whose)].life == life && state.players[usize::from(1 - whose)].life == 20 && state.effective_power(tree, &registry) == Some(0) && state.effective_toughness(tree, &registry) == Some(toughness)
+    };
+
+    match how {
+        Tree::Exchanges | Tree::AtFiveLife | Tree::InTheOtherPlayersTurn => {
+            let turn = if how == Tree::InTheOtherPlayersTurn { 1 - whose } else { whose };
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            let mut expected = everything(&state, &registry);
+            is_exchanged(&mut state, &registry, &mut expected, tree, whose, 0);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(is(&state, 13, life));
+        }
+        Tree::WithSkeletalGrimace => {
+            let a_grimace = registry.register(Box::new(SkeletalGrimace));
+            let aura = on_the_battlefield(&mut state, &registry, a_grimace, whose);
+            state.attach(aura, tree);
+            assert!(state.effective_power(tree, &registry) == Some(1) && state.effective_toughness(tree, &registry) == Some(14));
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let mut expected = everything(&state, &registry);
+            is_exchanged(&mut state, &registry, &mut expected, tree, whose, 1);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(state.players[usize::from(whose)].life == 14);
+            assert!(state.effective_power(tree, &registry) == Some(1) && state.effective_toughness(tree, &registry) == Some(8));
+        }
+        Tree::DestroyedInResponse => {
+            let a_victim = registry.register(Box::new(VictimOfNight));
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let victim = holds(&mut state, &registry, a_victim, other);
+            let mut expected = everything(&state, &registry);
+            is_tapped_for(&mut state, &registry, &mut expected, tree, ITS_ABILITY, None);
+            comes_to_have_priority(&mut state, &registry, other);
+            expected.priority = Some(other);
+            casts(&mut state, &registry, victim, vec![Target::Object(tree)]);
+            expected.of(victim).zone = Zone::Stack;
+            expected.players[usize::from(1 - whose)].mana = 0;
+            expected.stack = 2;
+            assert!(the_same(&everything(&state, &registry), &expected));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            expected.has_resolved(victim, Cast { by: 1 - whose, flashback: false }, you);
+            expected.is_buried(tree, whose);
+            expected.a_creature_died = true;
+            assert!(the_same(&everything(&state, &registry), &expected));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(state.players[0].life == 20 && state.players[1].life == 20);
+        }
+        Tree::AndBackTheNextTurn => {
+            before_the_turn_of(&mut state, whose);
+            comes_to_have_priority(&mut state, &registry, you);
+            let mut expected = everything(&state, &registry);
+            is_exchanged(&mut state, &registry, &mut expected, tree, whose, 0);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(is(&state, 13, 20));
+            the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(is(&state, 13, 20));
+            is_exchanged(&mut state, &registry, &mut expected, tree, whose, 0);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(is(&state, 20, 13));
+        }
+        Tree::WithDamageOnIt => {
+            state.get_object_mut(tree).expect("just created").damage_marked = 2;
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let mut expected = everything(&state, &registry);
+            is_exchanged(&mut state, &registry, &mut expected, tree, whose, 0);
+            expected.is_buried(tree, whose);
+            expected.a_creature_died = true;
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(state.players[usize::from(whose)].life == 13);
+        }
+        Tree::NotWhenTapped | Tree::NotTheTurnItArrives => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let why = if how == Tree::NotWhenTapped { Refused::Tapped } else { Refused::TheTurnItArrives };
+            is_not_activated(&mut state, &registry, tree, ITS_ABILITY, None, why);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    tree_of_redemption_exchanges_twenty_life_with_its_toughness: tree_of_redemption((Tree::Exchanges, 0));
+    tree_of_redemption_of_the_second_player_exchanges_twenty_life_with_its_toughness: tree_of_redemption((Tree::Exchanges, 1));
+    tree_of_redemption_exchanges_five_life_with_its_toughness: tree_of_redemption((Tree::AtFiveLife, 0));
+    tree_of_redemption_of_the_second_player_exchanges_five_life_with_its_toughness: tree_of_redemption((Tree::AtFiveLife, 1));
+    tree_of_redemption_exchanges_in_the_other_players_turn: tree_of_redemption((Tree::InTheOtherPlayersTurn, 0));
+    tree_of_redemption_with_skeletal_grimace_keeps_the_auras_toughness: tree_of_redemption((Tree::WithSkeletalGrimace, 0));
+    tree_of_redemption_destroyed_in_response_exchanges_nothing: tree_of_redemption((Tree::DestroyedInResponse, 0));
+    tree_of_redemption_of_the_second_player_destroyed_in_response_exchanges_nothing: tree_of_redemption((Tree::DestroyedInResponse, 1));
+    tree_of_redemption_exchanges_back_the_next_turn: tree_of_redemption((Tree::AndBackTheNextTurn, 0));
+    tree_of_redemption_of_the_second_player_exchanges_back_the_next_turn: tree_of_redemption((Tree::AndBackTheNextTurn, 1));
+    tree_of_redemption_with_damage_on_it_exchanged_with_as_little_life_is_destroyed: tree_of_redemption((Tree::WithDamageOnIt, 0));
+    tree_of_redemption_tapped_exchanges_nothing: tree_of_redemption((Tree::NotWhenTapped, 0));
+    tree_of_redemption_exchanges_nothing_the_turn_it_arrives: tree_of_redemption((Tree::NotTheTurnItArrives, 0));
 }
