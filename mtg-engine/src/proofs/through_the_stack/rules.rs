@@ -106,7 +106,8 @@ pub(super) fn the_step_ends(state: &mut GameState, registry: &CardRegistry, next
 pub(super) fn attacks_with(state: &mut GameState, registry: &CardRegistry, attackers: &[ObjectId]) {
     assert!(state.step == Step::DeclareAttackers && matches!(state.awaiting_action, Some(AwaitingAction::DeclareAttackers)));
     assert!(state.priority_player == Some(state.active_player));
-    let action = Action::DeclareAttackers { attackers: attackers.iter().map(|&a| (a, PlayerId(1))).collect(), planeswalker_attacks: Vec::new() };
+    let defender = PlayerId(1 - state.active_player.0);
+    let action = Action::DeclareAttackers { attackers: attackers.iter().map(|&a| (a, defender)).collect(), planeswalker_attacks: Vec::new() };
     play(state, registry, &action);
     assert!(state.awaiting_action.is_none() && state.priority_player == Some(state.active_player) && state.stack.is_empty());
     std::mem::forget(action);
@@ -117,8 +118,9 @@ pub(super) fn attacks_with(state: &mut GameState, registry: &CardRegistry, attac
 /// it blocks.
 pub(super) fn blocks_with(state: &mut GameState, registry: &CardRegistry, blocks: &[(ObjectId, ObjectId)]) {
     assert!(state.step == Step::DeclareBlockers);
-    assert!(matches!(state.awaiting_action, Some(AwaitingAction::DeclareBlockers { defending_player }) if defending_player == PlayerId(1)));
-    assert!(state.priority_player == Some(PlayerId(1)));
+    let defender = PlayerId(1 - state.active_player.0);
+    assert!(matches!(state.awaiting_action, Some(AwaitingAction::DeclareBlockers { defending_player }) if defending_player == defender));
+    assert!(state.priority_player == Some(defender));
     let action = Action::DeclareBlockers { assignments: blocks.to_vec() };
     play(state, registry, &action);
     assert!(state.awaiting_action.is_none() && state.priority_player == Some(state.active_player) && state.stack.is_empty());

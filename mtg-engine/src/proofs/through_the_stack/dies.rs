@@ -79,7 +79,7 @@ fn dies(state: &mut GameState, registry: &CardRegistry, expected: &mut Everythin
 /// tokens under the player `whose` names, each a `size` of that colour
 /// and subtype with exactly those keywords (CR 111.1, 111.2), and no
 /// other object was made. `expected` is changed to that.
-fn are_new_tokens(
+pub(super) fn are_new_tokens(
     state: &GameState, registry: &CardRegistry, expected: &mut Everything,
     (last, n, whose): (ObjectId, u64, u8), size: (i32, i32), colour: Color, subtype: &str, keywords: &[Keyword],
 ) {
