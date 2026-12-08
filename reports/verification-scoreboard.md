@@ -5,18 +5,18 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 | Goal | Now | Done at |
 |---|---|---|
-| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4516 (1990 more were proved of other sources, and are to be run again) | 4516 |
+| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4574 (1990 more were proved of other sources, and are to be run again) | 4574 |
 | 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 250 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 2466 | all |
+| 1. those proofs: proved of written | 0 of 2524 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 859 of 998 (0 with every such proof proved) | 998, proved |
+| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 866 of 998 (0 with every such proof proved) | 998, proved |
 | B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
 | F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 28 in 4 files; 28 accounted for, 13 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 2514 written and not yet run, 1990 proved of other sources than stand) | 0 |
+| 6. proofs that do not finish | 12 (and 2572 written and not yet run, 1990 proved of other sources than stand) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack
@@ -46,7 +46,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | bloodline_keeper | 0 of 5 | 2 | 8 |
 | bonds_of_faith | 0 of 12 | 2 | 1 |
 | boneyard_wurm | 0 of 13 | 2 | 1 |
-| brain_weevil | 0 of 5 | 4 | 1 |
+| brain_weevil | 0 of 15 | 4 | 1 |
 | bramblecrush | 0 of 12 | 4 | 1 |
 | brimstone_volley | 0 of 15 | 6 | 1 |
 | bump_in_the_night | 0 of 12 | 1 | 0 |
@@ -86,7 +86,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | desperate_ravings | - | 2 | 0 |
 | devils_play | - | 9 | 1 |
 | diregraf_ghoul | 0 of 5 | 1 | 1 |
-| disciple_of_griselbrand | 0 of 5 | 1 | 1 |
+| disciple_of_griselbrand | 0 of 13 | 1 | 1 |
 | dissipate | 0 of 5 | 2 | 1 |
 | divination | 0 of 8 | 8 | 0 |
 | divine_reckoning | - | 3 | 0 |
@@ -109,7 +109,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | forest | 0 of 8 | 1 | 1 |
 | fortress_crab | 0 of 5 | 1 | 0 |
 | frightful_delusion | - | 3 | 2 |
-| full_moons_rise | 0 of 7 | 1 | 2 |
+| full_moons_rise | 0 of 13 | 1 | 2 |
 | furor_of_the_bitten | 0 of 11 | 1 | 1 |
 | gallows_warden | 0 of 7 | 1 | 1 |
 | galvanic_juggernaut | 0 of 16 | 2 | 0 |
@@ -132,7 +132,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | grasp_of_phantoms | 0 of 13 | 2 | 0 |
 | grave_bramble | 0 of 13 | 3 | 1 |
 | graveyard_shovel | 0 of 17 | 5 | 1 |
-| grimgrin_corpse_born | 0 of 12 | 3 | 2 |
+| grimgrin_corpse_born | 0 of 20 | 3 | 2 |
 | grimoire_of_the_dead | 0 of 5 | 3 | 6 |
 | grizzled_outcasts | 0 of 11 | 2 | 0 |
 | grizzly_bears | 0 of 5 | 1 | 0 |
@@ -227,7 +227,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | savannah_lions | 0 of 5 | 1 | 0 |
 | scourge_of_geier_reach | 0 of 12 | 2 | 1 |
 | screeching_bat | 0 of 15 | 6 | 1 |
-| selfless_cathar | 0 of 5 | 1 | 2 |
+| selfless_cathar | 0 of 15 | 1 | 2 |
 | selhoff_occultist | 0 of 9 | 6 | 0 |
 | sensory_deprivation | 0 of 6 | 1 | 1 |
 | sever_the_bloodline | 0 of 11 | 1 | 0 |
@@ -235,7 +235,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | shimmering_grotto | 0 of 5 | 1 | 1 |
 | silent_departure | 0 of 13 | 1 | 0 |
 | silver_inlaid_dagger | 0 of 16 | 2 | 2 |
-| silverchase_fox | 0 of 5 | 1 | 1 |
+| silverchase_fox | 0 of 14 | 1 | 1 |
 | skaab_goliath | 0 of 7 | 1 | 0 |
 | skaab_ruinator | 0 of 7 | 1 | 1 |
 | skeletal_grimace | 0 of 22 | 2 | 1 |
@@ -268,7 +268,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | tormented_pariah | 0 of 11 | 2 | 0 |
 | traitorous_blood | 0 of 8 | 1 | 0 |
 | travel_preparations | 0 of 12 | 3 | 0 |
-| travelers_amulet | 0 of 5 | 2 | 1 |
+| travelers_amulet | 0 of 12 | 2 | 1 |
 | tree_of_redemption | 0 of 18 | 1 | 1 |
 | trepanation_blade | 0 of 15 | 5 | 2 |
 | tribute_to_hunger | - | 2 | 0 |
