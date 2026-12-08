@@ -9,16 +9,19 @@
 
 use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, combat_ends_with_no_attack};
 use super::combat::{is_asked_to_attack, is_declared_an_attacker, the_ability_of, A_GIANT, A_WHELP};
+use super::dies::are_new_tokens;
 use super::enters::{A_CREATURE, A_HUMAN};
 use super::rules::{is_blocking, the_damage_is_divided, the_step_ends};
 use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
+use crate::actions::ResolvedChoice;
 use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::avacynian_priest::AvacynianPriest;
 use crate::cards::isd::{gavony_township::GavonyTownship, nephalia_drownyard::NephaliaDrownyard, stensia_bloodhall::StensiaBloodhall};
+use crate::cards::isd::{cellar_door::CellarDoor, graveyard_shovel::GraveyardShovel};
 use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf, lantern_spirit::LanternSpirit};
 use crate::cards::isd::{manor_skeleton::ManorSkeleton, skeletal_grimace::SkeletalGrimace, ulvenwald_mystics::UlvenwaldMystics, victim_of_night::VictimOfNight};
-use crate::state::StackEntry;
+use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 
 /// A 3/3 creature card that prints nothing else.
 const A_BRUTE: Plain = Plain { name: "Plain Brute", power: Some(3), toughness: Some(3), ..A_CREATURE };
@@ -1599,4 +1602,272 @@ through_the_stack! {
     gavony_township_puts_no_counter_for_one_mana_less: gavony_township((Use::NotForOneManaLess, true, 0));
     gavony_township_puts_no_counter_for_mana_of_no_colour: gavony_township((Use::NotForManaOfNoColour, true, 0));
     gavony_township_tapped_puts_no_counter: gavony_township((Use::NotWhenTapped, true, 0));
+}
+
+/// How a row of [`graveyard_shovel`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Shovel {
+    /// The other player's graveyard holds one card, a creature card.
+    ExilesACreatureCard,
+    /// It holds one card, a sorcery card.
+    ExilesAnotherCard,
+    FromAnEmptyGraveyard,
+    /// Aimed at its controller, whose graveyard holds a creature card.
+    FromItsControllersGraveyard,
+    /// The other player's graveyard holds a creature card and a sorcery
+    /// card, and they exile the one or the other.
+    TheirChoiceACreatureCard,
+    TheirChoiceAnotherCard,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The Shovel came under its controller's control this turn.
+    TheTurnItArrives,
+    NotForOneManaLess,
+    NotWhenTapped,
+}
+
+/// Graveyard Shovel, "{2}, {T}: Target player exiles a card from their
+/// graveyard. If it's a creature card, you gain 2 life.", on the
+/// battlefield under the player `whose` names with what the Oracle
+/// prints, a plain creature of each player's beside it and a creature
+/// card in the graveyard of the player it is not aimed at.
+///
+/// Its controller, with priority in either player's main phase and {2}
+/// in their pool, is offered the ability at a player; played, it is on
+/// the stack with the mana spent and the Shovel tapped
+/// ([`is_tapped_for`]); each player passes and it resolves. The one card
+/// of that player's graveyard is in exile and out of the graveyard; if
+/// it is a creature card the Shovel's controller has gained 2 life, the
+/// target player none, and if it is another card nobody has. Nothing
+/// else of the game has changed, the other graveyard among it. Aimed at
+/// an empty graveyard it resolves and does nothing.
+///
+/// Of a graveyard of two cards, the ruling of 2011-09-22, "The targeted
+/// player chooses which card to exile when the ability resolves.": the
+/// engine asks the target player, not the Shovel's controller, offering
+/// both cards and no way to decline; the card they name is exiled, the
+/// other stays, and the life follows the card named.
+///
+/// An artifact is no creature for rule 302.6 to hold: the ability is
+/// activated the turn the Shovel arrives. It is not offered, and played
+/// all the same nothing changes, for one mana less or with the Shovel
+/// tapped ([`is_not_activated`]).
+fn graveyard_shovel((how, whose): (Shovel, u8)) {
+    const ITS_ABILITY: (&str, usize) = ("Graveyard Shovel", 0);
+    let (mut registry, mut state, card) = board(Box::new(GraveyardShovel));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let shovel = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    has_what_is_printed(&state, &registry, shovel, oracle::printed("Graveyard Shovel"));
+    let who = if how == Shovel::FromItsControllersGraveyard { whose } else { 1 - whose };
+    a_card_in(&mut state, &mut registry, 1 - who, Zone::Graveyard, true);
+    let a_creature_card = if matches!(how, Shovel::ExilesAnotherCard | Shovel::FromAnEmptyGraveyard) {
+        None
+    } else {
+        Some(a_card_in(&mut state, &mut registry, who, Zone::Graveyard, true))
+    };
+    let another_card = if matches!(how, Shovel::ExilesAnotherCard | Shovel::TheirChoiceACreatureCard | Shovel::TheirChoiceAnotherCard) {
+        Some(a_card_in(&mut state, &mut registry, who, Zone::Graveyard, false))
+    } else {
+        None
+    };
+    let target = Some(Target::Player(PlayerId(who)));
+
+    if matches!(how, Shovel::NotForOneManaLess | Shovel::NotWhenTapped) {
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+        let why = if how == Shovel::NotForOneManaLess { Refused::ForOneManaLess } else { Refused::Tapped };
+        is_not_activated(&mut state, &registry, shovel, ITS_ABILITY, target, why);
+    } else {
+        if how == Shovel::TheTurnItArrives {
+            state.get_object_mut(shovel).expect("just created").summoning_sick = true;
+        }
+        let turn = if how == Shovel::InTheOtherPlayersTurn { 1 - whose } else { whose };
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+        let mut expected = everything(&state, &registry);
+        is_tapped_for(&mut state, &registry, &mut expected, shovel, ITS_ABILITY, target);
+        let exiled = match (a_creature_card, another_card) {
+            (Some(a_creature_card), Some(another_card)) => {
+                // Each player passes, and the ability resolves as far as
+                // its question.
+                play(&mut state, &registry, &Action::PassPriority);
+                assert!(state.priority_player == Some(other) && state.stack.len() == 1);
+                play(&mut state, &registry, &Action::PassPriority);
+                to_the_next_decision(&mut state, &registry);
+                match &state.awaiting_action {
+                    Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, .. } }) => {
+                        assert!(*player == PlayerId(who) && *source == shovel && !*optional);
+                        assert!(options.len() == 2 && options.contains(&Target::Object(a_creature_card)) && options.contains(&Target::Object(another_card)));
+                    }
+                    _ => panic!("the engine asks the target player which card"),
+                }
+                expected.stack = 0;
+                expected.priority = Some(state.active_player);
+                expected.asked = true;
+                assert!(the_same(&everything(&state, &registry), &expected));
+                expected.asked = false;
+                let named = if how == Shovel::TheirChoiceACreatureCard { a_creature_card } else { another_card };
+                let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(named))) };
+                play(&mut state, &registry, &answer);
+                std::mem::forget(answer);
+                to_the_next_decision(&mut state, &registry);
+                Some(named)
+            }
+            (one, or_the_other) => {
+                the_top_resolves(&mut state, &registry, &mut expected);
+                one.or(or_the_other)
+            }
+        };
+        if let Some(card) = exiled {
+            expected.goes_to(card, Zone::Exile);
+            expected.leaves_the_graveyard(card, who);
+            if Some(card) == a_creature_card {
+                expected.players[usize::from(whose)].life += 2;
+            }
+        }
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    graveyard_shovel_exiles_a_creature_card_and_its_controller_gains_two_life: graveyard_shovel((Shovel::ExilesACreatureCard, 0));
+    graveyard_shovel_of_the_second_player_exiles_a_creature_card_and_they_gain_two_life: graveyard_shovel((Shovel::ExilesACreatureCard, 1));
+    graveyard_shovel_exiles_a_card_that_is_no_creature_card_and_no_life_is_gained: graveyard_shovel((Shovel::ExilesAnotherCard, 0));
+    graveyard_shovel_exiles_nothing_from_an_empty_graveyard: graveyard_shovel((Shovel::FromAnEmptyGraveyard, 0));
+    graveyard_shovel_exiles_a_creature_card_of_its_controllers: graveyard_shovel((Shovel::FromItsControllersGraveyard, 0));
+    graveyard_shovel_the_target_player_chooses_the_creature_card: graveyard_shovel((Shovel::TheirChoiceACreatureCard, 0));
+    graveyard_shovel_of_the_second_player_the_first_player_chooses_the_creature_card: graveyard_shovel((Shovel::TheirChoiceACreatureCard, 1));
+    graveyard_shovel_the_target_player_chooses_the_other_card: graveyard_shovel((Shovel::TheirChoiceAnotherCard, 0));
+    graveyard_shovel_exiles_a_card_in_the_other_players_turn: graveyard_shovel((Shovel::InTheOtherPlayersTurn, 0));
+    graveyard_shovel_exiles_a_card_the_turn_it_arrives: graveyard_shovel((Shovel::TheTurnItArrives, 0));
+    graveyard_shovel_exiles_nothing_for_one_mana_less: graveyard_shovel((Shovel::NotForOneManaLess, 0));
+    graveyard_shovel_tapped_exiles_nothing: graveyard_shovel((Shovel::NotWhenTapped, 0));
+}
+
+/// The bottom card of `player`'s library leaves it for their graveyard,
+/// where it is the newest: the card.
+fn takes_the_bottom_card(expected: &mut Everything, player: u8) -> ObjectId {
+    let library = &mut expected.players[usize::from(player)].library;
+    let at = library.iter().rposition(Option::is_some).expect("a card in the library");
+    let id = library[at].take().expect("a card");
+    expected.is_buried(id, player);
+    id
+}
+
+/// How a row of [`cellar_door`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Door {
+    /// The other player's library is three creature cards.
+    BuriesACreatureCard,
+    /// It is two creature cards on a sorcery card.
+    BuriesAnotherCard,
+    /// It is one creature card, its top and its bottom.
+    FromALibraryOfOne,
+    FromAnEmptyLibrary,
+    /// Aimed at its controller, whose library is three creature cards.
+    FromItsControllersLibrary,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The Door came under its controller's control this turn.
+    TheTurnItArrives,
+    NotForOneManaLess,
+    NotWhenTapped,
+}
+
+/// Cellar Door, "{3}, {T}: Target player puts the bottom card of their
+/// library into their graveyard. If it's a creature card, you create a
+/// 2/2 black Zombie creature token.", on the battlefield under the
+/// player `whose` names with what the Oracle prints, a plain creature of
+/// each player's beside it and two cards in the library of the player it
+/// is not aimed at.
+///
+/// Its controller, with priority in either player's main phase and {3}
+/// in their pool, is offered the ability at a player; played, it is on
+/// the stack with the mana spent and the Door tapped
+/// ([`is_tapped_for`]); each player passes and it resolves. The bottom
+/// card of that player's library, and no card above it, is in their
+/// graveyard; if it is a creature card there is one new permanent, a
+/// token, a 2/2 black Zombie creature with no keyword under the Door's
+/// controller (CR 111.2), whichever player the library is, and if it is
+/// another card there is none. Nothing else of the game has changed.
+/// Aimed at an empty library it resolves and does nothing, and that
+/// player has not lost (704.5b is of a draw).
+///
+/// An artifact is no creature for rule 302.6 to hold: the ability is
+/// activated the turn the Door arrives. It is not offered, and played
+/// all the same nothing changes, for one mana less or with the Door
+/// tapped ([`is_not_activated`]).
+fn cellar_door((how, whose): (Door, u8)) {
+    const ITS_ABILITY: (&str, usize) = ("Cellar Door", 0);
+    let (mut registry, mut state, card) = board(Box::new(CellarDoor));
+    let you = PlayerId(whose);
+    let door = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    has_what_is_printed(&state, &registry, door, oracle::printed("Cellar Door"));
+    let who = if how == Door::FromItsControllersLibrary { whose } else { 1 - whose };
+    a_library(&mut state, &mut registry, 1 - who, 2);
+    let creature_cards = match how {
+        Door::FromAnEmptyLibrary => 0,
+        Door::FromALibraryOfOne => 1,
+        Door::BuriesAnotherCard => 2,
+        _ => 3,
+    };
+    let library = a_library(&mut state, &mut registry, who, creature_cards);
+    let another_card = if how == Door::BuriesAnotherCard {
+        let bottom = a_card_of(&mut state, &mut registry, A_SORCERY_CARD, who, Zone::Library);
+        if who == 0 {
+            state.players[0].library_order.push(bottom);
+        } else {
+            state.players[1].library_order.push(bottom);
+        }
+        Some(bottom)
+    } else {
+        None
+    };
+    // The object made last: a token is the one after it.
+    let last = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let target = Some(Target::Player(PlayerId(who)));
+
+    if matches!(how, Door::NotForOneManaLess | Door::NotWhenTapped) {
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+        let why = if how == Door::NotForOneManaLess { Refused::ForOneManaLess } else { Refused::Tapped };
+        is_not_activated(&mut state, &registry, door, ITS_ABILITY, target, why);
+    } else {
+        if how == Door::TheTurnItArrives {
+            state.get_object_mut(door).expect("just created").summoning_sick = true;
+        }
+        let turn = if how == Door::InTheOtherPlayersTurn { 1 - whose } else { whose };
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+        let mut expected = everything(&state, &registry);
+        is_tapped_for(&mut state, &registry, &mut expected, door, ITS_ABILITY, target);
+        the_top_resolves(&mut state, &registry, &mut expected);
+        if how != Door::FromAnEmptyLibrary {
+            let buried = takes_the_bottom_card(&mut expected, who);
+            if how == Door::BuriesAnotherCard {
+                assert!(Some(buried) == another_card);
+            } else {
+                assert!(Some(buried) == library[creature_cards - 1]);
+                are_new_tokens(&state, &registry, &mut expected, (last, 1, whose), (2, 2), Color::Black, "Zombie", &[]);
+            }
+        }
+        nothing_has_triggered(&state, &registry, &expected);
+        let player = &state.players[usize::from(who)];
+        assert!(!player.has_drawn_from_empty && !player.lost);
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    cellar_door_buries_a_creature_card_and_its_controller_makes_a_zombie: cellar_door((Door::BuriesACreatureCard, 0));
+    cellar_door_of_the_second_player_buries_a_creature_card_and_they_make_a_zombie: cellar_door((Door::BuriesACreatureCard, 1));
+    cellar_door_buries_a_card_that_is_no_creature_card_and_makes_no_zombie: cellar_door((Door::BuriesAnotherCard, 0));
+    cellar_door_buries_the_one_card_of_a_library_of_one: cellar_door((Door::FromALibraryOfOne, 0));
+    cellar_door_buries_nothing_from_an_empty_library: cellar_door((Door::FromAnEmptyLibrary, 0));
+    cellar_door_buries_a_creature_card_of_its_controllers_and_they_make_a_zombie: cellar_door((Door::FromItsControllersLibrary, 0));
+    cellar_door_of_the_second_player_buries_a_creature_card_of_their_own: cellar_door((Door::FromItsControllersLibrary, 1));
+    cellar_door_buries_a_card_in_the_other_players_turn: cellar_door((Door::InTheOtherPlayersTurn, 0));
+    cellar_door_buries_a_card_the_turn_it_arrives: cellar_door((Door::TheTurnItArrives, 0));
+    cellar_door_buries_nothing_for_one_mana_less: cellar_door((Door::NotForOneManaLess, 0));
+    cellar_door_tapped_buries_nothing: cellar_door((Door::NotWhenTapped, 0));
 }
