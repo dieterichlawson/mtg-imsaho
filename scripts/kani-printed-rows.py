@@ -219,12 +219,34 @@ def costs():
                 flashback.append(f'        {json.dumps(name)} => &[{", ".join(syms)}],')
             elif line.startswith('Flashback'):
                 sys.exit(f'{module}: a flashback cost that is not only mana: {line[:60]}')
+    # Each permanent's frame, and each back face's by the face's own name.
+    frames = []
+    for module, _, name, _ in pool():
+        card = oracle[name]
+        row, _ = printed(card, of_a_row=False)
+        if row:
+            frames.append(f'        {json.dumps(name)} => {row},')
+        if card.get('back_face'):
+            row, _ = printed(card, card['back_face'])
+            if row:
+                frames.append(f'        {json.dumps(card["back_face"]["name"])} => {row},')
     return '\n'.join([
         '//! Written by `scripts/kani-printed-rows.py` from the Oracle\'s text',
         '//! (`data/oracle_cache.json`); not to be edited by hand. The mana cost',
         '//! and the flashback cost the Oracle prints for each card of the pool,',
-        '//! by the card\'s name: what a proof gives a caster to cast it with.', '',
-        'use crate::types::{Color, ManaSymbol};', '',
+        '//! by the card\'s name: what a proof gives a caster to cast it with.',
+        '//! And what the Oracle prints on the frame of each permanent card, and',
+        '//! of each back face, by its name: what a proof holds the permanent to.', '',
+        'use super::Printed;',
+        'use crate::types::{CardType, Color, Keyword, ManaSymbol};', '',
+        '/// The frame of the permanent card, or of the back face, of this name:',
+        '/// its cost, its type line, its power and toughness or its loyalty, and',
+        '/// the keywords on lines of their own. A card whose power is not a',
+        '/// number, or whose cost has {X}, has none here.',
+        'pub(super) fn printed(name: &str) -> Printed {',
+        '    match name {'] + frames + [
+        '        _ => panic!("the Oracle\'s frames have no permanent of this name"),',
+        '    }', '}', '',
         '/// The mana cost printed on the card of this name; none for a card with',
         '/// no mana cost (a land).',
         'pub(super) fn cost(name: &str) -> &\'static [ManaSymbol] {',
@@ -322,9 +344,11 @@ def werewolf_reads(card):
     return (day[0], night[0]) if len(day) == 1 and len(night) == 1 else None
 
 
-def printed(card, face=None):
+def printed(card, face=None, of_a_row=True):
     """`card`'s row data as Rust, or why it has no row; with `face`, that
-    face's, whatever the card's text has happen as it enters."""
+    face's, whatever the card's text has happen as it enters. Without
+    `of_a_row`, what the card prints whether or not a row is written from
+    it: its frame, for the table of them."""
     if face is not None:
         return printed({**face, 'mana_cost': '{0}', 'type_line': face['type_line'], 'oracle_text': re.sub(r'\benters\b', 'ENTERS', face.get('oracle_text') or '')})
     front = (card.get('type_line') or '').split('//')[0]
@@ -332,15 +356,16 @@ def printed(card, face=None):
     creature, land = 'Creature' in types.split(), 'Land' in types.split()
     if not {'Creature', 'Artifact', 'Enchantment', 'Planeswalker', 'Land'} & set(types.split()):
         return None, None
-    if 'Aura' in subtypes.split() and aura_reads(card)[0] is None:
-        return None, 'it is an Aura, and its first line is not "Enchant creature" or "Enchant player"'
     text = card.get('oracle_text') or ''
-    if re.search(r'\benters\b', text):
-        return None, 'its text has something happen as it enters'
-    if re.search(r'\bhave this \w+ enter\b', text):
-        return None, 'its text may have it enter as something else (its rows are a family by hand)'
-    if 'additional cost' in text and not exiles_to_cast(card):
-        return None, 'it has an additional cost these rows do not pay'
+    if of_a_row:
+        if 'Aura' in subtypes.split() and aura_reads(card)[0] is None:
+            return None, 'it is an Aura, and its first line is not "Enchant creature" or "Enchant player"'
+        if re.search(r'\benters\b', text):
+            return None, 'its text has something happen as it enters'
+        if re.search(r'\bhave this \w+ enter\b', text):
+            return None, 'its text may have it enter as something else (its rows are a family by hand)'
+        if 'additional cost' in text and not exiles_to_cast(card):
+            return None, 'it has an additional cost these rows do not pay'
     cost, odd = symbols(card.get('mana_cost'))
     if cost is None or 'ManaSymbol::X' in cost:
         return None, f'its cost has {{{odd or "X"}}}'

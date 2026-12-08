@@ -3873,9 +3873,8 @@ fn evil_twin(how: Twin) {
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::evil_twin::EvilTwin));
     let by = if let Twin::Copies { by, .. } = how { by } else { 0 };
     let (caster, me) = (PlayerId(by), usize::from(by));
-    let cost = oracle::cost("Evil Twin");
-    // Its type line and its power and toughness, as the Oracle has them.
-    let as_printed = Printed { cost, subtypes: &["Shapeshifter"], power: Some(0), toughness: Some(0), ..what_it_prints(A_CREATURE_CARD) };
+    let as_printed = oracle::printed("Evil Twin");
+    let cost = as_printed.cost;
     let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - by, 1 - by));
     let creatures = if how == Twin::WithNoCreatureToCopy {
         None
