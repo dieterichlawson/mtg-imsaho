@@ -4112,6 +4112,7 @@ mod combat;
 mod counts;
 mod dies;
 mod enters;
+mod equipment;
 mod oracle;
 mod permanents;
 mod printed;

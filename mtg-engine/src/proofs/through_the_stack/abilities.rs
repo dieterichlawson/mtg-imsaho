@@ -180,7 +180,7 @@ fn is_not_activated(state: &mut GameState, registry: &CardRegistry, source: Obje
 /// what the row put there (602.2b, 601.2h); and they have priority
 /// (117.3c). `expected` is changed to that, and the whole game is as it
 /// says: nothing of the ability has happened yet.
-fn is_activated(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, ability: &Action) {
+pub(super) fn is_activated(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, ability: &Action) {
     let you = state.priority_player.expect("someone has priority");
     let depth = state.stack.len();
     play(state, registry, ability);
@@ -195,7 +195,7 @@ fn is_activated(state: &mut GameState, registry: &CardRegistry, expected: &mut E
 /// Each player passes in turn and the top of the stack resolves (CR
 /// 117.4, 608.2n): `expected` is changed to a stack one entry shorter
 /// and priority the active player's (117.3b), and to nothing else.
-fn the_top_resolves(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+pub(super) fn the_top_resolves(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
     all_pass(state, registry);
     expected.stack -= 1;
     expected.priority = Some(state.active_player);
