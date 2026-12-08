@@ -20,7 +20,9 @@ use crate::cards::isd::{
     brain_weevil::BrainWeevil, full_moons_rise::FullMoonsRise, selfless_cathar::SelflessCathar, silverchase_fox::SilverchaseFox,
     spectral_flight::SpectralFlight, travelers_amulet::TravelersAmulet,
 };
+use crate::cards::isd::{disciple_of_griselbrand::DiscipleOfGriselbrand, grimgrin_corpse_born::GrimgrinCorpseBorn, smite_the_monstrous::SmiteTheMonstrous};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
+use crate::types::CounterType;
 
 /// The player with priority, their pool empty, is offered the `n`th
 /// activated ability the Oracle prints for the card named `name`, an
@@ -636,4 +638,285 @@ through_the_stack! {
     brain_weevil_is_not_sacrificed_in_the_other_players_turn: brain_weevil((Weevil::NotInTheOtherPlayersTurn, 2, 0));
     brain_weevil_is_not_sacrificed_in_its_controllers_upkeep: brain_weevil((Weevil::NotInItsControllersUpkeep, 2, 0));
     brain_weevil_is_aimed_only_at_a_player: brain_weevil((Weevil::IsAimedOnlyAtAPlayer, 2, 0));
+}
+
+/// The ability of `source` the engine offers the player with priority,
+/// at `target` if it has a target, with `paid` sacrificed for it: at
+/// most one.
+fn the_ability_paid_with(state: &GameState, registry: &CardRegistry, source: ObjectId, target: Option<&Target>, paid: Option<ObjectId>) -> Option<Action> {
+    let legal = crate::engine::legal_actions(state, registry);
+    let (mut found, mut offered) = (None, 0);
+    for action in &legal.actions {
+        if let Action::ActivateAbility { object_id, targets, sacrifice, .. } = action {
+            if *object_id == source && targets.len() == usize::from(target.is_some()) && targets.first() == target && *sacrifice == paid {
+                offered += 1;
+                found = Some(action.clone());
+            }
+        }
+    }
+    std::mem::forget(legal);
+    assert!(offered <= 1);
+    found
+}
+
+/// `ability` with `paid` sacrificed for it in place of what it names.
+fn paid_with(ability: &Action, paid: Option<ObjectId>) -> Action {
+    let Action::ActivateAbility { object_id, ability_index, targets, tap_plan, x_value, source_card_id, .. } = ability.clone() else { panic!("an ability") };
+    Action::ActivateAbility { object_id, ability_index, targets, tap_plan, sacrifice: paid, x_value, source_card_id }
+}
+
+/// Answered with `forged`, the engine plays nothing: nothing is on the
+/// stack, nothing is asked, and the whole game is as it was.
+fn is_refused(state: &mut GameState, registry: &CardRegistry, forged: &Action) {
+    let before = everything(state, registry);
+    play(state, registry, forged);
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(state, registry), &before));
+}
+
+/// The player with priority, their pool empty, is offered the `n`th
+/// activated ability the Oracle prints for the card named `name`, an
+/// ability of `source`, at `target` if it has a target, with the
+/// creature `paid` sacrificed for it, once the mana of its printed cost
+/// is in their pool; and plays it. `paid` is in its owner's graveyard as
+/// the cost is paid (CR 602.2b, 601.2h, 701.21a), a creature has died
+/// this turn, the ability is on the stack with that target, that mana is
+/// spent, and nothing else has changed ([`is_activated`]). `expected` is
+/// changed to that.
+fn is_paid_with(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize), target: Option<Target>, paid: ObjectId) {
+    let you = state.priority_player.expect("someone has priority");
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    mana_for_symbols(state, you, oracle::ability_cost(name, n));
+    let ability = the_ability_paid_with(state, registry, source, target.as_ref(), Some(paid)).expect("the engine offers the ability");
+    let owner = state.get_object(paid).expect("an object").owner;
+    expected.is_buried(paid, owner.0);
+    expected.a_creature_died = true;
+    is_activated(state, registry, expected, source, &ability);
+    assert!(matches!(state.stack.last(), Some(StackEntry::Ability { targets, .. }) if targets.len() == usize::from(target.is_some()) && targets.first() == target.as_ref()));
+    std::mem::forget((ability, target));
+}
+
+/// How a row of [`disciple_of_griselbrand`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Disciple {
+    /// A 2/6 of its controller's is sacrificed.
+    OfAStoutCreature,
+    /// It is sacrificed itself.
+    OfItself,
+    /// A 2/2 with a +1/+1 counter on it is sacrificed.
+    OfACreatureWithACounter,
+    /// The 2/6, in the other player's main phase.
+    InTheOtherPlayersTurn,
+    /// The 2/6, the turn the Disciple came under its controller's
+    /// control.
+    TheTurnItArrives,
+    IsPaidOnlyWithACreatureOfItsControllers,
+    NotWithNoMana,
+}
+
+/// Disciple of Griselbrand, "{1}, Sacrifice a creature: You gain life
+/// equal to the sacrificed creature's toughness.", on the battlefield
+/// under the player `whose` names, with a 2/6 creature of theirs, a 2/2
+/// of theirs with a +1/+1 counter on it and an artifact of theirs, and a
+/// 2/6 of the other player's.
+///
+/// Its controller has priority with {1} in their pool. The engine offers
+/// them the ability once for each creature they control, the Disciple
+/// among them, and with nothing else to sacrifice: answered with the
+/// other player's creature, with the artifact or with nothing, it plays
+/// nothing (CR 701.21a: "A player can't sacrifice ... a permanent they
+/// don't control."). Played with one, that creature is in its owner's
+/// graveyard and the ability on the stack ([`is_paid_with`]); resolved,
+/// its controller has gained that creature's toughness in life (119.3)
+/// and nothing else of the game has changed: 6 for the 2/6, 1 for the
+/// Disciple, and 3 for the 2/2 with the counter, which is a 2/2 card in
+/// the graveyard (ruling of 2011-09-22: "The amount of life you gain is
+/// equal to the toughness of the creature as it last existed on the
+/// battlefield, not its toughness in the graveyard."). It has no {T} in
+/// its cost, and is activated the turn the Disciple arrives (602.5a),
+/// and in the other player's turn.
+///
+/// With no mana in the pool it is not offered, and played all the same
+/// nothing changes.
+fn disciple_of_griselbrand((how, whose): (Disciple, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(DiscipleOfGriselbrand));
+    let you = PlayerId(whose);
+    let its = ("Disciple of Griselbrand", 0);
+    let disciple = on_the_battlefield(&mut state, &registry, card, whose);
+    let stout = a_permanent(&mut state, &mut registry, Permanent::Stout, (whose, whose));
+    let grown = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    *state.get_object_mut(grown).expect("just created").counters.entry(CounterType::PlusOnePlusOne).or_insert(0) = 1;
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (whose, whose));
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Stout, (1 - whose, 1 - whose));
+    has_what_is_printed(&state, &registry, disciple, oracle::printed("Disciple of Griselbrand"));
+    assert!(state.effective_power(grown, &registry) == Some(3) && state.effective_toughness(grown, &registry) == Some(3));
+    if how == Disciple::TheTurnItArrives {
+        state.get_object_mut(disciple).expect("an object").summoning_sick = true;
+    }
+    let turn = if how == Disciple::InTheOtherPlayersTurn { 1 - whose } else { whose };
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+    match how {
+        Disciple::IsPaidOnlyWithACreatureOfItsControllers | Disciple::NotWithNoMana => {
+            mana_for_symbols(&mut state, you, oracle::ability_cost(its.0, its.1));
+            assert!(abilities_offered(&state, &registry, disciple) == 3);
+            let offered = the_ability_paid_with(&state, &registry, disciple, None, Some(stout)).expect("the engine offers the ability");
+            if how == Disciple::NotWithNoMana {
+                state.players[usize::from(whose)].mana_pool.empty();
+                assert!(abilities_offered(&state, &registry, disciple) == 0);
+                is_refused(&mut state, &registry, &offered);
+            } else {
+                for mine in [disciple, grown] {
+                    let with = the_ability_paid_with(&state, &registry, disciple, None, Some(mine));
+                    assert!(with.is_some());
+                    std::mem::forget(with);
+                }
+                for paid in [Some(theirs), Some(artifact), None] {
+                    let forged = paid_with(&offered, paid);
+                    is_refused(&mut state, &registry, &forged);
+                    std::mem::forget(forged);
+                }
+            }
+            std::mem::forget(offered);
+        }
+        _ => {
+            let (paid, life) = match how {
+                Disciple::OfItself => (disciple, 1),
+                Disciple::OfACreatureWithACounter => (grown, 3),
+                _ => (stout, 6),
+            };
+            let mut expected = everything(&state, &registry);
+            is_paid_with(&mut state, &registry, &mut expected, disciple, its, None, paid);
+            the_top_resolves(&mut state, &registry, &mut expected);
+            expected.players[usize::from(whose)].life += life;
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    disciple_of_griselbrand_gains_its_controller_the_toughness_of_the_creature_sacrificed: disciple_of_griselbrand((Disciple::OfAStoutCreature, 0));
+    disciple_of_griselbrand_of_the_second_player_gains_them_the_toughness_of_the_creature_sacrificed: disciple_of_griselbrand((Disciple::OfAStoutCreature, 1));
+    disciple_of_griselbrand_sacrificed_to_itself_gains_its_own_toughness: disciple_of_griselbrand((Disciple::OfItself, 0));
+    disciple_of_griselbrand_gains_the_toughness_the_creature_had_on_the_battlefield: disciple_of_griselbrand((Disciple::OfACreatureWithACounter, 0));
+    disciple_of_griselbrand_is_paid_for_in_the_other_players_turn: disciple_of_griselbrand((Disciple::InTheOtherPlayersTurn, 0));
+    disciple_of_griselbrand_is_paid_for_the_turn_it_arrives: disciple_of_griselbrand((Disciple::TheTurnItArrives, 0));
+    disciple_of_griselbrand_is_paid_for_only_with_a_creature_of_its_controllers: disciple_of_griselbrand((Disciple::IsPaidOnlyWithACreatureOfItsControllers, 0));
+    disciple_of_griselbrand_is_not_paid_for_with_no_mana: disciple_of_griselbrand((Disciple::NotWithNoMana, 0));
+}
+
+/// How a row of [`grimgrin`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Grim {
+    /// It is tapped, as it enters.
+    Tapped,
+    Untapped,
+    /// Tapped, and the ability is activated and resolved twice.
+    Twice,
+    InTheOtherPlayersTurn,
+    IsPaidOnlyWithAnotherCreatureOfItsControllers,
+    /// Its controller has no other creature.
+    WithNoOtherCreature,
+    /// The other player casts Smite the Monstrous at it with the
+    /// ability on the stack.
+    DestroyedInResponse,
+}
+
+/// Grimgrin, Corpse-Born, "Sacrifice another creature: Untap Grimgrin
+/// and put a +1/+1 counter on it.", on the battlefield under the player
+/// `whose` names, tapped unless the row says otherwise, with two 2/2
+/// creatures and an artifact of theirs, unless it is
+/// `WithNoOtherCreature`, and a 2/2 of the other player's.
+///
+/// Its controller has priority and no mana. The engine offers them the
+/// ability once for each other creature they control and with nothing
+/// else to sacrifice: answered with Grimgrin itself, with the other
+/// player's creature (CR 701.21a), with the artifact or with nothing, it
+/// plays nothing; and with no other creature it offers none. Played with
+/// one, that creature is in its owner's graveyard and the ability on the
+/// stack ([`is_paid_with`]); resolved, Grimgrin is untapped and has a
+/// +1/+1 counter, a 6/6 as the layers have it (613.4c), and nothing else
+/// of the game has changed. An untapped Grimgrin stays untapped and gets
+/// the counter all the same; a second time, it has two and is a 7/7.
+///
+/// With the ability on the stack the other player casts Smite the
+/// Monstrous ("Destroy target creature with power 4 or greater.") at
+/// Grimgrin, and it resolves first: Grimgrin is in its owner's
+/// graveyard. The ability then resolves and does nothing: the card in
+/// the graveyard is a new object (400.7), untouched, with no counter.
+fn grimgrin((how, whose): (Grim, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GrimgrinCorpseBorn));
+    let you = PlayerId(whose);
+    let other = 1 - whose;
+    let its = ("Grimgrin, Corpse-Born", 0);
+    let grimgrin = on_the_battlefield(&mut state, &registry, card, whose);
+    state.get_object_mut(grimgrin).expect("just created").tapped = how != Grim::Untapped;
+    let mut mine = [grimgrin; 2];
+    let there = if how == Grim::WithNoOtherCreature { 0 } else { 2 };
+    for slot in mine.iter_mut().take(there) {
+        *slot = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    }
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (whose, whose));
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    let a_smite = registry.register(Box::new(SmiteTheMonstrous));
+    let smite = state.create_card(a_smite, PlayerId(other), Zone::Hand, &registry);
+    assert!(state.effective_power(grimgrin, &registry) == Some(5) && state.effective_toughness(grimgrin, &registry) == Some(5));
+    let turn = if how == Grim::InTheOtherPlayersTurn { other } else { whose };
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+    match how {
+        Grim::WithNoOtherCreature => {
+            assert!(abilities_offered(&state, &registry, grimgrin) == 0);
+        }
+        Grim::IsPaidOnlyWithAnotherCreatureOfItsControllers => {
+            assert!(abilities_offered(&state, &registry, grimgrin) == 2);
+            let offered = the_ability_paid_with(&state, &registry, grimgrin, None, Some(mine[0])).expect("the engine offers the ability");
+            let with = the_ability_paid_with(&state, &registry, grimgrin, None, Some(mine[1]));
+            assert!(with.is_some());
+            for paid in [Some(grimgrin), Some(theirs), Some(artifact), None] {
+                let forged = paid_with(&offered, paid);
+                is_refused(&mut state, &registry, &forged);
+                std::mem::forget(forged);
+            }
+            std::mem::forget((offered, with));
+        }
+        Grim::DestroyedInResponse => {
+            let mut expected = everything(&state, &registry);
+            is_paid_with(&mut state, &registry, &mut expected, grimgrin, its, None, mine[0]);
+            play(&mut state, &registry, &Action::PassPriority);
+            assert!(state.priority_player == Some(PlayerId(other)) && state.stack.len() == 1);
+            mana_for_symbols(&mut state, PlayerId(other), oracle::cost("Smite the Monstrous"));
+            casts(&mut state, &registry, smite, vec![Target::Object(grimgrin)]);
+            all_pass(&mut state, &registry);
+            expected.has_resolved(smite, Cast { by: other, flashback: false }, state.active_player);
+            expected.is_buried(grimgrin, whose);
+            assert!(state.stack.len() == 1 && state.awaiting_action.is_none());
+            assert!(the_same(&everything(&state, &registry), &expected));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        _ => {
+            let mut expected = everything(&state, &registry);
+            let times = if how == Grim::Twice { 2 } else { 1 };
+            for (paid, counters) in mine.iter().zip(1..=times) {
+                is_paid_with(&mut state, &registry, &mut expected, grimgrin, its, None, *paid);
+                the_top_resolves(&mut state, &registry, &mut expected);
+                let seen = expected.of(grimgrin);
+                (seen.tapped, seen.counters) = (false, counters);
+                (seen.power_now, seen.toughness_now) = (Some(5 + i32::try_from(counters).expect("small")), Some(5 + i32::try_from(counters).expect("small")));
+                nothing_has_triggered(&state, &registry, &expected);
+            }
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    grimgrin_untaps_and_gets_a_counter_for_another_creature_sacrificed: grimgrin((Grim::Tapped, 0));
+    grimgrin_of_the_second_player_untaps_and_gets_a_counter_for_another_creature_sacrificed: grimgrin((Grim::Tapped, 1));
+    grimgrin_untapped_gets_a_counter_for_another_creature_sacrificed: grimgrin((Grim::Untapped, 0));
+    grimgrin_gets_a_second_counter_for_a_second_creature_sacrificed: grimgrin((Grim::Twice, 0));
+    grimgrin_gets_a_counter_for_a_creature_sacrificed_in_the_other_players_turn: grimgrin((Grim::InTheOtherPlayersTurn, 0));
+    grimgrin_is_paid_for_only_with_another_creature_of_its_controllers: grimgrin((Grim::IsPaidOnlyWithAnotherCreatureOfItsControllers, 0));
+    grimgrin_is_not_paid_for_with_no_other_creature: grimgrin((Grim::WithNoOtherCreature, 0));
+    grimgrin_destroyed_with_its_ability_on_the_stack_gets_no_counter: grimgrin((Grim::DestroyedInResponse, 0));
 }
