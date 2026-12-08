@@ -4047,6 +4047,7 @@ through_the_stack! {
     evil_twin_as_a_copy_without_haste_is_not_activated_the_turn_it_enters: evil_twin(Twin::NotTheTurnItEnters);
 }
 
+mod combat;
 mod dies;
 mod enters;
 mod oracle;

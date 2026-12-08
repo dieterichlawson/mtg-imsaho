@@ -1,0 +1,1021 @@
+//! What a card's text has happen in combat, by hand: "Whenever this
+//! creature deals combat damage to a player, ..." and its kin. Every
+//! row begins in the beginning of combat step of the attacking
+//! player's turn and plays the combat through the engine's own loop:
+//! each player passes, the engine asks for the attackers and then for
+//! the blockers, and deals the damage as the combat damage step
+//! begins. No row declares an attacker, marks combat damage or puts a
+//! trigger on the stack itself. `scripts/kani/claims.tsv` has each row
+//! against the lines it is of.
+
+use super::dies::are_new_tokens;
+use super::enters::{its_trigger_is_aimed, its_trigger_is_on_the_stack, its_trigger_resolves, A_CREATURE, A_HUMAN, A_STOUT_CREATURE, A_VAMPIRE};
+use super::rules::{attacks_with, blocks_with, is_attacking, is_blocking, the_step_ends};
+use super::steps::{is_asked_whether, its_trigger_resolves_as_far_as_it_asks, its_trigger_waits, nothing_has_triggered, on_the_battlefield};
+use super::*;
+use crate::cards::isd::{ashmouth_hound::AshmouthHound, geist_of_saint_traft::GeistOfSaintTraft, grimgrin_corpse_born::GrimgrinCorpseBorn};
+use crate::cards::isd::{hamlet_captain::HamletCaptain, kessig_cagebreakers::KessigCagebreakers, trepanation_blade::TrepanationBlade};
+use crate::cards::isd::{balefire_dragon::BalefireDragon, bloodcrazed_neonate::BloodcrazedNeonate, creepy_doll::CreepyDoll, wooden_stake::WoodenStake};
+use crate::cards::isd::{curiosity::Curiosity, curse_of_stalked_prey::CurseOfStalkedPrey, falkenrath_marauders::FalkenrathMarauders};
+use crate::cards::isd::{rakish_heir::RakishHeir, stromkirk_noble::StromkirkNoble, stromkirk_patrol::StromkirkPatrol, sturmgeist::Sturmgeist};
+use crate::state::AwaitingAction;
+
+/// A 0/6 creature card with reach that prints nothing else: it blocks
+/// a creature with flying (CR 702.17b) and deals no damage.
+const A_BULWARK: Plain = Plain { name: "Plain Bulwark", power: Some(0), toughness: Some(6), keywords: &[Keyword::Reach], ..A_CREATURE };
+/// A 7/7 creature card that prints nothing else.
+const A_GIANT: Plain = Plain { name: "Plain Giant", power: Some(7), toughness: Some(7), ..A_CREATURE };
+
+/// The beginning of combat step of a turn of the player `whose` names,
+/// priority theirs and the stack empty.
+fn at_the_beginning_of_combat_of(state: &mut GameState, whose: u8) {
+    state.active_player = PlayerId(whose);
+    state.step = Step::BeginCombat;
+    state.priority_player = Some(PlayerId(whose));
+}
+
+/// A creature of the plain card `card` on the battlefield under the
+/// player `whose` names, there since before this turn.
+fn a_creature_of(state: &mut GameState, registry: &mut CardRegistry, card: Plain, whose: u8) -> ObjectId {
+    let id = a_card_of(state, registry, card, whose, Zone::Battlefield);
+    state.get_object_mut(id).expect("just created").summoning_sick = false;
+    id
+}
+
+/// How an attack goes for the one creature in it.
+#[derive(Clone, Copy, PartialEq)]
+enum Attack {
+    /// Nothing blocks it: its combat damage is dealt to the defending
+    /// player (CR 510.1b).
+    Unblocked,
+    /// A 0/6 with reach blocks it: its combat damage is dealt to that
+    /// creature (510.1c).
+    Blocked,
+    /// It is sent at the defending player's planeswalker and nothing
+    /// blocks it: its combat damage is dealt to the planeswalker
+    /// (510.1b).
+    AtAPlaneswalker,
+}
+
+/// What the one attacker of a row may meet: the defending player's 0/6
+/// with reach, and their planeswalker with three loyalty counters.
+#[derive(Clone, Copy)]
+struct Defence {
+    bulwark: ObjectId,
+    planeswalker: ObjectId,
+}
+
+/// That 0/6 and that planeswalker, under the player `whose` names.
+fn a_defence(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> Defence {
+    Defence {
+        bulwark: a_creature_of(state, registry, A_BULWARK, whose),
+        planeswalker: a_permanent(state, registry, Permanent::Planeswalker, (whose, whose)),
+    }
+}
+
+/// The engine has asked the active player for their attackers, and is
+/// answered `attacker` at the planeswalker `walker` (CR 508.1b).
+fn attacks_the_planeswalker_with(state: &mut GameState, registry: &CardRegistry, attacker: ObjectId, walker: ObjectId) {
+    assert!(state.step == Step::DeclareAttackers && matches!(state.awaiting_action, Some(AwaitingAction::DeclareAttackers)));
+    assert!(state.priority_player == Some(state.active_player));
+    let action = Action::DeclareAttackers { attackers: Vec::new(), planeswalker_attacks: vec![(attacker, walker)] };
+    play(state, registry, &action);
+    assert!(state.awaiting_action.is_none() && state.priority_player == Some(state.active_player) && state.stack.is_empty());
+    std::mem::forget(action);
+}
+
+/// The active player's `attacker` attacks as `attack` says and combat
+/// damage is dealt, nothing triggering on the way. Each player passes
+/// in the beginning of combat step; the engine asks the active player
+/// for their attackers (CR 508.1) and is answered `attacker`, at the
+/// other player or at their planeswalker; each player passes; the
+/// engine asks the defending player for their blockers (509.1) and is
+/// answered the 0/6 or none; each player passes, and the combat damage
+/// step begins with the damage dealt (510.2). The engine has come to
+/// its next decision after that.
+///
+/// `expected` is changed to what that is for an attacker that deals
+/// `power` and has no vigilance: the combat damage step; the attacker
+/// tapped (508.1f); and its damage off the defending player's life
+/// total (120.3a), marked on the blocker (120.3e), which with 6 of it
+/// is destroyed (704.5g), or off the planeswalker's loyalty (120.3c),
+/// which with none left is in its owner's graveyard (704.5i).
+fn attacks(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, attack: Attack, (attacker, power): (ObjectId, i32), defence: Defence) {
+    let defender = 1 - state.active_player.0;
+    the_step_ends(state, registry, Step::DeclareAttackers);
+    if attack == Attack::AtAPlaneswalker {
+        attacks_the_planeswalker_with(state, registry, attacker, defence.planeswalker);
+    } else {
+        attacks_with(state, registry, &[attacker]);
+    }
+    the_step_ends(state, registry, Step::DeclareBlockers);
+    let blocks = [(defence.bulwark, attacker)];
+    blocks_with(state, registry, if attack == Attack::Blocked { &blocks[..] } else { &blocks[..0] });
+    the_step_ends(state, registry, Step::CombatDamage);
+    to_the_next_decision(state, registry);
+
+    expected.step = Step::CombatDamage;
+    expected.of(attacker).tapped = true;
+    let damage = u32::try_from(power).expect("a power of 0 or more");
+    match attack {
+        Attack::Unblocked => expected.players[usize::from(defender)].life -= power,
+        Attack::Blocked if damage >= 6 => {
+            expected.is_buried(defence.bulwark, defender);
+            expected.a_creature_died = true;
+        }
+        Attack::Blocked => expected.of(defence.bulwark).damage += damage,
+        Attack::AtAPlaneswalker if damage >= 3 => expected.is_buried(defence.planeswalker, defender),
+        Attack::AtAPlaneswalker => expected.of(defence.planeswalker).counters -= damage,
+    }
+}
+
+/// `id` has `n` +1/+1 counters more than `expected` had it with, no
+/// counter of another kind, and is that much larger (CR 122.1a,
+/// 613.4c). `expected` is changed to that.
+fn has_counters_more(state: &GameState, expected: &mut Everything, id: ObjectId, n: u32) {
+    let seen = expected.of(id);
+    seen.counters += n;
+    let more = i32::try_from(n).expect("a few");
+    seen.power_now = seen.power_now.map(|p| p + more);
+    seen.toughness_now = seen.toughness_now.map(|t| t + more);
+    let counters = seen.counters;
+    assert!(state.get_object(id).expect("still an object").counters.get(&crate::types::CounterType::PlusOnePlusOne).copied() == Some(counters));
+}
+
+/// A card that says "Whenever this creature deals combat damage to a
+/// player, put" so many "+1/+1 counter(s) on it.", on the battlefield
+/// under the player `whose` names in the beginning of combat step of
+/// their turn; the other player controls a 0/6 creature with reach and
+/// a planeswalker with three loyalty counters. It attacks as `attack`
+/// says and combat damage is dealt.
+///
+/// Unblocked, it has dealt its power to the defending player; the
+/// ability is on the stack with no target; each player passes and it
+/// resolves: the creature has that many +1/+1 counters and is that
+/// much larger. Blocked, its damage is marked on the blocker, and sent
+/// at the planeswalker it has taken that much loyalty: neither is
+/// combat damage to a player, and nothing triggers. Nothing else of
+/// the game has changed.
+fn grows_when_it_deals_combat_damage_to_a_player((card, name, counters, attack, whose): (Box<dyn CardBehavior>, &'static str, u32, Attack, u8)) {
+    let (mut registry, mut state, card) = board(card);
+    let creature = on_the_battlefield(&mut state, &registry, card, whose);
+    let defence = a_defence(&mut state, &mut registry, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let printed = oracle::printed(name);
+    has_what_is_printed(&state, &registry, creature, printed);
+    let mut expected = everything(&state, &registry);
+
+    attacks(&mut state, &registry, &mut expected, attack, (creature, printed.power.expect("a creature")), defence);
+
+    if attack == Attack::Unblocked {
+        its_trigger_waits(&state, &registry, creature, &mut expected);
+        its_trigger_resolves(&mut state, &registry, creature, None);
+        has_counters_more(&state, &mut expected, creature, counters);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    stromkirk_noble_gets_a_counter_when_it_deals_combat_damage_to_the_other_player: grows_when_it_deals_combat_damage_to_a_player((Box::new(StromkirkNoble), "Stromkirk Noble", 1, Attack::Unblocked, 0));
+    stromkirk_noble_of_the_second_player_gets_a_counter_when_it_deals_combat_damage_to_the_first: grows_when_it_deals_combat_damage_to_a_player((Box::new(StromkirkNoble), "Stromkirk Noble", 1, Attack::Unblocked, 1));
+    stromkirk_noble_that_is_blocked_gets_no_counter: grows_when_it_deals_combat_damage_to_a_player((Box::new(StromkirkNoble), "Stromkirk Noble", 1, Attack::Blocked, 0));
+    stromkirk_noble_sent_at_a_planeswalker_gets_no_counter: grows_when_it_deals_combat_damage_to_a_player((Box::new(StromkirkNoble), "Stromkirk Noble", 1, Attack::AtAPlaneswalker, 0));
+    stromkirk_patrol_gets_a_counter_when_it_deals_combat_damage_to_the_other_player: grows_when_it_deals_combat_damage_to_a_player((Box::new(StromkirkPatrol), "Stromkirk Patrol", 1, Attack::Unblocked, 0));
+    stromkirk_patrol_of_the_second_player_gets_a_counter_when_it_deals_combat_damage_to_the_first: grows_when_it_deals_combat_damage_to_a_player((Box::new(StromkirkPatrol), "Stromkirk Patrol", 1, Attack::Unblocked, 1));
+    stromkirk_patrol_that_is_blocked_gets_no_counter: grows_when_it_deals_combat_damage_to_a_player((Box::new(StromkirkPatrol), "Stromkirk Patrol", 1, Attack::Blocked, 0));
+    stromkirk_patrol_sent_at_a_planeswalker_gets_no_counter: grows_when_it_deals_combat_damage_to_a_player((Box::new(StromkirkPatrol), "Stromkirk Patrol", 1, Attack::AtAPlaneswalker, 0));
+    bloodcrazed_neonate_gets_a_counter_when_it_deals_combat_damage_to_the_other_player: grows_when_it_deals_combat_damage_to_a_player((Box::new(BloodcrazedNeonate), "Bloodcrazed Neonate", 1, Attack::Unblocked, 0));
+    bloodcrazed_neonate_of_the_second_player_gets_a_counter_when_it_deals_combat_damage_to_the_first: grows_when_it_deals_combat_damage_to_a_player((Box::new(BloodcrazedNeonate), "Bloodcrazed Neonate", 1, Attack::Unblocked, 1));
+    bloodcrazed_neonate_that_is_blocked_gets_no_counter: grows_when_it_deals_combat_damage_to_a_player((Box::new(BloodcrazedNeonate), "Bloodcrazed Neonate", 1, Attack::Blocked, 0));
+    bloodcrazed_neonate_sent_at_a_planeswalker_gets_no_counter: grows_when_it_deals_combat_damage_to_a_player((Box::new(BloodcrazedNeonate), "Bloodcrazed Neonate", 1, Attack::AtAPlaneswalker, 0));
+    falkenrath_marauders_gets_two_counters_when_it_deals_combat_damage_to_the_other_player: grows_when_it_deals_combat_damage_to_a_player((Box::new(FalkenrathMarauders), "Falkenrath Marauders", 2, Attack::Unblocked, 0));
+    falkenrath_marauders_of_the_second_player_gets_two_counters_when_it_deals_combat_damage_to_the_first: grows_when_it_deals_combat_damage_to_a_player((Box::new(FalkenrathMarauders), "Falkenrath Marauders", 2, Attack::Unblocked, 1));
+    falkenrath_marauders_that_is_blocked_gets_no_counter: grows_when_it_deals_combat_damage_to_a_player((Box::new(FalkenrathMarauders), "Falkenrath Marauders", 2, Attack::Blocked, 0));
+    falkenrath_marauders_sent_at_a_planeswalker_gets_no_counter: grows_when_it_deals_combat_damage_to_a_player((Box::new(FalkenrathMarauders), "Falkenrath Marauders", 2, Attack::AtAPlaneswalker, 0));
+}
+
+/// Which creature deals combat damage on a board with Rakish Heir.
+#[derive(Clone, Copy, PartialEq)]
+enum Heir {
+    /// The Heir, a Vampire itself.
+    Itself,
+    /// Another Vampire of its controller's, a 2/2.
+    AnotherVampireOfYours,
+    /// A Vampire of its controller's that is blocked: its damage is
+    /// dealt to a creature.
+    AVampireOfYoursBlocked,
+    /// A 2/2 of its controller's that is no Vampire.
+    ACreatureThatIsNoVampire,
+    /// The other player's Vampire, attacking the Heir's controller.
+    TheOtherPlayersVampire,
+}
+
+/// Rakish Heir, "Whenever a Vampire you control deals combat damage to
+/// a player, put a +1/+1 counter on it.", on the battlefield under the
+/// player `whose` names. The creature `how` names attacks in its
+/// controller's turn and combat damage is dealt.
+///
+/// For a Vampire of the Heir's controller's that deals its damage to
+/// the other player, the Heir among them, the Heir's ability is on the
+/// stack with no target; each player passes and it resolves: that
+/// Vampire, "it", has one +1/+1 counter and is that much larger, and
+/// the Heir, where it stayed at home, has none. For a creature that is
+/// no Vampire, for the other player's Vampire and for a Vampire whose
+/// damage was dealt to its blocker, nothing triggers. Nothing else of
+/// the game has changed.
+fn rakish_heir((how, whose): (Heir, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(RakishHeir));
+    let heir = on_the_battlefield(&mut state, &registry, card, whose);
+    let attacking = if how == Heir::TheOtherPlayersVampire { 1 - whose } else { whose };
+    let attacker = match how {
+        Heir::Itself => heir,
+        Heir::ACreatureThatIsNoVampire => a_creature_of(&mut state, &mut registry, A_CREATURE, attacking),
+        Heir::AnotherVampireOfYours | Heir::AVampireOfYoursBlocked | Heir::TheOtherPlayersVampire => a_creature_of(&mut state, &mut registry, A_VAMPIRE, attacking),
+    };
+    let defence = a_defence(&mut state, &mut registry, 1 - attacking);
+    at_the_beginning_of_combat_of(&mut state, attacking);
+    let mut expected = everything(&state, &registry);
+
+    let attack = if how == Heir::AVampireOfYoursBlocked { Attack::Blocked } else { Attack::Unblocked };
+    attacks(&mut state, &registry, &mut expected, attack, (attacker, 2), defence);
+
+    if how == Heir::Itself || how == Heir::AnotherVampireOfYours {
+        its_trigger_waits(&state, &registry, heir, &mut expected);
+        its_trigger_resolves(&mut state, &registry, heir, None);
+        has_counters_more(&state, &mut expected, attacker, 1);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    rakish_heir_gets_a_counter_when_it_deals_combat_damage_to_the_other_player: rakish_heir((Heir::Itself, 0));
+    rakish_heir_of_the_second_player_gets_a_counter_when_it_deals_combat_damage_to_the_first: rakish_heir((Heir::Itself, 1));
+    rakish_heir_puts_a_counter_on_another_vampire_of_its_controllers_that_deals_combat_damage_to_a_player: rakish_heir((Heir::AnotherVampireOfYours, 0));
+    rakish_heir_of_the_second_player_puts_a_counter_on_another_vampire_of_theirs: rakish_heir((Heir::AnotherVampireOfYours, 1));
+    rakish_heir_does_not_trigger_for_a_vampire_that_is_blocked: rakish_heir((Heir::AVampireOfYoursBlocked, 0));
+    rakish_heir_does_not_trigger_for_a_creature_that_is_no_vampire: rakish_heir((Heir::ACreatureThatIsNoVampire, 0));
+    rakish_heir_does_not_trigger_for_the_other_players_vampire: rakish_heir((Heir::TheOtherPlayersVampire, 0));
+}
+
+/// Who deals combat damage to whom on a board with Curse of Stalked
+/// Prey.
+#[derive(Clone, Copy, PartialEq)]
+enum Prey {
+    /// A creature of the other player's hits the enchanted player.
+    IsHit,
+    /// A creature of the other player's attacks the enchanted player
+    /// and is blocked.
+    Blocks,
+    /// A creature of the enchanted player's hits the other player.
+    HitsTheOtherPlayer,
+}
+
+/// Curse of Stalked Prey, "Whenever a creature deals combat damage to
+/// enchanted player, put a +1/+1 counter on that creature.", attached
+/// to the player `cursed` names and under the control of the player
+/// `by` names. A 2/2 attacks as `how` says and combat damage is dealt.
+///
+/// When its damage is dealt to the enchanted player, the Curse's
+/// ability is on the stack with no target; each player passes and it
+/// resolves: that creature has one +1/+1 counter and is that much
+/// larger, whoever controls the Curse. When it is blocked, and when
+/// the player it hits is not the enchanted one, nothing triggers.
+/// Nothing else of the game has changed.
+fn curse_of_stalked_prey((how, cursed, by): (Prey, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(CurseOfStalkedPrey));
+    let curse = on_the_battlefield(&mut state, &registry, card, by);
+    state.get_object_mut(curse).expect("just created").attached_to_player = Some(PlayerId(cursed));
+    let attacking = if how == Prey::HitsTheOtherPlayer { cursed } else { 1 - cursed };
+    let attacker = a_creature_of(&mut state, &mut registry, A_CREATURE, attacking);
+    let defence = a_defence(&mut state, &mut registry, 1 - attacking);
+    at_the_beginning_of_combat_of(&mut state, attacking);
+    let mut expected = everything(&state, &registry);
+
+    attacks(&mut state, &registry, &mut expected, if how == Prey::Blocks { Attack::Blocked } else { Attack::Unblocked }, (attacker, 2), defence);
+
+    if how == Prey::IsHit {
+        its_trigger_waits(&state, &registry, curse, &mut expected);
+        its_trigger_resolves(&mut state, &registry, curse, None);
+        has_counters_more(&state, &mut expected, attacker, 1);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    curse_of_stalked_prey_puts_a_counter_on_the_creature_that_deals_combat_damage_to_the_enchanted_player: curse_of_stalked_prey((Prey::IsHit, 1, 0));
+    curse_of_stalked_prey_on_the_first_player_puts_a_counter_on_the_second_players_creature: curse_of_stalked_prey((Prey::IsHit, 0, 1));
+    curse_of_stalked_prey_under_the_enchanted_players_own_control_puts_a_counter_on_the_creature: curse_of_stalked_prey((Prey::IsHit, 1, 1));
+    curse_of_stalked_prey_does_not_trigger_when_the_creature_is_blocked: curse_of_stalked_prey((Prey::Blocks, 1, 0));
+    curse_of_stalked_prey_does_not_trigger_when_the_other_player_is_dealt_the_damage: curse_of_stalked_prey((Prey::HitsTheOtherPlayer, 1, 0));
+}
+
+/// Sturmgeist, "Sturmgeist's power and toughness are each equal to the
+/// number of cards in your hand." and "Whenever this creature deals
+/// combat damage to a player, draw a card.", on the battlefield under
+/// the player `whose` names, who has `cards` cards in hand and a
+/// library of two; the other player has a card in hand too.
+///
+/// Its power and toughness are that number, its controller's hand and
+/// not the other player's (CR 604.3, 613.4a). With no card in hand it
+/// is a 0/0, and is put into its owner's graveyard the next time the
+/// state of the game is checked (704.5f), before any combat. Otherwise
+/// it attacks as `attack` says and combat damage is dealt. Unblocked,
+/// it has dealt that much to the defending player; its ability is on
+/// the stack with no target; each player passes and it resolves: its
+/// controller has drawn the top card of their library (121.1), and
+/// with a card more in hand Sturmgeist is one larger. Blocked, or sent
+/// at a planeswalker, nothing triggers. Nothing else of the game has
+/// changed.
+fn sturmgeist((cards, attack, whose): (usize, Attack, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(Sturmgeist));
+    let sturmgeist = on_the_battlefield(&mut state, &registry, card, whose);
+    for _ in 0..cards {
+        a_card_in(&mut state, &mut registry, whose, Zone::Hand, false);
+    }
+    a_card_in(&mut state, &mut registry, 1 - whose, Zone::Hand, false);
+    a_library(&mut state, &mut registry, whose, 2);
+    let defence = a_defence(&mut state, &mut registry, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    let size = i32::try_from(cards).expect("a few");
+    assert!(expected.of(sturmgeist).power_now == Some(size) && expected.of(sturmgeist).toughness_now == Some(size));
+
+    if cards == 0 {
+        to_the_next_decision(&mut state, &registry);
+        expected.is_buried(sturmgeist, whose);
+        expected.a_creature_died = true;
+        nothing_has_triggered(&state, &registry, &expected);
+        std::mem::forget((registry, state));
+        return;
+    }
+    attacks(&mut state, &registry, &mut expected, attack, (sturmgeist, size), defence);
+
+    if attack == Attack::Unblocked {
+        its_trigger_waits(&state, &registry, sturmgeist, &mut expected);
+        its_trigger_resolves(&mut state, &registry, sturmgeist, None);
+        expected.takes_the_top_card(whose, Zone::Hand);
+        let seen = expected.of(sturmgeist);
+        (seen.power_now, seen.toughness_now) = (Some(size + 1), Some(size + 1));
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    sturmgeist_with_two_cards_in_hand_deals_two_and_draws_a_card_and_is_a_three_three: sturmgeist((2, Attack::Unblocked, 0));
+    sturmgeist_of_the_second_player_with_one_card_in_hand_deals_one_and_draws_a_card: sturmgeist((1, Attack::Unblocked, 1));
+    sturmgeist_that_is_blocked_draws_no_card: sturmgeist((2, Attack::Blocked, 0));
+    sturmgeist_sent_at_a_planeswalker_draws_no_card: sturmgeist((2, Attack::AtAPlaneswalker, 0));
+    sturmgeist_with_no_card_in_its_controllers_hand_is_put_into_the_graveyard: sturmgeist((0, Attack::Unblocked, 0));
+}
+
+/// Balefire Dragon, a 6/6 with "Whenever this creature deals combat
+/// damage to a player, it deals that much damage to each creature that
+/// player controls.", on the battlefield under the player `whose`
+/// names beside a 2/2 of theirs; the other player controls a 7/7, a
+/// 0/6 with reach and a planeswalker with three loyalty counters. The
+/// Dragon attacks as `attack` says and combat damage is dealt.
+///
+/// Unblocked, it has dealt 6 to the defending player; its ability is
+/// on the stack with no target; each player passes and it resolves:
+/// that much, 6, is marked on each creature that player controls (CR
+/// 120.3e), the 7/7 with it and the 0/6 destroyed for it (704.5g);
+/// their planeswalker, no creature, and the Dragon's controller's own
+/// 2/2 are as they were. Blocked, its 6 destroy the blocker, and sent
+/// at the planeswalker they take all its loyalty: nothing triggers.
+/// Nothing else of the game has changed.
+fn balefire_dragon((attack, whose): (Attack, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(BalefireDragon));
+    let dragon = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let giant = a_creature_of(&mut state, &mut registry, A_GIANT, 1 - whose);
+    let defence = a_defence(&mut state, &mut registry, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    attacks(&mut state, &registry, &mut expected, attack, (dragon, 6), defence);
+
+    if attack == Attack::Unblocked {
+        its_trigger_waits(&state, &registry, dragon, &mut expected);
+        its_trigger_resolves(&mut state, &registry, dragon, None);
+        expected.of(giant).damage = 6;
+        expected.is_buried(defence.bulwark, 1 - whose);
+        expected.a_creature_died = true;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    balefire_dragon_deals_six_to_each_creature_of_the_player_it_dealt_combat_damage_to: balefire_dragon((Attack::Unblocked, 0));
+    balefire_dragon_of_the_second_player_deals_six_to_each_creature_of_the_first: balefire_dragon((Attack::Unblocked, 1));
+    balefire_dragon_that_is_blocked_does_not_trigger: balefire_dragon((Attack::Blocked, 0));
+    balefire_dragon_sent_at_a_planeswalker_does_not_trigger: balefire_dragon((Attack::AtAPlaneswalker, 0));
+}
+
+/// What becomes of an attack by the creature Curiosity enchants.
+#[derive(Clone, Copy, PartialEq)]
+enum Curious {
+    /// It hits the other player and Curiosity's controller says yes.
+    Draws,
+    /// It hits the other player and Curiosity's controller says no.
+    Declines,
+    /// It is blocked.
+    IsBlocked,
+    /// It is sent at the other player's planeswalker.
+    HitsAPlaneswalker,
+    /// It is the other player's creature, and hits Curiosity's
+    /// controller.
+    HitsItsController,
+}
+
+/// Curiosity, "Whenever enchanted creature deals damage to an
+/// opponent, you may draw a card.", on the battlefield under the
+/// player `whose` names, attached to a 2/2; they have a library of two
+/// cards. The 2/2 attacks in its controller's turn as `how` says and
+/// combat damage is dealt.
+///
+/// Where the 2/2 is its controller's own and deals its damage to the
+/// other player, their opponent (CR 102.2), Curiosity's ability is on
+/// the stack with no target; each player passes, and as it resolves
+/// the engine asks Curiosity's controller a yes or a no: on a yes they
+/// have drawn the top card of their library (121.1), on a no nothing
+/// is done. Blocked, or sent at a planeswalker, it dealt no damage to
+/// a player; and where the 2/2 is the other player's and hits
+/// Curiosity's controller, the player dealt damage is no opponent of
+/// theirs: nothing triggers. Nothing else of the game has changed.
+fn curiosity((how, whose): (Curious, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(Curiosity));
+    let attacking = if how == Curious::HitsItsController { 1 - whose } else { whose };
+    let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, attacking);
+    let aura = on_the_battlefield(&mut state, &registry, card, whose);
+    state.attach(aura, creature);
+    a_library(&mut state, &mut registry, whose, 2);
+    let defence = a_defence(&mut state, &mut registry, 1 - attacking);
+    at_the_beginning_of_combat_of(&mut state, attacking);
+    let mut expected = everything(&state, &registry);
+
+    let attack = match how {
+        Curious::IsBlocked => Attack::Blocked,
+        Curious::HitsAPlaneswalker => Attack::AtAPlaneswalker,
+        Curious::Draws | Curious::Declines | Curious::HitsItsController => Attack::Unblocked,
+    };
+    attacks(&mut state, &registry, &mut expected, attack, (creature, 2), defence);
+
+    if how == Curious::Draws || how == Curious::Declines {
+        its_trigger_waits(&state, &registry, aura, &mut expected);
+        its_trigger_resolves_as_far_as_it_asks(&mut state, &registry);
+        is_asked_whether(&mut state, &registry, aura, whose, how == Curious::Draws, &mut expected);
+        if how == Curious::Draws {
+            expected.takes_the_top_card(whose, Zone::Hand);
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    curiosity_draws_its_controller_a_card_when_the_enchanted_creature_deals_damage_to_the_other_player: curiosity((Curious::Draws, 0));
+    curiosity_of_the_second_player_draws_them_a_card_when_the_enchanted_creature_deals_damage_to_the_first: curiosity((Curious::Draws, 1));
+    curiosity_draws_no_card_when_its_controller_says_no: curiosity((Curious::Declines, 0));
+    curiosity_does_not_trigger_when_the_enchanted_creature_is_blocked: curiosity((Curious::IsBlocked, 0));
+    curiosity_does_not_trigger_when_the_enchanted_creature_deals_its_damage_to_a_planeswalker: curiosity((Curious::HitsAPlaneswalker, 0));
+    curiosity_on_the_other_players_creature_does_not_trigger_when_it_deals_damage_to_curiositys_controller: curiosity((Curious::HitsItsController, 0));
+}
+
+/// How Creepy Doll comes to deal combat damage.
+#[derive(Clone, Copy, PartialEq)]
+enum Doll {
+    /// The first player's Doll attacks and a 2/6 blocks it.
+    IsBlocked,
+    /// The second player's Doll blocks a 2/6 that attacks.
+    Blocks,
+    /// The first player's Doll attacks and nothing blocks it.
+    IsNotBlocked,
+}
+
+/// Creepy Doll, a 1/1 with "Indestructible" and "Whenever this
+/// creature deals combat damage to a creature, flip a coin. If you win
+/// the flip, destroy that creature.", in a game whose random stream
+/// stands at `seed`. It meets a 2/6 of the other player's in combat as
+/// `how` says and combat damage is dealt.
+///
+/// The Doll's 1 is marked on the 2/6 and the 2/6's 2 on the Doll,
+/// which is not destroyed for it (CR 702.12b). The Doll's ability is
+/// on the stack with no target. The coin it will flip as it resolves
+/// is the next of the game's random stream: the row has the engine's
+/// own flip say of that stream whether it is won, puts the stream
+/// back, and holds the answer to `wins`. Each player passes and the
+/// ability resolves: with the flip won the 2/6 is destroyed, and with
+/// it lost the 2/6 is as it was, 1 damage marked. Unblocked, the Doll
+/// deals its 1 to the defending player and nothing triggers. Nothing
+/// else of the game has changed.
+fn creepy_doll((how, seed, wins): (Doll, u64, bool)) {
+    let (mut registry, mut state, card) = board(Box::new(CreepyDoll));
+    let whose: u8 = if how == Doll::Blocks { 1 } else { 0 };
+    let doll = on_the_battlefield(&mut state, &registry, card, whose);
+    let stout = a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, 1 - whose);
+    state.rng_state = seed;
+    at_the_beginning_of_combat_of(&mut state, 0);
+    let mut expected = everything(&state, &registry);
+
+    let (attacker, blocker) = if whose == 0 { (doll, stout) } else { (stout, doll) };
+    the_step_ends(&mut state, &registry, Step::DeclareAttackers);
+    attacks_with(&mut state, &registry, &[attacker]);
+    the_step_ends(&mut state, &registry, Step::DeclareBlockers);
+    let blocks = [(blocker, attacker)];
+    blocks_with(&mut state, &registry, if how == Doll::IsNotBlocked { &blocks[..0] } else { &blocks[..] });
+    the_step_ends(&mut state, &registry, Step::CombatDamage);
+    to_the_next_decision(&mut state, &registry);
+
+    expected.step = Step::CombatDamage;
+    expected.of(attacker).tapped = true;
+    if how == Doll::IsNotBlocked {
+        expected.players[1].life -= 1;
+    } else {
+        expected.of(stout).damage = 1;
+        expected.of(doll).damage = 2;
+        its_trigger_waits(&state, &registry, doll, &mut expected);
+        let stream = state.rng_state;
+        let won = state.flip_coin();
+        state.rng_state = stream;
+        assert!(won == wins);
+        its_trigger_resolves(&mut state, &registry, doll, None);
+        if wins {
+            expected.is_buried(stout, 1 - whose);
+            expected.a_creature_died = true;
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    creepy_doll_that_wins_the_flip_destroys_the_creature_that_blocked_it: creepy_doll((Doll::IsBlocked, 1, true));
+    creepy_doll_that_loses_the_flip_leaves_the_creature_that_blocked_it: creepy_doll((Doll::IsBlocked, 2, false));
+    creepy_doll_that_wins_the_flip_destroys_the_creature_it_blocked: creepy_doll((Doll::Blocks, 1, true));
+    creepy_doll_that_loses_the_flip_leaves_the_creature_it_blocked: creepy_doll((Doll::Blocks, 2, false));
+    creepy_doll_that_deals_its_combat_damage_to_a_player_does_not_trigger: creepy_doll((Doll::IsNotBlocked, 1, true));
+}
+
+/// The beginning of combat step ends, the engine asks the active
+/// player for their attackers and is answered `attacker`, at the other
+/// player, and comes to its next decision: what triggered on the
+/// attack (CR 508.1m, 508.3a) is on the stack, or has asked for its
+/// target. `expected` is changed to the declare attackers step with
+/// that attacker tapped (508.1f).
+fn is_declared_an_attacker(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, attacker: ObjectId) {
+    the_step_ends(state, registry, Step::DeclareAttackers);
+    attacks_with(state, registry, &[attacker]);
+    to_the_next_decision(state, registry);
+    assert!(is_attacking(state, attacker));
+    expected.step = Step::DeclareAttackers;
+    expected.of(attacker).tapped = true;
+}
+
+/// The declare attackers step ends, the engine asks the defending
+/// player for their blockers and is answered `blocks`, and comes to
+/// its next decision: what triggered on the block (CR 509.1i, 509.2a)
+/// is on the stack. `expected` is changed to the declare blockers
+/// step.
+fn are_declared_blockers(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, blocks: &[(ObjectId, ObjectId)]) {
+    the_step_ends(state, registry, Step::DeclareBlockers);
+    blocks_with(state, registry, blocks);
+    to_the_next_decision(state, registry);
+    for (blocker, attacker) in blocks {
+        assert!(is_blocking(state, *blocker, *attacker));
+    }
+    expected.step = Step::DeclareBlockers;
+}
+
+/// The declare blockers step ends and the combat damage step begins
+/// with its damage dealt (CR 510.2), the engine come to its next
+/// decision after it. `expected` is changed to that step.
+fn combat_damage_is_dealt(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+    the_step_ends(state, registry, Step::CombatDamage);
+    to_the_next_decision(state, registry);
+    expected.step = Step::CombatDamage;
+}
+
+/// The `n` creature tokens made after the object `last` are tapped
+/// and attacking (CR 508.4), though none was declared an attacker.
+/// `expected`, which has them as new tokens, is changed to that.
+fn are_tapped_and_attacking(state: &GameState, expected: &mut Everything, last: ObjectId, n: u64) {
+    for k in 1..=n {
+        let token = ObjectId(last.0 + k);
+        assert!(is_attacking(state, token));
+        expected.of(token).tapped = true;
+    }
+}
+
+/// Geist of Saint Traft, "Whenever Geist of Saint Traft attacks,
+/// create a 4/4 white Angel creature token with flying that's tapped
+/// and attacking. Exile that token at end of combat.", on the
+/// battlefield under the player `whose` names in the beginning of
+/// combat step of their turn. It attacks.
+///
+/// Its ability is on the stack with no target; each player passes and
+/// it resolves: one new permanent, a token, is a 4/4 white Angel
+/// creature with flying under the Geist's controller, tapped and
+/// attacking. Nothing blocks, and combat damage is dealt: the Geist's
+/// 2 and the Angel's 4 to the defending player. As the end of combat
+/// step begins the delayed ability is on the stack (CR 603.7, 511.2),
+/// its source the Geist; each player passes and it resolves: the token
+/// is exiled, and has ceased to exist (111.7). Nothing else of the
+/// game has changed.
+fn geist_of_saint_traft(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(GeistOfSaintTraft));
+    let geist = on_the_battlefield(&mut state, &registry, card, whose);
+    let last = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, geist);
+    its_trigger_waits(&state, &registry, geist, &mut expected);
+    its_trigger_resolves(&mut state, &registry, geist, None);
+    are_new_tokens(&state, &registry, &mut expected, (last, 1, whose), (4, 4), Color::White, "Angel", &[Keyword::Flying]);
+    are_tapped_and_attacking(&state, &mut expected, last, 1);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+    expected.players[usize::from(1 - whose)].life -= 6;
+    nothing_has_triggered(&state, &registry, &expected);
+
+    the_step_ends(&mut state, &registry, Step::EndCombat);
+    to_the_next_decision(&mut state, &registry);
+    expected.step = Step::EndCombat;
+    its_trigger_waits(&state, &registry, geist, &mut expected);
+    its_trigger_resolves(&mut state, &registry, geist, None);
+    let angel = ObjectId(last.0 + 1);
+    assert!(state.get_object(angel).is_none());
+    expected.objects[usize::try_from(angel.0).expect("a small id")] = None;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    geist_of_saint_traft_of_the_first_player_attacks_with_an_angel_that_is_exiled_at_end_of_combat: geist_of_saint_traft(0);
+    geist_of_saint_traft_of_the_second_player_attacks_with_an_angel_that_is_exiled_at_end_of_combat: geist_of_saint_traft(1);
+}
+
+/// Kessig Cagebreakers, a 3/4 with "Whenever this creature attacks,
+/// create a 2/2 green Wolf creature token that's tapped and attacking
+/// for each creature card in your graveyard.", on the battlefield
+/// under the player `whose` names in the beginning of combat step of
+/// their turn. Their graveyard holds `cards` creature cards and a
+/// sorcery card, and the other player's a creature card. It attacks.
+///
+/// Its ability is on the stack with no target; each player passes and
+/// it resolves: there are `cards` new permanents, each a token, a 2/2
+/// green Wolf creature with no keyword under the Cagebreakers'
+/// controller, tapped and attacking: one for each creature card in
+/// their graveyard and none for the sorcery card or for the other
+/// player's creature card. Nothing blocks, and combat damage is
+/// dealt: the Cagebreakers' 3 and 2 for each Wolf to the defending
+/// player. Nothing else of the game has changed.
+fn kessig_cagebreakers((cards, whose): (u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(KessigCagebreakers));
+    let cagebreakers = on_the_battlefield(&mut state, &registry, card, whose);
+    for _ in 0..cards {
+        a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, true);
+    }
+    a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, false);
+    let last = a_card_in(&mut state, &mut registry, 1 - whose, Zone::Graveyard, true);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, cagebreakers);
+    its_trigger_waits(&state, &registry, cagebreakers, &mut expected);
+    its_trigger_resolves(&mut state, &registry, cagebreakers, None);
+    are_new_tokens(&state, &registry, &mut expected, (last, u64::from(cards), whose), (2, 2), Color::Green, "Wolf", &[]);
+    are_tapped_and_attacking(&state, &mut expected, last, u64::from(cards));
+    nothing_has_triggered(&state, &registry, &expected);
+
+    are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+    expected.players[usize::from(1 - whose)].life -= 3 + 2 * i32::from(cards);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    kessig_cagebreakers_attacks_with_a_wolf_for_the_one_creature_card_in_its_controllers_graveyard: kessig_cagebreakers((1, 0));
+    kessig_cagebreakers_attacks_with_three_wolves_for_three_creature_cards: kessig_cagebreakers((3, 0));
+    kessig_cagebreakers_of_the_second_player_attacks_with_two_wolves_for_two_creature_cards: kessig_cagebreakers((2, 1));
+    kessig_cagebreakers_with_no_creature_card_in_its_controllers_graveyard_attacks_alone: kessig_cagebreakers((0, 0));
+}
+
+/// Grimgrin, Corpse-Born, a 5/5 with "Whenever Grimgrin attacks,
+/// destroy target creature defending player controls, then put a
+/// +1/+1 counter on Grimgrin.", untapped on the battlefield under the
+/// player `whose` names beside a 2/2 of theirs, in the beginning of
+/// combat step of their turn; the other player controls `creatures`
+/// 2/2 creatures. Grimgrin attacks.
+///
+/// With no creature of the defending player's the ability has no
+/// legal target and is not put on the stack (CR 603.3d); with one it
+/// is on the stack aimed at it, nothing asked; with two the engine
+/// asks Grimgrin's controller which, offering those two and not their
+/// own creature, and is answered the one `at` names. Each player
+/// passes and it resolves: that creature is destroyed (701.8a) and
+/// Grimgrin has a +1/+1 counter and is that much larger. Nothing else
+/// of the game has changed.
+fn grimgrin_attacks((creatures, at, whose): (usize, usize, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GrimgrinCorpseBorn));
+    let grimgrin = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let mut theirs = [grimgrin; 2];
+    for slot in theirs.iter_mut().take(creatures) {
+        *slot = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    }
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, grimgrin);
+
+    if creatures == 0 {
+        nothing_has_triggered(&state, &registry, &expected);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let target = theirs[at];
+    if creatures > 1 {
+        expected.asked = true;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        expected.asked = false;
+        its_trigger_is_aimed(&mut state, &registry, grimgrin, &theirs[..creatures], &[], Target::Object(target));
+    }
+    its_trigger_is_on_the_stack(&state, grimgrin, Some(Target::Object(target)));
+    expected.stack = 1;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    expected.stack = 0;
+    its_trigger_resolves(&mut state, &registry, grimgrin, None);
+
+    expected.is_buried(target, 1 - whose);
+    expected.a_creature_died = true;
+    has_counters_more(&state, &mut expected, grimgrin, 1);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    grimgrin_attacking_destroys_the_defending_players_one_creature_and_gets_a_counter: grimgrin_attacks((1, 0, 0));
+    grimgrin_of_the_second_player_attacking_destroys_the_first_players_creature_and_gets_a_counter: grimgrin_attacks((1, 0, 1));
+    grimgrin_attacking_destroys_the_first_creature_chosen_of_two: grimgrin_attacks((2, 0, 0));
+    grimgrin_attacking_destroys_the_second_creature_chosen_of_two: grimgrin_attacks((2, 1, 0));
+    grimgrin_attacking_a_player_with_no_creature_does_not_trigger: grimgrin_attacks((0, 0, 0));
+}
+
+/// Hamlet Captain, "Whenever this creature attacks or blocks, other
+/// Humans you control get +1/+1 until end of turn.", on the
+/// battlefield under the player `whose` names beside a 2/2 Human and
+/// a 2/2 that is no Human of theirs; the other player controls a 2/2
+/// Human. The Captain attacks in its controller's turn, or (`blocks`)
+/// blocks that Human, attacking in the other player's.
+///
+/// Its ability is on the stack with no target; each player passes and
+/// it resolves: the other Human of its controller's is a 3/3 by an
+/// effect that lasts until end of turn (CR 613.4c). The Captain, a
+/// Human itself, is as it was: "other". So are the creature that is
+/// no Human and the other player's Human. Nothing else of the game
+/// has changed.
+fn hamlet_captain((blocks, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(HamletCaptain));
+    let captain = on_the_battlefield(&mut state, &registry, card, whose);
+    let human = a_creature_of(&mut state, &mut registry, A_HUMAN, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_HUMAN, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, if blocks { 1 - whose } else { whose });
+    let mut expected = everything(&state, &registry);
+
+    if blocks {
+        is_declared_an_attacker(&mut state, &registry, &mut expected, theirs);
+        nothing_has_triggered(&state, &registry, &expected);
+        are_declared_blockers(&mut state, &registry, &mut expected, &[(captain, theirs)]);
+    } else {
+        is_declared_an_attacker(&mut state, &registry, &mut expected, captain);
+    }
+    its_trigger_waits(&state, &registry, captain, &mut expected);
+    its_trigger_resolves(&mut state, &registry, captain, None);
+
+    let seen = expected.of(human);
+    (seen.power_now, seen.toughness_now) = (Some(3), Some(3));
+    expected.effects_until_end_of_turn += 1;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    hamlet_captain_attacking_gives_its_controllers_other_human_one_and_one: hamlet_captain((false, 0));
+    hamlet_captain_of_the_second_player_attacking_gives_their_other_human_one_and_one: hamlet_captain((false, 1));
+    hamlet_captain_blocking_gives_its_controllers_other_human_one_and_one: hamlet_captain((true, 1));
+    hamlet_captain_of_the_first_player_blocking_gives_their_other_human_one_and_one: hamlet_captain((true, 0));
+}
+
+/// Trepanation Blade, "Whenever equipped creature attacks, defending
+/// player reveals cards from the top of their library until they
+/// reveal a land card. The creature gets +1/+0 until end of turn for
+/// each card revealed this way. That player puts the revealed cards
+/// into their graveyard.", on the battlefield under the player `whose`
+/// names, attached to a 2/2 of theirs. The other player's library is
+/// `library`, top first, a land card where it says `true` and a
+/// creature card where not. The 2/2 attacks.
+///
+/// The Blade's ability is on the stack with no target; each player
+/// passes and it resolves: the cards of that library down to its
+/// first land card, that card among them, or all of it where it has
+/// none, are in that player's graveyard in that order, the rest still
+/// their library; and the 2/2 has that many more power, by an effect
+/// that lasts until end of turn where there is any. Nothing blocks,
+/// and combat damage is dealt: that power to the defending player.
+/// The attacking player's own library, a land card, is untouched.
+/// Nothing else of the game has changed.
+fn trepanation_blade((library, whose): (&'static [bool], u8)) {
+    let (mut registry, mut state, card) = board(Box::new(TrepanationBlade));
+    let bearer = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let blade = on_the_battlefield(&mut state, &registry, card, whose);
+    state.attach(blade, bearer);
+    let in_a_library = |state: &mut GameState, registry: &mut CardRegistry, land: bool, who: u8| {
+        let id = a_card_of(state, registry, if land { Permanent::Land.card() } else { A_CREATURE }, who, Zone::Library);
+        if who == 0 {
+            state.players[0].library_order.push(id);
+        } else {
+            state.players[1].library_order.push(id);
+        }
+    };
+    for land in library {
+        in_a_library(&mut state, &mut registry, *land, 1 - whose);
+    }
+    in_a_library(&mut state, &mut registry, true, whose);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, bearer);
+    its_trigger_waits(&state, &registry, blade, &mut expected);
+    its_trigger_resolves(&mut state, &registry, blade, None);
+
+    let revealed = library.iter().position(|land| *land).map_or(library.len(), |at| at + 1);
+    for _ in 0..revealed {
+        expected.takes_the_top_card(1 - whose, Zone::Graveyard);
+    }
+    let more = i32::try_from(revealed).expect("a few");
+    expected.of(bearer).power_now = Some(2 + more);
+    expected.effects_until_end_of_turn += usize::from(revealed > 0);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+    expected.players[usize::from(1 - whose)].life -= 2 + more;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    trepanation_blade_reveals_down_to_the_third_card_a_land_and_gives_three_power: trepanation_blade((&[false, false, true, false], 0));
+    trepanation_blade_of_the_second_player_reveals_down_to_the_second_card_a_land: trepanation_blade((&[false, true, false], 1));
+    trepanation_blade_reveals_a_land_on_top_and_gives_one_power: trepanation_blade((&[true, false], 0));
+    trepanation_blade_reveals_a_whole_library_with_no_land_in_it: trepanation_blade((&[false, false], 0));
+    trepanation_blade_reveals_nothing_of_an_empty_library_and_gives_no_power: trepanation_blade((&[], 0));
+}
+
+/// A 1/1 creature card that prints nothing else.
+const A_WHELP: Plain = Plain { name: "Plain Whelp", power: Some(1), toughness: Some(1), ..A_CREATURE };
+
+/// What Ashmouth Hound meets in combat.
+#[derive(Clone, Copy, PartialEq)]
+enum Hound {
+    /// The first player's Hound attacks and a 2/6 blocks it.
+    IsBlockedByATwoSix,
+    /// The first player's Hound attacks and a 1/1 blocks it.
+    IsBlockedByAOneOne,
+    /// The second player's Hound blocks a 2/6 that attacks.
+    BlocksATwoSix,
+    /// The first player's Hound attacks and nothing blocks it.
+    IsNotBlocked,
+}
+
+/// Ashmouth Hound, a 2/1 with "Whenever this creature blocks or
+/// becomes blocked by a creature, this creature deals 1 damage to that
+/// creature.", in a combat with a creature of the other player's as
+/// `how` says.
+///
+/// As the block is declared its ability is on the stack with no
+/// target; each player passes and it resolves: 1 damage is marked on
+/// the creature it blocked or was blocked by (CR 120.3e). Combat
+/// damage is then dealt. A 2/6 has the Hound's 2 marked beside that 1,
+/// and its own 2 destroy the Hound (704.5g). A 1/1 was destroyed for
+/// the 1 before combat damage, and the Hound, blocked and with nothing
+/// blocking it any longer, deals none (510.1c) and is dealt none.
+/// Unblocked, nothing triggers and the Hound deals its 2 to the
+/// defending player. Nothing else of the game has changed.
+fn ashmouth_hound(how: Hound) {
+    let (mut registry, mut state, card) = board(Box::new(AshmouthHound));
+    let whose: u8 = if how == Hound::BlocksATwoSix { 1 } else { 0 };
+    let hound = on_the_battlefield(&mut state, &registry, card, whose);
+    let other = a_creature_of(&mut state, &mut registry, if how == Hound::IsBlockedByAOneOne { A_WHELP } else { A_STOUT_CREATURE }, 1 - whose);
+    at_the_beginning_of_combat_of(&mut state, 0);
+    let mut expected = everything(&state, &registry);
+
+    let (attacker, blocker) = if whose == 0 { (hound, other) } else { (other, hound) };
+    is_declared_an_attacker(&mut state, &registry, &mut expected, attacker);
+    nothing_has_triggered(&state, &registry, &expected);
+    if how == Hound::IsNotBlocked {
+        are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+        nothing_has_triggered(&state, &registry, &expected);
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        expected.players[1].life -= 2;
+    } else {
+        are_declared_blockers(&mut state, &registry, &mut expected, &[(blocker, attacker)]);
+        its_trigger_waits(&state, &registry, hound, &mut expected);
+        its_trigger_resolves(&mut state, &registry, hound, None);
+        if how == Hound::IsBlockedByAOneOne {
+            expected.is_buried(other, 1 - whose);
+        } else {
+            expected.of(other).damage = 1;
+        }
+        expected.a_creature_died = how == Hound::IsBlockedByAOneOne;
+        nothing_has_triggered(&state, &registry, &expected);
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        if how != Hound::IsBlockedByAOneOne {
+            expected.of(other).damage = 3;
+            expected.is_buried(hound, whose);
+            expected.a_creature_died = true;
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    ashmouth_hound_deals_one_damage_to_the_creature_that_blocks_it: ashmouth_hound(Hound::IsBlockedByATwoSix);
+    ashmouth_hound_kills_a_one_one_that_blocks_it_before_combat_damage: ashmouth_hound(Hound::IsBlockedByAOneOne);
+    ashmouth_hound_of_the_second_player_deals_one_damage_to_the_creature_it_blocks: ashmouth_hound(Hound::BlocksATwoSix);
+    ashmouth_hound_that_is_not_blocked_does_not_trigger: ashmouth_hound(Hound::IsNotBlocked);
+}
+
+/// What the creature Wooden Stake equips meets in combat.
+#[derive(Clone, Copy, PartialEq)]
+enum Stake {
+    /// It attacks and a Vampire blocks it.
+    IsBlockedByAVampire,
+    /// The same, the Vampire with a regeneration shield.
+    IsBlockedByAVampireWithAShield,
+    /// It blocks a Vampire that attacks.
+    BlocksAVampire,
+    /// It attacks and a creature that is no Vampire blocks it.
+    IsBlockedByNoVampire,
+    /// It blocks a creature that is no Vampire.
+    BlocksNoVampire,
+}
+
+/// Wooden Stake, "Whenever equipped creature blocks or becomes blocked
+/// by a Vampire, destroy that creature. It can't be regenerated.",
+/// attached to a 2/2 of its controller's, in a combat with a 2/2 of
+/// the other player's as `how` says: the first player attacks.
+///
+/// As a Vampire blocks the equipped creature or is blocked by it, the
+/// Stake's ability is on the stack with no target; each player passes
+/// and it resolves: the Vampire is destroyed (CR 701.8a), and one
+/// with a regeneration shield is destroyed all the same, the shield
+/// not used for it (701.19c). For a creature that is no Vampire
+/// nothing triggers. Nothing else of the game has changed.
+fn wooden_stake(how: Stake) {
+    let (mut registry, mut state, card) = board(Box::new(WoodenStake));
+    let whose: u8 = if how == Stake::BlocksAVampire || how == Stake::BlocksNoVampire { 1 } else { 0 };
+    let bearer = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let stake = on_the_battlefield(&mut state, &registry, card, whose);
+    state.attach(stake, bearer);
+    let vampire = how != Stake::IsBlockedByNoVampire && how != Stake::BlocksNoVampire;
+    let other = a_creature_of(&mut state, &mut registry, if vampire { A_VAMPIRE } else { A_HUMAN }, 1 - whose);
+    if how == Stake::IsBlockedByAVampireWithAShield {
+        state.get_object_mut(other).expect("just created").regeneration_shields = 1;
+    }
+    at_the_beginning_of_combat_of(&mut state, 0);
+    let mut expected = everything(&state, &registry);
+
+    let (attacker, blocker) = if whose == 0 { (bearer, other) } else { (other, bearer) };
+    is_declared_an_attacker(&mut state, &registry, &mut expected, attacker);
+    nothing_has_triggered(&state, &registry, &expected);
+    are_declared_blockers(&mut state, &registry, &mut expected, &[(blocker, attacker)]);
+
+    if vampire {
+        its_trigger_waits(&state, &registry, stake, &mut expected);
+        its_trigger_resolves(&mut state, &registry, stake, None);
+        expected.is_buried(other, 1 - whose);
+        expected.a_creature_died = true;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    wooden_stake_destroys_the_vampire_that_blocks_the_equipped_creature: wooden_stake(Stake::IsBlockedByAVampire);
+    wooden_stake_destroys_a_vampire_with_a_regeneration_shield_all_the_same: wooden_stake(Stake::IsBlockedByAVampireWithAShield);
+    wooden_stake_destroys_the_vampire_the_equipped_creature_blocks: wooden_stake(Stake::BlocksAVampire);
+    wooden_stake_does_not_trigger_when_no_vampire_blocks_the_equipped_creature: wooden_stake(Stake::IsBlockedByNoVampire);
+    wooden_stake_does_not_trigger_when_the_equipped_creature_blocks_no_vampire: wooden_stake(Stake::BlocksNoVampire);
+}
