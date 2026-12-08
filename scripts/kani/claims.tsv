@@ -54,9 +54,9 @@ angelic_overseer	Angelic Overseer	cost {3}{W}{W}	angelic_overseer_cast_by_the_fi
 angelic_overseer	Angelic Overseer	type Creature — Angel 5/3	angelic_overseer_cast_by_the_first_player_enters_as_printed angelic_overseer_cast_by_the_second_player_enters_as_printed angelic_overseer_is_not_cast_in_the_other_players_turn angelic_overseer_is_not_cast_in_its_casters_upkeep
 angelic_overseer	Angelic Overseer	Flying	angelic_overseer_cast_by_the_first_player_enters_as_printed angelic_overseer_cast_by_the_second_player_enters_as_printed rule:flying
 angelic_overseer	Angelic Overseer	As long as you control a Human, this creature has hexproof and indestructible.	angelic_overseer_with_a_human_of_its_controllers_has_hexproof_and_indestructible angelic_overseer_cast_by_the_second_player_with_a_human_of_theirs_has_hexproof_and_indestructible angelic_overseer_with_a_human_of_the_other_players_only_has_neither
-armored_skaab	Armored Skaab	cost {2}{U}	-
-armored_skaab	Armored Skaab	type Creature — Zombie Warrior 1/4	-
-armored_skaab	Armored Skaab	When this creature enters, mill four cards.	-
+armored_skaab	Armored Skaab	cost {2}{U}	armored_skaab_is_not_cast_for_one_mana_less armored_skaab_cast_by_the_first_player_mills_four_cards_of_five armored_skaab_cast_by_the_second_player_mills_four_cards_of_five
+armored_skaab	Armored Skaab	type Creature — Zombie Warrior 1/4	armored_skaab_is_not_cast_in_the_other_players_turn armored_skaab_is_not_cast_in_its_casters_upkeep armored_skaab_cast_by_the_first_player_mills_four_cards_of_five armored_skaab_cast_by_the_second_player_mills_four_cards_of_five
+armored_skaab	Armored Skaab	When this creature enters, mill four cards.	armored_skaab_cast_by_the_first_player_mills_four_cards_of_five armored_skaab_cast_by_the_second_player_mills_four_cards_of_five armored_skaab_mills_a_library_of_two_and_its_controller_has_not_lost
 army_of_the_damned	Army of the Damned	cost {5}{B}{B}{B}	-
 army_of_the_damned	Army of the Damned	type Sorcery	-
 army_of_the_damned	Army of the Damned	Create thirteen tapped 2/2 black Zombie creature tokens.	-
@@ -152,8 +152,8 @@ caravan_vigil	Caravan Vigil	Morbid — You may put that card onto the battlefiel
 cellar_door	Cellar Door	cost {2}	cellar_door_cast_by_the_first_player_enters_as_printed cellar_door_cast_by_the_second_player_enters_as_printed cellar_door_is_not_cast_for_one_mana_less
 cellar_door	Cellar Door	type Artifact	cellar_door_cast_by_the_first_player_enters_as_printed cellar_door_cast_by_the_second_player_enters_as_printed cellar_door_is_not_cast_in_the_other_players_turn cellar_door_is_not_cast_in_its_casters_upkeep
 cellar_door	Cellar Door	{3}, {T}: Target player puts the bottom card of their library into their graveyard. If it's a creature card, you create a 2/2 black Zombie creature token.	-
-champion_of_the_parish	Champion of the Parish	cost {W}	-
-champion_of_the_parish	Champion of the Parish	type Creature — Human Soldier 1/1	-
+champion_of_the_parish	Champion of the Parish	cost {W}	champion_of_the_parish_is_not_cast_for_one_mana_less
+champion_of_the_parish	Champion of the Parish	type Creature — Human Soldier 1/1	champion_of_the_parish_is_not_cast_in_the_other_players_turn champion_of_the_parish_is_not_cast_in_its_casters_upkeep
 champion_of_the_parish	Champion of the Parish	Whenever another Human you control enters, put a +1/+1 counter on this creature.	-
 chapel_geist	Chapel Geist	cost {1}{W}{W}	chapel_geist_cast_by_the_first_player_enters_as_printed chapel_geist_cast_by_the_second_player_enters_as_printed chapel_geist_is_not_cast_for_one_mana_less
 chapel_geist	Chapel Geist	type Creature — Spirit 2/3	chapel_geist_cast_by_the_first_player_enters_as_printed chapel_geist_cast_by_the_second_player_enters_as_printed chapel_geist_is_not_cast_in_the_other_players_turn chapel_geist_is_not_cast_in_its_casters_upkeep
@@ -167,12 +167,12 @@ civilized_scholar	Civilized Scholar	type Creature — Human Advisor 0/1	civilize
 civilized_scholar	Civilized Scholar	{T}: Draw a card, then discard a card. If a creature card is discarded this way, untap this creature, then transform it.	-
 civilized_scholar	Homicidal Brute	type Creature — Human Mutant 5/1	-
 civilized_scholar	Homicidal Brute	At the beginning of your end step, if this creature didn't attack this turn, tap this creature, then transform it.	-
-claustrophobia	Claustrophobia	cost {1}{U}{U}	-
-claustrophobia	Claustrophobia	type Enchantment — Aura	-
-claustrophobia	Claustrophobia	Enchant creature	-
+claustrophobia	Claustrophobia	cost {1}{U}{U}	claustrophobia_is_not_cast_for_one_mana_less
+claustrophobia	Claustrophobia	type Enchantment — Aura	claustrophobia_is_not_cast_in_the_other_players_turn claustrophobia_is_not_cast_in_its_casters_upkeep
+claustrophobia	Claustrophobia	Enchant creature	claustrophobia_is_not_cast_at_what_it_does_not_enchant
 claustrophobia	Claustrophobia	When this Aura enters, tap enchanted creature.	-
 claustrophobia	Claustrophobia	Enchanted creature doesn't untap during its controller's untap step.	-
-clifftop_retreat	Clifftop Retreat	type Land	-
+clifftop_retreat	Clifftop Retreat	type Land	clifftop_retreat_is_not_played_a_second_time_in_a_turn clifftop_retreat_is_not_played_in_the_other_players_turn clifftop_retreat_is_not_played_in_its_owners_upkeep
 clifftop_retreat	Clifftop Retreat	This land enters tapped unless you control a Mountain or a Plains.	-
 clifftop_retreat	Clifftop Retreat	{T}: Add {R} or {W}.	-
 cloistered_youth	Cloistered Youth	cost {1}{W}	cloistered_youth_cast_by_the_first_player_enters_as_printed cloistered_youth_cast_by_the_second_player_enters_as_printed cloistered_youth_is_not_cast_for_one_mana_less
@@ -196,9 +196,9 @@ creepy_doll	Creepy Doll	cost {5}	creepy_doll_cast_by_the_first_player_enters_as_
 creepy_doll	Creepy Doll	type Artifact Creature — Construct 1/1	creepy_doll_cast_by_the_first_player_enters_as_printed creepy_doll_cast_by_the_second_player_enters_as_printed creepy_doll_is_not_cast_in_the_other_players_turn creepy_doll_is_not_cast_in_its_casters_upkeep
 creepy_doll	Creepy Doll	Indestructible	creepy_doll_cast_by_the_first_player_enters_as_printed creepy_doll_cast_by_the_second_player_enters_as_printed rule:indestructible
 creepy_doll	Creepy Doll	Whenever this creature deals combat damage to a creature, flip a coin. If you win the flip, destroy that creature.	-
-crossway_vampire	Crossway Vampire	cost {1}{R}{R}	-
-crossway_vampire	Crossway Vampire	type Creature — Vampire 3/2	-
-crossway_vampire	Crossway Vampire	When this creature enters, target creature can't block this turn.	-
+crossway_vampire	Crossway Vampire	cost {1}{R}{R}	crossway_vampire_is_not_cast_for_one_mana_less crossway_vampire_cast_by_the_first_player_keeps_the_other_players_creature_from_blocking crossway_vampire_cast_by_the_second_player_keeps_the_other_players_creature_from_blocking
+crossway_vampire	Crossway Vampire	type Creature — Vampire 3/2	crossway_vampire_is_not_cast_in_the_other_players_turn crossway_vampire_is_not_cast_in_its_casters_upkeep crossway_vampire_cast_by_the_first_player_keeps_the_other_players_creature_from_blocking crossway_vampire_cast_by_the_second_player_keeps_the_other_players_creature_from_blocking
+crossway_vampire	Crossway Vampire	When this creature enters, target creature can't block this turn.	crossway_vampire_cast_by_the_first_player_keeps_the_other_players_creature_from_blocking crossway_vampire_cast_by_the_second_player_keeps_the_other_players_creature_from_blocking crossway_vampire_keeps_its_controllers_own_creature_from_blocking crossway_vampire_alone_keeps_itself_from_blocking crossway_vampire_the_creature_it_was_aimed_at_does_not_block crossway_vampire_a_creature_it_was_not_aimed_at_blocks
 curiosity	Curiosity	cost {U}	curiosity_cast_by_the_first_player_enters_attached_as_printed curiosity_cast_by_the_second_player_enters_attached_as_printed curiosity_is_not_cast_for_one_mana_less
 curiosity	Curiosity	type Enchantment — Aura	curiosity_cast_by_the_first_player_enters_attached_as_printed curiosity_cast_by_the_second_player_enters_attached_as_printed curiosity_is_not_cast_in_the_other_players_turn curiosity_is_not_cast_in_its_casters_upkeep
 curiosity	Curiosity	Enchant creature	curiosity_cast_by_the_first_player_enters_attached_as_printed curiosity_cast_by_the_second_player_enters_attached_as_printed curiosity_is_not_cast_at_what_it_does_not_enchant
@@ -241,8 +241,8 @@ dead_weight	Dead Weight	cost {B}	dead_weight_cast_by_the_first_player_enters_att
 dead_weight	Dead Weight	type Enchantment — Aura	dead_weight_cast_by_the_first_player_enters_attached_as_printed dead_weight_cast_by_the_second_player_enters_attached_as_printed dead_weight_is_not_cast_in_the_other_players_turn dead_weight_is_not_cast_in_its_casters_upkeep
 dead_weight	Dead Weight	Enchant creature	dead_weight_cast_by_the_first_player_enters_attached_as_printed dead_weight_cast_by_the_second_player_enters_attached_as_printed dead_weight_is_not_cast_at_what_it_does_not_enchant
 dead_weight	Dead Weight	Enchanted creature gets -2/-2.	dead_weight_cast_by_the_first_player_enters_attached_as_printed dead_weight_cast_by_the_second_player_enters_attached_as_printed
-dearly_departed	Dearly Departed	cost {4}{W}{W}	-
-dearly_departed	Dearly Departed	type Creature — Spirit 5/5	-
+dearly_departed	Dearly Departed	cost {4}{W}{W}	dearly_departed_is_not_cast_for_one_mana_less
+dearly_departed	Dearly Departed	type Creature — Spirit 5/5	dearly_departed_is_not_cast_in_the_other_players_turn dearly_departed_is_not_cast_in_its_casters_upkeep
 dearly_departed	Dearly Departed	Flying	-
 dearly_departed	Dearly Departed	As long as this creature is in your graveyard, each Human creature you control enters with an additional +1/+1 counter on it.	-
 delver_of_secrets	Delver of Secrets	cost {U}	delver_of_secrets_cast_by_the_first_player_enters_as_printed delver_of_secrets_cast_by_the_second_player_enters_as_printed delver_of_secrets_is_not_cast_for_one_mana_less
@@ -265,9 +265,9 @@ devils_play	Devil's Play	cost {X}{R}	-
 devils_play	Devil's Play	type Sorcery	-
 devils_play	Devil's Play	Devil's Play deals X damage to any target.	-
 devils_play	Devil's Play	Flashback {X}{R}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)	-
-diregraf_ghoul	Diregraf Ghoul	cost {B}	-
-diregraf_ghoul	Diregraf Ghoul	type Creature — Zombie 2/2	-
-diregraf_ghoul	Diregraf Ghoul	This creature enters tapped.	-
+diregraf_ghoul	Diregraf Ghoul	cost {B}	diregraf_ghoul_is_not_cast_for_one_mana_less diregraf_ghoul_cast_by_the_first_player_enters_tapped diregraf_ghoul_cast_by_the_second_player_enters_tapped
+diregraf_ghoul	Diregraf Ghoul	type Creature — Zombie 2/2	diregraf_ghoul_is_not_cast_in_the_other_players_turn diregraf_ghoul_is_not_cast_in_its_casters_upkeep diregraf_ghoul_cast_by_the_first_player_enters_tapped diregraf_ghoul_cast_by_the_second_player_enters_tapped
+diregraf_ghoul	Diregraf Ghoul	This creature enters tapped.	diregraf_ghoul_cast_by_the_first_player_enters_tapped diregraf_ghoul_cast_by_the_second_player_enters_tapped
 disciple_of_griselbrand	Disciple of Griselbrand	cost {1}{B}	disciple_of_griselbrand_cast_by_the_first_player_enters_as_printed disciple_of_griselbrand_cast_by_the_second_player_enters_as_printed disciple_of_griselbrand_is_not_cast_for_one_mana_less
 disciple_of_griselbrand	Disciple of Griselbrand	type Creature — Human Cleric 1/1	disciple_of_griselbrand_cast_by_the_first_player_enters_as_printed disciple_of_griselbrand_cast_by_the_second_player_enters_as_printed disciple_of_griselbrand_is_not_cast_in_the_other_players_turn disciple_of_griselbrand_is_not_cast_in_its_casters_upkeep
 disciple_of_griselbrand	Disciple of Griselbrand	{1}, Sacrifice a creature: You gain life equal to the sacrificed creature's toughness.	-
@@ -321,13 +321,13 @@ feral_ridgewolf	Feral Ridgewolf	cost {2}{R}	feral_ridgewolf_cast_by_the_first_pl
 feral_ridgewolf	Feral Ridgewolf	type Creature — Wolf 1/2	feral_ridgewolf_cast_by_the_first_player_enters_as_printed feral_ridgewolf_cast_by_the_second_player_enters_as_printed feral_ridgewolf_is_not_cast_in_the_other_players_turn feral_ridgewolf_is_not_cast_in_its_casters_upkeep
 feral_ridgewolf	Feral Ridgewolf	Trample	feral_ridgewolf_cast_by_the_first_player_enters_as_printed feral_ridgewolf_cast_by_the_second_player_enters_as_printed rule:trample
 feral_ridgewolf	Feral Ridgewolf	{1}{R}: This creature gets +2/+0 until end of turn.	-
-festerhide_boar	Festerhide Boar	cost {3}{G}	-
-festerhide_boar	Festerhide Boar	type Creature — Boar 3/3	-
-festerhide_boar	Festerhide Boar	Trample	-
-festerhide_boar	Festerhide Boar	Morbid — This creature enters with two +1/+1 counters on it if a creature died this turn.	-
-fiend_hunter	Fiend Hunter	cost {1}{W}{W}	-
-fiend_hunter	Fiend Hunter	type Creature — Human Cleric 1/3	-
-fiend_hunter	Fiend Hunter	When this creature enters, you may exile another target creature.	-
+festerhide_boar	Festerhide Boar	cost {3}{G}	festerhide_boar_is_not_cast_for_one_mana_less festerhide_boar_cast_by_the_first_player_after_a_death_enters_with_two_counters festerhide_boar_cast_by_the_second_player_after_a_death_enters_with_two_counters festerhide_boar_with_no_death_this_turn_enters_with_no_counter
+festerhide_boar	Festerhide Boar	type Creature — Boar 3/3	festerhide_boar_is_not_cast_in_the_other_players_turn festerhide_boar_is_not_cast_in_its_casters_upkeep festerhide_boar_cast_by_the_first_player_after_a_death_enters_with_two_counters festerhide_boar_cast_by_the_second_player_after_a_death_enters_with_two_counters festerhide_boar_with_no_death_this_turn_enters_with_no_counter
+festerhide_boar	Festerhide Boar	Trample	festerhide_boar_cast_by_the_first_player_after_a_death_enters_with_two_counters festerhide_boar_cast_by_the_second_player_after_a_death_enters_with_two_counters festerhide_boar_with_no_death_this_turn_enters_with_no_counter rule:trample
+festerhide_boar	Festerhide Boar	Morbid — This creature enters with two +1/+1 counters on it if a creature died this turn.	festerhide_boar_cast_by_the_first_player_after_a_death_enters_with_two_counters festerhide_boar_cast_by_the_second_player_after_a_death_enters_with_two_counters festerhide_boar_with_no_death_this_turn_enters_with_no_counter
+fiend_hunter	Fiend Hunter	cost {1}{W}{W}	fiend_hunter_is_not_cast_for_one_mana_less fiend_hunter_cast_by_the_first_player_exiles_the_other_players_creature fiend_hunter_cast_by_the_second_player_exiles_the_other_players_creature
+fiend_hunter	Fiend Hunter	type Creature — Human Cleric 1/3	fiend_hunter_is_not_cast_in_the_other_players_turn fiend_hunter_is_not_cast_in_its_casters_upkeep fiend_hunter_cast_by_the_first_player_exiles_the_other_players_creature fiend_hunter_cast_by_the_second_player_exiles_the_other_players_creature
+fiend_hunter	Fiend Hunter	When this creature enters, you may exile another target creature.	fiend_hunter_cast_by_the_first_player_exiles_the_other_players_creature fiend_hunter_cast_by_the_second_player_exiles_the_other_players_creature fiend_hunter_exiles_its_controllers_own_creature fiend_hunter_exiles_the_one_other_creature_unasked_for_a_target fiend_hunter_may_exile_nothing fiend_hunter_alone_has_no_trigger_on_the_stack
 fiend_hunter	Fiend Hunter	When this creature leaves the battlefield, return the exiled card to the battlefield under its owner's control.	-
 forbidden_alchemy	Forbidden Alchemy	cost {2}{U}	-
 forbidden_alchemy	Forbidden Alchemy	type Instant	-
@@ -382,9 +382,9 @@ geist_of_saint_traft	Geist of Saint Traft	cost {1}{W}{U}	geist_of_saint_traft_ca
 geist_of_saint_traft	Geist of Saint Traft	type Legendary Creature — Spirit Cleric 2/2	geist_of_saint_traft_cast_by_the_first_player_enters_as_printed geist_of_saint_traft_cast_by_the_second_player_enters_as_printed geist_of_saint_traft_is_not_cast_in_the_other_players_turn geist_of_saint_traft_is_not_cast_in_its_casters_upkeep
 geist_of_saint_traft	Geist of Saint Traft	Hexproof (This creature can't be the target of spells or abilities your opponents control.)	geist_of_saint_traft_cast_by_the_first_player_enters_as_printed geist_of_saint_traft_cast_by_the_second_player_enters_as_printed rule:hexproof
 geist_of_saint_traft	Geist of Saint Traft	Whenever Geist of Saint Traft attacks, create a 4/4 white Angel creature token with flying that's tapped and attacking. Exile that token at end of combat.	-
-geistcatchers_rig	Geistcatcher's Rig	cost {6}	-
-geistcatchers_rig	Geistcatcher's Rig	type Artifact Creature — Construct 4/5	-
-geistcatchers_rig	Geistcatcher's Rig	When this creature enters, you may have it deal 4 damage to target creature with flying.	-
+geistcatchers_rig	Geistcatcher's Rig	cost {6}	geistcatchers_rig_is_not_cast_for_one_mana_less geistcatchers_rig_cast_by_the_first_player_deals_four_damage_to_the_other_players_flier geistcatchers_rig_cast_by_the_second_player_deals_four_damage_to_the_other_players_flier
+geistcatchers_rig	Geistcatcher's Rig	type Artifact Creature — Construct 4/5	geistcatchers_rig_is_not_cast_in_the_other_players_turn geistcatchers_rig_is_not_cast_in_its_casters_upkeep geistcatchers_rig_cast_by_the_first_player_deals_four_damage_to_the_other_players_flier geistcatchers_rig_cast_by_the_second_player_deals_four_damage_to_the_other_players_flier
+geistcatchers_rig	Geistcatcher's Rig	When this creature enters, you may have it deal 4 damage to target creature with flying.	geistcatchers_rig_cast_by_the_first_player_deals_four_damage_to_the_other_players_flier geistcatchers_rig_cast_by_the_second_player_deals_four_damage_to_the_other_players_flier geistcatchers_rig_deals_four_damage_to_its_controllers_own_flier geistcatchers_rig_may_deal_no_damage geistcatchers_rig_with_no_flier_has_no_trigger_on_the_stack
 geistflame	Geistflame	cost {R}	geistflame_is_not_cast_for_one_mana_less
 geistflame	Geistflame	type Instant	geistflame_is_cast_in_the_other_players_turn geistflame_is_cast_in_its_casters_upkeep
 geistflame	Geistflame	Geistflame deals 1 damage to any target.	geistflame_marks_one_on_the_other_players_creature geistflame_cast_by_the_second_player_marks_one_on_the_first_players geistflame_marks_one_on_your_own_creature geistflame_destroys_a_creature_with_a_point_of_damage_already geistflame_takes_one_life_from_the_other_player geistflame_cast_by_the_second_player_takes_one_life_from_the_first geistflame_takes_one_loyalty_of_three geistflame_takes_the_last_loyalty geistflame_is_not_cast_at_an_artifact geistflame_does_nothing_once_its_target_is_gone
@@ -405,9 +405,9 @@ ghoulcallers_chant	Ghoulcaller's Chant	type Sorcery	-
 ghoulcallers_chant	Ghoulcaller's Chant	Choose one —	-
 ghoulcallers_chant	Ghoulcaller's Chant	• Return target creature card from your graveyard to your hand.	-
 ghoulcallers_chant	Ghoulcaller's Chant	• Return two target Zombie cards from your graveyard to your hand.	-
-ghoulraiser	Ghoulraiser	cost {1}{B}{B}	-
-ghoulraiser	Ghoulraiser	type Creature — Zombie 2/2	-
-ghoulraiser	Ghoulraiser	When this creature enters, return a Zombie card at random from your graveyard to your hand.	-
+ghoulraiser	Ghoulraiser	cost {1}{B}{B}	ghoulraiser_is_not_cast_for_one_mana_less ghoulraiser_cast_by_the_first_player_returns_the_one_zombie_card_in_their_graveyard ghoulraiser_cast_by_the_second_player_returns_the_one_zombie_card_in_their_graveyard
+ghoulraiser	Ghoulraiser	type Creature — Zombie 2/2	ghoulraiser_is_not_cast_in_the_other_players_turn ghoulraiser_is_not_cast_in_its_casters_upkeep ghoulraiser_cast_by_the_first_player_returns_the_one_zombie_card_in_their_graveyard ghoulraiser_cast_by_the_second_player_returns_the_one_zombie_card_in_their_graveyard
+ghoulraiser	Ghoulraiser	When this creature enters, return a Zombie card at random from your graveyard to your hand.	ghoulraiser_cast_by_the_first_player_returns_the_one_zombie_card_in_their_graveyard ghoulraiser_cast_by_the_second_player_returns_the_one_zombie_card_in_their_graveyard ghoulraiser_returns_one_of_two_zombie_cards_and_leaves_the_other
 gnaw_to_the_bone	Gnaw to the Bone	cost {2}{G}	gnaw_to_the_bone_is_not_cast_for_one_mana_less
 gnaw_to_the_bone	Gnaw to the Bone	type Instant	gnaw_to_the_bone_is_cast_in_the_other_players_turn gnaw_to_the_bone_is_cast_in_its_casters_upkeep
 gnaw_to_the_bone	Gnaw to the Bone	You gain 2 life for each creature card in your graveyard.	gnaw_to_the_bone_gains_nothing_with_no_creature_card gnaw_to_the_bone_gains_two_for_one_creature_card gnaw_to_the_bone_gains_four_for_two_creature_cards gnaw_to_the_bone_cast_by_the_second_player_gains_them_four
@@ -422,8 +422,8 @@ grave_bramble	Grave Bramble	Defender, protection from Zombies	-
 graveyard_shovel	Graveyard Shovel	cost {2}	graveyard_shovel_cast_by_the_first_player_enters_as_printed graveyard_shovel_cast_by_the_second_player_enters_as_printed graveyard_shovel_is_not_cast_for_one_mana_less
 graveyard_shovel	Graveyard Shovel	type Artifact	graveyard_shovel_cast_by_the_first_player_enters_as_printed graveyard_shovel_cast_by_the_second_player_enters_as_printed graveyard_shovel_is_not_cast_in_the_other_players_turn graveyard_shovel_is_not_cast_in_its_casters_upkeep
 graveyard_shovel	Graveyard Shovel	{2}, {T}: Target player exiles a card from their graveyard. If it's a creature card, you gain 2 life.	-
-grimgrin_corpse_born	Grimgrin, Corpse-Born	cost {3}{U}{B}	-
-grimgrin_corpse_born	Grimgrin, Corpse-Born	type Legendary Creature — Zombie Warrior 5/5	-
+grimgrin_corpse_born	Grimgrin, Corpse-Born	cost {3}{U}{B}	grimgrin_corpse_born_is_not_cast_for_one_mana_less
+grimgrin_corpse_born	Grimgrin, Corpse-Born	type Legendary Creature — Zombie Warrior 5/5	grimgrin_corpse_born_is_not_cast_in_the_other_players_turn grimgrin_corpse_born_is_not_cast_in_its_casters_upkeep
 grimgrin_corpse_born	Grimgrin, Corpse-Born	Grimgrin enters tapped and doesn't untap during your untap step.	-
 grimgrin_corpse_born	Grimgrin, Corpse-Born	Sacrifice another creature: Untap Grimgrin and put a +1/+1 counter on it.	-
 grimgrin_corpse_born	Grimgrin, Corpse-Born	Whenever Grimgrin attacks, destroy target creature defending player controls, then put a +1/+1 counter on Grimgrin.	-
@@ -464,12 +464,12 @@ heartless_summoning	Heartless Summoning	Creatures you control get -1/-1.	heartle
 heretics_punishment	Heretic's Punishment	cost {4}{R}	heretics_punishment_cast_by_the_first_player_enters_as_printed heretics_punishment_cast_by_the_second_player_enters_as_printed heretics_punishment_is_not_cast_for_one_mana_less
 heretics_punishment	Heretic's Punishment	type Enchantment	heretics_punishment_cast_by_the_first_player_enters_as_printed heretics_punishment_cast_by_the_second_player_enters_as_printed heretics_punishment_is_not_cast_in_the_other_players_turn heretics_punishment_is_not_cast_in_its_casters_upkeep
 heretics_punishment	Heretic's Punishment	{3}{R}: Choose any target, then mill three cards. This enchantment deals damage to that permanent or player equal to the greatest mana value among the milled cards.	-
-hinterland_harbor	Hinterland Harbor	type Land	-
+hinterland_harbor	Hinterland Harbor	type Land	hinterland_harbor_is_not_played_a_second_time_in_a_turn hinterland_harbor_is_not_played_in_the_other_players_turn hinterland_harbor_is_not_played_in_its_owners_upkeep
 hinterland_harbor	Hinterland Harbor	This land enters tapped unless you control a Forest or an Island.	-
 hinterland_harbor	Hinterland Harbor	{T}: Add {G} or {U}.	-
-hollowhenge_scavenger	Hollowhenge Scavenger	cost {3}{G}{G}	-
-hollowhenge_scavenger	Hollowhenge Scavenger	type Creature — Elemental 4/5	-
-hollowhenge_scavenger	Hollowhenge Scavenger	Morbid — When this creature enters, if a creature died this turn, you gain 5 life.	-
+hollowhenge_scavenger	Hollowhenge Scavenger	cost {3}{G}{G}	hollowhenge_scavenger_is_not_cast_for_one_mana_less hollowhenge_scavenger_cast_by_the_first_player_after_a_death_gains_them_five_life hollowhenge_scavenger_cast_by_the_second_player_after_a_death_gains_them_five_life
+hollowhenge_scavenger	Hollowhenge Scavenger	type Creature — Elemental 4/5	hollowhenge_scavenger_is_not_cast_in_the_other_players_turn hollowhenge_scavenger_is_not_cast_in_its_casters_upkeep hollowhenge_scavenger_cast_by_the_first_player_after_a_death_gains_them_five_life hollowhenge_scavenger_cast_by_the_second_player_after_a_death_gains_them_five_life
+hollowhenge_scavenger	Hollowhenge Scavenger	Morbid — When this creature enters, if a creature died this turn, you gain 5 life.	hollowhenge_scavenger_cast_by_the_first_player_after_a_death_gains_them_five_life hollowhenge_scavenger_cast_by_the_second_player_after_a_death_gains_them_five_life hollowhenge_scavenger_with_no_death_this_turn_does_not_trigger
 hysterical_blindness	Hysterical Blindness	cost {2}{U}	hysterical_blindness_is_not_cast_for_one_mana_less
 hysterical_blindness	Hysterical Blindness	type Instant	hysterical_blindness_is_cast_in_the_other_players_turn hysterical_blindness_is_cast_in_its_casters_upkeep
 hysterical_blindness	Hysterical Blindness	Creatures your opponents control get -4/-0 until end of turn.	hysterical_blindness_takes_four_power_from_the_other_players_creatures hysterical_blindness_cast_by_the_second_player_takes_four_power_from_the_firsts
@@ -500,7 +500,7 @@ invisible_stalker	Invisible Stalker	cost {1}{U}	invisible_stalker_cast_by_the_fi
 invisible_stalker	Invisible Stalker	type Creature — Human Rogue 1/1	invisible_stalker_cast_by_the_first_player_enters_as_printed invisible_stalker_cast_by_the_second_player_enters_as_printed invisible_stalker_is_not_cast_in_the_other_players_turn invisible_stalker_is_not_cast_in_its_casters_upkeep
 invisible_stalker	Invisible Stalker	Hexproof (This creature can't be the target of spells or abilities your opponents control.)	invisible_stalker_cast_by_the_first_player_enters_as_printed invisible_stalker_cast_by_the_second_player_enters_as_printed rule:hexproof
 invisible_stalker	Invisible Stalker	This creature can't be blocked.	-
-isolated_chapel	Isolated Chapel	type Land	-
+isolated_chapel	Isolated Chapel	type Land	isolated_chapel_is_not_played_a_second_time_in_a_turn isolated_chapel_is_not_played_in_the_other_players_turn isolated_chapel_is_not_played_in_its_owners_upkeep
 isolated_chapel	Isolated Chapel	This land enters tapped unless you control a Plains or a Swamp.	-
 isolated_chapel	Isolated Chapel	{T}: Add {W} or {B}.	-
 kessig_cagebreakers	Kessig Cagebreakers	cost {4}{G}	kessig_cagebreakers_cast_by_the_first_player_enters_as_printed kessig_cagebreakers_cast_by_the_second_player_enters_as_printed kessig_cagebreakers_is_not_cast_for_one_mana_less
@@ -587,8 +587,8 @@ memorys_journey	Memory's Journey	cost {1}{U}	-
 memorys_journey	Memory's Journey	type Instant	-
 memorys_journey	Memory's Journey	Target player shuffles up to three target cards from their graveyard into their library.	-
 memorys_journey	Memory's Journey	Flashback {G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)	-
-mentor_of_the_meek	Mentor of the Meek	cost {2}{W}	-
-mentor_of_the_meek	Mentor of the Meek	type Creature — Human Soldier 2/2	-
+mentor_of_the_meek	Mentor of the Meek	cost {2}{W}	mentor_of_the_meek_is_not_cast_for_one_mana_less
+mentor_of_the_meek	Mentor of the Meek	type Creature — Human Soldier 2/2	mentor_of_the_meek_is_not_cast_in_the_other_players_turn mentor_of_the_meek_is_not_cast_in_its_casters_upkeep
 mentor_of_the_meek	Mentor of the Meek	Whenever another creature you control with power 2 or less enters, you may pay {1}. If you do, draw a card.	-
 midnight_haunting	Midnight Haunting	cost {2}{W}	midnight_haunting_is_not_cast_for_one_mana_less
 midnight_haunting	Midnight Haunting	type Instant	midnight_haunting_is_cast_in_the_other_players_turn midnight_haunting_is_cast_in_its_casters_upkeep
@@ -626,9 +626,9 @@ moonmist	Moonmist	Transform all Humans. Prevent all combat damage that would be 
 moorland_haunt	Moorland Haunt	type Land	moorland_haunt_played_by_the_first_player_is_there_as_printed moorland_haunt_played_by_the_second_player_is_there_as_printed moorland_haunt_is_not_played_a_second_time_in_a_turn moorland_haunt_is_not_played_in_the_other_players_turn moorland_haunt_is_not_played_in_its_owners_upkeep
 moorland_haunt	Moorland Haunt	{T}: Add {C}.	moorland_haunt_taps_for_its_mana moorland_haunt_taps_for_its_mana_in_the_other_players_turn moorland_haunt_does_not_tap_for_mana_when_tapped
 moorland_haunt	Moorland Haunt	{W}{U}, {T}, Exile a creature card from your graveyard: Create a 1/1 white Spirit creature token with flying.	-
-morkrut_banshee	Morkrut Banshee	cost {3}{B}{B}	-
-morkrut_banshee	Morkrut Banshee	type Creature — Spirit 4/4	-
-morkrut_banshee	Morkrut Banshee	Morbid — When this creature enters, if a creature died this turn, target creature gets -4/-4 until end of turn.	-
+morkrut_banshee	Morkrut Banshee	cost {3}{B}{B}	morkrut_banshee_is_not_cast_for_one_mana_less morkrut_banshee_cast_by_the_first_player_after_a_death_takes_four_and_four_from_the_other_players_creature morkrut_banshee_cast_by_the_second_player_after_a_death_takes_four_and_four_from_the_other_players_creature
+morkrut_banshee	Morkrut Banshee	type Creature — Spirit 4/4	morkrut_banshee_is_not_cast_in_the_other_players_turn morkrut_banshee_is_not_cast_in_its_casters_upkeep morkrut_banshee_cast_by_the_first_player_after_a_death_takes_four_and_four_from_the_other_players_creature morkrut_banshee_cast_by_the_second_player_after_a_death_takes_four_and_four_from_the_other_players_creature
+morkrut_banshee	Morkrut Banshee	Morbid — When this creature enters, if a creature died this turn, target creature gets -4/-4 until end of turn.	morkrut_banshee_cast_by_the_first_player_after_a_death_takes_four_and_four_from_the_other_players_creature morkrut_banshee_cast_by_the_second_player_after_a_death_takes_four_and_four_from_the_other_players_creature morkrut_banshee_after_a_death_takes_four_and_four_from_its_controllers_own_creature morkrut_banshee_with_no_death_this_turn_does_not_trigger
 mulch	Mulch	cost {1}{G}	-
 mulch	Mulch	type Sorcery	-
 mulch	Mulch	Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.	-
@@ -642,8 +642,8 @@ naturalize	Naturalize	Destroy target artifact or enchantment.	naturalize_destroy
 nephalia_drownyard	Nephalia Drownyard	type Land	nephalia_drownyard_played_by_the_first_player_is_there_as_printed nephalia_drownyard_played_by_the_second_player_is_there_as_printed nephalia_drownyard_is_not_played_a_second_time_in_a_turn nephalia_drownyard_is_not_played_in_the_other_players_turn nephalia_drownyard_is_not_played_in_its_owners_upkeep
 nephalia_drownyard	Nephalia Drownyard	{T}: Add {C}.	nephalia_drownyard_taps_for_its_mana nephalia_drownyard_taps_for_its_mana_in_the_other_players_turn nephalia_drownyard_does_not_tap_for_mana_when_tapped
 nephalia_drownyard	Nephalia Drownyard	{1}{U}{B}, {T}: Target player mills three cards.	-
-nevermore	Nevermore	cost {1}{W}{W}	-
-nevermore	Nevermore	type Enchantment	-
+nevermore	Nevermore	cost {1}{W}{W}	nevermore_is_not_cast_for_one_mana_less
+nevermore	Nevermore	type Enchantment	nevermore_is_not_cast_in_the_other_players_turn nevermore_is_not_cast_in_its_casters_upkeep
 nevermore	Nevermore	As this enchantment enters, choose a nonland card name.	-
 nevermore	Nevermore	Spells with the chosen name can't be cast.	-
 night_revelers	Night Revelers	cost {4}{R}	night_revelers_cast_by_the_first_player_enters_as_printed night_revelers_cast_by_the_second_player_enters_as_printed night_revelers_is_not_cast_for_one_mana_less
@@ -793,9 +793,9 @@ skirsdag_cultist	Skirsdag Cultist	{R}, {T}, Sacrifice a creature: This creature 
 skirsdag_high_priest	Skirsdag High Priest	cost {1}{B}	skirsdag_high_priest_cast_by_the_first_player_enters_as_printed skirsdag_high_priest_cast_by_the_second_player_enters_as_printed skirsdag_high_priest_is_not_cast_for_one_mana_less
 skirsdag_high_priest	Skirsdag High Priest	type Creature — Human Cleric 1/2	skirsdag_high_priest_cast_by_the_first_player_enters_as_printed skirsdag_high_priest_cast_by_the_second_player_enters_as_printed skirsdag_high_priest_is_not_cast_in_the_other_players_turn skirsdag_high_priest_is_not_cast_in_its_casters_upkeep
 skirsdag_high_priest	Skirsdag High Priest	Morbid — {T}, Tap two untapped creatures you control: Create a 5/5 black Demon creature token with flying. Activate only if a creature died this turn.	-
-slayer_of_the_wicked	Slayer of the Wicked	cost {3}{W}	-
-slayer_of_the_wicked	Slayer of the Wicked	type Creature — Human Soldier 3/2	-
-slayer_of_the_wicked	Slayer of the Wicked	When this creature enters, you may destroy target Vampire, Werewolf, or Zombie.	-
+slayer_of_the_wicked	Slayer of the Wicked	cost {3}{W}	slayer_of_the_wicked_is_not_cast_for_one_mana_less slayer_of_the_wicked_cast_by_the_first_player_destroys_the_other_players_vampire slayer_of_the_wicked_cast_by_the_second_player_destroys_the_other_players_werewolf
+slayer_of_the_wicked	Slayer of the Wicked	type Creature — Human Soldier 3/2	slayer_of_the_wicked_is_not_cast_in_the_other_players_turn slayer_of_the_wicked_is_not_cast_in_its_casters_upkeep slayer_of_the_wicked_cast_by_the_first_player_destroys_the_other_players_vampire slayer_of_the_wicked_cast_by_the_second_player_destroys_the_other_players_werewolf
+slayer_of_the_wicked	Slayer of the Wicked	When this creature enters, you may destroy target Vampire, Werewolf, or Zombie.	slayer_of_the_wicked_cast_by_the_first_player_destroys_the_other_players_vampire slayer_of_the_wicked_cast_by_the_second_player_destroys_the_other_players_werewolf slayer_of_the_wicked_destroys_its_controllers_own_zombie slayer_of_the_wicked_may_destroy_nothing slayer_of_the_wicked_with_none_of_the_three_has_no_trigger_on_the_stack
 smite_the_monstrous	Smite the Monstrous	cost {3}{W}	smite_the_monstrous_is_not_cast_for_one_mana_less
 smite_the_monstrous	Smite the Monstrous	type Instant	smite_the_monstrous_is_cast_in_the_other_players_turn smite_the_monstrous_is_cast_in_its_casters_upkeep
 smite_the_monstrous	Smite the Monstrous	Destroy target creature with power 4 or greater.	smite_the_monstrous_destroys_the_second_players_four_power smite_the_monstrous_cast_by_the_second_player_destroys_the_first_players smite_the_monstrous_destroys_your_own_four_power smite_the_monstrous_is_not_cast_at_a_creature_of_power_two smite_the_monstrous_is_not_cast_at_an_artifact smite_the_monstrous_does_nothing_once_its_target_is_gone
@@ -803,10 +803,10 @@ snapcaster_mage	Snapcaster Mage	cost {1}{U}	-
 snapcaster_mage	Snapcaster Mage	type Creature — Human Wizard 2/1	-
 snapcaster_mage	Snapcaster Mage	Flash	-
 snapcaster_mage	Snapcaster Mage	When this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (You may cast that card from your graveyard for its flashback cost. Then exile it.)	-
-somberwald_spider	Somberwald Spider	cost {4}{G}	-
-somberwald_spider	Somberwald Spider	type Creature — Spider 2/4	-
-somberwald_spider	Somberwald Spider	Reach (This creature can block creatures with flying.)	-
-somberwald_spider	Somberwald Spider	Morbid — This creature enters with two +1/+1 counters on it if a creature died this turn.	-
+somberwald_spider	Somberwald Spider	cost {4}{G}	somberwald_spider_is_not_cast_for_one_mana_less somberwald_spider_cast_by_the_first_player_after_a_death_enters_with_two_counters somberwald_spider_cast_by_the_second_player_after_a_death_enters_with_two_counters somberwald_spider_with_no_death_this_turn_enters_with_no_counter
+somberwald_spider	Somberwald Spider	type Creature — Spider 2/4	somberwald_spider_is_not_cast_in_the_other_players_turn somberwald_spider_is_not_cast_in_its_casters_upkeep somberwald_spider_cast_by_the_first_player_after_a_death_enters_with_two_counters somberwald_spider_cast_by_the_second_player_after_a_death_enters_with_two_counters somberwald_spider_with_no_death_this_turn_enters_with_no_counter
+somberwald_spider	Somberwald Spider	Reach (This creature can block creatures with flying.)	somberwald_spider_cast_by_the_first_player_after_a_death_enters_with_two_counters somberwald_spider_cast_by_the_second_player_after_a_death_enters_with_two_counters somberwald_spider_with_no_death_this_turn_enters_with_no_counter rule:reach
+somberwald_spider	Somberwald Spider	Morbid — This creature enters with two +1/+1 counters on it if a creature died this turn.	somberwald_spider_cast_by_the_first_player_after_a_death_enters_with_two_counters somberwald_spider_cast_by_the_second_player_after_a_death_enters_with_two_counters somberwald_spider_with_no_death_this_turn_enters_with_no_counter
 spare_from_evil	Spare from Evil	cost {1}{W}	spare_from_evil_is_not_cast_for_one_mana_less
 spare_from_evil	Spare from Evil	type Instant	spare_from_evil_is_cast_in_the_other_players_turn spare_from_evil_is_cast_in_its_casters_upkeep
 spare_from_evil	Spare from Evil	Creatures you control gain protection from non-Human creatures until end of turn.	spare_from_evil_protects_its_casters_creatures_from_what_is_no_human spare_from_evil_cast_by_the_second_player_protects_theirs
@@ -854,7 +854,7 @@ sturmgeist	Sturmgeist	type Creature — Spirit */*	-
 sturmgeist	Sturmgeist	Flying	-
 sturmgeist	Sturmgeist	Sturmgeist's power and toughness are each equal to the number of cards in your hand.	-
 sturmgeist	Sturmgeist	Whenever this creature deals combat damage to a player, draw a card.	-
-sulfur_falls	Sulfur Falls	type Land	-
+sulfur_falls	Sulfur Falls	type Land	sulfur_falls_is_not_played_a_second_time_in_a_turn sulfur_falls_is_not_played_in_the_other_players_turn sulfur_falls_is_not_played_in_its_owners_upkeep
 sulfur_falls	Sulfur Falls	This land enters tapped unless you control an Island or a Mountain.	-
 sulfur_falls	Sulfur Falls	{T}: Add {U} or {R}.	-
 think_twice	Think Twice	cost {1}{U}	think_twice_is_not_cast_for_one_mana_less
@@ -904,9 +904,9 @@ ulvenwald_mystics	Ulvenwald Mystics	At the beginning of each upkeep, if no spell
 ulvenwald_mystics	Ulvenwald Primordials	type Creature — Werewolf 5/5	ulvenwald_mystics_transforms_at_an_upkeep_after_a_turn_with_no_spell ulvenwald_mystics_transforms_at_the_other_players_upkeep_too ulvenwald_mystics_does_not_transform_back_after_a_turn_with_one_spell ulvenwald_mystics_does_not_transform_back_after_a_turn_with_a_spell_by_each_player
 ulvenwald_mystics	Ulvenwald Primordials	{G}: Regenerate this creature.	-
 ulvenwald_mystics	Ulvenwald Primordials	At the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.	ulvenwald_mystics_transforms_back_after_a_turn_with_two_spells_by_one_player ulvenwald_mystics_does_not_transform_back_after_a_turn_with_one_spell ulvenwald_mystics_does_not_transform_back_after_a_turn_with_a_spell_by_each_player
-unbreathing_horde	Unbreathing Horde	cost {2}{B}	-
-unbreathing_horde	Unbreathing Horde	type Creature — Zombie 0/0	-
-unbreathing_horde	Unbreathing Horde	This creature enters with a +1/+1 counter on it for each other Zombie you control and each Zombie card in your graveyard.	-
+unbreathing_horde	Unbreathing Horde	cost {2}{B}	unbreathing_horde_is_not_cast_for_one_mana_less unbreathing_horde_cast_by_the_first_player_enters_with_a_counter_for_each_zombie_of_theirs unbreathing_horde_cast_by_the_second_player_enters_with_a_counter_for_each_zombie_of_theirs unbreathing_horde_counts_the_zombie_cards_in_its_controllers_graveyard unbreathing_horde_with_no_zombie_of_its_controllers_enters_with_no_counter_and_dies
+unbreathing_horde	Unbreathing Horde	type Creature — Zombie 0/0	unbreathing_horde_is_not_cast_in_the_other_players_turn unbreathing_horde_is_not_cast_in_its_casters_upkeep unbreathing_horde_cast_by_the_first_player_enters_with_a_counter_for_each_zombie_of_theirs unbreathing_horde_cast_by_the_second_player_enters_with_a_counter_for_each_zombie_of_theirs unbreathing_horde_counts_the_zombie_cards_in_its_controllers_graveyard unbreathing_horde_with_no_zombie_of_its_controllers_enters_with_no_counter_and_dies
+unbreathing_horde	Unbreathing Horde	This creature enters with a +1/+1 counter on it for each other Zombie you control and each Zombie card in your graveyard.	unbreathing_horde_cast_by_the_first_player_enters_with_a_counter_for_each_zombie_of_theirs unbreathing_horde_cast_by_the_second_player_enters_with_a_counter_for_each_zombie_of_theirs unbreathing_horde_counts_the_zombie_cards_in_its_controllers_graveyard unbreathing_horde_with_no_zombie_of_its_controllers_enters_with_no_counter_and_dies
 unbreathing_horde	Unbreathing Horde	If this creature would be dealt damage, prevent that damage and remove a +1/+1 counter from it.	-
 unburial_rites	Unburial Rites	cost {4}{B}	unburial_rites_is_not_cast_for_one_mana_less
 unburial_rites	Unburial Rites	type Sorcery	unburial_rites_is_not_cast_in_the_other_players_turn unburial_rites_is_not_cast_in_its_casters_upkeep
@@ -932,10 +932,10 @@ vampiric_fury	Vampiric Fury	Vampire creatures you control get +2/+0 and gain fir
 victim_of_night	Victim of Night	cost {B}{B}	victim_of_night_is_not_cast_for_one_mana_less
 victim_of_night	Victim of Night	type Instant	victim_of_night_is_cast_in_the_other_players_turn victim_of_night_is_cast_in_its_casters_upkeep
 victim_of_night	Victim of Night	Destroy target non-Vampire, non-Werewolf, non-Zombie creature.	victim_of_night_destroys_the_second_players_creature victim_of_night_cast_by_the_second_player_destroys_the_first_players victim_of_night_destroys_your_own_spirit victim_of_night_is_not_cast_at_a_vampire victim_of_night_is_not_cast_at_a_werewolf victim_of_night_is_not_cast_at_a_zombie victim_of_night_is_not_cast_at_an_enchantment victim_of_night_does_nothing_once_its_target_is_gone
-village_bell_ringer	Village Bell-Ringer	cost {2}{W}	-
-village_bell_ringer	Village Bell-Ringer	type Creature — Human Scout 1/4	-
-village_bell_ringer	Village Bell-Ringer	Flash (You may cast this spell any time you could cast an instant.)	-
-village_bell_ringer	Village Bell-Ringer	When this creature enters, untap all creatures you control.	-
+village_bell_ringer	Village Bell-Ringer	cost {2}{W}	village_bell_ringer_is_not_cast_for_one_mana_less village_bell_ringer_cast_by_the_first_player_untaps_their_creatures village_bell_ringer_cast_by_the_second_player_untaps_their_creatures
+village_bell_ringer	Village Bell-Ringer	type Creature — Human Scout 1/4	village_bell_ringer_is_cast_in_the_other_players_turn village_bell_ringer_is_cast_in_its_casters_upkeep village_bell_ringer_cast_by_the_first_player_untaps_their_creatures village_bell_ringer_cast_by_the_second_player_untaps_their_creatures
+village_bell_ringer	Village Bell-Ringer	Flash (You may cast this spell any time you could cast an instant.)	village_bell_ringer_is_cast_in_the_other_players_turn village_bell_ringer_is_cast_in_its_casters_upkeep village_bell_ringer_cast_by_the_first_player_untaps_their_creatures village_bell_ringer_cast_by_the_second_player_untaps_their_creatures
+village_bell_ringer	Village Bell-Ringer	When this creature enters, untap all creatures you control.	village_bell_ringer_cast_by_the_first_player_untaps_their_creatures village_bell_ringer_cast_by_the_second_player_untaps_their_creatures
 village_cannibals	Village Cannibals	cost {2}{B}	village_cannibals_cast_by_the_first_player_enters_as_printed village_cannibals_cast_by_the_second_player_enters_as_printed village_cannibals_is_not_cast_for_one_mana_less
 village_cannibals	Village Cannibals	type Creature — Human 2/2	village_cannibals_cast_by_the_first_player_enters_as_printed village_cannibals_cast_by_the_second_player_enters_as_printed village_cannibals_is_not_cast_in_the_other_players_turn village_cannibals_is_not_cast_in_its_casters_upkeep
 village_cannibals	Village Cannibals	Whenever another Human creature dies, put a +1/+1 counter on this creature.	-
@@ -956,8 +956,8 @@ voiceless_spirit	Voiceless Spirit	type Creature — Spirit 2/1	voiceless_spirit_
 voiceless_spirit	Voiceless Spirit	Flying, first strike	voiceless_spirit_cast_by_the_first_player_enters_as_printed voiceless_spirit_cast_by_the_second_player_enters_as_printed rule:flying rule:first_strike
 walking_corpse	Walking Corpse	cost {1}{B}	walking_corpse_cast_by_the_first_player_enters_as_printed walking_corpse_cast_by_the_second_player_enters_as_printed walking_corpse_is_not_cast_for_one_mana_less
 walking_corpse	Walking Corpse	type Creature — Zombie 2/2	walking_corpse_cast_by_the_first_player_enters_as_printed walking_corpse_cast_by_the_second_player_enters_as_printed walking_corpse_is_not_cast_in_the_other_players_turn walking_corpse_is_not_cast_in_its_casters_upkeep
-witchbane_orb	Witchbane Orb	cost {4}	-
-witchbane_orb	Witchbane Orb	type Artifact	-
+witchbane_orb	Witchbane Orb	cost {4}	witchbane_orb_is_not_cast_for_one_mana_less
+witchbane_orb	Witchbane Orb	type Artifact	witchbane_orb_is_not_cast_in_the_other_players_turn witchbane_orb_is_not_cast_in_its_casters_upkeep
 witchbane_orb	Witchbane Orb	When this artifact enters, destroy all Curses attached to you.	-
 witchbane_orb	Witchbane Orb	You have hexproof. (You can't be the target of spells or abilities your opponents control, including Aura spells.)	-
 wooden_stake	Wooden Stake	cost {2}	wooden_stake_cast_by_the_first_player_enters_as_printed wooden_stake_cast_by_the_second_player_enters_as_printed wooden_stake_is_not_cast_for_one_mana_less
@@ -965,12 +965,12 @@ wooden_stake	Wooden Stake	type Artifact — Equipment	wooden_stake_cast_by_the_f
 wooden_stake	Wooden Stake	Equipped creature gets +1/+0.	wooden_stake_is_equipped_to_its_controllers_creature
 wooden_stake	Wooden Stake	Whenever equipped creature blocks or becomes blocked by a Vampire, destroy that creature. It can't be regenerated.	-
 wooden_stake	Wooden Stake	Equip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)	wooden_stake_is_equipped_to_its_controllers_creature wooden_stake_is_not_equipped_to_the_other_players_creature wooden_stake_is_not_equipped_for_one_mana_less wooden_stake_is_not_equipped_in_the_other_players_turn wooden_stake_is_not_equipped_in_its_controllers_upkeep
-woodland_cemetery	Woodland Cemetery	type Land	-
+woodland_cemetery	Woodland Cemetery	type Land	woodland_cemetery_is_not_played_a_second_time_in_a_turn woodland_cemetery_is_not_played_in_the_other_players_turn woodland_cemetery_is_not_played_in_its_owners_upkeep
 woodland_cemetery	Woodland Cemetery	This land enters tapped unless you control a Swamp or a Forest.	-
 woodland_cemetery	Woodland Cemetery	{T}: Add {B} or {G}.	-
-woodland_sleuth	Woodland Sleuth	cost {3}{G}	-
-woodland_sleuth	Woodland Sleuth	type Creature — Human Scout 2/3	-
-woodland_sleuth	Woodland Sleuth	Morbid — When this creature enters, if a creature died this turn, return a creature card at random from your graveyard to your hand.	-
+woodland_sleuth	Woodland Sleuth	cost {3}{G}	woodland_sleuth_is_not_cast_for_one_mana_less woodland_sleuth_cast_by_the_first_player_after_a_death_returns_the_one_creature_card_in_their_graveyard woodland_sleuth_cast_by_the_second_player_after_a_death_returns_the_one_creature_card_in_their_graveyard
+woodland_sleuth	Woodland Sleuth	type Creature — Human Scout 2/3	woodland_sleuth_is_not_cast_in_the_other_players_turn woodland_sleuth_is_not_cast_in_its_casters_upkeep woodland_sleuth_cast_by_the_first_player_after_a_death_returns_the_one_creature_card_in_their_graveyard woodland_sleuth_cast_by_the_second_player_after_a_death_returns_the_one_creature_card_in_their_graveyard
+woodland_sleuth	Woodland Sleuth	Morbid — When this creature enters, if a creature died this turn, return a creature card at random from your graveyard to your hand.	woodland_sleuth_cast_by_the_first_player_after_a_death_returns_the_one_creature_card_in_their_graveyard woodland_sleuth_cast_by_the_second_player_after_a_death_returns_the_one_creature_card_in_their_graveyard woodland_sleuth_after_a_death_returns_one_of_two_creature_cards_and_leaves_the_other woodland_sleuth_with_no_death_this_turn_does_not_trigger
 wreath_of_geists	Wreath of Geists	cost {G}	wreath_of_geists_cast_by_the_first_player_enters_attached_as_printed wreath_of_geists_cast_by_the_second_player_enters_attached_as_printed wreath_of_geists_is_not_cast_for_one_mana_less
 wreath_of_geists	Wreath of Geists	type Enchantment — Aura	wreath_of_geists_cast_by_the_first_player_enters_attached_as_printed wreath_of_geists_cast_by_the_second_player_enters_attached_as_printed wreath_of_geists_is_not_cast_in_the_other_players_turn wreath_of_geists_is_not_cast_in_its_casters_upkeep
 wreath_of_geists	Wreath of Geists	Enchant creature	wreath_of_geists_cast_by_the_first_player_enters_attached_as_printed wreath_of_geists_cast_by_the_second_player_enters_attached_as_printed wreath_of_geists_is_not_cast_at_what_it_does_not_enchant

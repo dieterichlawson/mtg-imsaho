@@ -247,6 +247,8 @@ def render(of=None):
         def rows_of(suffixes):
             return [module + s for s in suffixes if module + s in of.get(module, {})]
 
+        of_the_rules = []
+
         if kind == 'cost':
             written = rows_of(ENTERS + ATTACHED + SHORT) if front else []
         elif kind in ('type', 'type and mana'):
@@ -286,12 +288,18 @@ def render(of=None):
             # it at other times than its own are the proof of; every
             # other keyword is a rule of the game's.
             written = rows_of(ENTERS + TIMES if 'Flash' in keywords else ENTERS)
+            of_the_rules = [f'rule:{re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower()}' for k in keywords if k != 'Flash']
             if written:
-                written += [f'rule:{re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower()}' for k in keywords if k != 'Flash']
+                written += of_the_rules
         else:
             written = []
         by_hand = [c for c in old.get(key, []) if c not in ('-', 'reminder') and c not in written
                    and not c.startswith('rule:') and not c.endswith(WRITTEN)]
+        if by_hand and not written:
+            # A keyword's line whose card enters by rows written by hand:
+            # that it has the keyword is theirs, and what the keyword
+            # does is its rule's, as for any card.
+            by_hand += of_the_rules
         rows.append((module, face, line, written + by_hand or ['-']))
     return HEAD + ''.join(f'{m}\t{f}\t{l}\t{" ".join(c)}\n' for m, f, l, c in rows), rows
 

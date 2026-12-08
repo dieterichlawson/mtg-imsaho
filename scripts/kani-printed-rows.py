@@ -344,6 +344,9 @@ def werewolf_reads(card):
     return (day[0], night[0]) if len(day) == 1 and len(night) == 1 else None
 
 
+AS_IT_ENTERS = 'its text has something happen as it enters'
+
+
 def printed(card, face=None, of_a_row=True):
     """`card`'s row data as Rust, or why it has no row; with `face`, that
     face's, whatever the card's text has happen as it enters. Without
@@ -361,7 +364,7 @@ def printed(card, face=None, of_a_row=True):
         if 'Aura' in subtypes.split() and aura_reads(card)[0] is None:
             return None, 'it is an Aura, and its first line is not "Enchant creature" or "Enchant player"'
         if re.search(r'\benters\b', text):
-            return None, 'its text has something happen as it enters'
+            return None, AS_IT_ENTERS
         if re.search(r'\bhave this \w+ enter\b', text):
             return None, 'its text may have it enter as something else (its rows are a family by hand)'
         if 'additional cost' in text and not exiles_to_cast(card):
@@ -412,7 +415,7 @@ def printed(card, face=None, of_a_row=True):
 
 def render():
     oracle = json.load(open(f'{ROOT}/data/oracle_cache.json'))['cards']
-    rows, left, lands, auras = [], [], 0, 0
+    rows, left, lands, auras, whole, refused = [], [], 0, 0, 0, 0
     # An Aura's rows cast a mana short and at another time are its own
     # row over again under the macros that make a cast one to be refused.
     short, at_time = [], {1: [], 2: []}
@@ -448,9 +451,36 @@ def render():
             wolves.append(f'    {module}_does_not_transform_back_after_a_turn_with_a_spell_by_each_player: {call(0, "true", "(1, 1)", "false", back)};')
         data, why = printed(card)
         if data is None:
-            if why:
-                left.append((module, why))
+            # A card with something happening as it enters has its rows of
+            # entering by hand. When it is not cast or played is nothing
+            # of that, and is written here from its frame as any card's.
+            frame = printed(card, of_a_row=False)[0] if why == AS_IT_ENTERS else None
+            if frame is None or 'Keyword::Flash' in frame:
+                if why:
+                    left.append((module, why))
+                continue
+            left.append((module, why + ': only its rows of not being cast or played are here'))
+            refused += 1
+            if 'CardType::Land' in frame:
+                for when, no in (('a_second_time_in_a_turn', 'ASecondThisTurn'), ('in_the_other_players_turn', 'InTheOtherPlayersTurn'), ('in_its_owners_upkeep', 'InItsOwnersUpkeep')):
+                    rows.append(f'    {module}_is_not_played_{when}: is_not_played((Box::new({path}), NoLand::{no}));')
+            elif '"Aura"' in frame:
+                enchants, gets, has, _ = aura_reads(card)
+                if enchants is None:
+                    sys.exit(f'{module}: an Aura whose first line these rows do not read')
+                what = 'Enchants::Player' if enchants == 'player' else 'Enchants::Creature { gets: %s, has: &[%s] }' % (
+                    f'Some(({gets[0]}, {gets[1]}))' if gets else 'None', ', '.join(f'Keyword::{k}' for k in has))
+                call = f'enters_attached((Box::new({path}), {frame}, FIRST, {what}))'
+                rows.append(f'    {module}_is_not_cast_at_what_it_does_not_enchant: is_not_cast_to_enchant((Box::new({path}), {what}));')
+                short.append(f'    {module}_is_not_cast_for_one_mana_less: {call};')
+                at_time[1].append(f'    {module}_is_not_cast_in_the_other_players_turn: {call};')
+                at_time[2].append(f'    {module}_is_not_cast_in_its_casters_upkeep: {call};')
+            else:
+                rows.append(f'    {module}_is_not_cast_for_one_mana_less: is_not_cast_for_one_mana_less((Box::new({path}), {frame}));')
+                for when, at in (('in_the_other_players_turn', 'At::TheOtherPlayersTurn'), ('in_its_casters_upkeep', 'At::ItsCastersUpkeep')):
+                    rows.append(f'    {module}_is_not_cast_{when}: is_cast_only_at_its_time((Box::new({path}), {frame}, {at}));')
             continue
+        whole += 1
         if 'CardType::Land' in data:
             lands += 1
             for who, by in (('first', 0), ('second', 1)):
@@ -522,7 +552,8 @@ def render():
            '', '// Each card whose faces transform it at an upkeep by the spells cast the turn before.',
            'through_the_stack! {'] + wolves + ['}', '', f'// {len(wolves)} rows of transforming at an upkeep, for {len(wolves) // 6} cards.']
     count = len(rows) + len(short) + len(at_time[1]) + len(at_time[2])
-    out += [f'// {count} rows of being cast or played for {(count - auras * 6) // 5 + auras} cards, {lands} of them lands and {auras} Auras. Permanent cards with none, and why:']
+    out += [f'// {count} rows of being cast or played and not, for {whole} cards, {lands} of them lands and {auras} Auras, and of not being cast or played alone for {refused} more.',
+            '// Permanent cards with no row of entering here, and why:']
     out += [f'// - {module}: {why}' for module, why in left]
     return '\n'.join(out) + '\n'
 

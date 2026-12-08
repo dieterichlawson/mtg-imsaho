@@ -92,7 +92,7 @@ fn at_the_beginning_of_combat(state: &mut GameState) {
 
 /// Each player passes in turn with the stack empty, the active player
 /// first: the step ends and the engine begins `next` (CR 117.4, 500.2).
-fn the_step_ends(state: &mut GameState, registry: &CardRegistry, next: Step) {
+pub(super) fn the_step_ends(state: &mut GameState, registry: &CardRegistry, next: Step) {
     let active = state.active_player;
     assert!(state.stack.is_empty() && state.priority_player == Some(active) && state.awaiting_action.is_none());
     play(state, registry, &Action::PassPriority);
@@ -103,7 +103,7 @@ fn the_step_ends(state: &mut GameState, registry: &CardRegistry, next: Step) {
 
 /// The engine has asked the active player for their attackers (CR 508.1),
 /// and is answered with `attackers`, each at the other player.
-fn attacks_with(state: &mut GameState, registry: &CardRegistry, attackers: &[ObjectId]) {
+pub(super) fn attacks_with(state: &mut GameState, registry: &CardRegistry, attackers: &[ObjectId]) {
     assert!(state.step == Step::DeclareAttackers && matches!(state.awaiting_action, Some(AwaitingAction::DeclareAttackers)));
     assert!(state.priority_player == Some(state.active_player));
     let action = Action::DeclareAttackers { attackers: attackers.iter().map(|&a| (a, PlayerId(1))).collect(), planeswalker_attacks: Vec::new() };
@@ -115,7 +115,7 @@ fn attacks_with(state: &mut GameState, registry: &CardRegistry, attackers: &[Obj
 /// The engine has asked the defending player for their blockers (CR
 /// 509.1), and is answered with `blocks`, each a blocker and the attacker
 /// it blocks.
-fn blocks_with(state: &mut GameState, registry: &CardRegistry, blocks: &[(ObjectId, ObjectId)]) {
+pub(super) fn blocks_with(state: &mut GameState, registry: &CardRegistry, blocks: &[(ObjectId, ObjectId)]) {
     assert!(state.step == Step::DeclareBlockers);
     assert!(matches!(state.awaiting_action, Some(AwaitingAction::DeclareBlockers { defending_player }) if defending_player == PlayerId(1)));
     assert!(state.priority_player == Some(PlayerId(1)));
@@ -125,11 +125,11 @@ fn blocks_with(state: &mut GameState, registry: &CardRegistry, blocks: &[(Object
     std::mem::forget(action);
 }
 
-fn is_attacking(state: &GameState, id: ObjectId) -> bool {
+pub(super) fn is_attacking(state: &GameState, id: ObjectId) -> bool {
     state.combat.as_ref().is_some_and(|c| c.attackers.contains_key(&id))
 }
 
-fn is_blocking(state: &GameState, blocker: ObjectId, attacker: ObjectId) -> bool {
+pub(super) fn is_blocking(state: &GameState, blocker: ObjectId, attacker: ObjectId) -> bool {
     state.combat.as_ref().is_some_and(|c| c.blocker_assignments.get(&attacker).is_some_and(|b| b.contains(&blocker)))
 }
 
