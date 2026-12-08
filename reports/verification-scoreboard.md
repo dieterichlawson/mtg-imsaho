@@ -5,18 +5,18 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 | Goal | Now | Done at |
 |---|---|---|
-| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 3799 (1990 more were proved of other sources, and are to be run again) | 3799 |
-| 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 245 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 1749 | all |
+| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 3876 (1990 more were proved of other sources, and are to be run again) | 3876 |
+| 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 246 with some not yet proved) | 270 |
+| 1. those proofs: proved of written | 0 of 1826 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 730 of 998 (0 with every such proof proved) | 998, proved |
+| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 750 of 998 (0 with every such proof proved) | 998, proved |
 | B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
 | F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 28 in 4 files; 28 accounted for, 13 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 1797 written and not yet run, 1990 proved of other sources than stand) | 0 |
+| 6. proofs that do not finish | 12 (and 1874 written and not yet run, 1990 proved of other sources than stand) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack
@@ -28,7 +28,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | altars_reap | 0 of 7 | 8 | 0 |
 | ambush_viper | 0 of 5 | 1 | 0 |
 | ancient_grudge | 0 of 13 | 1 | 1 |
-| angel_of_flight_alabaster | 0 of 5 | 1 | 0 |
+| angel_of_flight_alabaster | 0 of 10 | 1 | 0 |
 | angelic_overseer | 0 of 8 | 2 | 1 |
 | armored_skaab | 0 of 6 | 6 | 1 |
 | army_of_the_damned | - | 1 | 0 |
@@ -42,7 +42,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | blasphemous_act | 0 of 7 | 2 | 0 |
 | blazing_torch | 0 of 10 | 3 | 1 |
 | bloodcrazed_neonate | 0 of 5 | 2 | 0 |
-| bloodgift_demon | 0 of 5 | 4 | 0 |
+| bloodgift_demon | 0 of 10 | 4 | 0 |
 | bloodline_keeper | 0 of 5 | 2 | 8 |
 | bonds_of_faith | 0 of 6 | 2 | 1 |
 | boneyard_wurm | - | 2 | 1 |
@@ -57,11 +57,11 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | cellar_door | 0 of 5 | 5 | 0 |
 | champion_of_the_parish | 0 of 8 | 2 | 0 |
 | chapel_geist | 0 of 5 | 1 | 0 |
-| charmbreaker_devils | 0 of 5 | 3 | 1 |
+| charmbreaker_devils | 0 of 10 | 3 | 1 |
 | civilized_scholar | 0 of 5 | 7 | 3 |
-| claustrophobia | 0 of 4 | 2 | 1 |
+| claustrophobia | 0 of 12 | 2 | 1 |
 | clifftop_retreat | 0 of 13 | 3 | 2 |
-| cloistered_youth | 0 of 5 | 6 | 1 |
+| cloistered_youth | 0 of 9 | 6 | 1 |
 | cobbled_wings | 0 of 10 | 2 | 2 |
 | coral_merfolk | 0 of 5 | 1 | 0 |
 | corpse_lunge | - | 3 | 0 |
@@ -71,16 +71,16 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | crossway_vampire | 0 of 9 | 1 | 1 |
 | curiosity | 0 of 6 | 6 | 1 |
 | curse_of_deaths_hold | 0 of 9 | 1 | 0 |
-| curse_of_oblivion | 0 of 6 | 6 | 0 |
+| curse_of_oblivion | 0 of 12 | 6 | 0 |
 | curse_of_stalked_prey | 0 of 6 | 3 | 0 |
-| curse_of_the_bloody_tome | 0 of 6 | 5 | 0 |
+| curse_of_the_bloody_tome | 0 of 11 | 5 | 0 |
 | curse_of_the_nightly_hunt | 0 of 6 | 1 | 0 |
-| curse_of_the_pierced_heart | 0 of 6 | 5 | 0 |
+| curse_of_the_pierced_heart | 0 of 12 | 5 | 0 |
 | darkthicket_wolf | 0 of 5 | 1 | 2 |
 | daybreak_ranger | 0 of 11 | 4 | 3 |
 | dead_weight | 0 of 6 | 1 | 1 |
 | dearly_departed | 0 of 9 | 3 | 1 |
-| delver_of_secrets | 0 of 5 | 5 | 0 |
+| delver_of_secrets | 0 of 12 | 5 | 0 |
 | demonmail_hauberk | 0 of 5 | 1 | 2 |
 | deranged_assistant | 0 of 5 | 3 | 0 |
 | desperate_ravings | - | 2 | 0 |
@@ -96,7 +96,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | elder_cathar | 0 of 5 | 2 | 0 |
 | elder_of_laurels | 0 of 5 | 2 | 2 |
 | elite_inquisitor | 0 of 5 | 5 | 1 |
-| endless_ranks_of_the_dead | 0 of 5 | 4 | 0 |
+| endless_ranks_of_the_dead | 0 of 12 | 4 | 0 |
 | essence_of_the_wild | 0 of 5 | 2 | 1 |
 | evil_twin | 0 of 13 | 1 | 6 |
 | falkenrath_marauders | 0 of 5 | 2 | 0 |
@@ -112,7 +112,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | full_moons_rise | 0 of 7 | 1 | 2 |
 | furor_of_the_bitten | 0 of 6 | 1 | 1 |
 | gallows_warden | 0 of 7 | 1 | 1 |
-| galvanic_juggernaut | 0 of 5 | 2 | 0 |
+| galvanic_juggernaut | 0 of 7 | 2 | 0 |
 | garruk_relentless | 0 of 5 | 8 | 2 |
 | gatstaf_shepherd | 0 of 11 | 2 | 0 |
 | gavony_township | 0 of 8 | 1 | 2 |
@@ -132,7 +132,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | grasp_of_phantoms | 0 of 13 | 2 | 0 |
 | grave_bramble | 0 of 5 | 3 | 1 |
 | graveyard_shovel | 0 of 5 | 5 | 1 |
-| grimgrin_corpse_born | 0 of 5 | 3 | 2 |
+| grimgrin_corpse_born | 0 of 7 | 3 | 2 |
 | grimoire_of_the_dead | 0 of 5 | 3 | 6 |
 | grizzled_outcasts | 0 of 11 | 2 | 0 |
 | grizzly_bears | 0 of 5 | 1 | 0 |
@@ -226,7 +226,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | runic_repetition | 0 of 8 | 1 | 0 |
 | savannah_lions | 0 of 5 | 1 | 0 |
 | scourge_of_geier_reach | 0 of 5 | 2 | 1 |
-| screeching_bat | 0 of 5 | 6 | 1 |
+| screeching_bat | 0 of 15 | 6 | 1 |
 | selfless_cathar | 0 of 5 | 1 | 2 |
 | selhoff_occultist | 0 of 5 | 6 | 0 |
 | sensory_deprivation | 0 of 6 | 1 | 1 |
@@ -251,7 +251,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | spectral_rider | 0 of 5 | 1 | 0 |
 | spider_spawning | 0 of 11 | 3 | 0 |
 | spidery_grasp | 0 of 8 | 1 | 0 |
-| splinterfright | - | 4 | 0 |
+| splinterfright | 0 of 5 | 4 | 0 |
 | stensia_bloodhall | 0 of 8 | 2 | 1 |
 | stitched_drake | 0 of 7 | 1 | 0 |
 | stitchers_apprentice | 0 of 5 | 2 | 1 |
