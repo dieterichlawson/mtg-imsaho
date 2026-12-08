@@ -100,7 +100,9 @@ A card is left out, and said so at the foot of the file, when:
   `enters_having_exiled`, which names the cards);
 - its cost has a symbol the proofs' mana does not know (X, hybrid), or it
   has none;
-- its power or toughness is not a number;
+- its power or toughness is not a number (a creature printed */* has a
+  frame without them, and its rows of not being cast, as a card whose
+  text has something happen as it enters has);
 - it is an Aura whose first line is not "Enchant creature" or "Enchant
   player". (An instant or a sorcery is no permanent, and is not a card
   these rows are of.)
@@ -271,8 +273,9 @@ def costs():
         'use crate::types::{CardType, Color, Keyword, ManaSymbol};', '',
         '/// The frame of the permanent card, or of the back face, of this name:',
         '/// its cost, its type line, its power and toughness or its loyalty, and',
-        '/// the keywords on lines of their own. A card whose power is not a',
-        '/// number, or whose cost has {X}, has none here.',
+        '/// the keywords on lines of their own. A creature printed */* has no',
+        '/// power or toughness in its frame: the rows of what its text counts',
+        '/// say what they are. A card whose cost has {X} has no frame here.',
         'pub(super) fn printed(name: &str) -> Printed {',
         '    match name {'] + frames + [
         '        _ => panic!("the Oracle\'s frames have no permanent of this name"),',
@@ -384,6 +387,7 @@ def werewolf_reads(card):
 
 
 AS_IT_ENTERS = 'its text has something happen as it enters'
+STAR = 'its power and toughness are */*'
 
 
 def printed(card, face=None, of_a_row=True):
@@ -416,9 +420,17 @@ def printed(card, face=None, of_a_row=True):
     power, toughness, loyalty = 'None', 'None', 'None'
     if creature:
         power, toughness = str(card.get('power')), str(card.get('toughness'))
-        if not re.fullmatch(r'-?\d+', power) or not re.fullmatch(r'-?\d+', toughness):
+        if power == toughness == '*':
+            # What its text counts is no number to print. Its frame has
+            # neither, and its rows of entering are by hand: they say
+            # what is counted.
+            if of_a_row:
+                return None, STAR
+            power, toughness = 'None', 'None'
+        elif not re.fullmatch(r'-?\d+', power) or not re.fullmatch(r'-?\d+', toughness):
             return None, f'its power and toughness are {power}/{toughness}'
-        power, toughness = f'Some({power})', f'Some({toughness})'
+        else:
+            power, toughness = f'Some({power})', f'Some({toughness})'
     elif card.get('power') is not None:
         return None, 'it has a power and is no creature'
     if 'Planeswalker' in types.split():
@@ -490,10 +502,11 @@ def render():
             wolves.append(f'    {module}_does_not_transform_back_after_a_turn_with_a_spell_by_each_player: {call(0, "true", "(1, 1)", "false", back)};')
         data, why = printed(card)
         if data is None:
-            # A card with something happening as it enters has its rows of
+            # A card with something happening as it enters, or with a
+            # power and toughness its text counts, has its rows of
             # entering by hand. When it is not cast or played is nothing
             # of that, and is written here from its frame as any card's.
-            frame = printed(card, of_a_row=False)[0] if why == AS_IT_ENTERS else None
+            frame = printed(card, of_a_row=False)[0] if why in (AS_IT_ENTERS, STAR) else None
             if frame is None or 'Keyword::Flash' in frame:
                 if why:
                     left.append((module, why))
