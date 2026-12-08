@@ -21,9 +21,6 @@ pub fn resolve_aura(state: &mut GameState, aura_id: ObjectId, targets: &[Target]
         if state.get_object(*target_id).is_some_and(|o| o.zone == Zone::Battlefield) {
             state.move_object(aura_id, Zone::Battlefield, registry);
             state.attach(aura_id, *target_id);
-            if let Some(obj) = state.get_object_mut(aura_id) {
-                obj.summoning_sick = false;
-            }
             return true;
         }
     }
@@ -250,7 +247,6 @@ pub fn resolve_curse(state: &mut GameState, curse_id: ObjectId, targets: &[Targe
         state.move_object(curse_id, Zone::Battlefield, registry);
         if let Some(obj) = state.get_object_mut(curse_id) {
             obj.attached_to_player = Some(*player_id);
-            obj.summoning_sick = false;
         }
         return true;
     }

@@ -237,3 +237,43 @@ fn the_view_says_summoning_sick_about_exactly_the_permanents_the_rules_restrict(
     assert!(eligible.contains(&hasty), "the hasty creature attacks the turn it enters");
     assert!(!eligible.contains(&fresh), "the other one does not");
 }
+
+/// The mark is every permanent's, and `has_summoning_sickness` is what
+/// narrows it to the creatures the rule restricts. An Aura and a Curse that
+/// resolved and a land that was played were each cleared of it where they
+/// arrived, on the reasoning that only a creature cares: so the one fact
+/// meant "arrived this turn" on some permanents and not on others, and a
+/// land made a creature the turn it was played would have attacked
+/// (CR 302.6). Found by a proof through the game that asked what an Aura
+/// looks like once it has resolved.
+#[test]
+fn a_permanent_that_arrives_is_marked_as_new_this_turn_whatever_it_is() {
+    let registry = CardRegistry::with_all_cards();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let creature = ready_creature(&mut state, P0, 2, 2);
+
+    let aura = castable_spell(&mut state, &registry, "Spectral Flight", P0);
+    let state = cast_and_resolve(&state, &registry, aura, vec![mtg_engine::actions::Target::Object(creature)]);
+    let on = state.get_object(aura).unwrap();
+    assert_eq!((on.zone, on.attached_to), (Zone::Battlefield, Some(creature)));
+    assert!(on.summoning_sick, "an Aura that resolved this turn");
+
+    let mut state = state;
+    let curse = castable_spell(&mut state, &registry, "Curse of the Bloody Tome", P0);
+    let state = cast_and_resolve(&state, &registry, curse, vec![mtg_engine::actions::Target::Player(P1)]);
+    let on = state.get_object(curse).unwrap();
+    assert_eq!((on.zone, on.attached_to_player), (Zone::Battlefield, Some(P1)));
+    assert!(on.summoning_sick, "a Curse that resolved this turn");
+
+    let mut state = state;
+    let land = spell_in_hand(&mut state, &registry, "Forest", P0);
+    let state = engine::submit_action(&state, &Action::PlayLand { object_id: land }, &registry);
+    let on = state.get_object(land).unwrap();
+    assert_eq!(on.zone, Zone::Battlefield);
+    assert!(on.summoning_sick, "a land played this turn");
+
+    // None of them is a creature, and the rule restricts none of them.
+    for id in [aura, curse, land] {
+        assert!(!state.has_summoning_sickness(id, &registry));
+    }
+}

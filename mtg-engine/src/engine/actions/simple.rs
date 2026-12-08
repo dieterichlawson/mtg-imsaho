@@ -25,11 +25,11 @@ pub(crate) fn play_land(state: &mut GameState, object_id: ObjectId, registry: &C
             player,
             object: object_id,
         });
-        // EnteredBattlefield is now emitted by move_object.
-        // Lands don't have summoning sickness (only creatures care).
-        if let Some(obj) = state.get_object_mut(object_id) {
-            obj.summoning_sick = false;
-        }
+        // EnteredBattlefield is now emitted by move_object. The land keeps
+        // `summoning_sick`, the mark of every permanent that came under its
+        // controller's control this turn: only a creature is restricted by
+        // it (`has_summoning_sickness`, CR 302.6), and a land that is made
+        // one the turn it is played is.
         let name = card_name(&state, registry, object_id);
         state.log(LogLevel::Info, format!("p{} played {}", player.0, name));
         state.consecutive_passes = 0;

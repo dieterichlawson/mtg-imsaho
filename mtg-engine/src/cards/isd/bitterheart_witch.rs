@@ -156,7 +156,6 @@ impl BitterheartWitch {
                 state.move_object(curse_id, crate::types::Zone::Battlefield, registry);
                 if let Some(obj) = state.get_object_mut(curse_id) {
                     obj.attached_to_player = Some(pid);
-                    obj.summoning_sick = false;
                 }
                 state.log(crate::state::LogLevel::Event,
                     format!("Bitterheart Witch: attached {name} to p{}", pid.0));

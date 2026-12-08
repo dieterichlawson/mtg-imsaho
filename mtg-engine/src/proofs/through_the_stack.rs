@@ -3028,11 +3028,7 @@ impl Printed {
     /// under its controller's control this turn, with its printed power
     /// and toughness and its printed loyalty in counters.
     fn on_the_battlefield(self, card: Seen) -> Seen {
-        // A land played is not marked as new this turn: the engine keeps
-        // that mark for what was cast or put there, and asks it only of
-        // a creature (CR 302.6). No land of the pool is one.
-        let sick = !self.types.contains(&CardType::Land);
-        Seen { zone: Zone::Battlefield, sick, power_now: self.power, toughness_now: self.toughness, counters: self.loyalty.unwrap_or(0), ..card }
+        Seen { zone: Zone::Battlefield, sick: true, power_now: self.power, toughness_now: self.toughness, counters: self.loyalty.unwrap_or(0), ..card }
     }
 }
 
