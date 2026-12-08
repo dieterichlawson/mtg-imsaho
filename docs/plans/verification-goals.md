@@ -220,6 +220,26 @@ left as it was or of a shield used, and Doom Blade at a regenerating
 creature the reverse. An unreached assertion that is the case's own
 would be a proof of nothing, and is now visible as one.
 
+### What a recorded result is a result of
+
+A proof is of the code it ran on, and the code goes on being written:
+by 2026-12-08 the 1,990 results recorded SUCCESSFUL were of the engine
+as it was on the day each ran, some of them before the ordered maps,
+the events' order and the loop's own gate, and nothing said which. So a
+result is now recorded with a fingerprint of the sources it was built
+from (`scripts/kani-fingerprint.py`): every source of the engine and the
+kernel outside the proofs, and the proof files the harness is built
+from. `scripts/kani-bounded.py` computes it from the crate it builds, as
+it builds, and writes it in the result's line (`on:`);
+`scripts/kani-tiers.py` keeps it beside the result in
+`scripts/kani/times.txt`. The scoreboard and every ledger count a proof
+as proved only while the fingerprint of the sources as they stand is
+the one recorded, and count the rest apart, as proved of other sources
+and to be run again. A change to any line of the engine or of a card
+makes every result one of those: which proofs a line reaches is not
+something a script can say. The 1,990 have no fingerprint and are all
+to be run again.
+
 ## The goals
 
 **0. A scoreboard.** `scripts/verification-scoreboard.py` writes

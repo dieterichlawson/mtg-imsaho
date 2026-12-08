@@ -5,7 +5,10 @@
         From RESULTS (a results file of a run of every harness, as
         kani-bounded.py writes it), write scripts/kani/:
           times.txt          each harness's last result and seconds, which
-                             --shard shares the scheduled run out by;
+                             --shard shares the scheduled run out by, and
+                             the fingerprint of the sources that result is
+                             of, where the run wrote one (`on:`,
+                             scripts/kani-fingerprint.py);
           expected-open.txt  the harnesses whose last result is not
                              SUCCESSFUL, which the tiers do not fail on;
           pr.list            the harnesses a pull request runs: the
@@ -36,8 +39,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(ROOT, 'scripts', 'kani')
 
 
-def last_results(path):
-    """Each harness's last result and the seconds of every attempt summed."""
+def last_results(path, on=None):
+    """Each harness's last result and the seconds of every attempt summed;
+    and into `on`, the fingerprint of the sources that result is of, where
+    its line has one (`on:...`, scripts/kani-fingerprint.py)."""
     last, took = {}, {}
     with open(path, errors='replace') as f:
         for l in f:
@@ -47,6 +52,8 @@ def last_results(path):
             last[p[2]] = p[0]
             m = re.match(r'(\d+)s$', p[1])
             took[p[2]] = took.get(p[2], 0) + (int(m.group(1)) if m else 0)
+            if on is not None:
+                on[p[2]] = p[3] if len(p) > 3 and p[3].startswith('on:') and p[3] != 'on:-' else ''
     return last, took
 
 
@@ -62,7 +69,8 @@ def module(h):
 
 
 def write(results, budget):
-    last, took = last_results(results)
+    on = {}
+    last, took = last_results(results, on)
     every = harnesses()
     missing = [h for h in every if h not in last]
     if missing:
@@ -70,9 +78,11 @@ def write(results, budget):
     os.makedirs(DIR, exist_ok=True)
     with open(os.path.join(DIR, 'times.txt'), 'w') as f:
         f.write('# Each harness\'s last result and its seconds, every attempt summed, from the\n'
-                '# last run of every harness (scripts/kani-tiers.py write). --shard reads it.\n')
+                '# last run of every harness (scripts/kani-tiers.py write). --shard reads it.\n'
+                '# After a name, `on:` and the fingerprint of the sources the result is of\n'
+                '# (scripts/kani-fingerprint.py); a result with none is of sources unknown.\n')
         for h in every:
-            f.write(f'{last[h]:10s} {took[h]:>7d}s  {h}\n')
+            f.write(f'{last[h]:10s} {took[h]:>7d}s  {h}{"  " + on[h] if on.get(h) else ""}\n')
     open_ = [h for h in every if last[h] != 'SUCCESSFUL']
     with open(os.path.join(DIR, 'expected-open.txt'), 'w') as f:
         f.write('# The harnesses known not to prove, each with its last result in the last\n'

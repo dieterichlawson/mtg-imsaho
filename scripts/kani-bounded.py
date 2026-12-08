@@ -86,7 +86,7 @@ scheduled run does; --only-not-run selects only them, and then the exit
 status is 1 only if one of them still has no result: what each one's
 first result is, is what such a run is for.
 """
-import argparse, collections, concurrent.futures, fcntl, glob, json, os, re, subprocess, sys, tempfile, threading, time
+import argparse, collections, concurrent.futures, fcntl, glob, json, os, re, subprocess, sys, tempfile, threading, time, importlib.util
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 K = os.path.expanduser('~/.kani/kani-0.68.0')
@@ -757,6 +757,10 @@ def main():
     # so that a run beside other work cannot take the machine's memory.
     cap = a.mem_cap if a.jobs > 1 else a.solo_cap
     written = threading.Lock()
+    spec = importlib.util.spec_from_file_location('kani_fingerprint', f'{ROOT}/scripts/kani-fingerprint.py')
+    fingerprint = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fingerprint)
+    built_from = {}
 
     def write(line):
         with written, open(a.results, 'a') as res:
@@ -767,7 +771,7 @@ def main():
         if result == 'OOM' and cap and cap != a.solo_cap:
             print(f"{'OVER_CAP':10s} {took:>8s}  {h}  again alone, after the batch", flush=True)
             return h
-        write(f'{result:10s} {took:>8s}  {h}  {why}')
+        write(f'{result:10s} {took:>8s}  {h}  on:{built_from[h]} {why}')
         print(f'{result:10s} {took:>8s}  {h}', flush=True)
         # Its goto files, linked and as built: some thirty megabytes a
         # harness, and a run of the cards filled the disk with them.
@@ -785,7 +789,14 @@ def main():
         batch = [h for h in todo[i:i + a.batch] if h not in finished]
         if not batch:
             continue
+        # What each result of the batch is a result of: the fingerprint of
+        # the sources as they were built (scripts/kani-fingerprint.py),
+        # which is theirs only if they were the same before the build and
+        # after it. Built from a tree being edited, a harness has none.
+        before = fingerprint.Sources(os.path.dirname(a.crate))
         found = codegen(batch, a.crate, a.target)
+        after = fingerprint.Sources(os.path.dirname(a.crate))
+        built_from.update({h: before.of(h) if before.of(h) == after.of(h) else '-' for h in batch})
         if found is None:
             for h in batch:
                 write(f"{'NOT_RUN':10s} {'-':>8s}  {h}  codegen failed")

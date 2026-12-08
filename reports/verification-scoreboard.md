@@ -5,6 +5,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 | Goal | Now | Done at |
 |---|---|---|
+| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 3556 (1990 more were proved of other sources, and are to be run again) | 3556 |
 | 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 219 with some not yet proved) | 270 |
 | 1. those proofs: proved of written | 0 of 1506 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
@@ -13,9 +14,9 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
-| F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 25 in 4 files; 25 accounted for, 25 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
+| F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 25 in 4 files; 25 accounted for, 11 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 1554 written and not yet run) | 0 |
+| 6. proofs that do not finish | 12 (and 1554 written and not yet run, 1990 proved of other sources than stand) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack

@@ -282,12 +282,17 @@ def render(of=None):
 
 
 def results():
+    """Each harness's last recorded result, as far as it is a result of
+    the sources as they stand: a SUCCESSFUL recorded of other sources, or
+    of sources unknown, is STALE here, and proves nothing of these
+    (`scripts/kani-fingerprint.py`)."""
     last = {}
     for line in open(f'{ROOT}/scripts/kani/times.txt', errors='replace'):
         p = line.split()
         if len(p) > 2 and not line.startswith('#'):
             last[p[2]] = p[0]
-    return last
+    now = load('kani-fingerprint').current()
+    return {h: 'STALE' if r == 'SUCCESSFUL' and h not in now else r for h, r in last.items()}
 
 
 def numbers(rows=None, of=None):

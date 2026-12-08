@@ -3,7 +3,11 @@
 `docs/plans/verification-goals.md`, counted from the sources and from the
 results recorded in `scripts/kani/times.txt`, as Markdown.
 
-A goal there is done when its number here says so. With `--check FILE`
+A goal there is done when its number here says so. A proof counts as
+proved only where its recorded result is of the sources as they stand:
+each result is recorded with a fingerprint of the sources it ran on
+(`scripts/kani-fingerprint.py`), and a SUCCESSFUL of other sources, or of
+sources unknown, is counted apart, as a proof to be run again. With `--check FILE`
 (the scoreboard as last committed), exits 1 if a number has gone the wrong
 way since: fewer cards proved through the stack, more stand-ins, more
 proofs open. A proof that was waiting to be run and has now been run and
@@ -31,7 +35,8 @@ What is counted:
   other than the five outside the rules (`format!`, an object's name for
   the log, the log, the allocator's growing and freeing);
 - goal 6: the harnesses whose last recorded result is neither SUCCESSFUL
-  nor NOT_RUN (written, and not yet run to a result).
+  nor NOT_RUN (written, and not yet run to a result); and beside them
+  the harnesses last proved of other sources than stand.
 
 - goal 5: the official rulings in the Oracle cache, and how many of
   those of the pool's cards a proof accounts for
@@ -85,11 +90,7 @@ def proof_only():
 
 def numbers():
     ledger, kb = load('kani-card-ledger'), load('kani-bounded')
-    last = {}
-    for line in open(f'{ROOT}/scripts/kani/times.txt', errors='replace'):
-        p = line.split()
-        if len(p) > 2 and not line.startswith('#'):
-            last[p[2]] = p[0]
+    last = load('kani-claims').results()
     known = ledger.cards()
     by_name = sorted(((n, m) for m, ns in known.items() for n in ns), key=lambda x: -len(x[0]))
 
@@ -112,13 +113,17 @@ def numbers():
             per[card]['proved'] += 1
     # A harness that has a result and did not prove is open; one recorded
     # as NOT_RUN has been written and not yet run to a result.
-    open_proofs = sorted(h for h, r in last.items() if r not in ('SUCCESSFUL', 'NOT_RUN'))
+    # And one proved of other sources than stand is neither: it is to be
+    # run again.
+    open_proofs = sorted(h for h, r in last.items() if r not in ('SUCCESSFUL', 'NOT_RUN', 'STALE'))
     not_run = sorted(h for h, r in last.items() if r == 'NOT_RUN')
-    return per, unplaced, sorted(stand_ins()), open_proofs, not_run
+    stale = sorted(h for h, r in last.items() if r == 'STALE')
+    current = sum(1 for r in last.values() if r == 'SUCCESSFUL')
+    return per, unplaced, sorted(stand_ins()), open_proofs, not_run, stale, current, len(last)
 
 
 def render():
-    per, unplaced, stubs, open_proofs, not_run = numbers()
+    per, unplaced, stubs, open_proofs, not_run, stale, current, recorded = numbers()
     claims = load('kani-claims')
     lines, claimed, lines_proved = claims.numbers()
     rules, rules_with_rows, rules_proved, rule_rows = claims.rule_numbers()
@@ -136,6 +141,8 @@ def render():
            'Counted by `scripts/verification-scoreboard.py`; the goals are in',
            '`docs/plans/verification-goals.md`.', '',
            '| Goal | Now | Done at |', '|---|---|---|',
+           f'| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | {current} of {recorded} '
+           f'({len(stale)} more were proved of other sources, and are to be run again) | {recorded} |',
            f'| 1. cards with every proof written for them through the engine\'s cast, stack and resolution proved | {through} of {len(per)}'
            f'{f" (and {partly} with some not yet proved)" if partly else ""} | {len(per)} |',
            f'| 1. those proofs: proved of written | {proved} of {cases} | all |',
@@ -152,7 +159,8 @@ def render():
            f'proved and tests that are there | 0, or each shown to change nothing |',
            f'| 5. official rulings of the pool\'s cards that a proof through the game accounts for | {accounted} of {ours} ({rulings_proved} proved); '
            f'the Oracle cache has {in_cache + rulings.twice()}, {not_ours} of them of cards not in the pool and {rulings.twice()} twice | {ours}, proved |',
-           f'| 6. proofs that do not finish | {len(open_proofs)} (and {len(not_run)} written and not yet run) | 0 |',
+           f'| 6. proofs that do not finish | {len(open_proofs)} (and {len(not_run)} written and not yet run, '
+           f'{len(stale)} proved of other sources than stand) | 0 |',
            '| 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |',
            '', '## Cards through the stack', '',
            '| card | through the stack, proved of written | by its hook alone | declared |', '|---|---|---|---|']
@@ -180,7 +188,7 @@ def main():
             # Proofs that were waiting and have since been run to a result.
             # Said on the first of these rows until 2026-11-28, of the
             # cards' rows, though it counted every proof waiting.
-            waited = re.search(r'\(and (\d+) written and not yet run\)', was) or re.search(r'\((\d+) not yet run\)', was)
+            waited = re.search(r'\(and (\d+) written and not yet run', was) or re.search(r'\((\d+) not yet run\)', was)
             run_since = max(0, int(waited.group(1)) - waiting) if waited else 0
             rulings_were = re.search(r'accounts for \| (\d+) of', was)
             before = (int(m[0].group(1)), -int(m[1].group(1)), -int(m[2].group(1)), -int(m[3].group(1)) - run_since,
