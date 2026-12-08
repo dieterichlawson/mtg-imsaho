@@ -26,7 +26,7 @@ const A_SPIRIT: Plain = Plain { name: "Plain Spirit", subtypes: &["Spirit"], ..A
 /// The end step of the turn before a turn of the player `whose` names:
 /// the other player's, the stack empty and priority theirs, in a game
 /// past its first turn.
-fn before_the_turn_of(state: &mut GameState, whose: u8) {
+pub(super) fn before_the_turn_of(state: &mut GameState, whose: u8) {
     state.is_first_turn = false;
     state.active_player = PlayerId(1 - whose);
     state.step = Step::EndStep;

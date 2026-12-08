@@ -44,6 +44,8 @@ an_instant_at! { 1
     midnight_haunting_is_cast_in_the_other_players_turn: makes_tokens((Box::new(MidnightHaunting), 2, (1, 1), Color::White, "Spirit", Some(Keyword::Flying), FIRST));
     // moment_of_heroism_gives_your_creature_two_and_two_and_lifelink
     moment_of_heroism_is_cast_in_the_other_players_turn: pumps((Box::new(MomentOfHeroism), (2, 2), Some(Keyword::Lifelink), false, FIRST, 0));
+    // moonmist_transforms_each_double_faced_human_and_no_other_permanent
+    moonmist_is_cast_in_the_other_players_turn: moonmist(FIRST);
     // naturalize_destroys_the_second_players_artifact
     naturalize_is_cast_in_the_other_players_turn: destroys((Box::new(Naturalize), Permanent::Artifact, FIRST, (1, 1), Guard::Nothing));
     // purify_the_grave_exiles_a_card_from_the_other_players_graveyard
@@ -113,6 +115,8 @@ an_instant_at! { 2
     midnight_haunting_is_cast_in_its_casters_upkeep: makes_tokens((Box::new(MidnightHaunting), 2, (1, 1), Color::White, "Spirit", Some(Keyword::Flying), FIRST));
     // moment_of_heroism_gives_your_creature_two_and_two_and_lifelink
     moment_of_heroism_is_cast_in_its_casters_upkeep: pumps((Box::new(MomentOfHeroism), (2, 2), Some(Keyword::Lifelink), false, FIRST, 0));
+    // moonmist_transforms_each_double_faced_human_and_no_other_permanent
+    moonmist_is_cast_in_its_casters_upkeep: moonmist(FIRST);
     // naturalize_destroys_the_second_players_artifact
     naturalize_is_cast_in_its_casters_upkeep: destroys((Box::new(Naturalize), Permanent::Artifact, FIRST, (1, 1), Guard::Nothing));
     // purify_the_grave_exiles_a_card_from_the_other_players_graveyard
@@ -275,7 +279,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 128 rows for 46 cards. Cards with rows by hand and none here, and why:
+// 130 rows for 47 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn

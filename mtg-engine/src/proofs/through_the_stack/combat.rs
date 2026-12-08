@@ -11,7 +11,7 @@
 use super::dies::are_new_tokens;
 use super::enters::{its_trigger_is_aimed, its_trigger_is_on_the_stack, its_trigger_resolves, A_CREATURE, A_HUMAN, A_STOUT_CREATURE, A_VAMPIRE, A_WEREWOLF, A_ZOMBIE};
 use super::rules::{attacks_with, blocks_with, is_attacking, is_blocking, the_damage_is_divided, the_step_ends};
-use super::steps::{a_curse_on, is_asked_whether, its_trigger_resolves_as_far_as_it_asks, its_trigger_waits, nothing_has_triggered, on_the_battlefield};
+use super::steps::{a_curse_on, before_the_turn_of, is_asked_whether, its_trigger_resolves_as_far_as_it_asks, its_trigger_waits, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
 use crate::actions::{CombatPrompt, ResolvedChoice};
 use crate::cards::isd::{blazing_torch::BlazingTorch, bonds_of_faith::BondsOfFaith, curse_of_the_nightly_hunt::CurseOfTheNightlyHunt};
@@ -26,6 +26,9 @@ use crate::cards::isd::{rakish_heir::RakishHeir, stromkirk_noble::StromkirkNoble
 use crate::cards::isd::{butchers_cleaver::ButchersCleaver, elite_inquisitor::EliteInquisitor, ghostly_possession::GhostlyPossession};
 use crate::cards::isd::{grave_bramble::GraveBramble, inquisitors_flail::InquisitorsFlail, instigator_gang::InstigatorGang};
 use crate::cards::isd::{spectral_flight::SpectralFlight, unbreathing_horde::UnbreathingHorde, undead_alchemist::UndeadAlchemist};
+use crate::cards::forest::Forest;
+use crate::cards::isd::{manor_gargoyle::ManorGargoyle, moonmist::Moonmist, thraben_sentry::ThrabenSentry};
+use crate::cards::isd::{victim_of_night::VictimOfNight, villagers_of_estwald::VillagersOfEstwald};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 
 /// A 0/6 creature card with reach that prints nothing else: it blocks
@@ -2629,4 +2632,648 @@ through_the_stack! {
     butchers_cleaver_gives_a_human_lifelink_for_the_damage_it_deals_to_a_planeswalker: butchers_cleaver((true, Attack::AtAPlaneswalker, 0));
     butchers_cleaver_gives_a_creature_that_is_no_human_no_lifelink: butchers_cleaver((false, Attack::Unblocked, 0));
     butchers_cleaver_gives_a_blocked_creature_that_is_no_human_no_lifelink: butchers_cleaver((false, Attack::Blocked, 0));
+}
+
+/// A 7/7 creature card with flying that prints nothing else.
+const A_ROC: Plain = Plain { name: "Plain Roc", keywords: &[Keyword::Flying], ..A_GIANT };
+
+/// The ability of `source` with no target that the engine offers the
+/// player it is asking, if it offers exactly one such: how a seat
+/// comes by the action that activates it, which names the ability by
+/// its place among the card's and the lands the engine would tap for
+/// its cost.
+fn the_ability_of(state: &GameState, registry: &CardRegistry, source: ObjectId) -> Option<Action> {
+    let legal = crate::engine::legal_actions(state, registry);
+    let (mut found, mut offered) = (None, 0);
+    for action in &legal.actions {
+        if let Action::ActivateAbility { object_id, targets, .. } = action {
+            if *object_id == source && targets.is_empty() {
+                offered += 1;
+                found = Some(action.clone());
+            }
+        }
+    }
+    std::mem::forget(legal);
+    assert!(offered <= 1);
+    found
+}
+
+/// Manor Gargoyle on the ground has defender and, for having it,
+/// indestructible; on the wing it has flying and neither. It has no
+/// other of the engine's keywords either way.
+fn the_gargoyle_is(state: &GameState, registry: &CardRegistry, gargoyle: ObjectId, on_the_ground: bool) {
+    for k in Keyword::ALL {
+        let has = if on_the_ground { k == Keyword::Defender || k == Keyword::Indestructible } else { k == Keyword::Flying };
+        assert!(state.has_keyword(gargoyle, k, registry) == has);
+    }
+}
+
+/// Manor Gargoyle's controller activates "{1}: Until end of turn, this
+/// creature loses defender and gains flying." as the engine offers it
+/// to them, the active player having passed to them first if the turn
+/// is the other player's (CR 117.1b, 117.3d). What the engine offers
+/// names their one untapped land, `forest`, as the land tapped for
+/// the cost (601.2g). Played, the ability is on the stack, the Forest
+/// is tapped, no mana is left in the pool and the ability's controller
+/// has priority (602.2a-b, 117.3c); the Gargoyle is as it was. Each
+/// player passes and the ability resolves.
+///
+/// `expected` is changed to what that is while the Gargoyle stays on
+/// the battlefield: the Forest tapped, and two effects that last until
+/// end of turn more than there were.
+fn its_ability_resolves(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, gargoyle: ObjectId, forest: ObjectId) {
+    let controller = state.get_object(gargoyle).expect("an object").controller;
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(state.active_player));
+    if state.active_player != controller {
+        play(state, registry, &Action::PassPriority);
+        assert!(state.priority_player == Some(controller) && state.stack.is_empty());
+    }
+    let ability = the_ability_of(state, registry, gargoyle).expect("the engine offers the ability");
+    assert!(matches!(&ability, Action::ActivateAbility { tap_plan, .. } if tap_plan.len() == 1 && tap_plan[0].0 == forest));
+    play(state, registry, &ability);
+    the_gargoyle_is(state, registry, gargoyle, true);
+    expected.of(forest).tapped = true;
+    expected.stack = 1;
+    expected.priority = Some(controller);
+    assert!(state.awaiting_action.is_none());
+    assert!(the_same(&everything(state, registry), expected));
+    all_pass(state, registry);
+    expected.stack = 0;
+    expected.priority = Some(state.active_player);
+    expected.effects_until_end_of_turn += 2;
+    std::mem::forget(ability);
+}
+
+/// [`its_ability_resolves`], and the Gargoyle is on the wing: it has
+/// flying, and neither defender nor indestructible, and nothing else
+/// of the game has changed.
+fn takes_wing(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, gargoyle: ObjectId, forest: ObjectId) {
+    its_ability_resolves(state, registry, expected, gargoyle, forest);
+    nothing_has_triggered(state, registry, expected);
+    the_gargoyle_is(state, registry, gargoyle, false);
+}
+
+/// `id`, a creature that had taken wing, is destroyed: it is in its
+/// owner `player`'s graveyard, and what its ability did until end of
+/// turn has ended with the permanent it was done to (CR 400.7).
+fn the_gargoyle_on_the_wing_is_destroyed(expected: &mut Everything, id: ObjectId, player: u8) {
+    expected.is_buried(id, player);
+    expected.a_creature_died = true;
+    expected.effects_until_end_of_turn -= 2;
+}
+
+/// How a row of [`manor_gargoyle`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Gargoyle {
+    /// The other player's 7/7 attacks and the Gargoyle blocks it.
+    BlocksAGiant,
+    /// The same, and with that damage marked on it its controller
+    /// activates its ability.
+    TakesWingWithLethalDamageMarked,
+    /// The other player casts Victim of Night, "Destroy target
+    /// non-Vampire, non-Werewolf, non-Zombie creature.", at it.
+    IsTheVictimOfNight,
+    /// Its controller activates its ability first.
+    TakesWingAndIsTheVictimOfNight,
+    /// Its controller names it an attacker.
+    IsNamedAnAttacker,
+    /// Its controller activates its ability in the beginning of combat
+    /// step and names it an attacker; the defending player names
+    /// their 0/6, which has neither flying nor reach, to block it.
+    TakesWingAndAttacks,
+    /// The same, the defending player naming their 7/7 with flying.
+    TakesWingAndIsBlockedByAFlier,
+    /// The other player's 7/7 with flying attacks, and the Gargoyle's
+    /// controller names it to block.
+    DoesNotBlockAFlier,
+    /// The same, its controller activating its ability once the
+    /// attack is declared.
+    TakesWingToBlockAFlier,
+    /// Its controller's one land is tapped and their pool empty.
+    DoesNotTakeWingForNoMana,
+    /// Its ability is activated in the second player's end step, and
+    /// the turn ends.
+    LandsAsTheTurnEnds,
+}
+
+/// Manor Gargoyle, "Defender", "This creature has indestructible as
+/// long as it has defender." and "{1}: Until end of turn, this
+/// creature loses defender and gains flying.", on the battlefield
+/// under the player `whose` names, who also controls a Forest. It has
+/// what the Oracle prints: a 4/4 with defender, and with it
+/// indestructible, and no other keyword.
+///
+/// On the ground. It blocks a 7/7: the 7 damage is marked on it and
+/// it is not destroyed, for all that 7 is lethal damage to a 4/4 (CR
+/// 702.12b, 704.5g); its 4 is marked on the attacker. Victim of Night
+/// cast at it resolves and does not destroy it (702.12b). Asked for
+/// their attackers, its controller is not offered it, and named all
+/// the same it does not attack (702.3b). Named to block a creature
+/// with flying it does not block, and the attacker's damage is dealt
+/// to its controller (702.9b).
+///
+/// The ability is not offered to a player whose land is tapped and
+/// whose pool is empty, and played all the same nothing changes: its
+/// cost is no less than the {1} the Oracle prints. Offered, the cost
+/// is the one land the engine names, tapped for one mana
+/// ([`its_ability_resolves`]): no more than {1}. It is activated in
+/// either player's turn, in a main phase, in combat and in an end
+/// step (117.1b).
+///
+/// On the wing. It has flying and no defender, and so no
+/// indestructible. It is offered as an attacker and attacks; a
+/// creature with neither flying nor reach is not offered to block it
+/// and does not, and its 4 damage is dealt to the defending player; a
+/// 7/7 with flying blocks it and destroys it. It blocks a 7/7 with
+/// flying, and is destroyed by the damage. Victim of Night destroys
+/// it. And of the Gargoyle that took the 7 damage of a blocked 7/7 on
+/// the ground, the ruling of 2013-07-01: "Lethal damage dealt to Manor
+/// Gargoyle while it has indestructible will stay marked on it that
+/// turn. If Manor Gargoyle loses indestructible after having been
+/// dealt lethal damage earlier in the turn, it will be destroyed."
+/// Its ability resolves, and it is destroyed as the next player would
+/// receive priority.
+///
+/// As the turn ends the effect ends (514.2): in the next turn's upkeep
+/// the Gargoyle is on the ground again, with defender and
+/// indestructible and without flying. Nothing else of the game has
+/// changed in any row.
+fn manor_gargoyle((how, whose): (Gargoyle, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(ManorGargoyle));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let gargoyle = on_the_battlefield(&mut state, &registry, card, whose);
+    let a_forest = registry.register(Box::new(Forest));
+    let forest = on_the_battlefield(&mut state, &registry, a_forest, whose);
+    has_what_is_printed(&state, &registry, gargoyle, oracle::printed("Manor Gargoyle"));
+    the_gargoyle_is(&state, &registry, gargoyle, true);
+
+    match how {
+        Gargoyle::BlocksAGiant | Gargoyle::TakesWingWithLethalDamageMarked => {
+            let giant = a_creature_of(&mut state, &mut registry, A_GIANT, 1 - whose);
+            at_the_beginning_of_combat_of(&mut state, 1 - whose);
+            let mut expected = everything(&state, &registry);
+            is_declared_an_attacker(&mut state, &registry, &mut expected, giant);
+            are_declared_blockers(&mut state, &registry, &mut expected, &[(gargoyle, giant)]);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            expected.of(gargoyle).damage = 7;
+            expected.of(giant).damage = 4;
+            nothing_has_triggered(&state, &registry, &expected);
+            the_gargoyle_is(&state, &registry, gargoyle, true);
+            if how == Gargoyle::TakesWingWithLethalDamageMarked {
+                its_ability_resolves(&mut state, &registry, &mut expected, gargoyle, forest);
+                the_gargoyle_on_the_wing_is_destroyed(&mut expected, gargoyle, whose);
+                nothing_has_triggered(&state, &registry, &expected);
+            }
+        }
+        Gargoyle::IsTheVictimOfNight | Gargoyle::TakesWingAndIsTheVictimOfNight => {
+            let a_victim = registry.register(Box::new(VictimOfNight));
+            state.active_player = you;
+            state.step = Step::PrecombatMain;
+            state.priority_player = Some(you);
+            let victim = holds(&mut state, &registry, a_victim, other);
+            let mut expected = everything(&state, &registry);
+            let on_the_wing = how == Gargoyle::TakesWingAndIsTheVictimOfNight;
+            if on_the_wing {
+                takes_wing(&mut state, &registry, &mut expected, gargoyle, forest);
+            }
+            play(&mut state, &registry, &Action::PassPriority);
+            assert!(state.priority_player == Some(other) && state.stack.is_empty());
+            cast_and_resolve(&mut state, &registry, victim, vec![Target::Object(gargoyle)]);
+            expected.has_resolved(victim, Cast { by: 1 - whose, flashback: false }, you);
+            if on_the_wing {
+                the_gargoyle_on_the_wing_is_destroyed(&mut expected, gargoyle, whose);
+            } else {
+                the_gargoyle_is(&state, &registry, gargoyle, true);
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Gargoyle::IsNamedAnAttacker => {
+            at_the_beginning_of_combat_of(&mut state, whose);
+            let mut expected = everything(&state, &registry);
+            assert!(!is_asked_to_attack(&mut state, &registry, &mut expected, gargoyle, (false, false), true));
+            nothing_has_triggered(&state, &registry, &expected);
+            combat_ends_with_no_attack(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Gargoyle::TakesWingAndAttacks | Gargoyle::TakesWingAndIsBlockedByAFlier => {
+            let blocked = how == Gargoyle::TakesWingAndIsBlockedByAFlier;
+            let blocker = a_creature_of(&mut state, &mut registry, if blocked { A_ROC } else { A_BARRIER }, 1 - whose);
+            at_the_beginning_of_combat_of(&mut state, whose);
+            let mut expected = everything(&state, &registry);
+            takes_wing(&mut state, &registry, &mut expected, gargoyle, forest);
+            assert!(is_asked_to_attack(&mut state, &registry, &mut expected, gargoyle, (true, false), true));
+            nothing_has_triggered(&state, &registry, &expected);
+            is_declared_to_block(&mut state, &registry, &mut expected, (blocker, gargoyle), blocked);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            if blocked {
+                expected.of(blocker).damage = 4;
+                the_gargoyle_on_the_wing_is_destroyed(&mut expected, gargoyle, whose);
+            } else {
+                expected.players[usize::from(1 - whose)].life -= 4;
+                the_gargoyle_is(&state, &registry, gargoyle, false);
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Gargoyle::DoesNotBlockAFlier | Gargoyle::TakesWingToBlockAFlier => {
+            let on_the_wing = how == Gargoyle::TakesWingToBlockAFlier;
+            let roc = a_creature_of(&mut state, &mut registry, A_ROC, 1 - whose);
+            at_the_beginning_of_combat_of(&mut state, 1 - whose);
+            let mut expected = everything(&state, &registry);
+            is_declared_an_attacker(&mut state, &registry, &mut expected, roc);
+            if on_the_wing {
+                takes_wing(&mut state, &registry, &mut expected, gargoyle, forest);
+            }
+            is_declared_to_block(&mut state, &registry, &mut expected, (gargoyle, roc), on_the_wing);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            if on_the_wing {
+                expected.of(roc).damage = 4;
+                the_gargoyle_on_the_wing_is_destroyed(&mut expected, gargoyle, whose);
+            } else {
+                expected.players[usize::from(whose)].life -= 7;
+                the_gargoyle_is(&state, &registry, gargoyle, true);
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Gargoyle::DoesNotTakeWingForNoMana => {
+            state.active_player = you;
+            state.step = Step::PrecombatMain;
+            state.priority_player = Some(you);
+            let ability = the_ability_of(&state, &registry, gargoyle).expect("the engine offers the ability");
+            state.get_object_mut(forest).expect("an object").tapped = true;
+            assert!(the_ability_of(&state, &registry, gargoyle).is_none());
+            let before = everything(&state, &registry);
+            play(&mut state, &registry, &ability);
+            nothing_has_triggered(&state, &registry, &before);
+            // The same, naming no land to tap for it.
+            let Action::ActivateAbility { object_id, ability_index, targets, sacrifice, x_value, source_card_id, .. } = ability else { panic!("an ability") };
+            let unpaid = Action::ActivateAbility { object_id, ability_index, targets, tap_plan: Vec::new(), sacrifice, x_value, source_card_id };
+            play(&mut state, &registry, &unpaid);
+            nothing_has_triggered(&state, &registry, &before);
+            the_gargoyle_is(&state, &registry, gargoyle, true);
+            std::mem::forget(unpaid);
+        }
+        Gargoyle::LandsAsTheTurnEnds => {
+            before_the_turn_of(&mut state, 0);
+            let mut expected = everything(&state, &registry);
+            takes_wing(&mut state, &registry, &mut expected, gargoyle, forest);
+            the_upkeep_begins(&mut state, &registry, &mut expected, 0);
+            expected.effects_until_end_of_turn -= 2;
+            nothing_has_triggered(&state, &registry, &expected);
+            the_gargoyle_is(&state, &registry, gargoyle, true);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    manor_gargoyle_blocks_a_seven_seven_and_is_not_destroyed: manor_gargoyle((Gargoyle::BlocksAGiant, 1));
+    manor_gargoyle_of_the_first_player_blocks_a_seven_seven_and_is_not_destroyed: manor_gargoyle((Gargoyle::BlocksAGiant, 0));
+    manor_gargoyle_that_takes_wing_with_lethal_damage_marked_is_destroyed: manor_gargoyle((Gargoyle::TakesWingWithLethalDamageMarked, 1));
+    manor_gargoyle_of_the_first_player_that_takes_wing_with_lethal_damage_marked_is_destroyed: manor_gargoyle((Gargoyle::TakesWingWithLethalDamageMarked, 0));
+    manor_gargoyle_is_not_destroyed_by_victim_of_night: manor_gargoyle((Gargoyle::IsTheVictimOfNight, 0));
+    manor_gargoyle_that_has_taken_wing_is_destroyed_by_victim_of_night: manor_gargoyle((Gargoyle::TakesWingAndIsTheVictimOfNight, 0));
+    manor_gargoyle_is_not_offered_as_an_attacker: manor_gargoyle((Gargoyle::IsNamedAnAttacker, 0));
+    manor_gargoyle_takes_wing_and_attacks_over_a_creature_without_flying: manor_gargoyle((Gargoyle::TakesWingAndAttacks, 0));
+    manor_gargoyle_of_the_second_player_takes_wing_and_attacks: manor_gargoyle((Gargoyle::TakesWingAndAttacks, 1));
+    manor_gargoyle_that_has_taken_wing_is_destroyed_by_the_damage_of_a_flier_that_blocks_it: manor_gargoyle((Gargoyle::TakesWingAndIsBlockedByAFlier, 0));
+    manor_gargoyle_on_the_ground_does_not_block_a_flier: manor_gargoyle((Gargoyle::DoesNotBlockAFlier, 1));
+    manor_gargoyle_takes_wing_to_block_a_flier_and_is_destroyed_by_its_damage: manor_gargoyle((Gargoyle::TakesWingToBlockAFlier, 1));
+    manor_gargoyle_does_not_take_wing_for_no_mana: manor_gargoyle((Gargoyle::DoesNotTakeWingForNoMana, 0));
+    manor_gargoyle_lands_as_its_controllers_turn_ends: manor_gargoyle((Gargoyle::LandsAsTheTurnEnds, 1));
+    manor_gargoyle_that_took_wing_in_the_other_players_turn_lands_as_it_ends: manor_gargoyle((Gargoyle::LandsAsTheTurnEnds, 0));
+}
+
+/// A 2/2 Wolf creature card that prints nothing else.
+const A_WOLF: Plain = Plain { name: "Plain Wolf", subtypes: &["Wolf"], ..A_CREATURE };
+
+/// Whether a plain creature card prints Wolf or Werewolf among its
+/// subtypes.
+fn is_a_wolf_or_a_werewolf(card: Plain) -> bool {
+    card.subtypes.iter().any(|s| *s == "Wolf" || *s == "Werewolf")
+}
+
+/// The player `by` names casts the Moonmist they hold, with the mana
+/// the Oracle prints for it, and it resolves, the active player having
+/// passed to them first if the turn is the other player's (CR 117.1a,
+/// 117.3d). `expected` is changed to that for a board with no
+/// double-faced Human on it: the spell in its owner's graveyard, its
+/// mana spent, and one effect more that lasts until end of turn.
+fn the_mist_rises(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, mist: ObjectId, by: u8) {
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(state.active_player));
+    if state.active_player != PlayerId(by) {
+        play(state, registry, &Action::PassPriority);
+        assert!(state.priority_player == Some(PlayerId(by)) && state.stack.is_empty());
+    }
+    cast_and_resolve(state, registry, mist, Vec::new());
+    expected.has_resolved(mist, Cast { by, flashback: false }, state.active_player);
+    expected.effects_until_end_of_turn += 1;
+}
+
+/// What the one attacker of a row of [`moonmist_in_combat`] meets.
+#[derive(Clone, Copy)]
+enum Meets {
+    /// Nothing blocks it.
+    NoBlocker,
+    /// It is sent at the defending player's planeswalker, and nothing
+    /// blocks it.
+    APlaneswalker,
+    /// The defending player's 2/2 of this plain card blocks it.
+    ABlocker(Plain),
+}
+
+/// Moonmist, "Transform all Humans. Prevent all combat damage that
+/// would be dealt this turn by creatures other than Werewolves and
+/// Wolves. (Only double-faced cards can be transformed.)", in the hand
+/// of the player `by` names in the beginning of combat step of a turn
+/// of the player `whose` names, who controls a 2/2 of the plain card
+/// `attacker`; the other player controls a planeswalker with three
+/// loyalty counters, and a 2/2 if `meets` names one. Moonmist is cast
+/// and resolves ([`the_mist_rises`]): no permanent here has two faces,
+/// and none is transformed, a Human among them (CR 701.27d). The 2/2
+/// attacks as `meets` says, and the combat damage step begins.
+///
+/// A creature that is a Werewolf or a Wolf deals its combat damage:
+/// 2 to the defending player (120.3a), to the planeswalker, which
+/// loses that much loyalty (120.3c), or to the creature in combat
+/// with it, a 2/2, which is destroyed (120.3e, 704.5g). Any other
+/// creature deals none, attacking or blocking, whichever player
+/// controls it and whichever cast the spell (615.1a): no life is
+/// lost, no loyalty, and no damage is marked. Nothing else of the
+/// game has changed.
+fn moonmist_in_combat((attacker, meets, by, whose): (Plain, Meets, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(Moonmist));
+    let defender = 1 - whose;
+    let creature = a_creature_of(&mut state, &mut registry, attacker, whose);
+    let blocker = match meets {
+        Meets::ABlocker(card) => Some(a_creature_of(&mut state, &mut registry, card, defender)),
+        _ => None,
+    };
+    let walker = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (defender, defender));
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mist = holds(&mut state, &registry, card, PlayerId(by));
+    let mut expected = everything(&state, &registry);
+
+    the_mist_rises(&mut state, &registry, &mut expected, mist, by);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    the_step_ends(&mut state, &registry, Step::DeclareAttackers);
+    if matches!(meets, Meets::APlaneswalker) {
+        attacks_the_planeswalker_with(&mut state, &registry, creature, walker);
+    } else {
+        attacks_with(&mut state, &registry, &[creature]);
+    }
+    the_step_ends(&mut state, &registry, Step::DeclareBlockers);
+    let blocks = [(blocker.unwrap_or(creature), creature)];
+    blocks_with(&mut state, &registry, if blocker.is_some() { &blocks[..] } else { &blocks[..0] });
+    the_step_ends(&mut state, &registry, Step::CombatDamage);
+    to_the_next_decision(&mut state, &registry);
+
+    expected.step = Step::CombatDamage;
+    expected.of(creature).tapped = true;
+    let dealt = is_a_wolf_or_a_werewolf(attacker);
+    match meets {
+        Meets::NoBlocker if dealt => expected.players[usize::from(defender)].life -= 2,
+        Meets::APlaneswalker if dealt => expected.of(walker).counters -= 2,
+        Meets::ABlocker(card) => {
+            if dealt {
+                expected.is_buried(blocker.expect("a blocker"), defender);
+                expected.a_creature_died = true;
+            }
+            if is_a_wolf_or_a_werewolf(card) {
+                expected.is_buried(creature, whose);
+                expected.a_creature_died = true;
+            }
+        }
+        _ => {}
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    moonmist_prevents_the_combat_damage_of_a_creature_that_is_neither_a_werewolf_nor_a_wolf: moonmist_in_combat((A_CREATURE, Meets::NoBlocker, 0, 0));
+    moonmist_cast_by_the_defending_player_prevents_the_combat_damage_of_an_attacker: moonmist_in_combat((A_CREATURE, Meets::NoBlocker, 1, 0));
+    moonmist_of_the_second_player_prevents_the_combat_damage_of_their_own_attacker: moonmist_in_combat((A_CREATURE, Meets::NoBlocker, 1, 1));
+    moonmist_prevents_the_combat_damage_dealt_to_a_planeswalker: moonmist_in_combat((A_CREATURE, Meets::APlaneswalker, 0, 0));
+    moonmist_prevents_the_combat_damage_of_a_human_with_one_face_and_does_not_transform_it: moonmist_in_combat((A_HUMAN, Meets::NoBlocker, 0, 0));
+    moonmist_does_not_prevent_the_combat_damage_of_a_werewolf: moonmist_in_combat((A_WEREWOLF, Meets::NoBlocker, 0, 0));
+    moonmist_cast_by_the_defending_player_does_not_prevent_the_combat_damage_of_a_werewolf: moonmist_in_combat((A_WEREWOLF, Meets::NoBlocker, 1, 0));
+    moonmist_does_not_prevent_the_combat_damage_of_a_wolf: moonmist_in_combat((A_WOLF, Meets::NoBlocker, 0, 0));
+    moonmist_does_not_prevent_the_combat_damage_of_a_werewolf_to_a_planeswalker: moonmist_in_combat((A_WEREWOLF, Meets::APlaneswalker, 0, 0));
+    moonmist_prevents_the_combat_damage_of_a_blocker_and_not_that_of_the_werewolf_it_blocks: moonmist_in_combat((A_WEREWOLF, Meets::ABlocker(A_CREATURE), 0, 0));
+    moonmist_prevents_the_combat_damage_of_an_attacker_and_not_that_of_the_wolf_that_blocks_it: moonmist_in_combat((A_CREATURE, Meets::ABlocker(A_WOLF), 0, 0));
+    moonmist_prevents_the_combat_damage_of_neither_a_wolf_nor_the_werewolf_that_blocks_it: moonmist_in_combat((A_WOLF, Meets::ABlocker(A_WEREWOLF), 1, 1));
+    moonmist_prevents_the_combat_damage_of_an_attacker_and_of_the_human_that_blocks_it: moonmist_in_combat((A_CREATURE, Meets::ABlocker(A_HUMAN), 0, 0));
+}
+
+/// What Moonmist meets in a row of [`moonmist_meets`].
+#[derive(Clone, Copy, PartialEq)]
+enum Mist {
+    /// Villagers of Estwald, a Human Werewolf, and Thraben Sentry, a
+    /// Human Soldier, of the attacking player's, each with its front
+    /// face up. They attack.
+    TheHumansItTransforms,
+    /// Kessig Cagebreakers, a Human Rogue with one face, "Whenever
+    /// this creature attacks, create a 2/2 green Wolf creature token
+    /// that's tapped and attacking for each creature card in your
+    /// graveyard.", its controller's graveyard holding two creature
+    /// cards. It attacks.
+    KessigCagebreakers,
+    /// Geist of Saint Traft, "Whenever Geist of Saint Traft attacks,
+    /// create a 4/4 white Angel creature token with flying that's
+    /// tapped and attacking. Exile that token at end of combat." It
+    /// attacks.
+    GeistOfSaintTraft,
+    /// Ashmouth Hound, "Whenever this creature blocks or becomes
+    /// blocked by a creature, this creature deals 1 damage to that
+    /// creature." It attacks and a 2/6 blocks it.
+    AshmouthHound,
+    /// Stromkirk Noble, "Whenever this creature deals combat damage to
+    /// a player, put a +1/+1 counter on it." It attacks.
+    StromkirkNoble,
+    /// Moonmist is cast in the end step of the turn before, and a 2/2
+    /// that is neither a Werewolf nor a Wolf attacks.
+    TheTurnAfter,
+}
+
+/// Moonmist in the hand of the player `by` names, and cards of the
+/// pool on the battlefield under the player `whose` names, in the
+/// beginning of combat step of their turn. Moonmist is cast and
+/// resolves, and they attack with nothing blocking but where a row
+/// says so.
+///
+/// The Humans it transforms. Villagers of Estwald is Howlpack of
+/// Estwald, a 4/6 Werewolf, and Thraben Sentry is Thraben Militia, a
+/// 5/4 Human Soldier, each as the Oracle prints that face. Both
+/// attack: the Howlpack's 4 is dealt to the defending player and the
+/// Militia's 5 is not.
+///
+/// What arrives after it has resolved. The rulings of 2011-09-22:
+/// "Whether or not a creature is a Werewolf or a Wolf is checked only
+/// as combat damage is dealt. If the creature isn't a Werewolf or a
+/// Wolf at that time, its combat damage will be prevented." and
+/// "Moonmist will prevent combat damage dealt by a creature that isn't
+/// a Werewolf or a Wolf even if that creature wasn't on the
+/// battlefield (or was a Werewolf or a Wolf) when Moonmist resolved."
+/// Kessig Cagebreakers attacks and its two Wolf tokens are created
+/// attacking: the 2 of each is dealt to the defending player, and the
+/// Cagebreakers' 3 is not. Geist of Saint Traft attacks and its Angel
+/// token is created attacking: neither the Geist's 2 nor the Angel's
+/// 4 is dealt.
+///
+/// Damage that is not combat damage. Ashmouth Hound is blocked by a
+/// 2/6 and its ability resolves: its 1 damage is marked on the
+/// blocker. Then neither the Hound's 2 combat damage nor the
+/// blocker's 2 is dealt: the blocker has that 1 marked, and the Hound
+/// is not destroyed.
+///
+/// Damage that is prevented is not dealt (CR 615.1a), and what
+/// triggers on its being dealt does not trigger: Stromkirk Noble
+/// attacks, the defending player loses no life, nothing is on the
+/// stack and the Noble has no counter.
+///
+/// "This turn" (514.2). Cast in the end step of the turn before the
+/// attacking player's, the effect has ended by their upkeep. The turn
+/// goes on through the draw step and the first main phase to combat,
+/// their 2/2 attacks, and its 2 damage is dealt to the defending
+/// player.
+///
+/// Nothing else of the game has changed in any row.
+fn moonmist_meets((what, by, whose): (Mist, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(Moonmist));
+    let defender = usize::from(1 - whose);
+    match what {
+        Mist::TheHumansItTransforms => {
+            let the_villagers = registry.register(Box::new(VillagersOfEstwald));
+            let the_sentry = registry.register(Box::new(ThrabenSentry));
+            let villagers = on_the_battlefield(&mut state, &registry, the_villagers, whose);
+            let sentry = on_the_battlefield(&mut state, &registry, the_sentry, whose);
+            at_the_beginning_of_combat_of(&mut state, whose);
+            let mist = holds(&mut state, &registry, card, PlayerId(by));
+            has_what_is_printed(&state, &registry, villagers, oracle::printed("Villagers of Estwald"));
+            has_what_is_printed(&state, &registry, sentry, oracle::printed("Thraben Sentry"));
+            let mut expected = everything(&state, &registry);
+
+            the_mist_rises(&mut state, &registry, &mut expected, mist, by);
+            has_what_is_printed(&state, &registry, villagers, oracle::printed("Howlpack of Estwald"));
+            has_what_is_printed(&state, &registry, sentry, oracle::printed("Thraben Militia"));
+            *expected.of(villagers) = Seen { transformed: true, power_now: Some(4), toughness_now: Some(6), ..*expected.of(villagers) };
+            *expected.of(sentry) = Seen { transformed: true, power_now: Some(5), toughness_now: Some(4), ..*expected.of(sentry) };
+            nothing_has_triggered(&state, &registry, &expected);
+
+            are_declared_attackers(&mut state, &registry, &mut expected, &[villagers, sentry]);
+            are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            expected.players[defender].life -= 4;
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Mist::KessigCagebreakers | Mist::GeistOfSaintTraft => {
+            let wolves = what == Mist::KessigCagebreakers;
+            let its_card = registry.register(if wolves { Box::new(KessigCagebreakers) } else { Box::new(GeistOfSaintTraft) });
+            let attacker = on_the_battlefield(&mut state, &registry, its_card, whose);
+            a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, true);
+            a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, true);
+            at_the_beginning_of_combat_of(&mut state, whose);
+            let mist = holds(&mut state, &registry, card, PlayerId(by));
+            let mut expected = everything(&state, &registry);
+
+            the_mist_rises(&mut state, &registry, &mut expected, mist, by);
+            nothing_has_triggered(&state, &registry, &expected);
+
+            is_declared_an_attacker(&mut state, &registry, &mut expected, attacker);
+            its_trigger_waits(&state, &registry, attacker, &mut expected);
+            its_trigger_resolves(&mut state, &registry, attacker, None);
+            if wolves {
+                are_new_tokens(&state, &registry, &mut expected, (mist, 2, whose), (2, 2), Color::Green, "Wolf", &[]);
+                are_tapped_and_attacking(&state, &mut expected, mist, 2);
+            } else {
+                are_new_tokens(&state, &registry, &mut expected, (mist, 1, whose), (4, 4), Color::White, "Angel", &[Keyword::Flying]);
+                are_tapped_and_attacking(&state, &mut expected, mist, 1);
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+
+            are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            if wolves {
+                expected.players[defender].life -= 4;
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Mist::AshmouthHound => {
+            let the_hound = registry.register(Box::new(AshmouthHound));
+            let hound = on_the_battlefield(&mut state, &registry, the_hound, whose);
+            let blocker = a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, 1 - whose);
+            at_the_beginning_of_combat_of(&mut state, whose);
+            let mist = holds(&mut state, &registry, card, PlayerId(by));
+            let mut expected = everything(&state, &registry);
+
+            the_mist_rises(&mut state, &registry, &mut expected, mist, by);
+            nothing_has_triggered(&state, &registry, &expected);
+
+            is_declared_an_attacker(&mut state, &registry, &mut expected, hound);
+            are_declared_blockers(&mut state, &registry, &mut expected, &[(blocker, hound)]);
+            its_trigger_waits(&state, &registry, hound, &mut expected);
+            its_trigger_resolves(&mut state, &registry, hound, None);
+            expected.of(blocker).damage = 1;
+            nothing_has_triggered(&state, &registry, &expected);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Mist::StromkirkNoble => {
+            let the_noble = registry.register(Box::new(StromkirkNoble));
+            let noble = on_the_battlefield(&mut state, &registry, the_noble, whose);
+            at_the_beginning_of_combat_of(&mut state, whose);
+            let mist = holds(&mut state, &registry, card, PlayerId(by));
+            let mut expected = everything(&state, &registry);
+
+            the_mist_rises(&mut state, &registry, &mut expected, mist, by);
+            nothing_has_triggered(&state, &registry, &expected);
+
+            is_declared_an_attacker(&mut state, &registry, &mut expected, noble);
+            are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Mist::TheTurnAfter => {
+            let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+            a_library(&mut state, &mut registry, whose, 1);
+            before_the_turn_of(&mut state, whose);
+            let mist = holds(&mut state, &registry, card, PlayerId(by));
+            let mut expected = everything(&state, &registry);
+
+            the_mist_rises(&mut state, &registry, &mut expected, mist, by);
+            nothing_has_triggered(&state, &registry, &expected);
+
+            the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+            expected.effects_until_end_of_turn -= 1;
+            nothing_has_triggered(&state, &registry, &expected);
+            the_step_ends(&mut state, &registry, Step::Draw);
+            expected.step = Step::Draw;
+            expected.takes_the_top_card(whose, Zone::Hand);
+            nothing_has_triggered(&state, &registry, &expected);
+            the_step_ends(&mut state, &registry, Step::PrecombatMain);
+            the_step_ends(&mut state, &registry, Step::BeginCombat);
+            expected.step = Step::BeginCombat;
+            nothing_has_triggered(&state, &registry, &expected);
+
+            is_declared_an_attacker(&mut state, &registry, &mut expected, creature);
+            are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            expected.players[defender].life -= 2;
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    moonmist_transforms_the_humans_that_attack_and_prevents_the_damage_of_the_one_that_is_no_werewolf: moonmist_meets((Mist::TheHumansItTransforms, 0, 0));
+    moonmist_of_the_defending_player_transforms_the_humans_that_attack: moonmist_meets((Mist::TheHumansItTransforms, 0, 1));
+    moonmist_does_not_prevent_the_combat_damage_of_wolves_created_after_it_resolved: moonmist_meets((Mist::KessigCagebreakers, 0, 0));
+    moonmist_of_the_defending_player_does_not_prevent_the_combat_damage_of_wolves_created_after_it_resolved: moonmist_meets((Mist::KessigCagebreakers, 0, 1));
+    moonmist_prevents_the_combat_damage_of_an_angel_created_after_it_resolved: moonmist_meets((Mist::GeistOfSaintTraft, 1, 1));
+    moonmist_does_not_prevent_damage_that_is_not_combat_damage: moonmist_meets((Mist::AshmouthHound, 0, 0));
+    moonmist_leaves_stromkirk_noble_no_combat_damage_to_trigger_on: moonmist_meets((Mist::StromkirkNoble, 1, 0));
+    moonmist_cast_in_its_casters_end_step_prevents_no_combat_damage_the_turn_after: moonmist_meets((Mist::TheTurnAfter, 1, 0));
+    moonmist_cast_in_the_other_players_end_step_prevents_no_combat_damage_the_turn_after: moonmist_meets((Mist::TheTurnAfter, 1, 1));
 }

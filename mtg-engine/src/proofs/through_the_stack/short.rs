@@ -76,6 +76,8 @@ one_mana_short! {
     moan_of_the_unhallowed_is_not_flashed_back_for_one_mana_less: makes_tokens((Box::new(MoanOfTheUnhallowed), 2, (2, 2), Color::Black, "Zombie", None, FLASHBACK));
     // moment_of_heroism_gives_your_creature_two_and_two_and_lifelink
     moment_of_heroism_is_not_cast_for_one_mana_less: pumps((Box::new(MomentOfHeroism), (2, 2), Some(Keyword::Lifelink), false, FIRST, 0));
+    // moonmist_transforms_each_double_faced_human_and_no_other_permanent
+    moonmist_is_not_cast_for_one_mana_less: moonmist(FIRST);
     // naturalize_destroys_the_second_players_artifact
     naturalize_is_not_cast_for_one_mana_less: destroys((Box::new(Naturalize), Permanent::Artifact, FIRST, (1, 1), Guard::Nothing));
     // nightbirds_clutches_at_one_creature_stops_it_blocking
@@ -146,4 +148,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 68 rows for 50 cards, 18 of them with a flashback row.
+// 69 rows for 51 cards, 18 of them with a flashback row.

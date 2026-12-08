@@ -3032,6 +3032,66 @@ through_the_stack! {
     rolling_temblor_flashed_back_marks_two_on_each_creature_and_is_exiled: rolling_temblor((FLASHBACK, false));
 }
 
+/// Moonmist ("Transform all Humans. Prevent all combat damage that
+/// would be dealt this turn by creatures other than Werewolves and
+/// Wolves. (Only double-faced cards can be transformed.)") cast and
+/// resolved on a board of: its caster's Villagers of Estwald, front
+/// face up, a Human Werewolf; the other player's Thraben Sentry on its
+/// back, Thraben Militia, a Human Soldier; the other player's Villagers
+/// of Estwald on its back, Howlpack of Estwald, a Werewolf and no
+/// Human; a Human of each player's that is a card with one face; and a
+/// creature that is no Human.
+///
+/// Each double-faced Human is transformed, whoever controls it and
+/// whichever face was up (CR 701.27a; the ruling of 2011-09-22:
+/// "Moonmist causes any double-faced Human to transform, not just
+/// Werewolves."): the Villagers are Howlpack of Estwald and the Militia
+/// is Thraben Sentry, each with what the Oracle prints for that face,
+/// and each the permanent it was, untapped and undamaged (701.27c).
+/// The Howlpack that was no Human is as it was, and so is each Human
+/// with one face (701.27d). One effect more lasts until end of turn,
+/// the prevention, which the rows of `combat` play out. The spell is
+/// in its owner's graveyard, and nothing else of the game has changed.
+fn moonmist(cast: Cast) {
+    use crate::cards::isd::{moonmist::Moonmist, thraben_sentry::ThrabenSentry, villagers_of_estwald::VillagersOfEstwald};
+    let (mut registry, mut state, card) = board(Box::new(Moonmist));
+    let the_villagers = registry.register(Box::new(VillagersOfEstwald));
+    let the_sentry = registry.register(Box::new(ThrabenSentry));
+    let (caster, other) = (PlayerId(cast.by), PlayerId(1 - cast.by));
+    let villagers = state.create_card(the_villagers, caster, Zone::Battlefield, &registry);
+    let militia = state.create_card(the_sentry, other, Zone::Battlefield, &registry);
+    let howlpack = state.create_card(the_villagers, other, Zone::Battlefield, &registry);
+    state.get_object_mut(militia).expect("just created").is_transformed = true;
+    state.get_object_mut(howlpack).expect("just created").is_transformed = true;
+    a_permanent(&mut state, &mut registry, Permanent::Human, (cast.by, cast.by));
+    a_permanent(&mut state, &mut registry, Permanent::Human, (1 - cast.by, 1 - cast.by));
+    a_permanent(&mut state, &mut registry, Permanent::Creature, (cast.by, cast.by));
+    let spell = a_spell(&mut state, &registry, card, cast);
+    has_what_is_printed(&state, &registry, villagers, oracle::printed("Villagers of Estwald"));
+    has_what_is_printed(&state, &registry, militia, oracle::printed("Thraben Militia"));
+    has_what_is_printed(&state, &registry, howlpack, oracle::printed("Howlpack of Estwald"));
+    let mut expected = everything(&state, &registry);
+
+    cast_and_resolve(&mut state, &registry, spell, Vec::new());
+
+    has_what_is_printed(&state, &registry, villagers, oracle::printed("Howlpack of Estwald"));
+    has_what_is_printed(&state, &registry, militia, oracle::printed("Thraben Sentry"));
+    has_what_is_printed(&state, &registry, howlpack, oracle::printed("Howlpack of Estwald"));
+    *expected.of(villagers) = Seen { transformed: true, power_now: Some(4), toughness_now: Some(6), ..*expected.of(villagers) };
+    *expected.of(militia) = Seen { transformed: false, power_now: Some(2), toughness_now: Some(2), ..*expected.of(militia) };
+    expected.effects_until_end_of_turn += 1;
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(the_same(&everything(&state, &registry), &expected));
+    assert!(rests(&state, spell, cast));
+    std::mem::forget((registry, state));
+}
+
+// Moonmist: "Transform all Humans. Prevent all combat damage that would be dealt this turn by creatures other than Werewolves and Wolves. (Only double-faced cards can be transformed.)"
+through_the_stack! {
+    moonmist_transforms_each_double_faced_human_and_no_other_permanent: moonmist(FIRST);
+    moonmist_cast_by_the_second_player_transforms_each_double_faced_human: moonmist(SECOND);
+}
+
 // Blasphemous Act: "This spell costs {1} less to cast for each creature on the battlefield. Blasphemous Act deals 13 damage to each creature."
 through_the_stack! {
     blasphemous_act_with_no_creature_costs_all_nine: blasphemous_act((0, FIRST));
