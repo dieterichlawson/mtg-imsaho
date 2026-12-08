@@ -430,19 +430,87 @@ fn the_prompt_and_the_queue_round_trip_through_a_save() {
 /// resolution. An open CR 616.1 prompt is exactly that part-way point, and
 /// the game loop used to run its SBA pass straight over one.
 ///
-/// The damage is the cheapest way to show it: a 0/0 Unbreathing Horde with
-/// one +1/+1 counter, shielded by a Ghostly Possession, blocked by two
-/// creatures. Spending the counter on the first blocker's damage leaves the
-/// Horde a 0/0 while the second blocker's damage is still being asked
-/// about — and CR 704.5f then killed it, taking the Aura with it, so the
-/// question on the table offered two effects that no longer existed (issue
-/// #499, nightly fuzz, bg vs wb coverage, seed 20710225118).
+/// The damage is the cheapest way to show it: two 0/0 Unbreathing Hordes
+/// with one +1/+1 counter each, each shielded by a Ghostly Possession and
+/// each blocked by a creature. Spending one Horde's counter on its blocker's
+/// damage leaves it a 0/0 while the other Horde's damage is still being
+/// asked about — and CR 704.5f then killed it, taking the Aura with it, so
+/// the game moved under a question still on the table (issue #499, nightly
+/// fuzz, bg vs wb coverage, seed 20710225118).
+///
+/// The fuzzer's board was one Horde blocked by two creatures, the second
+/// blocker's damage asked about once the first's had taken the counter.
+/// That board no longer leaves a question open:
+/// `one_counter_answers_for_all_the_damage_a_horde_is_dealt_at_once`.
 #[test]
 fn no_state_based_action_runs_under_an_open_damage_choice() {
     let reg = registry();
     let mut state = game_at_step(Step::CombatDamage, P0);
+    let shielded_horde = |state: &mut GameState| {
+        let horde = named_permanent(state, &reg, "Unbreathing Horde", P0);
+        state.add_counters(horde, CounterType::PlusOnePlusOne, 1);
+        let shield = named_permanent(state, &reg, "Ghostly Possession", P0);
+        state.get_object_mut(shield).unwrap().attached_to = Some(horde);
+        horde
+    };
+    let hordes = [shielded_horde(&mut state), shielded_horde(&mut state)];
+    let first = ready_creature(&mut state, P1, 1, 1);
+    let second = ready_creature(&mut state, P1, 1, 1);
+    declare_combat(&mut state, &[(hordes[0], P1, &[first]), (hordes[1], P1, &[second])]);
+
+    mtg_engine::combat::deal_combat_damage(&mut state, &reg);
+    let (_, options, _) = effect_prompt(&state).expect("the damage one Horde would be dealt is a choice");
+    assert!(options.iter().any(|o| o.contains(": prevent all of it and remove a +1/+1 counter from it (1 on it)")),
+        "one blocker each, and the option claims no more than its own damage: {options:?}");
+
+    // Spend its last counter. That Horde is a 0/0 from here, and the damage
+    // the other would be dealt raises a prompt of its own.
+    let mut state = choose(&state, &reg, "remove a +1/+1 counter");
+    let spent: Vec<ObjectId> = hordes.into_iter()
+        .filter(|h| counters_of(&state, *h, CounterType::PlusOnePlusOne) == 0)
+        .collect();
+    assert_eq!(spent.len(), 1, "one answer spends one Horde's counter");
+    assert!(effect_prompt(&state).is_some(), "the other Horde's damage is asked about too");
+
+    // What the game loop does next, with that prompt still on the table.
+    let fired = mtg_engine::sba::check_state_based_actions(&mut state, &reg);
+    assert!(!fired, "no state-based action runs mid-resolution (CR 704.3)");
+    assert_eq!(state.get_object(spent[0]).unwrap().zone, Zone::Battlefield,
+        "the 0/0 Horde is not swept out from under the question");
+    let complaints: Vec<String> = mtg_engine::invariants::check_core(&state, &reg).into_iter()
+        .filter(|c| c.contains("damage-effect prompt"))
+        .collect();
+    assert!(complaints.is_empty(), "{complaints:?}");
+
+    // Answered, the game catches up: the damage is prevented and each 0/0
+    // dies the moment state-based actions are next allowed to look.
+    let mut state = choose(&state, &reg, "remove a +1/+1 counter");
+    assert!(effect_prompt(&state).is_none(), "the queue is settled");
+    assert!(mtg_engine::sba::check_state_based_actions(&mut state, &reg),
+        "with the question answered, CR 704.5f applies");
+    for horde in hordes {
+        assert_eq!(state.get_object(horde).unwrap().zone, Zone::Graveyard);
+    }
+}
+
+/// "If this creature would be dealt damage, prevent that damage and remove a
+/// +1/+1 counter from it" is one prevention of all the damage the Horde
+/// would be dealt at that time, and one counter for it (CR 615.13; its
+/// ruling of 2011-09-22: "Only one +1/+1 counter will be removed, no matter
+/// how much damage is prevented"). So where another effect makes it a
+/// question — a Ghostly Possession on the Horde — the question is asked
+/// once: choosing the Horde's own effect for the damage of one of two
+/// blockers answers for the other's too.
+///
+/// Each blocker's damage used to be its own question and its own counter:
+/// a Horde with one counter was asked a second time as a 0/0, and one with
+/// two lost both.
+#[test]
+fn one_counter_answers_for_all_the_damage_a_horde_is_dealt_at_once() {
+    let reg = registry();
+    let mut state = game_at_step(Step::CombatDamage, P0);
     let horde = named_permanent(&mut state, &reg, "Unbreathing Horde", P0);
-    state.add_counters(horde, CounterType::PlusOnePlusOne, 1);
+    state.add_counters(horde, CounterType::PlusOnePlusOne, 2);
     let shield = named_permanent(&mut state, &reg, "Ghostly Possession", P0);
     state.get_object_mut(shield).unwrap().attached_to = Some(horde);
     let first = ready_creature(&mut state, P1, 1, 1);
@@ -451,31 +519,15 @@ fn no_state_based_action_runs_under_an_open_damage_choice() {
     state.combat.as_mut().unwrap().damage_assignment_order.insert(horde, vec![first, second]);
 
     mtg_engine::combat::deal_combat_damage(&mut state, &reg);
-    assert!(effect_prompt(&state).is_some(), "the first blocker's damage is a choice");
+    let (_, options, _) = effect_prompt(&state).expect("the Possession and the counter are a choice");
+    assert!(options.iter().any(|o| o.contains("prevent all of it, and the other damage it would be dealt with it, and remove a +1/+1 counter from it (2 on it)")),
+        "the option says what it answers for: {options:?}");
 
-    // Spend the last counter. The Horde is a 0/0 from here, and the second
-    // blocker's damage raises a prompt of its own.
-    let mut state = choose(&state, &reg, "remove a +1/+1 counter");
-    assert_eq!(counters_of(&state, horde, CounterType::PlusOnePlusOne), 0);
-    assert!(effect_prompt(&state).is_some(), "the second blocker's damage is asked about too");
-
-    // What the game loop does next, with that prompt still on the table.
-    let fired = mtg_engine::sba::check_state_based_actions(&mut state, &reg);
-    assert!(!fired, "no state-based action runs mid-resolution (CR 704.3)");
-    assert_eq!(state.get_object(horde).unwrap().zone, Zone::Battlefield,
-        "the 0/0 Horde is not swept out from under the question");
-    let complaints: Vec<String> = mtg_engine::invariants::check_core(&state, &reg).into_iter()
-        .filter(|c| c.contains("damage-effect prompt"))
-        .collect();
-    assert!(complaints.is_empty(), "{complaints:?}");
-
-    // Answered, the game catches up: the damage is prevented and the 0/0
-    // dies the moment state-based actions are next allowed to look.
-    let mut state = choose(&state, &reg, "remove a +1/+1 counter");
-    assert!(effect_prompt(&state).is_none(), "the queue is settled");
-    assert!(mtg_engine::sba::check_state_based_actions(&mut state, &reg),
-        "with the question answered, CR 704.5f applies");
-    assert_eq!(state.get_object(horde).unwrap().zone, Zone::Graveyard);
+    let state = choose(&state, &reg, "remove a +1/+1 counter");
+    assert!(effect_prompt(&state).is_none(), "the second blocker's damage is not asked about");
+    assert!(state.pending_damage.is_empty(), "the queue is settled");
+    assert_eq!(counters_of(&state, horde, CounterType::PlusOnePlusOne), 1, "one counter for both");
+    assert_eq!(state.get_object(horde).unwrap().damage_marked, 0);
 }
 
 // ---------------------------------------------------------------------------

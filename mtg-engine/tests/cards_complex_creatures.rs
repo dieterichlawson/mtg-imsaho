@@ -3491,6 +3491,33 @@ fn prevents_combat_damage_removes_counter() {
     assert_eq!(counters, 2, "Should have lost one +1/+1 counter");
 }
 
+/// Two creatures that block the Horde deal their combat damage at once
+/// (CR 510.2), and its text applies to that damage once: all of it is
+/// prevented and one counter is removed (CR 615.5). Its ruling of
+/// 2011-09-22: "Only one +1/+1 counter will be removed, no matter how much
+/// damage is prevented." Each blocker's damage used to take a counter of
+/// its own, so a Horde with two counters blocked by two creatures died.
+#[test]
+fn damage_from_two_blockers_at_once_removes_one_counter() {
+    let reg = registry();
+    let mut state = game_at_step(Step::CombatDamage, P0);
+    let horde = named_permanent(&mut state, &reg, "Unbreathing Horde", P0);
+    state.add_counters(horde, CounterType::PlusOnePlusOne, 2);
+
+    let first = ready_creature(&mut state, P1, 2, 2);
+    let second = ready_creature(&mut state, P1, 2, 2);
+    attacks_blocked_by(&mut state, horde, P1, &[first, second]);
+
+    mtg_engine::combat::deal_combat_damage(&mut state, &reg);
+
+    assert_eq!(state.get_object(horde).unwrap().damage_marked, 0,
+        "the damage of both blockers is prevented");
+    let counters = state.get_object(horde).unwrap().counters
+        .get(&CounterType::PlusOnePlusOne).copied().unwrap_or(0);
+    assert_eq!(counters, 1, "one +1/+1 counter is removed for the two of them");
+    assert!(state.pending_damage.is_empty(), "nothing is left waiting to be dealt");
+}
+
 /// When Unbreathing Horde deals damage as attacker, the other creature still takes damage.
 #[test]
 fn still_deals_damage_to_others() {

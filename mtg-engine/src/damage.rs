@@ -670,7 +670,15 @@ fn effect_label(
         }
         DamageEffect::PreventAndRemoveCounter { by } => {
             let left = state.get_counter_count(*by, CounterType::PlusOnePlusOne);
-            format!("{}: prevent all of it and remove a +1/+1 counter from it ({left} on it)",
+            // One counter answers for everything the creature would be dealt
+            // at that time (`apply_effect`), and the option says so when the
+            // question is about one of several: what it is asked of is still
+            // in the queue, so more than one there is more than it.
+            let together = state.pending_damage.iter()
+                .filter(|queued| applicable_effects(state, queued, registry).contains(effect))
+                .count();
+            let rest = if together > 1 { ", and the other damage it would be dealt with it," } else { "" };
+            format!("{}: prevent all of it{rest} and remove a +1/+1 counter from it ({left} on it)",
                 state.obj_name(*by))
         }
         DamageEffect::Double { by } =>
@@ -726,6 +734,35 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
                     "{target}: {amount} damage from {source_name} prevented (no +1/+1 counter to remove)"));
             }
             state.pending_damage.remove(index);
+            // "Prevent that damage" is all the damage the creature would
+            // be dealt at that time, and the counter comes off once for
+            // it (CR 615.5: the rest of the effect happens once, after
+            // the prevention; 615.13 speaks of an effect "applied to one
+            // or more simultaneous damage events"). What waits in the
+            // queue together is dealt together (`queue_damage`), so the
+            // effect takes the rest of what is queued for the same
+            // creature with it. The Horde's own ruling (2011-09-22):
+            // "Only one +1/+1 counter will be removed, no matter how much
+            // damage is prevented"; and of the same words on the Phantom
+            // creatures (2022-12-08): "If this creature would be dealt
+            // damage from multiple sources at the same time (say, because
+            // it's blocked by multiple creatures), all of the damage is
+            // prevented and only one +1/+1 counter is removed." Each
+            // blocker's damage used to take a counter of its own.
+            //
+            // Only what lies after `index`: every event before it is
+            // settled, which one this effect applies to never is.
+            let mut k = index;
+            while k < state.pending_damage.len() {
+                if !applicable_effects(state, &state.pending_damage[k], registry).contains(effect) {
+                    k += 1;
+                    continue;
+                }
+                let also = state.pending_damage.remove(k);
+                let from = state.obj_name(also.source);
+                state.log(LogLevel::Event, format!(
+                    "{target}: {} damage from {from} prevented with it", also.amount));
+            }
         }
         DamageEffect::Double { by } => {
             let doubled = amount.saturating_mul(2);
