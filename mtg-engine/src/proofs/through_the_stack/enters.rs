@@ -17,7 +17,7 @@ const A_STOUT_FLIER: Plain = Plain { name: "Plain Stout Flier", toughness: Some(
 
 /// The first main phase of the player `by` names, priority theirs and
 /// the stack empty.
-fn in_the_main_phase_of(state: &mut GameState, by: u8) {
+pub(super) fn in_the_main_phase_of(state: &mut GameState, by: u8) {
     state.active_player = PlayerId(by);
     state.step = Step::PrecombatMain;
     state.priority_player = Some(PlayerId(by));
@@ -28,7 +28,7 @@ fn in_the_main_phase_of(state: &mut GameState, by: u8) {
 /// its owner's graveyard when it next checks the state of the game (CR
 /// 704.5g), and with that it has a creature having died this turn
 /// (700.4). The death is the engine's doing, not the row's.
-fn a_creature_dies(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
+pub(super) fn a_creature_dies(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
     let id = a_permanent(state, registry, Permanent::Creature, (whose, whose));
     state.get_object_mut(id).expect("just created").damage_marked = 2;
     assert!(!state.creature_died_this_turn);
@@ -49,8 +49,15 @@ fn holds_to_cast(state: &mut GameState, registry: &CardRegistry, card: CardId, n
 /// player passes: it resolves (CR 608.3), and the game comes to its next
 /// decision.
 fn is_cast_and_resolves(state: &mut GameState, registry: &CardRegistry, spell: ObjectId) {
+    is_cast_at_and_resolves(state, registry, spell, Vec::new());
+}
+
+/// `spell` is cast at `targets` by the player with priority and each
+/// player passes: it resolves (CR 608.3), and the game comes to its next
+/// decision, whatever has triggered meanwhile.
+pub(super) fn is_cast_at_and_resolves(state: &mut GameState, registry: &CardRegistry, spell: ObjectId, targets: Vec<Target>) {
     let caster = state.priority_player.expect("someone has priority");
-    casts(state, registry, spell, Vec::new());
+    casts(state, registry, spell, targets);
     play(state, registry, &Action::PassPriority);
     assert!(state.priority_player == Some(PlayerId(1 - caster.0)) && state.stack.len() == 1);
     play(state, registry, &Action::PassPriority);
@@ -59,23 +66,26 @@ fn is_cast_and_resolves(state: &mut GameState, registry: &CardRegistry, spell: O
 
 /// The engine asks the controller of `source` for the target of its
 /// trigger as the trigger is put on the stack (CR 603.3d), offering each
-/// of `options` and nothing else, the trigger not yet there; they answer
-/// `target`.
-fn its_trigger_is_aimed(state: &mut GameState, registry: &CardRegistry, source: ObjectId, options: &[ObjectId], target: ObjectId) {
+/// of `options` and of `players` and nothing else, the trigger not yet
+/// there; they answer `target`.
+pub(super) fn its_trigger_is_aimed(state: &mut GameState, registry: &CardRegistry, source: ObjectId, options: &[ObjectId], players: &[PlayerId], target: Target) {
     let controller = state.get_object(source).expect("still an object").controller;
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, source: asked_of, choice: ResolutionChoiceKind::ChooseTarget { options: offered, optional, effect, .. } }) => {
             assert!(*player == controller && *asked_of == source && !*optional);
             assert!(matches!(effect, PendingEffect::AttachTargetToPendingTrigger));
-            assert!(offered.len() == options.len());
+            assert!(offered.len() == options.len() + players.len() && offered.contains(&target));
             for option in options {
                 assert!(offered.contains(&Target::Object(*option)));
+            }
+            for player in players {
+                assert!(offered.contains(&Target::Player(*player)));
             }
         }
         _ => panic!("the engine asks for the target of the trigger"),
     }
     assert!(state.stack.is_empty());
-    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(target))) };
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(target)) };
     play(state, registry, &answer);
     std::mem::forget(answer);
     to_the_next_decision(state, registry);
@@ -84,14 +94,14 @@ fn its_trigger_is_aimed(state: &mut GameState, registry: &CardRegistry, source: 
 /// The trigger of `source` is on the stack and nothing else is, aimed at
 /// `target` if it has one; nothing is asked, and priority is the active
 /// player's (CR 603.3b, 117.3b).
-fn its_trigger_is_on_the_stack(state: &GameState, source: ObjectId, target: Option<ObjectId>) {
+pub(super) fn its_trigger_is_on_the_stack(state: &GameState, source: ObjectId, target: Option<Target>) {
     assert!(state.awaiting_action.is_none() && state.stack.len() == 1 && state.priority_player == Some(state.active_player));
     match &state.stack[0] {
         StackEntry::Trigger(trigger) => {
             assert!(trigger.source.id == source);
-            match target {
-                Some(target) => assert!(trigger.source.chosen_targets.len() == 1 && trigger.source.chosen_targets[0] == Target::Object(target)),
-                None => assert!(trigger.source.chosen_targets.is_empty()),
+            assert!(trigger.source.chosen_targets.len() == usize::from(target.is_some()));
+            if let Some(target) = target {
+                assert!(trigger.source.chosen_targets[0] == target);
             }
         }
         _ => panic!("a trigger is on the stack"),
@@ -103,7 +113,7 @@ fn its_trigger_is_on_the_stack(state: &GameState, source: ObjectId, target: Opti
 /// naming the one target and nothing else, and is answered `may.1`.
 /// After, the stack is empty, nothing is asked and priority is the
 /// active player's.
-fn its_trigger_resolves(state: &mut GameState, registry: &CardRegistry, source: ObjectId, may: Option<(ObjectId, bool)>) {
+pub(super) fn its_trigger_resolves(state: &mut GameState, registry: &CardRegistry, source: ObjectId, may: Option<(ObjectId, bool)>) {
     let (active, controller) = (state.active_player, state.get_object(source).expect("still an object").controller);
     play(state, registry, &Action::PassPriority);
     assert!(state.priority_player == Some(PlayerId(1 - active.0)) && state.stack.len() == 1);
@@ -228,9 +238,9 @@ fn aims((card, name, does, aim): (Box<dyn CardBehavior>, &'static str, Does, Aim
         expected.asked = true;
         assert!(the_same(&everything(&state, &registry), &expected));
         expected.asked = false;
-        its_trigger_is_aimed(&mut state, &registry, spell, &options[..n], target);
+        its_trigger_is_aimed(&mut state, &registry, spell, &options[..n], &[], Target::Object(target));
     }
-    its_trigger_is_on_the_stack(&state, spell, Some(target));
+    its_trigger_is_on_the_stack(&state, spell, Some(Target::Object(target)));
     expected.stack = 1;
     assert!(the_same(&everything(&state, &registry), &expected));
     expected.stack = 0;
@@ -269,7 +279,7 @@ fn aims((card, name, does, aim): (Box<dyn CardBehavior>, &'static str, Does, Aim
     std::mem::forget((registry, state));
 }
 
-const A_CREATURE: Plain = A_CREATURE_CARD;
+pub(super) const A_CREATURE: Plain = A_CREATURE_CARD;
 
 use crate::cards::isd::{
     armored_skaab::ArmoredSkaab, crossway_vampire::CrosswayVampire, diregraf_ghoul::DiregrafGhoul, festerhide_boar::FesterhideBoar,
@@ -310,8 +320,8 @@ fn crossway_vampire_and_a_block(the_one_aimed_at: bool) {
     let spell = holds_to_cast(&mut state, &registry, card, "Crossway Vampire", 0);
 
     is_cast_and_resolves(&mut state, &registry, spell);
-    its_trigger_is_aimed(&mut state, &registry, spell, &[attacker, aimed_at, free, spell], aimed_at);
-    its_trigger_is_on_the_stack(&state, spell, Some(aimed_at));
+    its_trigger_is_aimed(&mut state, &registry, spell, &[attacker, aimed_at, free, spell], &[], Target::Object(aimed_at));
+    its_trigger_is_on_the_stack(&state, spell, Some(Target::Object(aimed_at)));
     its_trigger_resolves(&mut state, &registry, spell, None);
     the_step_ends(&mut state, &registry, Step::BeginCombat);
     the_step_ends(&mut state, &registry, Step::DeclareAttackers);
@@ -363,11 +373,11 @@ through_the_stack! {
         Aim { by: 0, died: None, beside: &[(A_CREATURE, YOURS, NO_TARGET), (A_CREATURE, THEIRS, NO_TARGET)], itself: false, at: None, yes: true }));
 }
 
-const A_VAMPIRE: Plain = Plain { name: "Plain Vampire", subtypes: &["Vampire"], ..A_CREATURE_CARD };
-const A_WEREWOLF: Plain = Plain { name: "Plain Werewolf", subtypes: &["Werewolf"], ..A_CREATURE_CARD };
-const A_ZOMBIE: Plain = Plain { name: "Plain Zombie", subtypes: &["Zombie"], ..A_CREATURE_CARD };
-const A_HUMAN: Plain = Plain { name: "Plain Human", subtypes: &["Human"], ..A_CREATURE_CARD };
-const A_STOUT_CREATURE: Plain = Plain { name: "Plain Wall", toughness: Some(6), ..A_CREATURE_CARD };
+pub(super) const A_VAMPIRE: Plain = Plain { name: "Plain Vampire", subtypes: &["Vampire"], ..A_CREATURE_CARD };
+pub(super) const A_WEREWOLF: Plain = Plain { name: "Plain Werewolf", subtypes: &["Werewolf"], ..A_CREATURE_CARD };
+pub(super) const A_ZOMBIE: Plain = Plain { name: "Plain Zombie", subtypes: &["Zombie"], ..A_CREATURE_CARD };
+pub(super) const A_HUMAN: Plain = Plain { name: "Plain Human", subtypes: &["Human"], ..A_CREATURE_CARD };
+pub(super) const A_STOUT_CREATURE: Plain = Plain { name: "Plain Wall", toughness: Some(6), ..A_CREATURE_CARD };
 
 // Slayer of the Wicked: "When this creature enters, you may destroy
 // target Vampire, Werewolf, or Zombie."
@@ -557,7 +567,7 @@ through_the_stack! {
 
 /// A plain card put into the graveyard of the player `whose` names, the
 /// newest there.
-fn in_the_graveyard(state: &mut GameState, registry: &mut CardRegistry, card: Plain, whose: u8) -> ObjectId {
+pub(super) fn in_the_graveyard(state: &mut GameState, registry: &mut CardRegistry, card: Plain, whose: u8) -> ObjectId {
     let id = a_card_of(state, registry, card, whose, Zone::Graveyard);
     if whose == 0 {
         state.players[0].graveyard_order.push(id);
@@ -959,7 +969,7 @@ through_the_stack! {
 
 /// The five basic land cards of the pool, each the real card.
 #[derive(Clone, Copy, PartialEq)]
-enum Basic {
+pub(super) enum Basic {
     Plains,
     Island,
     Swamp,
@@ -968,7 +978,7 @@ enum Basic {
 }
 
 /// A basic land on the battlefield under the player `whose` names.
-fn a_basic_land(state: &mut GameState, registry: &mut CardRegistry, basic: Basic, whose: u8) -> ObjectId {
+pub(super) fn a_basic_land(state: &mut GameState, registry: &mut CardRegistry, basic: Basic, whose: u8) -> ObjectId {
     let (name, card): (&str, Box<dyn CardBehavior>) = match basic {
         Basic::Plains => ("Plains", Box::new(crate::cards::plains::Plains)),
         Basic::Island => ("Island", Box::new(crate::cards::island::Island)),
