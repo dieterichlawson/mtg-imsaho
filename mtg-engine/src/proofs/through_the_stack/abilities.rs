@@ -15,6 +15,7 @@ use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield
 use super::*;
 use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::avacynian_priest::AvacynianPriest;
+use crate::cards::isd::{gavony_township::GavonyTownship, nephalia_drownyard::NephaliaDrownyard, stensia_bloodhall::StensiaBloodhall};
 use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf, lantern_spirit::LanternSpirit};
 use crate::cards::isd::{manor_skeleton::ManorSkeleton, skeletal_grimace::SkeletalGrimace, ulvenwald_mystics::UlvenwaldMystics, victim_of_night::VictimOfNight};
 use crate::state::StackEntry;
@@ -1299,4 +1300,303 @@ through_the_stack! {
     avacynian_priest_does_not_tap_a_creature_for_no_mana: avacynian_priest((Priest::NotForNoMana, 0));
     avacynian_priest_tapped_does_not_tap_a_creature: avacynian_priest((Priest::NotWhenTapped, 0));
     avacynian_priest_does_not_tap_a_creature_the_turn_it_arrives: avacynian_priest((Priest::NotTheTurnItArrives, 0));
+}
+
+/// A land of the pool with an activated ability that is not a mana
+/// ability, the second ability the Oracle prints for it: its first is
+/// "{T}: Add {C}."
+#[derive(Clone, Copy, PartialEq)]
+enum Land {
+    /// "{3}{B}{R}, {T}: This land deals 2 damage to target player or
+    /// planeswalker."
+    StensiaBloodhall,
+    /// "{1}{U}{B}, {T}: Target player mills three cards."
+    NephaliaDrownyard,
+    /// "{2}{G}{W}, {T}: Put a +1/+1 counter on each creature you
+    /// control."
+    GavonyTownship,
+}
+
+impl Land {
+    fn name(self) -> &'static str {
+        match self {
+            Land::StensiaBloodhall => "Stensia Bloodhall",
+            Land::NephaliaDrownyard => "Nephalia Drownyard",
+            Land::GavonyTownship => "Gavony Township",
+        }
+    }
+}
+
+/// How a row of such a land goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    InItsControllersTurn,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The land is in its controller's hand: they play it, and activate
+    /// its ability the same turn.
+    TheTurnItIsPlayed,
+    /// One mana less than the cost in its controller's pool, the land
+    /// untapped: the mana the land itself could make is no part of it.
+    NotForOneManaLess,
+    NotForManaOfNoColour,
+    NotWhenTapped,
+}
+
+/// The land `card` of a row that goes as `how` says, the player `whose`
+/// names its controller: on the battlefield since before this turn, with
+/// what the Oracle prints for `which`, or in their hand.
+fn a_land_of(state: &mut GameState, registry: &CardRegistry, (which, card): (Land, CardId), how: Use, whose: u8) -> ObjectId {
+    if how == Use::TheTurnItIsPlayed {
+        state.create_card(card, PlayerId(whose), Zone::Hand, registry)
+    } else {
+        let land = on_the_battlefield(state, registry, card, whose);
+        has_what_is_printed(state, registry, land, oracle::printed(which.name()));
+        land
+    }
+}
+
+/// The controller of `land`, the player `whose` names, comes to have
+/// priority in a main phase and uses the land's ability at `target` as
+/// `how` says.
+///
+/// In their own turn or the other player's (CR 602.1a, 117.1b), or in
+/// the turn they played the land, which is no creature for rule 302.6 to
+/// hold: with the mana of the printed cost in their pool they are
+/// offered the ability and play it, and it is on the stack with the mana
+/// spent and the land tapped ([`is_tapped_for`]). The whole game as it
+/// is expected then is returned, for the row to say what the ability
+/// does.
+///
+/// Or it is not activated, and nothing is returned: for one mana less,
+/// for mana of no colour, or with the land tapped
+/// ([`is_not_activated`]).
+fn the_land_is_used(state: &mut GameState, registry: &CardRegistry, (which, land): (Land, ObjectId), target: Option<Target>, how: Use, whose: u8) -> Option<Everything> {
+    let you = PlayerId(whose);
+    let its_ability = (which.name(), 1);
+    match how {
+        Use::InItsControllersTurn | Use::InTheOtherPlayersTurn | Use::TheTurnItIsPlayed => {
+            let turn = if how == Use::InTheOtherPlayersTurn { 1 - whose } else { whose };
+            has_priority_in_a_main_phase_of(state, registry, you, turn);
+            let mut expected = everything(state, registry);
+            if how == Use::TheTurnItIsPlayed {
+                let printed = oracle::printed(which.name());
+                let it = Action::PlayLand { object_id: land };
+                play(state, registry, &it);
+                std::mem::forget(it);
+                is_there_as_printed(state, registry, land, printed, you);
+                *expected.of(land) = printed.on_the_battlefield(*expected.of(land), 0);
+                expected.players[usize::from(whose)].land_plays = 0;
+                assert!(the_same(&everything(state, registry), &expected));
+            }
+            is_tapped_for(state, registry, &mut expected, land, its_ability, target);
+            Some(expected)
+        }
+        Use::NotForOneManaLess | Use::NotForManaOfNoColour | Use::NotWhenTapped => {
+            has_priority_in_a_main_phase_of(state, registry, you, whose);
+            let why = match how {
+                Use::NotForOneManaLess => Refused::ForOneManaLess,
+                Use::NotForManaOfNoColour => Refused::ForManaOfNoColour,
+                _ => Refused::Tapped,
+            };
+            is_not_activated(state, registry, land, its_ability, target, why);
+            None
+        }
+    }
+}
+
+/// What a row of [`stensia_bloodhall`] aims the ability at.
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    TheOtherPlayer,
+    Yourself,
+    TheirPlaneswalker,
+}
+
+/// Stensia Bloodhall, "{3}{B}{R}, {T}: This land deals 2 damage to target
+/// player or planeswalker.", under the player `whose` names, a plain
+/// creature of each player's and a planeswalker of the other player's
+/// with three loyalty counters beside it.
+///
+/// Its controller uses the ability at a player or at the planeswalker
+/// ([`the_land_is_used`]); each player passes and it resolves: that
+/// player has lost 2 life (CR 120.3a), or two loyalty counters are gone
+/// from the planeswalker (120.3c), and nothing else of the game has
+/// changed.
+fn stensia_bloodhall((at, how, whose): (At, Use, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(StensiaBloodhall));
+    let land = a_land_of(&mut state, &registry, (Land::StensiaBloodhall, card), how, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let planeswalker = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (1 - whose, 1 - whose));
+    let target = match at {
+        At::TheOtherPlayer => Target::Player(PlayerId(1 - whose)),
+        At::Yourself => Target::Player(PlayerId(whose)),
+        At::TheirPlaneswalker => Target::Object(planeswalker),
+    };
+
+    if let Some(mut expected) = the_land_is_used(&mut state, &registry, (Land::StensiaBloodhall, land), Some(target), how, whose) {
+        the_top_resolves(&mut state, &registry, &mut expected);
+        match at {
+            At::TheOtherPlayer => {
+                expected.players[usize::from(1 - whose)].life -= 2;
+            }
+            At::Yourself => {
+                expected.players[usize::from(whose)].life -= 2;
+            }
+            At::TheirPlaneswalker => {
+                expected.of(planeswalker).counters -= 2;
+            }
+        }
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Stensia Bloodhall's ability is offered at each player and at a
+/// planeswalker, and at nothing else: not at a creature of either
+/// player's, and not at a land ([`is_aimed_only_at`]).
+fn the_bloodhall_is_aimed_only_at_a_player_or_planeswalker(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(StensiaBloodhall));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let land = on_the_battlefield(&mut state, &registry, card, whose);
+    let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let planeswalker = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (1 - whose, 1 - whose));
+    let own = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (whose, whose));
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+    let at = [Target::Player(you), Target::Player(other), Target::Object(planeswalker), Target::Object(own)];
+    let not = [Target::Object(yours), Target::Object(theirs), Target::Object(land)];
+    is_aimed_only_at(&mut state, &registry, land, ("Stensia Bloodhall", 1), &at, &not);
+    std::mem::forget((registry, state, at, not));
+}
+
+through_the_stack! {
+    stensia_bloodhall_deals_two_damage_to_the_other_player: stensia_bloodhall((At::TheOtherPlayer, Use::InItsControllersTurn, 0));
+    stensia_bloodhall_of_the_second_player_deals_two_damage_to_the_first: stensia_bloodhall((At::TheOtherPlayer, Use::InItsControllersTurn, 1));
+    stensia_bloodhall_deals_two_damage_to_its_controller: stensia_bloodhall((At::Yourself, Use::InItsControllersTurn, 0));
+    stensia_bloodhall_deals_two_damage_to_a_planeswalker: stensia_bloodhall((At::TheirPlaneswalker, Use::InItsControllersTurn, 0));
+    stensia_bloodhall_of_the_second_player_deals_two_damage_to_a_planeswalker: stensia_bloodhall((At::TheirPlaneswalker, Use::InItsControllersTurn, 1));
+    stensia_bloodhall_deals_two_damage_in_the_other_players_turn: stensia_bloodhall((At::TheOtherPlayer, Use::InTheOtherPlayersTurn, 0));
+    stensia_bloodhall_deals_two_damage_the_turn_it_is_played: stensia_bloodhall((At::TheOtherPlayer, Use::TheTurnItIsPlayed, 0));
+    stensia_bloodhall_deals_no_damage_for_one_mana_less: stensia_bloodhall((At::TheOtherPlayer, Use::NotForOneManaLess, 0));
+    stensia_bloodhall_deals_no_damage_for_mana_of_no_colour: stensia_bloodhall((At::TheOtherPlayer, Use::NotForManaOfNoColour, 0));
+    stensia_bloodhall_tapped_deals_no_damage: stensia_bloodhall((At::TheOtherPlayer, Use::NotWhenTapped, 0));
+    stensia_bloodhall_is_aimed_only_at_a_player_or_a_planeswalker: the_bloodhall_is_aimed_only_at_a_player_or_planeswalker(0);
+    stensia_bloodhall_of_the_second_player_is_aimed_only_at_a_player_or_a_planeswalker: the_bloodhall_is_aimed_only_at_a_player_or_planeswalker(1);
+}
+
+/// Nephalia Drownyard, "{1}{U}{B}, {T}: Target player mills three
+/// cards.", under the player `whose` names, a plain creature of each
+/// player's beside it; the player it is aimed at, its controller
+/// (`yourself`) or the other player, has a library of `cards` cards, and
+/// the player it is not aimed at a library of one.
+///
+/// Its controller uses the ability at that player
+/// ([`the_land_is_used`]); each player passes and it resolves: the top
+/// three cards of that library are in its owner's graveyard, top first
+/// (CR 701.17a), or both cards of a library of two, and a player whose
+/// library that empties has not lost for it (701.17b, 704.5b). Nothing
+/// else of the game has changed: the other library is as it was.
+fn nephalia_drownyard((yourself, cards, how, whose): (bool, usize, Use, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(NephaliaDrownyard));
+    let land = a_land_of(&mut state, &registry, (Land::NephaliaDrownyard, card), how, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let who = if yourself { whose } else { 1 - whose };
+    a_library(&mut state, &mut registry, who, cards);
+    a_library(&mut state, &mut registry, 1 - who, 1);
+
+    if let Some(mut expected) = the_land_is_used(&mut state, &registry, (Land::NephaliaDrownyard, land), Some(Target::Player(PlayerId(who))), how, whose) {
+        the_top_resolves(&mut state, &registry, &mut expected);
+        let milled = cards.min(3);
+        for _ in 0..milled {
+            expected.takes_the_top_card(who, Zone::Graveyard);
+        }
+        nothing_has_triggered(&state, &registry, &expected);
+        let player = &state.players[usize::from(who)];
+        assert!(player.library_order.len() == cards - milled && player.graveyard_order.len() == milled);
+        assert!(!player.has_drawn_from_empty && !player.lost);
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Nephalia Drownyard's ability is offered at each player and at nothing
+/// else: not at a creature, a planeswalker or a land
+/// ([`is_aimed_only_at`]).
+fn the_drownyard_is_aimed_only_at_a_player(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(NephaliaDrownyard));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let land = on_the_battlefield(&mut state, &registry, card, whose);
+    let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let planeswalker = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (1 - whose, 1 - whose));
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+    let at = [Target::Player(you), Target::Player(other)];
+    let not = [Target::Object(yours), Target::Object(theirs), Target::Object(planeswalker), Target::Object(land)];
+    is_aimed_only_at(&mut state, &registry, land, ("Nephalia Drownyard", 1), &at, &not);
+    std::mem::forget((registry, state, at, not));
+}
+
+through_the_stack! {
+    nephalia_drownyard_mills_three_cards_of_the_other_players: nephalia_drownyard((false, 4, Use::InItsControllersTurn, 0));
+    nephalia_drownyard_of_the_second_player_mills_three_cards_of_the_first_players: nephalia_drownyard((false, 4, Use::InItsControllersTurn, 1));
+    nephalia_drownyard_mills_three_cards_of_its_controllers: nephalia_drownyard((true, 4, Use::InItsControllersTurn, 0));
+    nephalia_drownyard_mills_a_library_of_three: nephalia_drownyard((false, 3, Use::InItsControllersTurn, 0));
+    nephalia_drownyard_mills_both_cards_of_a_library_of_two: nephalia_drownyard((false, 2, Use::InItsControllersTurn, 0));
+    nephalia_drownyard_mills_no_card_of_an_empty_library: nephalia_drownyard((false, 0, Use::InItsControllersTurn, 0));
+    nephalia_drownyard_mills_three_cards_in_the_other_players_turn: nephalia_drownyard((false, 4, Use::InTheOtherPlayersTurn, 0));
+    nephalia_drownyard_mills_three_cards_the_turn_it_is_played: nephalia_drownyard((false, 4, Use::TheTurnItIsPlayed, 0));
+    nephalia_drownyard_mills_no_card_for_one_mana_less: nephalia_drownyard((false, 4, Use::NotForOneManaLess, 0));
+    nephalia_drownyard_mills_no_card_for_mana_of_no_colour: nephalia_drownyard((false, 4, Use::NotForManaOfNoColour, 0));
+    nephalia_drownyard_tapped_mills_no_card: nephalia_drownyard((false, 4, Use::NotWhenTapped, 0));
+    nephalia_drownyard_is_aimed_only_at_a_player: the_drownyard_is_aimed_only_at_a_player(0);
+    nephalia_drownyard_of_the_second_player_is_aimed_only_at_a_player: the_drownyard_is_aimed_only_at_a_player(1);
+}
+
+/// Gavony Township, "{2}{G}{W}, {T}: Put a +1/+1 counter on each
+/// creature you control.", under the player `whose` names, a plain
+/// creature of the other player's beside it; and, if `creatures`, two
+/// creatures under its controller, a 7/7 of their own and a 2/2 the
+/// other player owns.
+///
+/// Its controller uses the ability ([`the_land_is_used`]); each player
+/// passes and it resolves: each creature they control, whoever owns it,
+/// has one +1/+1 counter and is that much larger (CR 122.1a), the other
+/// player's creature has none, and nothing else of the game has changed.
+/// With no creature of theirs it resolves and does nothing.
+fn gavony_township((how, creatures, whose): (Use, bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GavonyTownship));
+    let land = a_land_of(&mut state, &registry, (Land::GavonyTownship, card), how, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let mut yours = [None; 2];
+    if creatures {
+        yours[0] = Some(a_creature_of(&mut state, &mut registry, A_GIANT, whose));
+        yours[1] = Some(a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - whose, whose)));
+    }
+
+    if let Some(mut expected) = the_land_is_used(&mut state, &registry, (Land::GavonyTownship, land), None, how, whose) {
+        the_top_resolves(&mut state, &registry, &mut expected);
+        for id in yours.into_iter().flatten() {
+            let seen = expected.of(id);
+            seen.counters += 1;
+            seen.power_now = seen.power_now.map(|p| p + 1);
+            seen.toughness_now = seen.toughness_now.map(|t| t + 1);
+            assert!(state.get_object(id).expect("an object").counters.get(&crate::types::CounterType::PlusOnePlusOne) == Some(&1));
+        }
+        nothing_has_triggered(&state, &registry, &expected);
+        assert!(state.get_object(theirs).expect("an object").counters.is_empty());
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    gavony_township_puts_a_counter_on_each_creature_its_controller_controls: gavony_township((Use::InItsControllersTurn, true, 0));
+    gavony_township_of_the_second_player_puts_a_counter_on_each_creature_they_control: gavony_township((Use::InItsControllersTurn, true, 1));
+    gavony_township_puts_no_counter_with_no_creature: gavony_township((Use::InItsControllersTurn, false, 0));
+    gavony_township_puts_counters_in_the_other_players_turn: gavony_township((Use::InTheOtherPlayersTurn, true, 0));
+    gavony_township_puts_counters_the_turn_it_is_played: gavony_township((Use::TheTurnItIsPlayed, true, 0));
+    gavony_township_puts_no_counter_for_one_mana_less: gavony_township((Use::NotForOneManaLess, true, 0));
+    gavony_township_puts_no_counter_for_mana_of_no_colour: gavony_township((Use::NotForManaOfNoColour, true, 0));
+    gavony_township_tapped_puts_no_counter: gavony_township((Use::NotWhenTapped, true, 0));
 }
