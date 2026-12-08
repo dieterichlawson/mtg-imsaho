@@ -333,7 +333,7 @@ What the 66 were, and what was done:
 
 Each family of rows is run as tests before it is kept, and then with
 some of its expectations changed, to see the rows that should fail do
-and no others. Two families failed as written on the engine, and one
+and no others. Three families failed as written on the engine, and one
 rule the rows lean on is not the rule as it now stands:
 
 - A token that died left its id in its owner's graveyard order after
@@ -347,6 +347,16 @@ rule the rows lean on is not the rule as it now stands:
   (302.6, 602.5a): a Wolf untapped again and handed a Blazing Torch
   could have thrown it the turn it was made. Found by the rows of
   those two cards, fixed in d7fac085.
+- Unbreathing Horde ("If this creature would be dealt damage, prevent
+  that damage and remove a +1/+1 counter from it.") lost a counter for
+  each source that dealt it damage at the same time: one with two
+  counters, blocked by two creatures, was a 0/0 and died. Its ruling
+  of 2011-09-22 has one counter removed "no matter how much damage is
+  prevented" (CR 615.5, 615.13). Found by the row of the Horde in a
+  double block, fixed in 17beceee: the effect takes all the damage
+  queued for the creature with the event it is applied to. A test of
+  an older bug had been written on the two-counter behaviour and was
+  moved to a board that still asks what it asked.
 - Open: the engine asks the attacking player, as blockers are
   declared, for the order damage is assigned among two or more
   creatures blocking one attacker, and has each assigned lethal damage
