@@ -7,12 +7,14 @@
 //! stack or resolves one itself. `scripts/kani/claims.tsv` has each row
 //! against the lines it is of.
 
-use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker, the_ability_of, A_GIANT, A_WHELP};
-use super::enters::A_CREATURE;
+use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, combat_ends_with_no_attack};
+use super::combat::{is_asked_to_attack, is_declared_an_attacker, the_ability_of, A_GIANT, A_WHELP};
+use super::enters::{A_CREATURE, A_HUMAN};
 use super::rules::{is_blocking, the_damage_is_divided, the_step_ends};
 use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
 use crate::cards::doom_blade::DoomBlade;
+use crate::cards::isd::avacynian_priest::AvacynianPriest;
 use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf, lantern_spirit::LanternSpirit};
 use crate::cards::isd::{manor_skeleton::ManorSkeleton, skeletal_grimace::SkeletalGrimace, ulvenwald_mystics::UlvenwaldMystics, victim_of_night::VictimOfNight};
 use crate::state::StackEntry;
@@ -73,39 +75,97 @@ fn is_offered_for_its_cost(state: &mut GameState, registry: &CardRegistry, sourc
     the_ability_of(state, registry, source).expect("the engine offers the ability")
 }
 
-/// What the player who would activate an ability has too little of.
-#[derive(Clone, Copy, PartialEq)]
-enum Short {
-    /// One mana fewer than the cost in their pool.
-    OfOneMana,
-    /// As much mana as the cost, none of it of a colour the cost asks
-    /// for.
-    OfItsColour,
+/// The ability of `source` with the one target `target` that the engine
+/// offers the player it is asking, if it offers exactly one such.
+fn the_ability_aimed_at(state: &GameState, registry: &CardRegistry, source: ObjectId, target: &Target) -> Option<Action> {
+    let legal = crate::engine::legal_actions(state, registry);
+    let (mut found, mut offered) = (None, 0);
+    for action in &legal.actions {
+        if let Action::ActivateAbility { object_id, targets, .. } = action {
+            if *object_id == source && targets.len() == 1 && targets[0] == *target {
+                offered += 1;
+                found = Some(action.clone());
+            }
+        }
+    }
+    std::mem::forget(legal);
+    assert!(offered <= 1);
+    found
 }
 
-/// The player with priority is offered that ability for its printed cost
-/// ([`is_offered_for_its_cost`]) and, with their pool `short` of it, is
-/// not: the engine does not offer it, and answered with it all the same
-/// plays nothing (CR 602.2b, 601.2h). The whole game is as it was. The
-/// cost the engine has for the ability is then no less than the printed
-/// one, and no mana of another kind pays for the coloured mana in it.
-fn is_not_activated_short(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), short: Short) {
-    let you = state.priority_player.expect("someone has priority");
-    let ability = is_offered_for_its_cost(state, registry, source, (name, n));
-    let cost = oracle::ability_cost(name, n);
-    state.players[usize::from(you.0)].mana_pool.empty();
-    if short == Short::OfOneMana {
-        mana_for_one_less(state, you, cost);
-    } else {
-        assert!(cost.iter().any(|symbol| matches!(symbol, ManaSymbol::Colored(_))));
-        mana_of_no_colour(state, you, cost);
+/// The ability of `source` the engine offers at `target`, or, of an
+/// ability with no target, the one it offers with none.
+fn the_ability(state: &GameState, registry: &CardRegistry, source: ObjectId, target: Option<&Target>) -> Option<Action> {
+    match target {
+        Some(target) => the_ability_aimed_at(state, registry, source, target),
+        None => the_ability_of(state, registry, source),
     }
-    assert!(the_ability_of(state, registry, source).is_none());
+}
+
+/// How many abilities of `source` the engine offers the player it is
+/// asking: one for each target it may be activated at.
+fn abilities_offered(state: &GameState, registry: &CardRegistry, source: ObjectId) -> usize {
+    let legal = crate::engine::legal_actions(state, registry);
+    let offered = legal.actions.iter().filter(|action| matches!(action, Action::ActivateAbility { object_id, .. } if *object_id == source)).count();
+    std::mem::forget(legal);
+    offered
+}
+
+/// Why an ability may not be activated.
+#[derive(Clone, Copy, PartialEq)]
+enum Refused {
+    /// One mana fewer than the cost in the pool of the player who would
+    /// activate it.
+    ForOneManaLess,
+    /// As much mana as the cost, none of it of a colour the cost asks
+    /// for.
+    ForManaOfNoColour,
+    /// Its source is tapped, and its cost has {T} in it.
+    Tapped,
+    /// Its source is a creature that came under its controller's
+    /// control this turn, and its cost has {T} in it (CR 602.5a).
+    TheTurnItArrives,
+}
+
+/// The player with priority is offered the `n`th activated ability the
+/// Oracle prints for the card named `name`, an ability of `source`, at
+/// `target` if it has a target, for its printed cost
+/// ([`is_offered_for_its_cost`]); and for the reason `why` gives is not:
+/// the engine does not offer it, and answered with it all the same plays
+/// nothing (CR 602.2b, 601.2h). The whole game is as it was. Short of
+/// its mana, the cost the engine has for the ability is then no less
+/// than the printed one, and no mana of another kind pays for the
+/// coloured mana in it; and no mana of the source's own pays for an
+/// ability the source is tapped for.
+fn is_not_activated(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), target: Option<Target>, why: Refused) {
+    let you = state.priority_player.expect("someone has priority");
+    let cost = oracle::ability_cost(name, n);
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    mana_for_symbols(state, you, cost);
+    let ability = the_ability(state, registry, source, target.as_ref()).expect("the engine offers the ability");
+    match why {
+        Refused::ForOneManaLess => {
+            state.players[usize::from(you.0)].mana_pool.empty();
+            mana_for_one_less(state, you, cost);
+        }
+        Refused::ForManaOfNoColour => {
+            assert!(cost.iter().any(|symbol| matches!(symbol, ManaSymbol::Colored(_))));
+            state.players[usize::from(you.0)].mana_pool.empty();
+            mana_of_no_colour(state, you, cost);
+        }
+        Refused::Tapped => {
+            state.get_object_mut(source).expect("an object").tapped = true;
+        }
+        Refused::TheTurnItArrives => {
+            state.get_object_mut(source).expect("an object").summoning_sick = true;
+        }
+    }
+    assert!(abilities_offered(state, registry, source) == 0);
     let before = everything(state, registry);
     play(state, registry, &ability);
     assert!(state.stack.is_empty() && state.awaiting_action.is_none());
     assert!(the_same(&everything(state, registry), &before));
-    std::mem::forget(ability);
+    std::mem::forget((ability, target));
 }
 
 /// The player with priority plays `ability`, an ability of `source` the
@@ -248,7 +308,7 @@ enum Pump {
 ///
 /// It is not offered, and played all the same nothing changes, for one
 /// mana less than the printed cost, nor for as much mana with none of
-/// the colour the cost asks for ([`is_not_activated_short`]).
+/// the colour the cost asks for ([`is_not_activated`]).
 ///
 /// Activated in the second player's end step, the effect ends with that
 /// turn (514.2): in the upkeep of the next the creature is as printed
@@ -307,8 +367,8 @@ fn pumps_itself((wolf, how, whose): (Wolf, Pump, u8)) {
         }
         Pump::NotForOneManaLess | Pump::NotForManaOfNoColour => {
             has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
-            let short = if how == Pump::NotForOneManaLess { Short::OfOneMana } else { Short::OfItsColour };
-            is_not_activated_short(&mut state, &registry, id, (wolf.name, 0), short);
+            let why = if how == Pump::NotForOneManaLess { Refused::ForOneManaLess } else { Refused::ForManaOfNoColour };
+            is_not_activated(&mut state, &registry, id, (wolf.name, 0), None, why);
             the_wolf_is(&state, &registry, wolf, id, 0);
         }
         Pump::UntilEndOfTurn => {
@@ -649,7 +709,7 @@ enum Regenerate {
 /// resolved, the creature has a regeneration shield and nothing else of
 /// the game has changed (CR 701.19a). It is not offered for one mana
 /// less than the printed cost, nor for as much mana of no colour
-/// ([`is_not_activated_short`]).
+/// ([`is_not_activated`]).
 ///
 /// The other player casts a spell that destroys it: Victim of Night,
 /// "Destroy target non-Vampire, non-Werewolf, non-Zombie creature.", or,
@@ -688,8 +748,8 @@ fn regenerates((which, how, whose): (Regenerator, Regenerate, u8)) {
         }
         Regenerate::NotForOneManaLess | Regenerate::NotForManaOfNoColour => {
             has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
-            let short = if how == Regenerate::NotForOneManaLess { Short::OfOneMana } else { Short::OfItsColour };
-            is_not_activated_short(&mut state, &registry, it.creature, (it.name, 0), short);
+            let why = if how == Regenerate::NotForOneManaLess { Refused::ForOneManaLess } else { Refused::ForManaOfNoColour };
+            is_not_activated(&mut state, &registry, it.creature, (it.name, 0), None, why);
         }
         Regenerate::IsDestroyed | Regenerate::ThenIsDestroyed | Regenerate::TwiceThenIsDestroyed | Regenerate::InResponse => {
             let werewolf = which == Regenerator::UlvenwaldPrimordials;
@@ -992,8 +1052,8 @@ fn lantern_spirit((how, whose): (Lantern, u8)) {
         }
         Lantern::NotForNoMana | Lantern::NotForManaOfNoColour => {
             has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
-            let short = if how == Lantern::NotForNoMana { Short::OfOneMana } else { Short::OfItsColour };
-            is_not_activated_short(&mut state, &registry, spirit, ITS_ABILITY, short);
+            let why = if how == Lantern::NotForNoMana { Refused::ForOneManaLess } else { Refused::ForManaOfNoColour };
+            is_not_activated(&mut state, &registry, spirit, ITS_ABILITY, None, why);
         }
         Lantern::InResponseToVictimOfNight => {
             let a_victim = registry.register(Box::new(VictimOfNight));
@@ -1067,4 +1127,176 @@ through_the_stack! {
     lantern_spirit_returned_twice_returns_once: lantern_spirit((Lantern::Twice, 0));
     lantern_spirit_returned_once_it_has_blocked_is_dealt_no_damage: lantern_spirit((Lantern::HavingBlocked, 0));
     lantern_spirit_of_the_first_player_returned_once_it_has_blocked_is_dealt_no_damage: lantern_spirit((Lantern::HavingBlocked, 1));
+}
+
+/// The player with priority, their pool empty, is offered the `n`th
+/// activated ability the Oracle prints for the card named `name`, an
+/// ability of the untapped `source` with {T} in its cost, at `target`
+/// if it has a target, once the mana of its printed cost is in their
+/// pool; and plays it. It is on the stack with that target, that mana is
+/// spent and the source is tapped (CR 602.2b, 601.2h), and nothing else
+/// has changed ([`is_activated`]). `expected` is changed to that.
+fn is_tapped_for(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize), target: Option<Target>) {
+    let you = state.priority_player.expect("someone has priority");
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    assert!(!state.get_object(source).expect("an object").tapped);
+    mana_for_symbols(state, you, oracle::ability_cost(name, n));
+    let ability = the_ability(state, registry, source, target.as_ref()).expect("the engine offers the ability");
+    expected.of(source).tapped = true;
+    is_activated(state, registry, expected, source, &ability);
+    assert!(matches!(state.stack.last(), Some(StackEntry::Ability { targets, .. }) if targets.len() == usize::from(target.is_some()) && targets.first() == target.as_ref()));
+    std::mem::forget((ability, target));
+}
+
+/// Whether the engine offers the player it is asking an ability of
+/// `source` at `target`.
+fn is_offered_at(state: &GameState, registry: &CardRegistry, source: ObjectId, target: &Target) -> bool {
+    let offered = the_ability_aimed_at(state, registry, source, target);
+    let is = offered.is_some();
+    std::mem::forget(offered);
+    is
+}
+
+/// The player with priority, the mana of the printed cost of the `n`th
+/// activated ability of the card named `name` in their pool, is offered
+/// that ability of `source` at each of `at` and at nothing else, and so
+/// at none of `not`; and answered with it at one of those all the same,
+/// the engine plays nothing, and the whole game is as it was (CR 115.1,
+/// 602.2b, 601.2c).
+fn is_aimed_only_at(state: &mut GameState, registry: &CardRegistry, source: ObjectId, (name, n): (&str, usize), at: &[Target], not: &[Target]) {
+    let you = state.priority_player.expect("someone has priority");
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    mana_for_symbols(state, you, oracle::ability_cost(name, n));
+    assert!(abilities_offered(state, registry, source) == at.len());
+    for target in at {
+        assert!(is_offered_at(state, registry, source, target));
+    }
+    let mut forged = the_ability_aimed_at(state, registry, source, &at[0]).expect("offered");
+    let before = everything(state, registry);
+    for target in not {
+        assert!(!is_offered_at(state, registry, source, target));
+        if let Action::ActivateAbility { targets, .. } = &mut forged {
+            targets[0] = target.clone();
+        }
+        play(state, registry, &forged);
+        assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+        assert!(the_same(&everything(state, registry), &before));
+    }
+    std::mem::forget(forged);
+}
+
+/// How a row of [`avacynian_priest`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Priest {
+    TapsTheOtherPlayersCreature,
+    TapsItsControllersCreature,
+    /// The creature it is aimed at is tapped already.
+    TapsACreatureAlreadyTapped,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// What the engine offers the ability at.
+    NotAHuman,
+    /// In the other player's beginning of combat step, at the creature
+    /// they would attack with.
+    BeforeTheOtherPlayerAttacks,
+    NotForNoMana,
+    NotWhenTapped,
+    NotTheTurnItArrives,
+}
+
+/// Avacynian Priest, "{1}, {T}: Tap target non-Human creature.", on the
+/// battlefield under the player `whose` names since before this turn,
+/// with what the Oracle prints; a plain 2/2 of each player's and a plain
+/// Human of the other player's are beside it.
+///
+/// Its controller, with priority in either player's main phase and {1}
+/// in their pool, is offered the ability at a creature; played, it is on
+/// the stack with the mana spent and the Priest tapped
+/// ([`is_tapped_for`]); resolved, the creature is tapped (CR 701.26a),
+/// and nothing else of the game has changed. A creature tapped already
+/// is one it may be aimed at, and stays tapped.
+///
+/// It is offered at each creature that is not a Human, either player's,
+/// and at nothing else: not at a Human of either player's, not at the
+/// Priest, a Human itself, and at no player ([`is_aimed_only_at`]).
+///
+/// Activated in the other player's beginning of combat step at their
+/// creature, that creature is tapped when attackers are declared: the
+/// engine does not offer it as an attacker, and declared one all the
+/// same it does not attack (508.1a).
+///
+/// The ability is not offered, and played all the same nothing changes,
+/// with no mana, with the Priest tapped, or in the turn the Priest came
+/// under its controller's control (602.5a) ([`is_not_activated`]).
+fn avacynian_priest((how, whose): (Priest, u8)) {
+    const ITS_ABILITY: (&str, usize) = ("Avacynian Priest", 0);
+    let (mut registry, mut state, card) = board(Box::new(AvacynianPriest));
+    let you = PlayerId(whose);
+    let priest = on_the_battlefield(&mut state, &registry, card, whose);
+    let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let a_human = a_creature_of(&mut state, &mut registry, A_HUMAN, 1 - whose);
+    has_what_is_printed(&state, &registry, priest, oracle::printed("Avacynian Priest"));
+
+    match how {
+        Priest::TapsTheOtherPlayersCreature | Priest::TapsItsControllersCreature | Priest::TapsACreatureAlreadyTapped | Priest::InTheOtherPlayersTurn => {
+            let turn = if how == Priest::InTheOtherPlayersTurn { 1 - whose } else { whose };
+            let creature = if how == Priest::TapsItsControllersCreature { yours } else { theirs };
+            if how == Priest::TapsACreatureAlreadyTapped {
+                state.get_object_mut(theirs).expect("just created").tapped = true;
+            }
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            let mut expected = everything(&state, &registry);
+            is_tapped_for(&mut state, &registry, &mut expected, priest, ITS_ABILITY, Some(Target::Object(creature)));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            expected.of(creature).tapped = true;
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Priest::NotAHuman => {
+            let your_human = a_creature_of(&mut state, &mut registry, A_HUMAN, whose);
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let at = [Target::Object(yours), Target::Object(theirs)];
+            let not = [Target::Object(a_human), Target::Object(your_human), Target::Object(priest), Target::Player(you), Target::Player(PlayerId(1 - whose))];
+            is_aimed_only_at(&mut state, &registry, priest, ITS_ABILITY, &at, &not);
+            std::mem::forget((at, not));
+        }
+        Priest::BeforeTheOtherPlayerAttacks => {
+            at_the_beginning_of_combat_of(&mut state, 1 - whose);
+            comes_to_have_priority(&mut state, &registry, you);
+            let mut expected = everything(&state, &registry);
+            is_tapped_for(&mut state, &registry, &mut expected, priest, ITS_ABILITY, Some(Target::Object(theirs)));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            expected.of(theirs).tapped = true;
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(!is_asked_to_attack(&mut state, &registry, &mut expected, theirs, (false, false), true));
+            nothing_has_triggered(&state, &registry, &expected);
+            combat_ends_with_no_attack(&mut state, &registry, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Priest::NotForNoMana | Priest::NotWhenTapped | Priest::NotTheTurnItArrives => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let why = match how {
+                Priest::NotForNoMana => Refused::ForOneManaLess,
+                Priest::NotWhenTapped => Refused::Tapped,
+                _ => Refused::TheTurnItArrives,
+            };
+            is_not_activated(&mut state, &registry, priest, ITS_ABILITY, Some(Target::Object(theirs)), why);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    avacynian_priest_taps_the_other_players_creature: avacynian_priest((Priest::TapsTheOtherPlayersCreature, 0));
+    avacynian_priest_of_the_second_player_taps_the_first_players_creature: avacynian_priest((Priest::TapsTheOtherPlayersCreature, 1));
+    avacynian_priest_taps_its_controllers_creature: avacynian_priest((Priest::TapsItsControllersCreature, 0));
+    avacynian_priest_is_aimed_at_a_creature_tapped_already: avacynian_priest((Priest::TapsACreatureAlreadyTapped, 0));
+    avacynian_priest_taps_a_creature_in_the_other_players_turn: avacynian_priest((Priest::InTheOtherPlayersTurn, 0));
+    avacynian_priest_is_aimed_only_at_a_creature_that_is_no_human: avacynian_priest((Priest::NotAHuman, 0));
+    avacynian_priest_of_the_second_player_is_aimed_only_at_a_creature_that_is_no_human: avacynian_priest((Priest::NotAHuman, 1));
+    avacynian_priest_taps_a_creature_before_it_can_attack: avacynian_priest((Priest::BeforeTheOtherPlayerAttacks, 0));
+    avacynian_priest_of_the_second_player_taps_a_creature_before_it_can_attack: avacynian_priest((Priest::BeforeTheOtherPlayerAttacks, 1));
+    avacynian_priest_does_not_tap_a_creature_for_no_mana: avacynian_priest((Priest::NotForNoMana, 0));
+    avacynian_priest_tapped_does_not_tap_a_creature: avacynian_priest((Priest::NotWhenTapped, 0));
+    avacynian_priest_does_not_tap_a_creature_the_turn_it_arrives: avacynian_priest((Priest::NotTheTurnItArrives, 0));
 }

@@ -1104,7 +1104,7 @@ fn is_declared_to_block(state: &mut GameState, registry: &CardRegistry, expected
 /// `expected` is changed to the declare attackers step, with the
 /// creature tapped if it attacks (508.1f): whether it does is
 /// returned.
-fn is_asked_to_attack(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, creature: ObjectId, offered: (bool, bool), declares: bool) -> bool {
+pub(super) fn is_asked_to_attack(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, creature: ObjectId, offered: (bool, bool), declares: bool) -> bool {
     the_step_ends(state, registry, Step::DeclareAttackers);
     assert!(the_attack_offered(state, registry, creature) == offered);
     let named = [creature];
@@ -1124,7 +1124,7 @@ fn is_asked_to_attack(state: &mut GameState, registry: &CardRegistry, expected: 
 /// damage is dealt (CR 508.8): each player passes in the declare
 /// attackers step, and the end of combat step begins. `expected` is
 /// changed to that step.
-fn combat_ends_with_no_attack(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+pub(super) fn combat_ends_with_no_attack(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
     the_step_ends(state, registry, Step::EndCombat);
     to_the_next_decision(state, registry);
     expected.step = Step::EndCombat;
