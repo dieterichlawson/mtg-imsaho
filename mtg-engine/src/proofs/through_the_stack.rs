@@ -2931,6 +2931,18 @@ fn is_there_as_printed(state: &GameState, registry: &CardRegistry, spell: Object
     let o = state.get_object(spell).expect("still an object");
     assert!(o.zone == Zone::Battlefield && o.controller == caster && o.owner == caster);
     assert!(!o.tapped && o.damage_marked == 0);
+    has_what_is_printed(state, registry, spell, printed);
+    let sick = printed.types.contains(&CardType::Creature) && !printed.keywords.contains(&Keyword::Haste);
+    assert!(state.has_summoning_sickness(spell, registry) == sick);
+}
+
+/// The permanent `spell` has the characteristics `printed` says, as the
+/// engine's layers report them: its power and toughness, its loyalty in
+/// counters and no other counter, legendary and basic or not, each card
+/// type, its subtypes, and each of the engine's keywords, those and no
+/// others.
+fn has_what_is_printed(state: &GameState, registry: &CardRegistry, spell: ObjectId, printed: Printed) {
+    let o = state.get_object(spell).expect("still an object");
     assert!(state.effective_power(spell, registry) == printed.power);
     assert!(state.effective_toughness(spell, registry) == printed.toughness);
     assert!(o.counters.get(&crate::types::CounterType::Loyalty).copied() == printed.loyalty);
@@ -2948,8 +2960,6 @@ fn is_there_as_printed(state: &GameState, registry: &CardRegistry, spell: Object
     for k in Keyword::ALL {
         assert!(state.has_keyword(spell, k, registry) == printed.keywords.contains(&k));
     }
-    let sick = printed.types.contains(&CardType::Creature) && !printed.keywords.contains(&Keyword::Haste);
-    assert!(state.has_summoning_sickness(spell, registry) == sick);
     std::mem::forget(subtypes);
 }
 
@@ -3204,6 +3214,66 @@ fn equips((card, cost, gets, has, exactly, how): (Box<dyn CardBehavior>, &'stati
     assert!(state.stack.is_empty() && state.awaiting_action.is_none());
     assert!(everything(&state, &registry) == before);
     std::mem::forget((registry, state, action));
+}
+
+/// A double-faced card whose faces each transform it at an upkeep, by
+/// what was cast in the turn before: its front, "At the beginning of each
+/// upkeep, if no spells were cast last turn, transform this creature",
+/// and its back, "... if a player cast two or more spells last turn,
+/// transform this creature".
+///
+/// The card is on the battlefield under the player `whose` names, its
+/// back face up if `on_its_back`, at the second player's end step in a
+/// turn in which the first player has cast `spells.0` spells and the
+/// second `spells.1`. Each player passes: the turn ends, and the game
+/// comes through cleanup and untap to the first player's upkeep. Whether
+/// the ability triggers there is the text's condition (CR 603.4). If it
+/// does (`transforms`), it is on the stack, each player passes, and the
+/// permanent has transformed (701.28a): it has the characteristics
+/// `after` gives, which are its other face's as the Oracle prints them.
+/// If it does not, nothing is on the stack and it has those of the face
+/// it was on, which `after` then is. Either way it is the same permanent,
+/// untapped and undamaged where it was, and nothing else of the game has
+/// changed but the turn.
+fn transforms_at_an_upkeep((card, whose, on_its_back, spells, transforms, after): (Box<dyn CardBehavior>, u8, bool, (u32, u32), bool, Printed)) {
+    let (registry, mut state, _, card) = board(card);
+    let permanent = state.create_card(card, PlayerId(whose), Zone::Battlefield, &registry);
+    let o = state.get_object_mut(permanent).expect("just created");
+    o.summoning_sick = false;
+    o.is_transformed = on_its_back;
+    if spells.0 > 0 {
+        state.num_spells_cast_this_turn.insert(PlayerId(0), spells.0);
+    }
+    if spells.1 > 0 {
+        state.num_spells_cast_this_turn.insert(PlayerId(1), spells.1);
+    }
+    state.is_first_turn = false;
+    state.active_player = PlayerId(1);
+    state.step = Step::EndStep;
+    state.priority_player = Some(PlayerId(1));
+    let mut expected = everything(&state, &registry);
+
+    play(&mut state, &registry, &Action::PassPriority);
+    play(&mut state, &registry, &Action::PassPriority);
+    assert!(state.step == Step::Cleanup);
+    to_the_next_decision(&mut state, &registry);
+    assert!(state.step == Step::Upkeep && state.active_player == PlayerId(0) && state.priority_player == Some(PlayerId(0)));
+    assert!(state.stack.len() == usize::from(transforms));
+    if transforms {
+        all_pass(&mut state, &registry);
+        assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    }
+
+    has_what_is_printed(&state, &registry, permanent, after);
+    expected.turn += 1;
+    expected.active = PlayerId(0);
+    expected.step = Step::Upkeep;
+    expected.priority = Some(PlayerId(0));
+    let seen = expected.of(permanent);
+    seen.transformed = on_its_back != transforms;
+    (seen.power_now, seen.toughness_now) = (after.power, after.toughness);
+    assert!(everything(&state, &registry) == expected);
+    std::mem::forget((registry, state));
 }
 
 /// How a permanent's mana ability is tried.

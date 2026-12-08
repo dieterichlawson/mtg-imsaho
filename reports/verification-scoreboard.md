@@ -6,16 +6,16 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | Goal | Now | Done at |
 |---|---|---|
 | 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 219 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 1434 | all |
+| 1. those proofs: proved of written | 0 of 1506 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 595 of 998 (0 with every such proof proved) | 998, proved |
+| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 635 of 998 (0 with every such proof proved) | 998, proved |
 | B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
 | F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 25 in 4 files; 25 accounted for, 25 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 1482 written and not yet run) | 0 |
+| 6. proofs that do not finish | 12 (and 1554 written and not yet run) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack
@@ -76,7 +76,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | curse_of_the_nightly_hunt | 0 of 6 | 1 | 0 |
 | curse_of_the_pierced_heart | 0 of 6 | 5 | 0 |
 | darkthicket_wolf | 0 of 5 | 1 | 2 |
-| daybreak_ranger | 0 of 5 | 4 | 3 |
+| daybreak_ranger | 0 of 11 | 4 | 3 |
 | dead_weight | 0 of 6 | 1 | 1 |
 | dearly_departed | - | 3 | 1 |
 | delver_of_secrets | 0 of 5 | 5 | 0 |
@@ -113,7 +113,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | gallows_warden | 0 of 5 | 1 | 1 |
 | galvanic_juggernaut | 0 of 5 | 2 | 0 |
 | garruk_relentless | 0 of 5 | 8 | 2 |
-| gatstaf_shepherd | 0 of 5 | 2 | 0 |
+| gatstaf_shepherd | 0 of 11 | 2 | 0 |
 | gavony_township | 0 of 8 | 1 | 2 |
 | geist_honored_monk | - | 1 | 0 |
 | geist_of_saint_traft | 0 of 5 | 1 | 0 |
@@ -133,12 +133,12 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | graveyard_shovel | 0 of 5 | 5 | 1 |
 | grimgrin_corpse_born | - | 3 | 2 |
 | grimoire_of_the_dead | 0 of 5 | 3 | 6 |
-| grizzled_outcasts | 0 of 5 | 2 | 0 |
+| grizzled_outcasts | 0 of 11 | 2 | 0 |
 | grizzly_bears | 0 of 5 | 1 | 0 |
 | gruesome_deformity | 0 of 6 | 1 | 1 |
 | gutter_grime | 0 of 5 | 2 | 0 |
 | hamlet_captain | 0 of 5 | 4 | 18 |
-| hanweir_watchkeep | 0 of 5 | 4 | 0 |
+| hanweir_watchkeep | 0 of 11 | 4 | 0 |
 | harvest_pyre | - | 2 | 0 |
 | heartless_summoning | 0 of 5 | 5 | 1 |
 | heretics_punishment | 0 of 5 | 1 | 1 |
@@ -148,7 +148,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | hysterical_blindness | 0 of 5 | 1 | 1 |
 | infernal_plunge | 0 of 7 | 1 | 0 |
 | inquisitors_flail | 0 of 10 | 1 | 2 |
-| instigator_gang | 0 of 5 | 4 | 0 |
+| instigator_gang | 0 of 11 | 4 | 0 |
 | intangible_virtue | 0 of 5 | 1 | 1 |
 | into_the_maw_of_hell | 0 of 6 | 1 | 0 |
 | invisible_stalker | 0 of 5 | 2 | 1 |
@@ -159,7 +159,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | kessig_wolf | 0 of 5 | 1 | 2 |
 | kessig_wolf_run | 0 of 8 | 2 | 2 |
 | kindercatch | 0 of 5 | 1 | 0 |
-| kruin_outlaw | 0 of 5 | 4 | 0 |
+| kruin_outlaw | 0 of 11 | 4 | 0 |
 | laboratory_maniac | 0 of 5 | 3 | 0 |
 | lantern_spirit | 0 of 5 | 2 | 1 |
 | lava_axe | 0 of 11 | 2 | 1 |
@@ -176,7 +176,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | mask_of_avacyn | 0 of 10 | 1 | 2 |
 | mausoleum_guard | 0 of 5 | 1 | 0 |
 | maw_of_the_mire | 0 of 8 | 1 | 0 |
-| mayor_of_avabruck | 0 of 5 | 5 | 0 |
+| mayor_of_avabruck | 0 of 11 | 5 | 0 |
 | memorys_journey | - | 1 | 0 |
 | mentor_of_the_meek | - | 4 | 3 |
 | midnight_haunting | 0 of 5 | 1 | 0 |
@@ -216,7 +216,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | rangers_guile | 0 of 8 | 1 | 0 |
 | reaper_from_the_abyss | 0 of 5 | 2 | 1 |
 | rebuke | 0 of 7 | 1 | 1 |
-| reckless_waif | 0 of 5 | 2 | 0 |
+| reckless_waif | 0 of 11 | 2 | 0 |
 | riot_devils | 0 of 5 | 1 | 0 |
 | rolling_temblor | 0 of 10 | 1 | 0 |
 | rooftop_storm | 0 of 5 | 3 | 1 |
@@ -264,7 +264,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | think_twice | 0 of 10 | 6 | 0 |
 | thraben_purebloods | 0 of 5 | 1 | 0 |
 | thraben_sentry | 0 of 5 | 4 | 1 |
-| tormented_pariah | 0 of 5 | 2 | 0 |
+| tormented_pariah | 0 of 11 | 2 | 0 |
 | traitorous_blood | 0 of 8 | 1 | 0 |
 | travel_preparations | 0 of 12 | 3 | 0 |
 | travelers_amulet | 0 of 5 | 2 | 1 |
@@ -272,7 +272,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | trepanation_blade | 0 of 10 | 5 | 2 |
 | tribute_to_hunger | - | 2 | 0 |
 | typhoid_rats | 0 of 5 | 1 | 0 |
-| ulvenwald_mystics | 0 of 5 | 3 | 0 |
+| ulvenwald_mystics | 0 of 11 | 3 | 0 |
 | unbreathing_horde | - | 2 | 1 |
 | unburial_rites | 0 of 12 | 1 | 0 |
 | undead_alchemist | 0 of 5 | 2 | 0 |
@@ -283,8 +283,8 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | victim_of_night | 0 of 11 | 1 | 1 |
 | village_bell_ringer | - | 1 | 1 |
 | village_cannibals | 0 of 5 | 2 | 0 |
-| village_ironsmith | 0 of 5 | 2 | 0 |
-| villagers_of_estwald | 0 of 5 | 2 | 0 |
+| village_ironsmith | 0 of 11 | 2 | 0 |
+| villagers_of_estwald | 0 of 11 | 2 | 0 |
 | voiceless_spirit | 0 of 5 | 1 | 0 |
 | walking_corpse | 0 of 5 | 1 | 0 |
 | witchbane_orb | - | 1 | 1 |

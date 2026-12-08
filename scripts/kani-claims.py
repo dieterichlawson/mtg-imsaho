@@ -31,6 +31,10 @@ and cast at no other time than its own) and, with the keyword's rule,
 each of its keyword lines (it is on the battlefield with those keywords).
 Of a land: its type line (played, it is on the battlefield with those
 types, and it is played once a turn, in its owner's own main phase).
+Of a card whose faces transform it at an upkeep by the spells cast the
+turn before: each face's line that says so (it transforms then, and does
+not otherwise), and its back face's type line and keyword lines (once
+transformed it has those characteristics and no others).
 Of a permanent with one mana ability that taps for given mana: that line
 (tapped for it by the action the engine offers, and not when it may not
 be), or, of a basic land, whose text has it only as a reminder, its type
@@ -87,6 +91,12 @@ NOT_EQUIPPED = ('_is_not_equipped_to_the_other_players_creature', '_is_not_equip
 # And of a permanent with one mana ability: tapped for its mana, and not.
 TAPPED = ('_taps_for_its_mana', '_taps_for_its_mana_in_the_other_players_turn', '_does_not_tap_for_mana_when_tapped',
           '_does_not_tap_for_mana_the_turn_it_arrives')
+# And of a card whose faces transform it at an upkeep: to its back and
+# not, back to its front and not.
+TO_BACK = ('_transforms_at_an_upkeep_after_a_turn_with_no_spell', '_transforms_at_the_other_players_upkeep_too')
+STAYS_FRONT = ('_does_not_transform_after_a_turn_with_a_spell',)
+TO_FRONT = ('_transforms_back_after_a_turn_with_two_spells_by_one_player',)
+STAYS_BACK = ('_does_not_transform_back_after_a_turn_with_one_spell', '_does_not_transform_back_after_a_turn_with_a_spell_by_each_player')
 # And of a land: played as printed, and not played when it may not be.
 LAND = ('_played_by_the_first_player_is_there_as_printed', '_played_by_the_second_player_is_there_as_printed',
         '_is_not_played_a_second_time_in_a_turn', '_is_not_played_in_the_other_players_turn', '_is_not_played_in_its_owners_upkeep')
@@ -94,7 +104,8 @@ LAND = ('_played_by_the_first_player_is_there_as_printed', '_played_by_the_secon
 FLASHED_BACK = ('_is_not_flashed_back_for_one_mana_less',
                 '_is_flashed_back_in_the_other_players_turn', '_is_not_flashed_back_in_the_other_players_turn',
                 '_is_flashed_back_in_its_casters_upkeep', '_is_not_flashed_back_in_its_casters_upkeep')
-WRITTEN = ENTERS + TIMES + SHORT + FLASHED_BACK + LAND + ATTACHED + NOT_ENCHANTED + EQUIPPED + NOT_EQUIPPED + TAPPED
+WRITTEN = (ENTERS + TIMES + SHORT + FLASHED_BACK + LAND + ATTACHED + NOT_ENCHANTED + EQUIPPED + NOT_EQUIPPED + TAPPED
+           + TO_BACK + STAYS_FRONT + TO_FRONT + STAYS_BACK)
 # The rules the rows of proofs::through_the_stack::rules are of, each the
 # beginning of its rows' names: the keywords, and what is no keyword's.
 RULES = ('combat', 'turn', 'summoning_sickness', 'flying', 'reach', 'intimidate', 'first_strike', 'double_strike', 'deathtouch',
@@ -139,12 +150,19 @@ def printed(rows_module):
             aura = rows_module.aura_reads(face) if face is card and 'Aura' in (face.get('type_line') or '') else (None, None, [], [])
             equipment = rows_module.equipment_reads(face) if face is card and 'Equipment' in (face.get('type_line') or '') else None
             tap = rows_module.mana_reads(face) if face is card else None
+            wolf = rows_module.werewolf_reads(card)
             for kind, line in frame(face):
                 # A basic land's mana ability is its land type's (CR
                 # 305.6), and its text has it only as a reminder.
+                if wolf and face is not card and kind == 'type':
+                    kind = 'back type'
                 yield module, face['name'], line, 'type and mana' if kind == 'type' and tap and tap[0].startswith('(') else kind, []
             for n, line in enumerate(l.strip() for l in (face.get('oracle_text') or '').split('\n') if l.strip()):
-                if line in aura[3]:
+                if wolf and line == wolf[0 if face is card else 1]:
+                    yield module, face['name'], line, 'day' if face is card else 'night', []
+                elif wolf and face is not card and rows_module.own_keywords(line):
+                    yield module, face['name'], line, 'back keywords', rows_module.own_keywords(line)
+                elif line in aura[3]:
                     # A line of an Aura its rows read whole: what it
                     # enchants, or what it gives the creature.
                     yield module, face['name'], line, 'enchant' if n == 0 else 'aura', aura[2] if n else []
@@ -222,6 +240,16 @@ def render(of=None):
             written = rows_of(ENTERS + ATTACHED + TIMES + LAND + (TAPPED if kind == 'type and mana' else ())) if front else []
         elif kind == 'mana':
             written = rows_of(TAPPED)
+        elif kind == 'day':
+            written = rows_of(TO_BACK + STAYS_FRONT)
+        elif kind == 'night':
+            written = rows_of(TO_FRONT + STAYS_BACK)
+        elif kind == 'back type':
+            written = rows_of(TO_BACK + STAYS_BACK)
+        elif kind == 'back keywords':
+            written = rows_of(TO_BACK + STAYS_BACK)
+            if written:
+                written += [f'rule:{re.sub(r"(?<!^)(?=[A-Z])", "_", k).lower()}' for k in keywords]
         elif kind == 'enchant':
             written = rows_of(ATTACHED + NOT_ENCHANTED)
         elif kind == 'equip':

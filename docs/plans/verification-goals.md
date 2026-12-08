@@ -330,7 +330,7 @@ added 16 lines: 10 "Equip {N}" and the 6 lines of what the equipped
 creature gets or has that are read whole; and before the rows of
 tapping for mana, which added the 8 lines that are "{T}: Add" given
 mana and a card's only mana ability, the five basic lands' being their
-type lines'), on 219 cards: the cost and the type line of
+type lines'; 635 with the Werewolves' rows, below), on 219 cards: the cost and the type line of
 each of the 157 permanents that are cast and have rows (108 creatures;
 31 artifacts, enchantments and planeswalkers; 18 Auras) and of each of
 the 50 spells, the type line of each of 12 lands (played, and not played
@@ -344,6 +344,15 @@ other ability of a permanent is claimed, and no back face. Still with no
 row: 32 permanents (29 with something happening as they enter, 5 of them
 lands and one an Aura; 3 creatures of power */*) and 19 instants and
 sorceries.
+
+The twelve cards whose faces transform them at an upkeep by the spells
+cast the turn before (the Werewolves) have six rows each, written from
+the Oracle: on the battlefield at the end of a turn with so many spells
+cast in it, the turn ended through the engine's own steps, the card has
+transformed at the next upkeep or has not, and has the characteristics
+the Oracle prints for the face it is then on. They claim both faces'
+transform lines and the back face's type line and keyword lines: 40
+lines.
 
 **B. The rules the cards lean on, each proved once through the loop.**
 A creature's row says it has flying; what flying does is the engine's,

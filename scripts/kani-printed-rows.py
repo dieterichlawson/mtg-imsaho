@@ -46,6 +46,15 @@ offers, in its controller's main phase and in the other player's turn,
 it is tapped and the pool has that mana; and it is not tapped for mana
 once tapped, nor, a creature, in the turn it arrives (`taps_for`).
 
+And for each double-faced card whose front transforms it "At the
+beginning of each upkeep, if no spells were cast last turn" and whose
+back transforms it "if a player cast two or more spells last turn" (the
+Werewolves): on the battlefield at the end of a turn with so many spells
+cast in it, the turn ended through the engine's own steps, it has
+transformed at the next upkeep or has not, as its text says, and has the
+characteristics the Oracle prints for the face it is then on
+(`transforms_at_an_upkeep`).
+
 `short.rs` is, for each card with rows written by hand in
 `through_the_stack.rs` (the instants and sorceries), that card cast for
 one mana less than the Oracle's cost for it, and cast with flashback for
@@ -272,8 +281,26 @@ def aura_reads(card, creature='Enchanted creature'):
     return enchants, gets, has, whole
 
 
-def printed(card):
-    """`card`'s row data as Rust, or why it has no row."""
+DAY = r'At the beginning of each upkeep, if no spells were cast last turn, transform (this creature|[A-Z][^.]*)\.'
+NIGHT = r'At the beginning of each upkeep, if a player cast two or more spells last turn, transform (this creature|[A-Z][^.]*)\.'
+
+
+def werewolf_reads(card):
+    """The two lines of a card whose faces transform it at an upkeep by
+    the spells cast the turn before, its front's and its back's, or None."""
+    back = card.get('back_face')
+    if not back:
+        return None
+    day = [l.strip() for l in (card.get('oracle_text') or '').split('\n') if re.fullmatch(DAY, l.strip())]
+    night = [l.strip() for l in (back.get('oracle_text') or '').split('\n') if re.fullmatch(NIGHT, l.strip())]
+    return (day[0], night[0]) if len(day) == 1 and len(night) == 1 else None
+
+
+def printed(card, face=None):
+    """`card`'s row data as Rust, or why it has no row; with `face`, that
+    face's, whatever the card's text has happen as it enters."""
+    if face is not None:
+        return printed({**face, 'mana_cost': '{0}', 'type_line': face['type_line'], 'oracle_text': re.sub(r'\benters\b', 'ENTERS', face.get('oracle_text') or '')})
     front = (card.get('type_line') or '').split('//')[0]
     types, _, subtypes = front.partition('—')
     creature, land = 'Creature' in types.split(), 'Land' in types.split()
@@ -301,6 +328,15 @@ def printed(card):
         if not re.fullmatch(r'\d+', str(card.get('loyalty'))):
             return None, f'its loyalty is {card.get("loyalty")}'
         loyalty = f'Some({card["loyalty"]})'
+    keywords = own_keywords(text)
+    # A keyword the face gives every creature of a kind its controller
+    # has, itself being of that kind ("Werewolves you control have
+    # menace", on a Werewolf): it has it.
+    for line in text.split('\n'):
+        m = re.match(r'([A-Z][a-z]+) you control have ([a-z ]+)\.', line)
+        kind = m and {'Werewolves': 'Werewolf'}.get(m.group(1), m.group(1).rstrip('s'))
+        if m and kind in subtypes.split() and m.group(2) in KEYWORDS:
+            keywords.append(KEYWORDS[m.group(2)])
     unknown = set(types.split()) - set(TYPES) - {'Legendary', 'Basic'}
     if unknown:
         return None, f'its type line has {" ".join(sorted(unknown))}'
@@ -308,7 +344,7 @@ def printed(card):
         ', '.join(cost), 'true' if 'Basic' in types.split() else 'false', 'true' if 'Legendary' in types.split() else 'false',
         ', '.join(f'CardType::{t}' for t in TYPES if t in types.split()),
         ', '.join(json.dumps(s) for s in subtypes.split()), power, toughness, loyalty,
-        ', '.join(f'Keyword::{k}' for k in own_keywords(text)))), None
+        ', '.join(f'Keyword::{k}' for k in keywords))), None
 
 
 def render():
@@ -317,7 +353,7 @@ def render():
     # An Aura's rows cast a mana short and at another time are its own
     # row over again under the macros that make a cast one to be refused.
     short, at_time = [], {1: [], 2: []}
-    equips, unequipped, taps = [], [], []
+    equips, unequipped, taps, wolves = [], [], [], []
     for module, path, name, creature in pool():
         card = oracle.get(name)
         if card is None:
@@ -335,6 +371,18 @@ def render():
                 hows.append(('does_not_tap_for_mana_the_turn_it_arrives', 'NotTheTurnItArrives'))
             for row, how in hows:
                 taps.append(f'    {module}_{row}: taps_for((Box::new({path}), &[{made}], Tap::{how}));')
+        if werewolf_reads(card):
+            faces = [printed(card, {**card, 'back_face': None}), printed(card, card['back_face'])]
+            if faces[0][0] is None or faces[1][0] is None:
+                sys.exit(f'{module}: a face these rows cannot read: {faces[0][1] or faces[1][1]}')
+            front, back = faces[0][0], faces[1][0]
+            call = lambda whose, on_back, spells, turns, after: f'transforms_at_an_upkeep((Box::new({path}), {whose}, {on_back}, {spells}, {turns}, {after}))'
+            wolves.append(f'    {module}_transforms_at_an_upkeep_after_a_turn_with_no_spell: {call(0, "false", "(0, 0)", "true", back)};')
+            wolves.append(f'    {module}_transforms_at_the_other_players_upkeep_too: {call(1, "false", "(0, 0)", "true", back)};')
+            wolves.append(f'    {module}_does_not_transform_after_a_turn_with_a_spell: {call(0, "false", "(0, 1)", "false", front)};')
+            wolves.append(f'    {module}_transforms_back_after_a_turn_with_two_spells_by_one_player: {call(0, "true", "(0, 2)", "true", front)};')
+            wolves.append(f'    {module}_does_not_transform_back_after_a_turn_with_one_spell: {call(0, "true", "(1, 0)", "false", back)};')
+            wolves.append(f'    {module}_does_not_transform_back_after_a_turn_with_a_spell_by_each_player: {call(0, "true", "(1, 1)", "false", back)};')
         data, why = printed(card)
         if data is None:
             if why:
@@ -396,7 +444,9 @@ def render():
            'through_the_stack! {'] + equips + ['}', '',
            f'// {len(equips)} rows of equipping for {len(equips) // 5} Equipment. With none, their equip being no cost of mana: {", ".join(unequipped) or "none"}.',
            '', '// Each permanent with one mana ability that taps for given mana, tapped for it and not.',
-           'through_the_stack! {'] + taps + ['}', '', f'// {len(taps)} rows of tapping for mana.']
+           'through_the_stack! {'] + taps + ['}', '', f'// {len(taps)} rows of tapping for mana.',
+           '', '// Each card whose faces transform it at an upkeep by the spells cast the turn before.',
+           'through_the_stack! {'] + wolves + ['}', '', f'// {len(wolves)} rows of transforming at an upkeep, for {len(wolves) // 6} cards.']
     count = len(rows) + len(short) + len(at_time[1]) + len(at_time[2])
     out += [f'// {count} rows of being cast or played for {(count - auras * 6) // 5 + auras} cards, {lands} of them lands and {auras} Auras. Permanent cards with none, and why:']
     out += [f'// - {module}: {why}' for module, why in left]
