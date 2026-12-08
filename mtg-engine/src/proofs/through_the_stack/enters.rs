@@ -767,3 +767,407 @@ through_the_stack! {
     village_bell_ringer_is_cast_in_its_casters_upkeep: village_bell_ringer((Rings::InItsCastersUpkeep, 0));
     village_bell_ringer_is_not_cast_for_one_mana_less: village_bell_ringer((Rings::NotForOneManaLess, 0));
 }
+
+use crate::cards::isd::{
+    champion_of_the_parish::ChampionOfTheParish, clifftop_retreat::ClifftopRetreat, dearly_departed::DearlyDeparted,
+    grimgrin_corpse_born::GrimgrinCorpseBorn, hinterland_harbor::HinterlandHarbor, isolated_chapel::IsolatedChapel,
+    mentor_of_the_meek::MentorOfTheMeek, sulfur_falls::SulfurFalls, woodland_cemetery::WoodlandCemetery,
+};
+
+// Cards whose own entering has nothing happen that their text speaks of
+// (Champion of the Parish and Mentor of the Meek see another creature
+// enter; Dearly Departed does what it does from a graveyard), and
+// Grimgrin, which "enters tapped".
+through_the_stack! {
+    champion_of_the_parish_cast_by_the_first_player_enters_as_printed: enters((Box::new(ChampionOfTheParish), "Champion of the Parish", Arrives::Plainly, 0, false, 0));
+    champion_of_the_parish_cast_by_the_second_player_enters_as_printed: enters((Box::new(ChampionOfTheParish), "Champion of the Parish", Arrives::Plainly, 1, false, 0));
+    mentor_of_the_meek_cast_by_the_first_player_enters_as_printed: enters((Box::new(MentorOfTheMeek), "Mentor of the Meek", Arrives::Plainly, 0, false, 0));
+    mentor_of_the_meek_cast_by_the_second_player_enters_as_printed: enters((Box::new(MentorOfTheMeek), "Mentor of the Meek", Arrives::Plainly, 1, false, 0));
+    dearly_departed_cast_by_the_first_player_enters_as_printed: enters((Box::new(DearlyDeparted), "Dearly Departed", Arrives::Plainly, 0, false, 0));
+    dearly_departed_cast_by_the_second_player_enters_as_printed: enters((Box::new(DearlyDeparted), "Dearly Departed", Arrives::Plainly, 1, false, 0));
+    grimgrin_corpse_born_cast_by_the_first_player_enters_tapped: enters((Box::new(GrimgrinCorpseBorn), "Grimgrin, Corpse-Born", Arrives::Plainly, 0, true, 0));
+    grimgrin_corpse_born_cast_by_the_second_player_enters_tapped: enters((Box::new(GrimgrinCorpseBorn), "Grimgrin, Corpse-Born", Arrives::Plainly, 1, true, 0));
+}
+
+/// The plain creature card `arriving` cast from the hand of the player
+/// `caster` names in their main phase, for its cost, and resolved: what
+/// was seen of the game before, with the creature then on the
+/// battlefield as its card prints and its mana spent, and the game at
+/// its next decision.
+fn a_creature_arrives(state: &mut GameState, registry: &mut CardRegistry, arriving: Plain, caster: u8) -> (ObjectId, Everything) {
+    in_the_main_phase_of(state, caster);
+    let creature = a_card_of(state, registry, arriving, caster, Zone::Hand);
+    mana_for_symbols(state, PlayerId(caster), arriving.cost.expect("a creature card has a cost"));
+    let mut expected = everything(state, registry);
+    is_cast_and_resolves(state, registry, creature);
+    assert!(state.get_object(creature).expect("still an object").zone == Zone::Battlefield);
+    *expected.of(creature) = Seen { zone: Zone::Battlefield, sick: true, power_now: arriving.power, toughness_now: arriving.toughness, ..*expected.of(creature) };
+    expected.players[usize::from(caster)].mana = 0;
+    (creature, expected)
+}
+
+/// Champion of the Parish, "Whenever another Human you control enters,
+/// put a +1/+1 counter on this creature.", on the battlefield under the
+/// first player when a plain creature card is cast and resolves: a
+/// Human or not, cast by the first player (`yours`) or by the other in
+/// their own turn. For a Human of its controller's the ability triggers
+/// (CR 603.2) and is on the stack with no counter yet put; resolved,
+/// the Champion has one +1/+1 counter more and is 2/2. For a creature
+/// that is no Human, or the other player's Human, nothing triggers and
+/// it has none. Nothing else of the game has changed.
+fn champion_of_the_parish((arriving, yours, triggers): (Plain, bool, bool)) {
+    let (mut registry, mut state, card) = board(Box::new(ChampionOfTheParish));
+    let champion = state.create_card(card, PlayerId(0), Zone::Battlefield, &registry);
+    let (_, mut expected) = a_creature_arrives(&mut state, &mut registry, arriving, u8::from(!yours));
+
+    if triggers {
+        its_trigger_is_on_the_stack(&state, champion, None);
+        expected.stack = 1;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        its_trigger_resolves(&mut state, &registry, champion, None);
+        expected.stack = 0;
+        let seen = expected.of(champion);
+        *seen = Seen { counters: 1, power_now: Some(2), toughness_now: Some(2), ..*seen };
+    }
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(state.active_player));
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    champion_of_the_parish_gets_a_counter_when_a_human_of_its_controllers_enters: champion_of_the_parish((A_HUMAN, true, true));
+    champion_of_the_parish_gets_none_when_a_creature_that_is_no_human_enters: champion_of_the_parish((A_CREATURE, true, false));
+    champion_of_the_parish_gets_none_when_the_other_players_human_enters: champion_of_the_parish((A_HUMAN, false, false));
+}
+
+/// How a row of [`mentor_of_the_meek`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Meek {
+    PaysAndDraws,
+    DoesNotPay,
+    HasNothingToPayWith,
+    APowerOfFourDoesNotTrigger,
+    TheOtherPlayersCreatureDoesNotTrigger,
+}
+
+/// Mentor of the Meek, "Whenever another creature you control with
+/// power 2 or less enters, you may pay {1}. If you do, draw a card.", on
+/// the battlefield under the first player, who has a Forest and two
+/// cards in their library, when a plain creature card is cast and
+/// resolves: a 2/2 of theirs, a 4/2 of theirs, or a 2/2 cast by the
+/// other player in their own turn.
+///
+/// For the first the ability triggers and is on the stack; resolved,
+/// the engine asks its controller whether to pay {1}. A yes taps the
+/// Forest for it and they draw the top card of their library (CR
+/// 121.1); a no changes nothing. With no Forest and an empty pool they
+/// cannot pay: they are not asked, and nothing is drawn. For the 4/2
+/// and for the other player's creature nothing triggers. Nothing else
+/// of the game has changed.
+fn mentor_of_the_meek(how: Meek) {
+    let (mut registry, mut state, card) = board(Box::new(MentorOfTheMeek));
+    let mentor = state.create_card(card, PlayerId(0), Zone::Battlefield, &registry);
+    let forest = (how != Meek::HasNothingToPayWith).then(|| a_basic_land(&mut state, &mut registry, Basic::Forest, 0));
+    a_library(&mut state, &mut registry, 0, 2);
+    let arriving = if how == Meek::APowerOfFourDoesNotTrigger { Permanent::Monstrous.card() } else { A_CREATURE };
+    let caster = u8::from(how == Meek::TheOtherPlayersCreatureDoesNotTrigger);
+    let (_, mut expected) = a_creature_arrives(&mut state, &mut registry, arriving, caster);
+
+    if matches!(how, Meek::APowerOfFourDoesNotTrigger | Meek::TheOtherPlayersCreatureDoesNotTrigger) {
+        assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(PlayerId(caster)));
+        assert!(the_same(&everything(&state, &registry), &expected));
+        std::mem::forget((registry, state));
+        return;
+    }
+    its_trigger_is_on_the_stack(&state, mentor, None);
+    expected.stack = 1;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    expected.stack = 0;
+    play(&mut state, &registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(PlayerId(1)) && state.stack.len() == 1);
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    assert!(state.stack.is_empty());
+    if let Some(forest) = forest {
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::YesNo { .. } }) => {
+                assert!(*player == PlayerId(0) && *source == mentor);
+            }
+            _ => panic!("the engine asks whether to pay"),
+        }
+        expected.asked = true;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        expected.asked = false;
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::YesNoDecision(how == Meek::PaysAndDraws) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        to_the_next_decision(&mut state, &registry);
+        if how == Meek::PaysAndDraws {
+            expected.of(forest).tapped = true;
+            expected.takes_the_top_card(0, Zone::Hand);
+        }
+    }
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(PlayerId(0)));
+    assert!(the_same(&everything(&state, &registry), &expected));
+    assert!(!state.players[0].lost && state.players[0].mana_pool.total() == 0);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mentor_of_the_meek_pays_one_and_draws_when_a_small_creature_of_its_controllers_enters: mentor_of_the_meek(Meek::PaysAndDraws);
+    mentor_of_the_meek_may_not_pay_and_draws_nothing: mentor_of_the_meek(Meek::DoesNotPay);
+    mentor_of_the_meek_with_nothing_to_pay_with_is_not_asked_and_draws_nothing: mentor_of_the_meek(Meek::HasNothingToPayWith);
+    mentor_of_the_meek_does_not_trigger_for_a_creature_of_power_four: mentor_of_the_meek(Meek::APowerOfFourDoesNotTrigger);
+    mentor_of_the_meek_does_not_trigger_for_the_other_players_creature: mentor_of_the_meek(Meek::TheOtherPlayersCreatureDoesNotTrigger);
+}
+
+/// Dearly Departed, "As long as this creature is in your graveyard, each
+/// Human creature you control enters with an additional +1/+1 counter
+/// on it.", a card of the first player's in their graveyard (or on the
+/// battlefield under them, if not `in_the_graveyard`), when a plain
+/// creature card is cast and resolves: a Human or not, cast by the
+/// first player (`yours`) or by the other in their own turn. A Human of
+/// its owner's enters with one +1/+1 counter, a 3/3 (CR 614.1c,
+/// 614.12); with Dearly Departed on the battlefield, or for a creature
+/// that is no Human, or for the other player's Human, it enters with
+/// none. Nothing triggers, and nothing else of the game has changed.
+fn dearly_departed((arriving, yours, in_the_graveyard, counter): (Plain, bool, bool, bool)) {
+    let (mut registry, mut state, card) = board(Box::new(DearlyDeparted));
+    let departed = state.create_card(card, PlayerId(0), if in_the_graveyard { Zone::Graveyard } else { Zone::Battlefield }, &registry);
+    if in_the_graveyard {
+        state.players[0].graveyard_order.push(departed);
+    }
+    let (creature, mut expected) = a_creature_arrives(&mut state, &mut registry, arriving, u8::from(!yours));
+
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(state.active_player));
+    let o = state.get_object(creature).expect("still an object");
+    assert!(o.counters.get(&crate::types::CounterType::PlusOnePlusOne).copied().unwrap_or(0) == u32::from(counter));
+    if counter {
+        let seen = expected.of(creature);
+        *seen = Seen { counters: 1, power_now: seen.power_now.map(|p| p + 1), toughness_now: seen.toughness_now.map(|t| t + 1), ..*seen };
+    }
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    dearly_departed_in_its_owners_graveyard_has_their_human_enter_with_a_counter: dearly_departed((A_HUMAN, true, true, true));
+    dearly_departed_in_its_owners_graveyard_gives_a_creature_that_is_no_human_none: dearly_departed((A_CREATURE, true, true, false));
+    dearly_departed_in_its_owners_graveyard_gives_the_other_players_human_none: dearly_departed((A_HUMAN, false, true, false));
+    dearly_departed_on_the_battlefield_gives_a_human_none: dearly_departed((A_HUMAN, true, false, false));
+}
+
+/// The five basic land cards of the pool, each the real card.
+#[derive(Clone, Copy, PartialEq)]
+enum Basic {
+    Plains,
+    Island,
+    Swamp,
+    Mountain,
+    Forest,
+}
+
+/// A basic land on the battlefield under the player `whose` names.
+fn a_basic_land(state: &mut GameState, registry: &mut CardRegistry, basic: Basic, whose: u8) -> ObjectId {
+    let (name, card): (&str, Box<dyn CardBehavior>) = match basic {
+        Basic::Plains => ("Plains", Box::new(crate::cards::plains::Plains)),
+        Basic::Island => ("Island", Box::new(crate::cards::island::Island)),
+        Basic::Swamp => ("Swamp", Box::new(crate::cards::swamp::Swamp)),
+        Basic::Mountain => ("Mountain", Box::new(crate::cards::mountain::Mountain)),
+        Basic::Forest => ("Forest", Box::new(crate::cards::forest::Forest)),
+    };
+    let id = match registry.get_id_by_name(name) {
+        Some(id) => id,
+        None => registry.register(card),
+    };
+    state.create_card(id, PlayerId(whose), Zone::Battlefield, registry)
+}
+
+/// The land on the battlefield when a land of [`enters_tapped_unless`]
+/// is played.
+#[derive(Clone, Copy, PartialEq)]
+enum LandBeside {
+    None,
+    Yours(Basic),
+    Theirs(Basic),
+}
+
+/// A land with "This land enters tapped unless you control a <basic
+/// land type> or a <basic land type>.", played by the player `by` names
+/// from their hand in their main phase, with `beside` on the
+/// battlefield. It is on the battlefield under them with what its type
+/// line prints, their land play for the turn spent; it did not go on
+/// the stack. It has entered untapped where they control a land of one
+/// of the two types, and tapped where they control no land, a land of
+/// neither type, or only the other player controls one of them (CR
+/// 614.1c). Nothing else of the game has changed.
+fn enters_tapped_unless((card, name, beside, by, tapped): (Box<dyn CardBehavior>, &'static str, LandBeside, u8, bool)) {
+    let (mut registry, mut state, card) = board(card);
+    let printed = oracle::printed(name);
+    match beside {
+        LandBeside::None => {}
+        LandBeside::Yours(basic) => {
+            a_basic_land(&mut state, &mut registry, basic, by);
+        }
+        LandBeside::Theirs(basic) => {
+            a_basic_land(&mut state, &mut registry, basic, 1 - by);
+        }
+    }
+    in_the_main_phase_of(&mut state, by);
+    let land = state.create_card(card, PlayerId(by), Zone::Hand, &registry);
+    assert!(state.players[usize::from(by)].land_plays_remaining == 1);
+    let mut expected = everything(&state, &registry);
+
+    let action = Action::PlayLand { object_id: land };
+    play(&mut state, &registry, &action);
+
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(PlayerId(by)));
+    has_what_is_printed(&state, &registry, land, printed);
+    let o = state.get_object(land).expect("still an object");
+    assert!(o.zone == Zone::Battlefield && o.controller == PlayerId(by) && o.owner == PlayerId(by) && o.tapped == tapped);
+    *expected.of(land) = Seen { tapped, ..printed.on_the_battlefield(*expected.of(land), 0) };
+    expected.players[usize::from(by)].land_plays = 0;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state, action));
+}
+
+/// Which of the two is tapped for, in a row of [`taps_for_either`].
+#[derive(Clone, Copy, PartialEq)]
+enum Either {
+    TheFirst,
+    TheSecond,
+    TheFirstInTheOtherPlayersTurn,
+    NeitherWhenTapped,
+}
+
+/// A land with "{T}: Add <one mana> or <another>." on the battlefield
+/// under the first player, who has priority and holds an instant card
+/// they could cast with a mana ([`taps_for`] says why). The engine
+/// offers them exactly two mana abilities of it. The first, played,
+/// taps the land and adds one mana of the first type the Oracle prints
+/// and no other mana (CR 106.4, 605.3); the second, one of the second
+/// type; in the other player's turn as in their own. Neither went on
+/// the stack, priority is still theirs, and nothing else of the game
+/// has changed. Once the land is tapped neither is played, the other of
+/// the two after one of them among that (602.5b).
+fn taps_for_either((card, mana, how): (Box<dyn CardBehavior>, [ManaType; 2], Either)) {
+    let (mut registry, mut state, card) = board(card);
+    let you = PlayerId(0);
+    let source = state.create_card(card, you, Zone::Battlefield, &registry);
+    a_card_of(&mut state, &mut registry, AN_INSTANT_CARD, 0, Zone::Hand);
+    state.active_player = if how == Either::TheFirstInTheOtherPlayersTurn { PlayerId(1) } else { you };
+    state.step = Step::PrecombatMain;
+    state.priority_player = Some(you);
+    let legal = crate::engine::legal_actions(&state, &registry);
+    let (mut taps, mut offered) = ([None, None], 0);
+    for action in &legal.actions {
+        if matches!(action, Action::ActivateManaAbility { object_id, .. } if *object_id == source) {
+            assert!(offered < 2);
+            taps[offered] = Some(action.clone());
+            offered += 1;
+        }
+    }
+    std::mem::forget(legal);
+    assert!(offered == 2);
+    let [first, second] = taps.map(|tap| tap.expect("offered"));
+
+    if how == Either::NeitherWhenTapped {
+        state.get_object_mut(source).expect("just created").tapped = true;
+        let before = everything(&state, &registry);
+        play(&mut state, &registry, &first);
+        play(&mut state, &registry, &second);
+        assert!(state.players[0].mana_pool.total() == 0);
+        assert!(the_same(&everything(&state, &registry), &before));
+    } else {
+        let which = usize::from(how == Either::TheSecond);
+        let (tap, other) = if which == 0 { (&first, &second) } else { (&second, &first) };
+        let mut expected = everything(&state, &registry);
+        play(&mut state, &registry, tap);
+        let pool = &state.players[0].mana_pool;
+        for kind in [ManaType::White, ManaType::Blue, ManaType::Black, ManaType::Red, ManaType::Green, ManaType::Colorless] {
+            assert!(pool.get(kind) == u32::from(kind == mana[which]));
+        }
+        assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.priority_player == Some(you));
+        expected.of(source).tapped = true;
+        expected.players[0].mana = 1;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        play(&mut state, &registry, other);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    std::mem::forget((registry, state, first, second));
+}
+
+// Clifftop Retreat: "This land enters tapped unless you control a Mountain or a Plains." and
+// "{T}: Add {R} or {W}."
+through_the_stack! {
+    clifftop_retreat_played_by_the_first_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(ClifftopRetreat), "Clifftop Retreat", LandBeside::None, 0, true));
+    clifftop_retreat_played_by_the_second_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(ClifftopRetreat), "Clifftop Retreat", LandBeside::None, 1, true));
+    clifftop_retreat_with_a_mountain_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(ClifftopRetreat), "Clifftop Retreat", LandBeside::Yours(Basic::Mountain), 0, false));
+    clifftop_retreat_with_a_plains_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(ClifftopRetreat), "Clifftop Retreat", LandBeside::Yours(Basic::Plains), 1, false));
+    clifftop_retreat_with_only_the_other_players_mountain_enters_tapped: enters_tapped_unless((Box::new(ClifftopRetreat), "Clifftop Retreat", LandBeside::Theirs(Basic::Mountain), 0, true));
+    clifftop_retreat_with_a_forest_of_its_controllers_enters_tapped: enters_tapped_unless((Box::new(ClifftopRetreat), "Clifftop Retreat", LandBeside::Yours(Basic::Forest), 0, true));
+    clifftop_retreat_taps_for_red: taps_for_either((Box::new(ClifftopRetreat), [ManaType::Red, ManaType::White], Either::TheFirst));
+    clifftop_retreat_taps_for_white: taps_for_either((Box::new(ClifftopRetreat), [ManaType::Red, ManaType::White], Either::TheSecond));
+    clifftop_retreat_taps_for_either_in_the_other_players_turn: taps_for_either((Box::new(ClifftopRetreat), [ManaType::Red, ManaType::White], Either::TheFirstInTheOtherPlayersTurn));
+    clifftop_retreat_taps_for_neither_when_tapped: taps_for_either((Box::new(ClifftopRetreat), [ManaType::Red, ManaType::White], Either::NeitherWhenTapped));
+}
+
+// Hinterland Harbor: "This land enters tapped unless you control a Forest or an Island." and
+// "{T}: Add {G} or {U}."
+through_the_stack! {
+    hinterland_harbor_played_by_the_first_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(HinterlandHarbor), "Hinterland Harbor", LandBeside::None, 0, true));
+    hinterland_harbor_played_by_the_second_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(HinterlandHarbor), "Hinterland Harbor", LandBeside::None, 1, true));
+    hinterland_harbor_with_a_forest_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(HinterlandHarbor), "Hinterland Harbor", LandBeside::Yours(Basic::Forest), 0, false));
+    hinterland_harbor_with_an_island_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(HinterlandHarbor), "Hinterland Harbor", LandBeside::Yours(Basic::Island), 1, false));
+    hinterland_harbor_with_only_the_other_players_forest_enters_tapped: enters_tapped_unless((Box::new(HinterlandHarbor), "Hinterland Harbor", LandBeside::Theirs(Basic::Forest), 0, true));
+    hinterland_harbor_with_a_swamp_of_its_controllers_enters_tapped: enters_tapped_unless((Box::new(HinterlandHarbor), "Hinterland Harbor", LandBeside::Yours(Basic::Swamp), 0, true));
+    hinterland_harbor_taps_for_green: taps_for_either((Box::new(HinterlandHarbor), [ManaType::Green, ManaType::Blue], Either::TheFirst));
+    hinterland_harbor_taps_for_blue: taps_for_either((Box::new(HinterlandHarbor), [ManaType::Green, ManaType::Blue], Either::TheSecond));
+    hinterland_harbor_taps_for_either_in_the_other_players_turn: taps_for_either((Box::new(HinterlandHarbor), [ManaType::Green, ManaType::Blue], Either::TheFirstInTheOtherPlayersTurn));
+    hinterland_harbor_taps_for_neither_when_tapped: taps_for_either((Box::new(HinterlandHarbor), [ManaType::Green, ManaType::Blue], Either::NeitherWhenTapped));
+}
+
+// Isolated Chapel: "This land enters tapped unless you control a Plains or a Swamp." and
+// "{T}: Add {W} or {B}."
+through_the_stack! {
+    isolated_chapel_played_by_the_first_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(IsolatedChapel), "Isolated Chapel", LandBeside::None, 0, true));
+    isolated_chapel_played_by_the_second_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(IsolatedChapel), "Isolated Chapel", LandBeside::None, 1, true));
+    isolated_chapel_with_a_plains_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(IsolatedChapel), "Isolated Chapel", LandBeside::Yours(Basic::Plains), 0, false));
+    isolated_chapel_with_a_swamp_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(IsolatedChapel), "Isolated Chapel", LandBeside::Yours(Basic::Swamp), 1, false));
+    isolated_chapel_with_only_the_other_players_plains_enters_tapped: enters_tapped_unless((Box::new(IsolatedChapel), "Isolated Chapel", LandBeside::Theirs(Basic::Plains), 0, true));
+    isolated_chapel_with_a_mountain_of_its_controllers_enters_tapped: enters_tapped_unless((Box::new(IsolatedChapel), "Isolated Chapel", LandBeside::Yours(Basic::Mountain), 0, true));
+    isolated_chapel_taps_for_white: taps_for_either((Box::new(IsolatedChapel), [ManaType::White, ManaType::Black], Either::TheFirst));
+    isolated_chapel_taps_for_black: taps_for_either((Box::new(IsolatedChapel), [ManaType::White, ManaType::Black], Either::TheSecond));
+    isolated_chapel_taps_for_either_in_the_other_players_turn: taps_for_either((Box::new(IsolatedChapel), [ManaType::White, ManaType::Black], Either::TheFirstInTheOtherPlayersTurn));
+    isolated_chapel_taps_for_neither_when_tapped: taps_for_either((Box::new(IsolatedChapel), [ManaType::White, ManaType::Black], Either::NeitherWhenTapped));
+}
+
+// Sulfur Falls: "This land enters tapped unless you control an Island or a Mountain." and
+// "{T}: Add {U} or {R}."
+through_the_stack! {
+    sulfur_falls_played_by_the_first_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(SulfurFalls), "Sulfur Falls", LandBeside::None, 0, true));
+    sulfur_falls_played_by_the_second_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(SulfurFalls), "Sulfur Falls", LandBeside::None, 1, true));
+    sulfur_falls_with_an_island_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(SulfurFalls), "Sulfur Falls", LandBeside::Yours(Basic::Island), 0, false));
+    sulfur_falls_with_a_mountain_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(SulfurFalls), "Sulfur Falls", LandBeside::Yours(Basic::Mountain), 1, false));
+    sulfur_falls_with_only_the_other_players_island_enters_tapped: enters_tapped_unless((Box::new(SulfurFalls), "Sulfur Falls", LandBeside::Theirs(Basic::Island), 0, true));
+    sulfur_falls_with_a_plains_of_its_controllers_enters_tapped: enters_tapped_unless((Box::new(SulfurFalls), "Sulfur Falls", LandBeside::Yours(Basic::Plains), 0, true));
+    sulfur_falls_taps_for_blue: taps_for_either((Box::new(SulfurFalls), [ManaType::Blue, ManaType::Red], Either::TheFirst));
+    sulfur_falls_taps_for_red: taps_for_either((Box::new(SulfurFalls), [ManaType::Blue, ManaType::Red], Either::TheSecond));
+    sulfur_falls_taps_for_either_in_the_other_players_turn: taps_for_either((Box::new(SulfurFalls), [ManaType::Blue, ManaType::Red], Either::TheFirstInTheOtherPlayersTurn));
+    sulfur_falls_taps_for_neither_when_tapped: taps_for_either((Box::new(SulfurFalls), [ManaType::Blue, ManaType::Red], Either::NeitherWhenTapped));
+}
+
+// Woodland Cemetery: "This land enters tapped unless you control a Swamp or a Forest." and
+// "{T}: Add {B} or {G}."
+through_the_stack! {
+    woodland_cemetery_played_by_the_first_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(WoodlandCemetery), "Woodland Cemetery", LandBeside::None, 0, true));
+    woodland_cemetery_played_by_the_second_player_with_no_other_land_enters_tapped: enters_tapped_unless((Box::new(WoodlandCemetery), "Woodland Cemetery", LandBeside::None, 1, true));
+    woodland_cemetery_with_a_swamp_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(WoodlandCemetery), "Woodland Cemetery", LandBeside::Yours(Basic::Swamp), 0, false));
+    woodland_cemetery_with_a_forest_of_its_controllers_enters_untapped: enters_tapped_unless((Box::new(WoodlandCemetery), "Woodland Cemetery", LandBeside::Yours(Basic::Forest), 1, false));
+    woodland_cemetery_with_only_the_other_players_swamp_enters_tapped: enters_tapped_unless((Box::new(WoodlandCemetery), "Woodland Cemetery", LandBeside::Theirs(Basic::Swamp), 0, true));
+    woodland_cemetery_with_an_island_of_its_controllers_enters_tapped: enters_tapped_unless((Box::new(WoodlandCemetery), "Woodland Cemetery", LandBeside::Yours(Basic::Island), 0, true));
+    woodland_cemetery_taps_for_black: taps_for_either((Box::new(WoodlandCemetery), [ManaType::Black, ManaType::Green], Either::TheFirst));
+    woodland_cemetery_taps_for_green: taps_for_either((Box::new(WoodlandCemetery), [ManaType::Black, ManaType::Green], Either::TheSecond));
+    woodland_cemetery_taps_for_either_in_the_other_players_turn: taps_for_either((Box::new(WoodlandCemetery), [ManaType::Black, ManaType::Green], Either::TheFirstInTheOtherPlayersTurn));
+    woodland_cemetery_taps_for_neither_when_tapped: taps_for_either((Box::new(WoodlandCemetery), [ManaType::Black, ManaType::Green], Either::NeitherWhenTapped));
+}
