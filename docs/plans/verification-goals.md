@@ -228,17 +228,22 @@ as it was on the day each ran, some of them before the ordered maps,
 the events' order and the loop's own gate, and nothing said which. So a
 result is now recorded with a fingerprint of the sources it was built
 from (`scripts/kani-fingerprint.py`): every source of the engine and the
-kernel outside the proofs, and the proof files the harness is built
-from. `scripts/kani-bounded.py` computes it from the crate it builds, as
+kernel outside the proofs and the cards' own files, the harness's own
+row or function, what the proof files around it hold for every harness
+(their macros, types and constants), the functions of those files it
+reaches by name, and the files of the cards it names.
+`scripts/kani-bounded.py` computes it from the crate it builds, as
 it builds, and writes it in the result's line (`on:`);
 `scripts/kani-tiers.py` keeps it beside the result in
 `scripts/kani/times.txt`. The scoreboard and every ledger count a proof
 as proved only while the fingerprint of the sources as they stand is
 the one recorded, and count the rest apart, as proved of other sources
-and to be run again. A change to any line of the engine or of a card
-makes every result one of those: which proofs a line reaches is not
-something a script can say. The 1,990 have no fingerprint and are all
-to be run again.
+and to be run again. A change to any line of the engine makes every
+result one of those: which proofs a line of the engine reaches is not
+something a script can say. A change to one card's file makes the
+results of the harnesses that name the card so, and no others; a row
+or a function added to the proofs, or a comment changed, none. The
+1,990 have no fingerprint and are all to be run again.
 
 ## The goals
 
