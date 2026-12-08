@@ -5,18 +5,18 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 | Goal | Now | Done at |
 |---|---|---|
-| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 3985 (1990 more were proved of other sources, and are to be run again) | 3985 |
-| 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 246 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 1935 | all |
+| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4062 (1990 more were proved of other sources, and are to be run again) | 4062 |
+| 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 247 with some not yet proved) | 270 |
+| 1. those proofs: proved of written | 0 of 2012 | all |
 | 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 775 of 998 (0 with every such proof proved) | 998, proved |
+| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 793 of 998 (0 with every such proof proved) | 998, proved |
 | B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
 | 2. cards whose proofs cover every case that applies | not counted yet | all |
 | 3. changes to a card's code its proofs catch | not counted yet | every one |
 | 4. engine functions a proof stands in for, unchecked | 165 | 0 |
 | F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 28 in 4 files; 28 accounted for, 13 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
 | 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 1983 written and not yet run, 1990 proved of other sources than stand) | 0 |
+| 6. proofs that do not finish | 12 (and 2060 written and not yet run, 1990 proved of other sources than stand) | 0 |
 | 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
 
 ## Cards through the stack
@@ -32,16 +32,16 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | angelic_overseer | 0 of 8 | 2 | 1 |
 | armored_skaab | 0 of 6 | 6 | 1 |
 | army_of_the_damned | - | 1 | 0 |
-| ashmouth_hound | 0 of 5 | 2 | 0 |
+| ashmouth_hound | 0 of 9 | 2 | 0 |
 | avacynian_priest | 0 of 5 | 1 | 2 |
 | avacyns_pilgrim | 0 of 9 | 1 | 1 |
 | back_from_the_brink | 0 of 5 | 2 | 8 |
-| balefire_dragon | 0 of 5 | 2 | 0 |
+| balefire_dragon | 0 of 9 | 2 | 0 |
 | battleground_geist | 0 of 7 | 1 | 1 |
 | bitterheart_witch | 0 of 11 | 2 | 2 |
 | blasphemous_act | 0 of 7 | 2 | 0 |
 | blazing_torch | 0 of 10 | 3 | 1 |
-| bloodcrazed_neonate | 0 of 5 | 2 | 0 |
+| bloodcrazed_neonate | 0 of 9 | 2 | 0 |
 | bloodgift_demon | 0 of 10 | 4 | 0 |
 | bloodline_keeper | 0 of 5 | 2 | 8 |
 | bonds_of_faith | 0 of 6 | 2 | 1 |
@@ -67,12 +67,12 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | corpse_lunge | - | 3 | 0 |
 | counterspell | 0 of 7 | 2 | 1 |
 | creeping_renaissance | - | 2 | 1 |
-| creepy_doll | 0 of 5 | 1 | 0 |
+| creepy_doll | 0 of 10 | 1 | 0 |
 | crossway_vampire | 0 of 9 | 1 | 1 |
-| curiosity | 0 of 6 | 6 | 1 |
+| curiosity | 0 of 12 | 6 | 1 |
 | curse_of_deaths_hold | 0 of 9 | 1 | 0 |
 | curse_of_oblivion | 0 of 12 | 6 | 0 |
-| curse_of_stalked_prey | 0 of 6 | 3 | 0 |
+| curse_of_stalked_prey | 0 of 11 | 3 | 0 |
 | curse_of_the_bloody_tome | 0 of 11 | 5 | 0 |
 | curse_of_the_nightly_hunt | 0 of 6 | 1 | 0 |
 | curse_of_the_pierced_heart | 0 of 12 | 5 | 0 |
@@ -99,7 +99,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | endless_ranks_of_the_dead | 0 of 12 | 4 | 0 |
 | essence_of_the_wild | 0 of 5 | 2 | 1 |
 | evil_twin | 0 of 13 | 1 | 6 |
-| falkenrath_marauders | 0 of 5 | 2 | 0 |
+| falkenrath_marauders | 0 of 9 | 2 | 0 |
 | falkenrath_noble | 0 of 10 | 2 | 0 |
 | feeling_of_dread | 0 of 12 | 3 | 0 |
 | feral_ridgewolf | 0 of 5 | 1 | 2 |
@@ -117,7 +117,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | gatstaf_shepherd | 0 of 11 | 2 | 0 |
 | gavony_township | 0 of 8 | 1 | 2 |
 | geist_honored_monk | - | 1 | 0 |
-| geist_of_saint_traft | 0 of 5 | 1 | 0 |
+| geist_of_saint_traft | 0 of 7 | 1 | 0 |
 | geistcatchers_rig | 0 of 8 | 1 | 1 |
 | geistflame | 0 of 18 | 3 | 1 |
 | ghost_quarter | 0 of 8 | 2 | 2 |
@@ -132,13 +132,13 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | grasp_of_phantoms | 0 of 13 | 2 | 0 |
 | grave_bramble | 0 of 5 | 3 | 1 |
 | graveyard_shovel | 0 of 5 | 5 | 1 |
-| grimgrin_corpse_born | 0 of 7 | 3 | 2 |
+| grimgrin_corpse_born | 0 of 12 | 3 | 2 |
 | grimoire_of_the_dead | 0 of 5 | 3 | 6 |
 | grizzled_outcasts | 0 of 11 | 2 | 0 |
 | grizzly_bears | 0 of 5 | 1 | 0 |
 | gruesome_deformity | 0 of 6 | 1 | 1 |
 | gutter_grime | 0 of 10 | 2 | 0 |
-| hamlet_captain | 0 of 5 | 4 | 18 |
+| hamlet_captain | 0 of 9 | 4 | 18 |
 | hanweir_watchkeep | 0 of 11 | 4 | 0 |
 | harvest_pyre | - | 2 | 0 |
 | heartless_summoning | 0 of 7 | 5 | 1 |
@@ -156,7 +156,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | island | 0 of 8 | 1 | 1 |
 | isolated_chapel | 0 of 13 | 3 | 2 |
 | kalonian_tusker | 0 of 5 | 1 | 0 |
-| kessig_cagebreakers | 0 of 5 | 1 | 0 |
+| kessig_cagebreakers | 0 of 9 | 1 | 0 |
 | kessig_wolf | 0 of 5 | 1 | 2 |
 | kessig_wolf_run | 0 of 8 | 2 | 2 |
 | kindercatch | 0 of 5 | 1 | 0 |
@@ -212,7 +212,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | prey_upon | 0 of 9 | 1 | 0 |
 | purify_the_grave | 0 of 12 | 2 | 0 |
 | rage_thrower | 0 of 10 | 1 | 0 |
-| rakish_heir | 0 of 5 | 2 | 0 |
+| rakish_heir | 0 of 12 | 2 | 0 |
 | rally_the_peasants | 0 of 9 | 1 | 1 |
 | rangers_guile | 0 of 8 | 1 | 0 |
 | reaper_from_the_abyss | 0 of 12 | 2 | 1 |
@@ -256,9 +256,9 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | stitched_drake | 0 of 7 | 1 | 0 |
 | stitchers_apprentice | 0 of 5 | 2 | 1 |
 | stony_silence | 0 of 5 | 2 | 1 |
-| stromkirk_noble | 0 of 5 | 2 | 0 |
-| stromkirk_patrol | 0 of 5 | 2 | 0 |
-| sturmgeist | - | 6 | 0 |
+| stromkirk_noble | 0 of 9 | 2 | 0 |
+| stromkirk_patrol | 0 of 9 | 2 | 0 |
+| sturmgeist | 0 of 5 | 6 | 0 |
 | sulfur_falls | 0 of 13 | 3 | 2 |
 | swamp | 0 of 8 | 1 | 1 |
 | swords_to_plowshares | 0 of 10 | 2 | 0 |
@@ -270,7 +270,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | travel_preparations | 0 of 12 | 3 | 0 |
 | travelers_amulet | 0 of 5 | 2 | 1 |
 | tree_of_redemption | 0 of 5 | 1 | 1 |
-| trepanation_blade | 0 of 10 | 5 | 2 |
+| trepanation_blade | 0 of 15 | 5 | 2 |
 | tribute_to_hunger | - | 2 | 0 |
 | typhoid_rats | 0 of 5 | 1 | 0 |
 | ulvenwald_mystics | 0 of 11 | 3 | 0 |
@@ -289,7 +289,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | voiceless_spirit | 0 of 5 | 1 | 0 |
 | walking_corpse | 0 of 5 | 1 | 0 |
 | witchbane_orb | 0 of 3 | 1 | 1 |
-| wooden_stake | 0 of 10 | 3 | 2 |
+| wooden_stake | 0 of 15 | 3 | 2 |
 | woodland_cemetery | 0 of 13 | 3 | 2 |
 | woodland_sleuth | 0 of 7 | 3 | 1 |
 | wreath_of_geists | 0 of 6 | 3 | 2 |
