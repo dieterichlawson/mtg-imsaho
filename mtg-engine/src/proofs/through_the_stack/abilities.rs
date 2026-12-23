@@ -2023,6 +2023,8 @@ enum Assistant {
     FromALibraryOfOne,
     /// In the other player's main phase, the other player having passed.
     InTheOtherPlayersTurn,
+    /// The Assistant is the other player's card.
+    OwnedByTheOther,
     /// In response to the other player's Doom Blade at the Assistant.
     InResponseToDoomBlade,
     /// The other player's Doom Blade destroys the Assistant with its
@@ -2071,8 +2073,20 @@ fn its_mana_is_made(state: &mut GameState, registry: &CardRegistry, expected: &m
 /// turn and with a spell on the stack; played, it is on the stack with
 /// its cost paid ([`is_tapped_to_mill`]), and may be responded to; each
 /// player passes, it resolves, and they have one {C}. It does so with the
-/// Assistant destroyed in response (113.7a). Nothing else of the game has
-/// changed.
+/// Assistant destroyed in response (113.7a). It is the player who
+/// controls the Assistant that mills and has the mana, whoever owns it
+/// (109.5). Nothing else of the game has changed.
+///
+/// Its ruling of 2025-01-24 is of the rules before: "Once Deranged
+/// Assistant's ability has been activated, it can't be reversed for any
+/// reason. If you activate it while casting a spell and discover you
+/// can't produce enough mana to pay that spell's costs, the spell is
+/// reversed." It took the ability for a mana ability, which a player may
+/// activate while they are casting a spell (605.3a). The Oracle's text
+/// now says "Activate only as an instant.", and 605.1a that a cost which
+/// moves a card from a library is no mana ability's: there is no
+/// activating it while casting a spell, and nothing to reverse. The rows
+/// follow the rules in force and not that ruling.
 ///
 /// With no card in their library the cost cannot be paid (701.17b), and
 /// tapped, or the turn it arrives (302.6), it is not offered; played all
@@ -2091,9 +2105,12 @@ fn deranged_assistant((how, whose): (Assistant, u8)) {
     let one = matches!(how, Assistant::FromALibraryOfOne | Assistant::NotWithNoCardToMill);
     a_library(&mut state, &mut registry, whose, if one { 1 } else { 2 });
     a_library(&mut state, &mut registry, 1 - whose, 2);
+    if how == Assistant::OwnedByTheOther {
+        state.get_object_mut(assistant).expect("just created").owner = other;
+    }
 
     match how {
-        Assistant::Mills | Assistant::FromALibraryOfOne | Assistant::InTheOtherPlayersTurn => {
+        Assistant::Mills | Assistant::FromALibraryOfOne | Assistant::InTheOtherPlayersTurn | Assistant::OwnedByTheOther => {
             let turn = if how == Assistant::InTheOtherPlayersTurn { 1 - whose } else { whose };
             has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
             let mut expected = everything(&state, &registry);
@@ -2184,6 +2201,7 @@ through_the_stack! {
     deranged_assistant_of_the_second_player_mills_a_card_and_adds_colorless: deranged_assistant((Assistant::Mills, 1));
     deranged_assistant_mills_the_one_card_of_a_library_of_one: deranged_assistant((Assistant::FromALibraryOfOne, 0));
     deranged_assistant_adds_colorless_in_the_other_players_turn: deranged_assistant((Assistant::InTheOtherPlayersTurn, 0));
+    deranged_assistant_mills_and_adds_for_its_controller_and_not_its_owner: deranged_assistant((Assistant::OwnedByTheOther, 0));
     deranged_assistant_adds_colorless_in_response_to_doom_blade: deranged_assistant((Assistant::InResponseToDoomBlade, 0));
     deranged_assistant_of_the_second_player_adds_colorless_in_response_to_doom_blade: deranged_assistant((Assistant::InResponseToDoomBlade, 1));
     deranged_assistant_destroyed_in_response_adds_colorless_all_the_same: deranged_assistant((Assistant::DestroyedInResponse, 0));
