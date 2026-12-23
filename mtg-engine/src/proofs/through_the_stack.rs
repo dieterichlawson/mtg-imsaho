@@ -8456,6 +8456,7 @@ mod counts;
 mod dies;
 mod enters;
 mod equipment;
+mod lords;
 mod oracle;
 mod permanents;
 mod printed;
