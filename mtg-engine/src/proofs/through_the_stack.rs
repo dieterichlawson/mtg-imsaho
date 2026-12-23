@@ -185,21 +185,12 @@ fn played(state: &mut GameState, registry: &CardRegistry, action: &Action) {
 /// where it would otherwise pass for them: as `engine::
 /// run_game_loop_inner` has it, a declaration or a question is theirs to
 /// answer, or what it offers them has something other than a pass, a
-/// concession and tapping for mana with no more to it, or they could cast
-/// something with the mana they could make.
+/// concession and tapping for mana, or they could cast something with the
+/// mana they could make.
 fn the_loop_asks(state: &GameState, registry: &CardRegistry, legal: &crate::engine::LegalActions) -> bool {
-    let only_mana = |action: &Action| match action {
-        Action::ActivateManaAbility { object_id, ability_index } => {
-            let abilities = crate::engine::available_mana_abilities(state, *object_id, registry);
-            let has_more_to_it = abilities.iter().any(|a| a.ability_index == *ability_index && a.has_side_effects);
-            std::mem::forget(abilities);
-            !has_more_to_it
-        }
-        _ => false,
-    };
     legal.combat_prompt.is_some()
         || state.awaiting_action.is_some()
-        || legal.actions.iter().any(|a| !matches!(a, Action::PassPriority | Action::Concede) && !only_mana(a))
+        || legal.actions.iter().any(|a| !matches!(a, Action::PassPriority | Action::Concede | Action::ActivateManaAbility { .. }))
         || state.player_to_act().is_some_and(|player| crate::engine::has_castable_with_potential_mana(state, player, registry))
 }
 

@@ -24,7 +24,6 @@ impl CardBehavior for Forest {
             produced: vec![(ManaType::Green, 1)],
             requires_tap: true,
             cost: ManaCost::free(),
-            has_side_effects: false,
         }]
     }
 }

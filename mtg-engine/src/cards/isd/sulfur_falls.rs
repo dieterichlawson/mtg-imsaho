@@ -59,7 +59,6 @@ impl CardBehavior for SulfurFalls {
                 produced: vec![(ManaType::Blue, 1)],
                 requires_tap: true,
                 cost: ManaCost::free(),
-                has_side_effects: false,
             },
             ManaAbilityDef {
                 ability_index: 1,
@@ -67,7 +66,6 @@ impl CardBehavior for SulfurFalls {
                 produced: vec![(ManaType::Red, 1)],
                 requires_tap: true,
                 cost: ManaCost::free(),
-                has_side_effects: false,
             },
         ]
     }

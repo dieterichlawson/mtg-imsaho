@@ -26,7 +26,7 @@ use crate::cards::{plains::Plains, sol_ring::SolRing, CardBehavior};
 use crate::events::GameEvent;
 use crate::ids::PlayerId;
 use crate::mana;
-use crate::proofs::cards::{asked_for, board, Act, Snapshot};
+use crate::proofs::cards::{asked_for, board, Snapshot};
 use crate::types::{Color, ManaCost, ManaPool, ManaSymbol, ManaType, Zone};
 
 use ManaSymbol::{Colored, Generic};
@@ -59,8 +59,7 @@ fn holds(pool: &ManaPool, held: &[(ManaType, u32)]) -> bool {
 /// pool cannot pay): then the planner was given no such ability, or its
 /// step fails, and nothing changes. Otherwise the step leaves `after`, the
 /// engine leaves the pool the step does, the source is tapped and its mana
-/// announced, in that order, and nothing else changes but what the card itself does
-/// (`mills`: Deranged Assistant mills a card, CR 701.17a).
+/// announced, in that order, and nothing else changes.
 #[allow(clippy::too_many_arguments)]
 fn activating(
     who: PlayerId,
@@ -71,7 +70,6 @@ fn activating(
     held: &[(ManaType, u32)],
     cost: &[ManaSymbol],
     after: Option<&[(ManaType, u32)]>,
-    mills: bool,
 ) {
     let (registry, mut state, blank, id) = board(card);
     let source = state.create_object(id, who, Zone::Battlefield, Some(1), Some(1));
@@ -103,11 +101,7 @@ fn activating(
             assert!(matches!(state.events.as_slice(), [GameEvent::Tapped { object }, GameEvent::ManaAdded { player, .. }]
                 if *object == source && *player == who));
             assert!(Snapshot::of(&state).without_events() == before.with_tapped(source, true).without_events());
-            if mills {
-                assert!(asked_for(&[Act::Mill(who, 1)]));
-            } else {
-                assert!(asked_for(&[]));
-            }
+            assert!(asked_for(&[]));
         }
         None => {
             assert!(planned.is_none());
@@ -124,10 +118,9 @@ fn activating(
 /// each write to the controller's pool and library was a choice between
 /// the two players' whole records, and the proofs ran out of memory at
 /// 3 GB. Not `card_proof!`, which stands in for tapping and adding mana:
-/// here they are the engine's own, but for the mill Deranged Assistant's
-/// cost asks for, recorded.
+/// here they are the engine's own.
 macro_rules! each_activation_and_player {
-    ($($name:ident: $card:expr, $index:expr, $tapped:expr, $sick:expr, $held:expr, $cost:expr => $after:expr, $mills:expr;)*) => {$(
+    ($($name:ident: $card:expr, $index:expr, $tapped:expr, $sick:expr, $held:expr, $cost:expr => $after:expr;)*) => {$(
         /// [`activating`] for the source, pool and cost of its name.
         mod $name {
             use super::*;
@@ -139,10 +132,9 @@ macro_rules! each_activation_and_player {
             #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
             #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
             #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-            #[kani::stub(crate::engine::mill_cards, crate::proofs::cards::record_mill)]
             /// Its controller the first player.
             fn for_the_first_player() {
-                activating(PlayerId(0), Box::new($card), $index, $tapped, $sick, &$held, &$cost, $after, $mills);
+                activating(PlayerId(0), Box::new($card), $index, $tapped, $sick, &$held, &$cost, $after);
             }
 
             #[kani::proof]
@@ -152,10 +144,9 @@ macro_rules! each_activation_and_player {
             #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
             #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
             #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-            #[kani::stub(crate::engine::mill_cards, crate::proofs::cards::record_mill)]
             /// Its controller the second player.
             fn for_the_second_player() {
-                activating(PlayerId(1), Box::new($card), $index, $tapped, $sick, &$held, &$cost, $after, $mills);
+                activating(PlayerId(1), Box::new($card), $index, $tapped, $sick, &$held, &$cost, $after);
             }
         }
     )*};
@@ -163,25 +154,25 @@ macro_rules! each_activation_and_player {
 
 each_activation_and_player! {
     a_plains_adds_white_to_what_floats: Plains, 0, false, false, [(W, 1)], [Colored(Color::White), Colored(Color::White)]
-        => Some(&[(W, 2)]), false;
+        => Some(&[(W, 2)]);
     a_plains_already_tapped_adds_nothing: Plains, 0, true, false, [(W, 1)], [Colored(Color::White), Colored(Color::White)]
-        => None, false;
+        => None;
     a_duals_second_ability_adds_its_second_colour: ClifftopRetreat, 1, false, false, [], [Colored(Color::White)]
-        => Some(&[(W, 1)]), false;
+        => Some(&[(W, 1)]);
     sol_ring_adds_two_colorless: SolRing, 0, false, false, [(G, 1)], [Generic(2), Colored(Color::Green)]
-        => Some(&[(G, 1), (C, 2)]), false;
+        => Some(&[(G, 1), (C, 2)]);
     a_utility_lands_mana_ability_adds_colorless: NephaliaDrownyard, 0, false, false, [], [Generic(1)]
-        => Some(&[(C, 1)]), false;
+        => Some(&[(C, 1)]);
     the_grottos_free_ability_adds_colorless: ShimmeringGrotto, 0, false, false, [], [Generic(1)]
-        => Some(&[(C, 1)]), false;
+        => Some(&[(C, 1)]);
     the_grottos_filter_spends_what_the_cost_does_not_need: ShimmeringGrotto, 4, false, false, [(W, 1), (G, 1)],
-        [Colored(Color::Green), Colored(Color::Red)] => Some(&[(G, 1), (R, 1)]), false;
+        [Colored(Color::Green), Colored(Color::Red)] => Some(&[(G, 1), (R, 1)]);
     the_grottos_filter_spends_the_costs_colour_when_nothing_else_floats: ShimmeringGrotto, 2, false, false, [(B, 1)],
-        [Colored(Color::Black), Colored(Color::Blue)] => Some(&[(U, 1)]), false;
+        [Colored(Color::Black), Colored(Color::Blue)] => Some(&[(U, 1)]);
     the_grottos_filter_with_nothing_floating_adds_nothing: ShimmeringGrotto, 1, false, false, [], [Colored(Color::White)]
-        => None, false;
+        => None;
     a_mana_creature_adds_its_mana: AvacynsPilgrim, 0, false, false, [], [Colored(Color::White)]
-        => Some(&[(W, 1)]), false;
+        => Some(&[(W, 1)]);
     a_summoning_sick_mana_creature_adds_nothing: AvacynsPilgrim, 0, false, true, [], [Colored(Color::White)]
-        => None, false;
+        => None;
 }

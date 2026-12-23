@@ -36,7 +36,6 @@ impl CardBehavior for ShimmeringGrotto {
             produced: vec![(ManaType::Colorless, 1)],
             requires_tap: true,
             cost: ManaCost::free(),
-            has_side_effects: false,
         });
         // "{1}, {T}: Add one mana of any color" — one entry per color, indexed
         // 1..=5 so the indices match the descriptions a player sees.
@@ -55,7 +54,6 @@ impl CardBehavior for ShimmeringGrotto {
                 produced: vec![(mana_type, 1)],
                 requires_tap: true,
                 cost: ManaCost::new(vec![ManaSymbol::Generic(1)]),
-                has_side_effects: false,
             });
         }
         abilities

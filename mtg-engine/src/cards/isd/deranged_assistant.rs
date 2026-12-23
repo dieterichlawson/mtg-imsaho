@@ -6,10 +6,6 @@ use crate::types::{ManaCost, ManaSymbol, Color, CardType, ManaType};
 
 /// Deranged Assistant — {1}{U} 1/1 Human Wizard.
 /// {T}, Mill a card: Add {C}.
-///
-/// Note: The mill-a-card cost is handled as part of the mana ability resolution.
-/// The engine's mana ability system calls `on_activate_mana_ability` (via the
-/// standard tap-for-mana path), so we mill during the mana production step.
 pub struct DerangedAssistant;
 
 impl CardBehavior for DerangedAssistant {

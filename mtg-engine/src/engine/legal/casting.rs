@@ -82,13 +82,13 @@ pub(crate) fn from_hand(
                             (true, vec![])
                         } else {
                             // Need to tap for the colored portion.
-                            match plan_payment(state, player, &non_x_cost, &player_state.mana_pool, &mana_sources, &others, registry) {
+                            match mana::compute_autotap_around(&non_x_cost, &player_state.mana_pool, &mana_sources, &others) {
                                 Some(plan) => (true, plan),
                                 None => (false, vec![]),
                             }
                         }
                     } else {
-                        match plan_payment(state, player, &non_x_cost, &player_state.mana_pool, &mana_sources, &others, registry) {
+                        match mana::compute_autotap_around(&non_x_cost, &player_state.mana_pool, &mana_sources, &others) {
                             Some(plan) => (true, plan),
                             None => (false, vec![]),
                         }
@@ -98,7 +98,7 @@ pub(crate) fn from_hand(
                 }
             } else if let Some(cost) = &data.cost {
                 let effective_cost = effective_spell_cost(state, registry, obj.card_id, cost, player);
-                match plan_payment(state, player, &effective_cost, &player_state.mana_pool, &mana_sources, &others, registry) {
+                match mana::compute_autotap_around(&effective_cost, &player_state.mana_pool, &mana_sources, &others) {
                     Some(plan) => (true, plan),
                     None => (false, vec![]),
                 }
@@ -183,7 +183,7 @@ pub(crate) fn from_hand(
                     &CastMethod::Alternative(alt_costs[0].clone()),
                 ).mana;
                 // Compute autotap for the alternative cost.
-                let alt_tap_plan = plan_payment(state, player, &alt_mana, &player_state.mana_pool, &mana_sources, &others, registry)
+                let alt_tap_plan = mana::compute_autotap_around(&alt_mana, &player_state.mana_pool, &mana_sources, &others)
                     .unwrap_or_default();
                 if can_pay_normal {
                     // Player can pay normally — add alternative cost copies
@@ -476,7 +476,7 @@ pub(crate) fn flashback(
                 .filter(|(id, _)| *id != obj.id)
                 .map(|(_, d)| d.clone())
                 .collect();
-            let Some(fb_tap_plan) = plan_payment(state, player, fb_cost_for_autotap, &player_state.mana_pool, &mana_sources, &others, registry) else {
+            let Some(fb_tap_plan) = mana::compute_autotap_around(fb_cost_for_autotap, &player_state.mana_pool, &mana_sources, &others) else {
                 // This particular cost is unaffordable; another may not be.
                 continue;
             };

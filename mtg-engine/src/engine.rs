@@ -43,7 +43,7 @@ pub(crate) use targeting::can_target_player;
 pub(crate) use cards_flow::{announced_targets_suffix, card_name, has_castable_with_potential_mana, notify_discard};
 pub(crate) use effects::{finalize_spell_cast, finish_spell_resolution_if_idle};
 pub(crate) use mana_sources::{
-    activatable_mana_abilities, gather_mana_sources, plan_payment, prevents_artifact_abilities,
+    activatable_mana_abilities, gather_mana_sources, prevents_artifact_abilities,
 };
 pub(crate) use targeting::{
     arity_ok,
@@ -1644,27 +1644,16 @@ fn run_game_loop_inner<F>(
         // Mana abilities alone aren't meaningful UNLESS the player could cast
         // something after tapping — compute potential mana to check.
         //
-        // "Alone" means a plain tap-for-mana. A mana ability with a side
-        // effect is a game action in its own right: Deranged Assistant's
-        // "{T}, Mill a card: Add {C}" grows every graveyard-keyed creature in
-        // the deck, and excluding it unconditionally meant a player who
-        // controlled one and had nothing else to do was never offered it at
-        // all (issue #266). `has_side_effects` is the flag that draws exactly
-        // this line, and it was set on that card and consulted nowhere near
-        // here.
-        let is_bare_mana_ability = |a: &Action| match a {
-            Action::ActivateManaAbility { object_id, ability_index } => {
-                !available_mana_abilities(state, *object_id, registry)
-                    .iter()
-                    .any(|ma| ma.ability_index == *ability_index && ma.has_side_effects)
-            }
-            _ => false,
-        };
+        // An ability that adds mana and does more than that is another
+        // matter: Deranged Assistant's "{T}, Mill a card: Add {C}" grows
+        // every graveyard-keyed creature in the deck, and a player with one
+        // and nothing else to do was never offered it (issue #266). It is no
+        // mana ability (CR 605.1a), and no mana ability of the pool does
+        // anything but add mana.
         let has_meaningful_action = legal.combat_prompt.is_some()
             || state.awaiting_action.is_some()
             || legal.actions.iter().any(|a|
-                !matches!(a, Action::PassPriority | Action::Concede)
-                    && !is_bare_mana_ability(a))
+                !matches!(a, Action::PassPriority | Action::Concede | Action::ActivateManaAbility { .. }))
             || has_castable_with_potential_mana(state, acting_player, registry);
 
         let action = if has_meaningful_action {

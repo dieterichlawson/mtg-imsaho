@@ -298,9 +298,6 @@ pub struct ManaAbilityDef {
     /// cost-bearing abilities last in the tap plan, so the mana that pays for
     /// them is already in the pool.
     pub cost: ManaCost,
-    /// True if activating this ability has side effects beyond producing mana
-    /// (e.g. Deranged Assistant mills a card).
-    pub has_side_effects: bool,
 }
 
 /// What sacrifice cost an activated ability requires.
@@ -1030,10 +1027,6 @@ pub trait CardBehavior: Send + Sync {
     /// being enchanted by an Aura of that color (CR 702.16b), which is how a
     /// Curse can fail to attach even to a player who was legally targeted.
     fn grants_player_protection_from(&self) -> Vec<crate::types::Color> { Vec::new() }
-
-    /// Called after a mana ability is activated. Used for mana abilities with side effects
-    /// (e.g., Deranged Assistant mills a card when tapped for mana).
-    fn on_activate_mana_ability(&self, _state: &mut GameState, _object_id: ObjectId, _ability_index: usize, _registry: &CardRegistry) {}
 
     /// List of non-mana activated abilities this permanent has.
     fn activated_abilities(&self, _state: &GameState, _object_id: ObjectId, _registry: &CardRegistry) -> Vec<ActivatedAbilityDef> {

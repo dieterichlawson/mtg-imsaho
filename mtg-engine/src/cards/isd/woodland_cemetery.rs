@@ -59,7 +59,6 @@ impl CardBehavior for WoodlandCemetery {
                 produced: vec![(ManaType::Black, 1)],
                 requires_tap: true,
                 cost: ManaCost::free(),
-                has_side_effects: false,
             },
             ManaAbilityDef {
                 ability_index: 1,
@@ -67,7 +66,6 @@ impl CardBehavior for WoodlandCemetery {
                 produced: vec![(ManaType::Green, 1)],
                 requires_tap: true,
                 cost: ManaCost::free(),
-                has_side_effects: false,
             },
         ]
     }

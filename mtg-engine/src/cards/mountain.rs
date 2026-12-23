@@ -24,7 +24,6 @@ impl CardBehavior for Mountain {
             produced: vec![(ManaType::Red, 1)],
             requires_tap: true,
             cost: ManaCost::free(),
-            has_side_effects: false,
         }]
     }
 }

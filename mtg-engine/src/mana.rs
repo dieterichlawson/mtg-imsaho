@@ -21,8 +21,6 @@ pub enum ManaSourceKind {
     HasUtilityAbility = 2,
     /// Creature with mana ability (tapping prevents attack + block).
     Creature = 3,
-    /// Source with side effects (e.g. Deranged Assistant mills a card).
-    HasSideEffects = 4,
 }
 
 /// A mana source available for autotapping.
@@ -334,15 +332,14 @@ fn searched_plan(cost: &ManaCost, pool: &ManaPool, sources: &[ManaSource]) -> Op
     if plans > EXHAUSTIVE_REPAIR_PLANS {
         return None;
     }
-    let rank = |plan: &[(ObjectId, usize)]| -> (usize, u32, usize) {
-        let (mut side_effects, mut tiers) = (0, 0);
-        for source in plan.iter().filter_map(|(id, _)| sources.iter().find(|s| s.object_id == *id)) {
-            side_effects += usize::from(source.source_kind == ManaSourceKind::HasSideEffects);
-            tiers += source.source_kind as u32;
-        }
-        (side_effects, tiers, plan.len())
+    let rank = |plan: &[(ObjectId, usize)]| -> (u32, usize) {
+        let tiers = plan.iter()
+            .filter_map(|(id, _)| sources.iter().find(|s| s.object_id == *id))
+            .map(|source| source.source_kind as u32)
+            .sum();
+        (tiers, plan.len())
     };
-    let mut best: Option<((usize, u32, usize), Vec<(ObjectId, usize)>)> = None;
+    let mut best: Option<((u32, usize), Vec<(ObjectId, usize)>)> = None;
     every_plan(sources, 0, &mut Vec::new(), &mut |candidate: &[(ObjectId, usize)]| {
         let mut candidate = candidate.to_vec();
         free_abilities_first(&mut candidate, sources);
@@ -457,9 +454,6 @@ pub(crate) fn tap_step(pool: &mut ManaPool, ability: &ManaAbilityDef, cost: &Man
 /// and failing that, on a board small enough, every plan there is (#683)
 /// — and the plan stranding fewest wins, then the one tapping lower tiers,
 /// then the one tapping fewer sources.
-/// Never at the price of a side effect, though: a plan that taps more
-/// sources with one (Deranged Assistant milling a card) is never preferred,
-/// as Phase 3 already holds — milling a card to save a colour is not a win.
 /// A greedy plan that strands nothing is returned untouched, so the tiers
 /// keep deciding everything they decided before.
 ///
@@ -482,16 +476,11 @@ fn keep_the_hand_castable(
     }
     let costs: Vec<ManaCost> = demands.iter().map(|d| d.cost.clone()).collect();
     let reserve = hand_reserve(&costs);
-    let tapped = |p: &[(ObjectId, usize)]| -> Vec<&ManaSource> {
+    let tier_sum = |p: &[(ObjectId, usize)]| -> u32 {
         p.iter()
             .filter_map(|(id, _)| sources.iter().find(|s| s.object_id == *id))
-            .collect()
-    };
-    let side_effects = |p: &[(ObjectId, usize)]| -> usize {
-        tapped(p).iter().filter(|s| s.source_kind == ManaSourceKind::HasSideEffects).count()
-    };
-    let tier_sum = |p: &[(ObjectId, usize)]| -> u32 {
-        tapped(p).iter().map(|s| s.source_kind as u32).sum()
+            .map(|s| s.source_kind as u32)
+            .sum()
     };
     let stranded = |p: &[(ObjectId, usize)]| -> Option<usize> {
         let left = pool_after(p, pool, sources, cost, &reserve)?;
@@ -527,13 +516,13 @@ fn keep_the_hand_castable(
         return Some(plan);
     }
     // The best plan found that pays, if any yet, and how it ranks.
-    type Ranked = Option<((usize, usize, u32, usize), Vec<(ObjectId, usize)>)>;
-    let mut best: Ranked = base.map(|base| ((side_effects(&plan), base, tier_sum(&plan), plan.len()), plan.clone()));
-    let above_floor = |best: &Ranked| best.as_ref().is_none_or(|(key, _)| key.1 > floor);
+    type Ranked = Option<((usize, u32, usize), Vec<(ObjectId, usize)>)>;
+    let mut best: Ranked = base.map(|base| ((base, tier_sum(&plan), plan.len()), plan.clone()));
+    let above_floor = |best: &Ranked| best.as_ref().is_none_or(|(key, _)| key.0 > floor);
     let consider = |mut candidate: Vec<(ObjectId, usize)>, best: &mut Ranked| {
         free_abilities_first(&mut candidate, sources);
         if let Some(n) = stranded(&candidate) {
-            let key = (side_effects(&candidate), n, tier_sum(&candidate), candidate.len());
+            let key = (n, tier_sum(&candidate), candidate.len());
             if best.as_ref().is_none_or(|(best_key, _)| key < *best_key) {
                 *best = Some((key, candidate));
             }
@@ -693,9 +682,9 @@ fn greedy_autotap(
         // Sort available sources that can produce colorless by priority —
         // after first sparing any source that is the only one left able to
         // make a colour this cost still needs. Shimmering Grotto's free {C}
-        // outranks Deranged Assistant's (tier 1 against 4), and spending it
+        // outranks Nephalia Drownyard's (tier 1 against 2), and spending it
         // on the pip left nothing to make the {R} of {C}{R}, when the
-        // Assistant's {C} and the Grotto filtering a floating {G} would have
+        // Drownyard's {C} and the Grotto filtering a floating {G} would have
         // paid it (issue #684).
         let sole_route = |src_idx: usize, available: &[usize]| -> bool {
             remaining.colored.iter().any(|&color|
@@ -824,13 +813,9 @@ fn greedy_autotap(
         // for the same reason, over-tapping by a full land):
         //   0 = colorless-only: spending it can never lose a color;
         //   1 = every color it makes is still covered by what remains;
-        //   2 = tapping it loses access to a color;
-        //   3 = side effects (milling a card to save a color is not a win).
+        //   2 = tapping it loses access to a color.
         let color_loss = |src_idx: usize, available: &[usize]| -> u8 {
-            let s = &sources[src_idx];
-            if s.source_kind == ManaSourceKind::HasSideEffects {
-                3
-            } else if source_flexibility(s) == 0 {
+            if source_flexibility(&sources[src_idx]) == 0 {
                 0
             } else if is_redundant(src_idx, available) {
                 1
@@ -1518,7 +1503,6 @@ mod tests {
             produced: vec![(produces, 1)],
             requires_tap: true,
             cost: ManaCost::new(vec![ManaSymbol::Generic(1)]),
-            has_side_effects: false,
         }
     }
 
@@ -1532,7 +1516,6 @@ mod tests {
             produced: vec![(ManaType::Colorless, 2)],
             requires_tap: true,
             cost: ManaCost::free(),
-            has_side_effects: false,
         };
         vec![
             ("two Forests", ManaPool::new(), vec![
@@ -1682,16 +1665,14 @@ mod tests {
 
     /// Where the greedy pass offers nothing, every plan is tried on a board
     /// small enough: the best paying one is found (the Forest, not the
-    /// Assistant, which mills), a cost no plan pays has none though within
+    /// creature, which could attack), a cost no plan pays has none though within
     /// reach (one dual for both its colours), and a cost out of reach is
     /// not searched.
     #[test]
     fn a_plan_is_searched_for_when_the_greedy_pass_offers_none() {
         let g = ManaCost::new(vec![ManaSymbol::Generic(1)]);
-        let mut mills = mono_ability(ManaType::Colorless);
-        mills.has_side_effects = true;
         let sources = vec![
-            make_source(1, ManaSourceKind::HasSideEffects, vec![mills]),
+            make_source(1, ManaSourceKind::Creature, vec![mono_ability(ManaType::Colorless)]),
             make_source(2, ManaSourceKind::BasicMana, vec![mono_ability(ManaType::Green)]),
         ];
         assert_eq!(searched_plan(&g, &ManaPool::new(), &sources), Some(vec![(ObjectId(2), 0)]));
@@ -1845,26 +1826,22 @@ mod tests {
 
     /// Issue #684: a `{C}` pip paid with the free `{C}` of the only source
     /// that could also make the coloured pip left the colour unpayable.
-    /// Each board pays by hand: the Assistant's `{C}` for the pip, and the
+    /// Each board pays by hand: the Drownyard's `{C}` for the pip, and the
     /// Grotto filtering other mana into the colour.
     #[test]
     fn a_colorless_pip_spares_the_only_route_to_a_colour() {
-        let assistant = || {
-            let mut a = mono_ability(ManaType::Colorless);
-            a.has_side_effects = true;
-            make_source(2, ManaSourceKind::HasSideEffects, vec![a])
-        };
+        let drownyard = || make_source(2, ManaSourceKind::HasUtilityAbility, vec![mono_ability(ManaType::Colorless)]);
         let cost = |color: Color| ManaCost::new(vec![ManaSymbol::Colorless(1), ManaSymbol::Colored(color)]);
         let floating = |mt: ManaType| { let mut p = ManaPool::new(); p.add(mt, 1); p };
         let boards: Vec<(&str, ManaPool, Vec<ManaSource>, ManaCost)> = vec![
-            ("Grotto, Assistant, {G} floating, {C}{R}", floating(ManaType::Green), vec![
-                make_source(1, ManaSourceKind::NonBasicMana, grotto_abilities()), assistant()], cost(Color::Red)),
-            ("Grotto, Assistant, {U} floating, {C}{W}", floating(ManaType::Blue), vec![
-                make_source(1, ManaSourceKind::NonBasicMana, grotto_abilities()), assistant()], cost(Color::White)),
-            ("Grotto, Pilgrim(R), Assistant, {C}{B}", ManaPool::new(), vec![
+            ("Grotto, Drownyard, {G} floating, {C}{R}", floating(ManaType::Green), vec![
+                make_source(1, ManaSourceKind::NonBasicMana, grotto_abilities()), drownyard()], cost(Color::Red)),
+            ("Grotto, Drownyard, {U} floating, {C}{W}", floating(ManaType::Blue), vec![
+                make_source(1, ManaSourceKind::NonBasicMana, grotto_abilities()), drownyard()], cost(Color::White)),
+            ("Grotto, Pilgrim(R), Drownyard, {C}{B}", ManaPool::new(), vec![
                 make_source(1, ManaSourceKind::NonBasicMana, grotto_abilities()),
                 make_source(3, ManaSourceKind::Creature, vec![mono_ability(ManaType::Red)]),
-                assistant()], cost(Color::Black)),
+                drownyard()], cost(Color::Black)),
         ];
         for (what, pool, sources, cost) in boards {
             let plan = compute_autotap(&cost, &pool, &sources, &[])
@@ -1874,14 +1851,14 @@ mod tests {
         }
 
         // And where another source can make the colour, the Grotto's free
-        // `{C}` is still preferred to milling a card for it.
+        // `{C}` is still preferred to locking the Drownyard's ability out.
         let sources = vec![
             make_source(1, ManaSourceKind::NonBasicMana, grotto_abilities()),
-            assistant(),
+            drownyard(),
             make_source(4, ManaSourceKind::BasicMana, vec![mono_ability(ManaType::Red)]),
         ];
         let plan = compute_autotap(&cost(Color::Red), &ManaPool::new(), &sources, &[]).expect("payable");
-        assert!(!plan.iter().any(|(id, _)| *id == ObjectId(2)), "no card milled when a Mountain makes the {{R}}: {plan:?}");
+        assert!(!plan.iter().any(|(id, _)| *id == ObjectId(2)), "the Drownyard is left when a Mountain makes the {{R}}: {plan:?}");
     }
 
     fn make_source(id: u64, kind: ManaSourceKind, abilities: Vec<ManaAbilityDef>) -> ManaSource {
@@ -1899,7 +1876,6 @@ mod tests {
             produced: vec![(mana_type, 1)],
             requires_tap: true,
             cost: ManaCost::free(),
-            has_side_effects: false,
         }
     }
 
@@ -1911,7 +1887,6 @@ mod tests {
                 produced: vec![(mt1, 1)],
                 requires_tap: true,
                 cost: ManaCost::free(),
-                has_side_effects: false,
             },
             ManaAbilityDef {
                 ability_index: 1,
@@ -1919,7 +1894,6 @@ mod tests {
                 produced: vec![(mt2, 1)],
                 requires_tap: true,
                 cost: ManaCost::free(),
-                has_side_effects: false,
             },
         ]
     }
@@ -1996,7 +1970,6 @@ mod tests {
             produced: vec![(ManaType::Colorless, 2)],
             requires_tap: true,
             cost: ManaCost::free(),
-            has_side_effects: false,
         };
         let sources = vec![
             make_source(1, ManaSourceKind::BasicMana, vec![mono_ability(ManaType::Green)]),
@@ -2032,7 +2005,6 @@ mod tests {
             produced: vec![(ManaType::Colorless, 2)],
             requires_tap: true,
             cost: ManaCost::free(),
-            has_side_effects: false,
         };
         let sources = vec![
             make_source(1, ManaSourceKind::BasicMana, vec![sol_ring]),

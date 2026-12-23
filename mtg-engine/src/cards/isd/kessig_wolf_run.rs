@@ -26,7 +26,6 @@ impl CardBehavior for KessigWolfRun {
             produced: vec![(ManaType::Colorless, 1)],
             requires_tap: true,
             cost: ManaCost::free(),
-            has_side_effects: false,
         }]
     }
 

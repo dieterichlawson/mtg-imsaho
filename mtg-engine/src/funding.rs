@@ -477,9 +477,8 @@ pub fn funding_key(state: &GameState, registry: &CardRegistry, id: ObjectId) -> 
 ///
 /// Scans untapped permanents the player controls and collects fixed-output
 /// mana sources, bucketed into groups. Sources are excluded when they have
-/// variable output, side effects beyond producing mana, or cost-bearing
-/// activation choices — the player must manually tap those before casting
-/// so their mana floats in the pool.
+/// variable output or cost-bearing activation choices — the player must
+/// manually tap those before casting so their mana floats in the pool.
 #[must_use]
 pub fn build_options(
     state: &GameState,
@@ -520,9 +519,6 @@ pub fn build_options(
             continue;
         }
         if per_tap_candidates.iter().any(|&n| n != first_per_tap) {
-            continue;
-        }
-        if abilities.iter().any(|a| a.has_side_effects) {
             continue;
         }
 

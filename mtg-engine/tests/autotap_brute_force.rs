@@ -100,25 +100,23 @@ enum SourceKind {
     /// Shimmering Grotto: `{T}: Add {C}` and `{1}, {T}: Add one mana of any
     /// color`, declared as five filter abilities the way the card does.
     Grotto,
-    /// Deranged Assistant: `{T}, Mill a card: Add {C}` — a side effect.
-    Assistant,
+    /// Nephalia Drownyard: `{T}: Add {C}`, on a land with an ability of its
+    /// own that tapping it for mana locks out.
+    Drownyard,
 }
 
-fn ability(index: usize, produced: Vec<(ManaType, u32)>, cost: ManaCost, side_effects: bool)
-    -> ManaAbilityDef
-{
+fn ability(index: usize, produced: Vec<(ManaType, u32)>, cost: ManaCost) -> ManaAbilityDef {
     ManaAbilityDef {
         ability_index: index,
         description: format!("{cost}, {{T}}: Add {produced:?}"),
         produced,
         requires_tap: true,
         cost,
-        has_side_effects: side_effects,
     }
 }
 
 fn free(index: usize, mana_type: ManaType) -> ManaAbilityDef {
-    ability(index, vec![(mana_type, 1)], ManaCost::free(), false)
+    ability(index, vec![(mana_type, 1)], ManaCost::free())
 }
 
 fn source(id: u64, kind: SourceKind) -> ManaSource {
@@ -126,7 +124,7 @@ fn source(id: u64, kind: SourceKind) -> ManaSource {
         SourceKind::Basic(c) => (vec![free(0, c.into())], ManaSourceKind::BasicMana),
         SourceKind::Dual(a, b) => (vec![free(0, a.into()), free(1, b.into())], ManaSourceKind::NonBasicMana),
         SourceKind::SolRing => (
-            vec![ability(0, vec![(ManaType::Colorless, 2)], ManaCost::free(), false)],
+            vec![ability(0, vec![(ManaType::Colorless, 2)], ManaCost::free())],
             ManaSourceKind::BasicMana,
         ),
         SourceKind::Creature(c) => (vec![free(0, c.into())], ManaSourceKind::Creature),
@@ -135,14 +133,11 @@ fn source(id: u64, kind: SourceKind) -> ManaSource {
             let mut abilities = vec![free(0, ManaType::Colorless)];
             for (i, c) in Color::ALL.into_iter().enumerate() {
                 abilities.push(ability(i + 1, vec![(c.into(), 1)],
-                    ManaCost::new(vec![ManaSymbol::Generic(1)]), false));
+                    ManaCost::new(vec![ManaSymbol::Generic(1)])));
             }
             (abilities, ManaSourceKind::NonBasicMana)
         }
-        SourceKind::Assistant => (
-            vec![ability(0, vec![(ManaType::Colorless, 1)], ManaCost::free(), true)],
-            ManaSourceKind::HasSideEffects,
-        ),
+        SourceKind::Drownyard => (vec![free(0, ManaType::Colorless)], ManaSourceKind::HasUtilityAbility),
     };
     ManaSource { object_id: ObjectId(id), abilities, source_kind }
 }
@@ -170,7 +165,7 @@ fn kind_name(kind: SourceKind) -> String {
         SourceKind::SolRing => "Sol Ring".to_string(),
         SourceKind::Creature(c) => format!("Pilgrim({})", letter(c)),
         SourceKind::Grotto => "Grotto".to_string(),
-        SourceKind::Assistant => "Assistant".to_string(),
+        SourceKind::Drownyard => "Drownyard".to_string(),
     }
 }
 
@@ -180,7 +175,7 @@ fn kind_colors(kind: SourceKind) -> Vec<Color> {
         SourceKind::Basic(c) | SourceKind::Creature(c) => vec![c],
         SourceKind::Dual(a, b) => vec![a, b],
         SourceKind::Grotto => Color::ALL.to_vec(),
-        SourceKind::SolRing | SourceKind::Assistant => vec![],
+        SourceKind::SolRing | SourceKind::Drownyard => vec![],
     }
 }
 
@@ -267,7 +262,7 @@ fn board(seed: u64, index: u64, shapes: Shapes) -> Board {
             // basic.
             10 if grottos < 2 => { grottos += 1; SourceKind::Grotto }
             10 => SourceKind::Basic(rng.pick(&Color::ALL)),
-            _ => SourceKind::Assistant,
+            _ => SourceKind::Drownyard,
         };
         kinds.push(kind);
     }
@@ -538,24 +533,12 @@ impl<'a> Oracle<'a> {
         Some(count)
     }
 
-    /// How many of the sources `plan` taps have side effects.
-    fn side_effects(&self, plan: &[(ObjectId, usize)]) -> usize {
-        self.board.sources.iter()
-            .filter(|s| s.source_kind == ManaSourceKind::HasSideEffects)
-            .filter(|s| plan.iter().any(|&(id, _)| id == s.object_id))
-            .count()
-    }
-
-    /// The fewest hand spells any plan for `cost` that taps at most
-    /// `max_side_effects` side-effect sources strands, with a plan that
+    /// The fewest hand spells any plan for `cost` strands, with a plan that
     /// strands that few.
-    fn least_stranding_plan(&mut self, max_side_effects: usize) -> Option<(usize, Plan)> {
+    fn least_stranding_plan(&mut self) -> Option<(usize, Plan)> {
         let all: Vec<&ManaSource> = self.board.sources.iter().collect();
         let mut best: Option<(usize, Plan)> = None;
         any_plan(&all, &mut |plan| {
-            if self.side_effects(plan) > max_side_effects {
-                return false;
-            }
             if let Some(n) = self.stranded(plan) {
                 if best.as_ref().is_none_or(|(b, _)| n < *b) {
                     best = Some((n, plan.to_vec()));
@@ -630,12 +613,9 @@ fn violations(board: &Board, checks: Checks) -> Vec<String> {
     // one a plan does.
     within_reach_of_a_plan(board, &mut found);
 
-    // 3. No stranding when avoidable. Avoidable without a side effect, that
-    // is: the planner never taps a Deranged Assistant to keep a colour (its
-    // doc comment: milling a card to save a colour is not a win), so the
-    // hand-taps it is held to are the ones tapping no more such sources.
+    // 3. No stranding when avoidable.
     if checks.stranding {
-        let (least, by) = oracle.least_stranding_plan(oracle.side_effects(&plan))
+        let (least, by) = oracle.least_stranding_plan()
             .expect("the planner's own plan pays");
         if stranded > least {
             let castable: Vec<String> = oracle.castable_before.iter().map(|h| h.to_string()).collect();
@@ -724,7 +704,7 @@ fn a_plan_strands_no_more_of_the_hand_than_any_hand_tap_would() {
 /// It used to assert soundness only, because the planner fell short on two
 /// counts the first card with such a cost would have met:
 /// - no plan for a `{C}` pip when the free `{C}` is also the only route to
-///   the colour: Grotto and Assistant, `{G}` floating, casting `{C}{R}`.
+///   the colour: Grotto and Drownyard, `{G}` floating, casting `{C}{R}`.
 ///   Phase 1 spent the Grotto's free `{C}` on the pip and nothing was left to
 ///   make the `{R}` (issue #684). Phase 1 now spares the only route to a
 ///   colour the cost still needs.
@@ -762,7 +742,7 @@ fn every_kind() -> Vec<SourceKind> {
     }
     kinds.push(SourceKind::SolRing);
     kinds.extend(Color::ALL.into_iter().map(SourceKind::Creature));
-    kinds.extend([SourceKind::Grotto, SourceKind::Assistant]);
+    kinds.extend([SourceKind::Grotto, SourceKind::Drownyard]);
     kinds
 }
 

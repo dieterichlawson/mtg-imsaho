@@ -1130,7 +1130,7 @@ fn no_card_or_test_names_the_removed_activation_hook() {
             if l.starts_with("//") || l.starts_with("///") {
                 continue;
             }
-            if l.contains("on_activate_ability") && !l.contains("on_activate_mana_ability") {
+            if l.contains("on_activate_ability") {
                 offenders.push(format!("src/{rel}:{}", n + 1));
             }
         }
@@ -1145,7 +1145,7 @@ fn no_card_or_test_names_the_removed_activation_hook() {
             if l.starts_with("//") || l.starts_with("///") {
                 continue;
             }
-            if l.contains("on_activate_ability") && !l.contains("on_activate_mana_ability") {
+            if l.contains("on_activate_ability") {
                 offenders.push(format!("{}:{}", path.display(), n + 1));
             }
         }

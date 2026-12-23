@@ -13,7 +13,7 @@ use super::*;
 /// on the battlefield, and a `{T}` ability additionally needs
 /// `can_pay_tap_cost` (untapped, and past summoning sickness unless hasty —
 /// CR 302.6). A card's own `mana_abilities` describes only what is particular
-/// to the ability, e.g. Deranged Assistant needing a card left to mill.
+/// to the ability.
 ///
 /// Stony Silence is part of the gate: an artifact's mana abilities can't be
 /// activated under it (CR 602.5). It used to be checked by each caller, and
@@ -96,47 +96,7 @@ pub fn payment_plan_with_sources(
         return Some(Vec::new());
     }
     let sources = gather_mana_sources(state, player, registry);
-    plan_payment(state, player, cost, pool, &sources, &resolution_demands(state, registry, player), registry)
-}
-
-/// [`mana::compute_autotap_around`] for `player`, held to a plan the
-/// engine can run: every offer of a payment plans through here.
-///
-/// The planner works from each source's abilities as they are before any
-/// of the plan has run, and an ability that does more than add mana can
-/// change that: Deranged Assistant's cost mills a card (CR 701.17a), and
-/// with one card left in the library a second Assistant's cost cannot be
-/// paid once the first has (701.17b, 118.3). The planner tapped both for a
-/// `{2}`, and paying it tapped the first, milled the card and then could
-/// not pay. So a plan tapping such a source is run on a copy of the game
-/// first, as a cast's tap plan always is (`actions::cast`), and one that
-/// does not pay there is no plan. With no such source, what the planner
-/// found to pay ([`mana::tap_step`], run by `mana::pool_after`) is what
-/// the engine does (`proofs::actions::mana_abilities`).
-pub(crate) fn plan_payment(
-    state: &GameState,
-    player: PlayerId,
-    cost: &ManaCost,
-    pool: &crate::types::ManaPool,
-    sources: &[mana::ManaSource],
-    demands: &[mana::Demand],
-    registry: &CardRegistry,
-) -> Option<Vec<(ObjectId, usize)>> {
-    let plan = mana::compute_autotap_around(cost, pool, sources, demands)?;
-    let does_more = plan.iter().any(|&(id, index)| sources.iter()
-        .filter(|s| s.object_id == id)
-        .flat_map(|s| s.abilities.iter())
-        .any(|a| a.ability_index == index && a.has_side_effects));
-    if does_more {
-        let mut probe = state.clone();
-        for &(source_id, ability_index) in &plan {
-            activate_mana_source_reserving(&mut probe, source_id, ability_index, Some(cost), registry);
-        }
-        if !mana::can_pay(&probe.get_player(player).mana_pool, cost) {
-            return None;
-        }
-    }
-    Some(plan)
+    mana::compute_autotap_around(cost, pool, &sources, &resolution_demands(state, registry, player))
 }
 
 /// What a payment made while something resolves keeps payable: everything
@@ -199,14 +159,11 @@ pub(crate) fn gather_mana_sources(
             if abilities.is_empty() { continue; }
 
             // Classify the source kind.
-            let has_side_effects = abilities.iter().any(|a| a.has_side_effects);
             let is_creature = state.is_creature(obj.id, registry);
             let has_utility = !behavior.activated_abilities(state, obj.id, registry).is_empty();
             let is_basic = state.face_supertypes(obj.id, registry).contains(&Supertype::Basic);
 
-            let source_kind = if has_side_effects {
-                ManaSourceKind::HasSideEffects
-            } else if is_creature {
+            let source_kind = if is_creature {
                 ManaSourceKind::Creature
             } else if has_utility {
                 ManaSourceKind::HasUtilityAbility
@@ -225,16 +182,15 @@ pub(crate) fn gather_mana_sources(
     }
     sources
 }
-/// Activate a single mana source (tap + add mana + side effects).
+/// Activate a single mana source (tap + add mana).
 /// Shared by both `ActivateManaAbility` and `CastSpell` `tap_plan` execution.
 ///
 /// The ability is looked up through [`available_mana_abilities`], not through
 /// `CardBehavior::mana_abilities`, so the cost-legality gate holds where the
-/// tap actually happens and not only where the action was offered. A tap plan
-/// is worked out in full before any of it is executed, and the state moves
-/// underneath it: the first Deranged Assistant in a plan mills the last card
-/// of the library, and the second can no longer pay its cost (CR 701.17b).
-/// Reading the card's own list here executed every such plan as written.
+/// tap actually happens and not only where the action was offered: a tap plan
+/// is worked out in full before any of it is executed, and one submitted by
+/// hand may name anything. Reading the card's own list here executed every
+/// such plan as written.
 pub fn activate_mana_source(
     state: &mut GameState,
     source_id: ObjectId,
@@ -260,7 +216,6 @@ pub fn activate_mana_source_reserving(
     registry: &CardRegistry,
 ) {
     let obj = state.get_object(source_id).expect("mana source must exist");
-    let card_id = obj.card_id;
     let controller = obj.controller;
 
     // Stony Silence: "activated abilities of artifacts can't be activated",
@@ -274,7 +229,6 @@ pub fn activate_mana_source_reserving(
     let Some(ability) = abilities.iter().find(|a| a.ability_index == ability_index) else {
         return;
     };
-    let Some(behavior) = registry.get(card_id) else { return };
 
     // A filter's mana cost is paid before it produces (CR 605.1a — it
     // is still a mana ability, it just isn't free). The tap plan puts
@@ -296,7 +250,6 @@ pub fn activate_mana_source_reserving(
     for &(mana_type, amount) in &ability.produced {
         state.add_mana(controller, mana_type, amount);
     }
-    behavior.on_activate_mana_ability(state, source_id, ability_index, registry);
 
     let name = card_name(state, registry, source_id);
     let pool = &state.get_player(controller).mana_pool;
