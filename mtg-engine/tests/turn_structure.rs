@@ -684,53 +684,116 @@ fn a_cleanup_step_that_gave_priority_is_followed_by_another_cleanup_step() {
     assert_eq!((state.step, state.turn_number), (Step::Untap, turn + 1), "now the next turn");
 }
 
-/// CR 117.3c: the player who cast a spell or activated an ability receives
-/// priority afterwards — also when the cast or activation was completed
-/// through a cast-time prompt (X funding, an exile cost).
-#[test]
-fn a_cast_time_prompt_belongs_to_the_caster_for_priority() {
-    let reg = registry();
-    let mut state = game_at_step(Step::PrecombatMain, P0);
-    assert_eq!(engine::cast_time_prompt_player(&state), None);
-    let play = castable_spell(&mut state, &reg, "Devil's Play", P0);
-    // The non-active player is the interesting case; P1 owns the prompt here.
-    state.get_object_mut(play).unwrap().owner = P1;
-    state.get_object_mut(play).unwrap().controller = P1;
-    state.awaiting_action = Some(mtg_engine::state::AwaitingAction::ResolutionChoice {
-        player: P1,
-        source: play,
-        choice: mtg_engine::state::ResolutionChoiceKind::ChooseXFunding {
-            description: "X".into(),
-            options: mtg_engine::funding::FundingOptions { pool: std::collections::BTreeMap::new(), groups: vec![], max_x: 1, x_discount: 0, pool_order: vec![], pool_keep: std::collections::BTreeMap::new() },
-            source_id: play,
-            is_ability: false,
-        },
+/// Who has priority once P1, in P0's main phase, P0 having passed, has played
+/// `act` and has answered with `answer` every question the engine asks next:
+/// the player the game loop comes to for a decision after the last of them.
+/// And how many questions those were, each of them P1's.
+fn who_has_priority_after(
+    state: &mut GameState,
+    reg: &mtg_engine::cards::CardRegistry,
+    act: &Action,
+    answer: impl Fn(&mtg_engine::state::ResolutionChoiceKind) -> mtg_engine::actions::ResolvedChoice,
+) -> (PlayerId, usize) {
+    use mtg_engine::state::AwaitingAction;
+
+    state.priority_player = Some(P0);
+    // Asked for every pass too, so that whoever has priority is seen to.
+    state.observe_every_submit = true;
+    let (mut acted, mut asked, mut next) = (false, 0, None);
+    engine::run_game_loop(state, reg, |state, acting, _| {
+        if let Some(AwaitingAction::ResolutionChoice { choice, .. }) = &state.awaiting_action {
+            assert!(acted && acting == P1, "a question of P1's play is P1's to answer");
+            asked += 1;
+            return Action::ResolveChoice { choice: answer(choice) };
+        }
+        if !acted {
+            if acting == P0 {
+                return Action::PassPriority;
+            }
+            acted = true;
+            return act.clone();
+        }
+        next = Some(acting);
+        Action::AbandonGame
     });
-    assert_eq!(engine::cast_time_prompt_player(&state), Some(P1));
+    (next.expect("the game goes on"), asked)
 }
 
-/// The same rule for the third cast-time prompt: an "up to N" target slot.
-///
-/// Feeling of Dread is an instant, so the non-active player casting it in
-/// response is the ordinary case — and answering the target question is part
-/// of casting it, not a choice made while something resolved.
+/// CR 117.3c: "If a player has priority when they cast a spell, activate an
+/// ability, or take a special action, that player receives priority
+/// afterward." The question an "up to N" target slot asks is part of the
+/// cast: Feeling of Dread, "Tap up to two target creatures.", cast by the
+/// non-active player.
 #[test]
-fn an_up_to_target_prompt_belongs_to_the_caster_for_priority() {
+fn the_caster_keeps_priority_after_choosing_an_up_to_target_set_on_the_opponents_turn() {
+    use mtg_engine::actions::{ResolvedChoice, Target};
+
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
-    ready_creature(&mut state, P0, 2, 2);
+    let theirs = ready_creature(&mut state, P0, 2, 2);
     ready_creature(&mut state, P1, 2, 2);
-    // P1 is the non-active player: the interesting seat.
     let dread = castable_spell(&mut state, &reg, "Feeling of Dread", P1);
-    state.priority_player = Some(P1);
+    let cast = Action::CastSpell { object_id: dread, targets: vec![], sacrifice: None, exile_count: None, exile_ids: vec![], alternative_cost: None, tap_plan: vec![] };
 
-    let asked = cast_onto_stack(&state, &reg, dread, vec![]);
-    assert!(matches!(&asked.awaiting_action,
-        Some(mtg_engine::state::AwaitingAction::ResolutionChoice {
-            choice: mtg_engine::state::ResolutionChoiceKind::ChooseTargetSet { .. }, .. })),
-        "test precondition: a target-set prompt, got {:?}", asked.awaiting_action);
-    assert_eq!(engine::cast_time_prompt_player(&asked), Some(P1),
-        "the question is P1's, and so is the priority after it");
+    let (next, asked) = who_has_priority_after(&mut state, &reg, &cast, |_| {
+        ResolvedChoice::ChosenTargetSet(vec![Target::Object(theirs)])
+    });
+
+    assert_eq!((next, asked), (P1, 1));
+}
+
+/// The same of a cost that is chosen as an ability is activated: Moorland
+/// Haunt's "Exile a creature card from your graveyard", with two there.
+#[test]
+fn the_activator_keeps_priority_after_choosing_a_cost_on_the_opponents_turn() {
+    use mtg_engine::actions::{ResolvedChoice, Target};
+
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let haunt = named_permanent(&mut state, &reg, "Moorland Haunt", P1);
+    let dead = named_card_in_graveyard(&mut state, &reg, "Grizzly Bears", P1);
+    named_card_in_graveyard(&mut state, &reg, "Kalonian Tusker", P1);
+    state.get_player_mut(P1).mana_pool.add(ManaType::White, 1);
+    state.get_player_mut(P1).mana_pool.add(ManaType::Blue, 1);
+    let activate = Action::ActivateAbility { object_id: haunt, ability_index: 1, targets: vec![], tap_plan: vec![], sacrifice: None, x_value: None, source_card_id: None };
+
+    let (next, asked) = who_has_priority_after(&mut state, &reg, &activate, |_| {
+        ResolvedChoice::ChosenTarget(Some(Target::Object(dead)))
+    });
+
+    assert_eq!((next, asked), (P1, 1));
+}
+
+/// CR 117.5: abilities that have triggered are put on the stack before a
+/// player gets priority, and "Then the player who would have received
+/// priority does so." P1, whose Burning Vengeances trigger for the Think
+/// Twice they cast from their graveyard on P0's turn, is asked for the
+/// target of each, and with two of them for their order first; the priority
+/// after is theirs, who cast the spell (117.3c). It went to P0.
+#[test]
+fn the_caster_keeps_priority_after_aiming_a_trigger_of_theirs_on_the_opponents_turn() {
+    use mtg_engine::actions::{ResolvedChoice, Target};
+    use mtg_engine::state::ResolutionChoiceKind;
+
+    let reg = registry();
+    for (vengeances, questions) in [(1, 1), (2, 3)] {
+        let mut state = game_at_step(Step::PrecombatMain, P0);
+        for _ in 0..vengeances {
+            named_permanent(&mut state, &reg, "Burning Vengeance", P1);
+        }
+        let twice = named_card_in_graveyard(&mut state, &reg, "Think Twice", P1);
+        state.get_player_mut(P1).mana_pool.add(ManaType::Blue, 3);
+        let flashback = ManaCost::new(vec![ManaSymbol::Generic(2), ManaSymbol::Colored(Color::Blue)]);
+        let cast = Action::CastSpell { object_id: twice, targets: vec![], sacrifice: None, exile_count: None, exile_ids: vec![], alternative_cost: Some(flashback), tap_plan: vec![] };
+
+        let (next, asked) = who_has_priority_after(&mut state, &reg, &cast, |choice| match choice {
+            ResolutionChoiceKind::ChooseTriggerOrder { .. } => ResolvedChoice::ChosenOrder(vec![0, 1]),
+            _ => ResolvedChoice::ChosenTarget(Some(Target::Player(P0))),
+        });
+
+        assert_eq!((next, asked), (P1, questions), "with {vengeances}");
+        assert_eq!(state.stack.len(), 1 + vengeances, "the triggers are over the spell");
+    }
 }
 
 /// The same rule, end to end through the game loop: the non-active player

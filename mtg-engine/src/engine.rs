@@ -1310,27 +1310,6 @@ pub(crate) fn end_until_end_of_turn_effects(state: &mut GameState) {
     state.until_end_of_turn.clear();
 }
 
-/// The player a pending cast-time prompt belongs to: the caster of a spell
-/// waiting on its X funding, its exile cost or an "up to N" target slot, or
-/// the activator of an X-cost ability waiting on its funding. `None` for
-/// every other prompt (and for no prompt). Answering such a prompt finishes
-/// the cast or activation, so that player receives priority afterwards
-/// (CR 117.3c).
-#[must_use]
-pub fn cast_time_prompt_player(state: &GameState) -> Option<PlayerId> {
-    use crate::state::ResolutionChoiceKind as K;
-    match &state.awaiting_action {
-        Some(AwaitingAction::ResolutionChoice {
-            player,
-            choice: K::ChooseXFunding { .. }
-                | K::ChooseExileFromGraveyard { .. }
-                | K::ChooseTargetSet { .. },
-            ..
-        }) => Some(*player),
-        _ => None,
-    }
-}
-
 /// The main game loop. Takes a mutable game state and player callbacks.
 /// `choose_action` receives the game state, acting player, legal actions,
 /// and an optional combat prompt. It returns the chosen Action.
@@ -1708,15 +1687,10 @@ fn run_game_loop_inner<F>(
             continue;
         }
 
-        // CR 117.3c: a cast or activation completed through a cast-time
-        // prompt (X funding, an exile cost) leaves priority with the player
-        // who cast or activated — read off the prompt before it is consumed.
-        let cast_prompt_player = cast_time_prompt_player(state);
-
         *state = submit_action(state, &action, registry);
 
         // After submitting, handle priority flow.
-        hand_on_priority(state, &action, cast_prompt_player, num_players, registry);
+        hand_on_priority(state, &action, num_players, registry);
     }
 }
 
@@ -1763,14 +1737,13 @@ pub(crate) fn before_priority(state: &mut GameState, registry: &CardRegistry) {
 /// resolves the top of the stack and gives it to the active player
 /// (117.3b) or ends the step with nobody holding it
 /// (`mtg_kernel::turn::after_pass`); a declaration of attackers or
-/// blockers gives it to the active player; an answer to a question gives
-/// it to whoever was casting or activating if the question was part of
-/// that (117.3c), the active player otherwise (117.3b); and anything else
-/// leaves it where it is.
+/// blockers gives it to the active player; and anything else leaves it
+/// where it is, an answer to a question among it, which is asked with
+/// priority already where it is to be, or gives it to the active player
+/// if nobody held it.
 pub(crate) fn hand_on_priority(
     state: &mut GameState,
     action: &Action,
-    cast_prompt_player: Option<PlayerId>,
     num_players: u32,
     registry: &CardRegistry,
 ) {
@@ -1834,14 +1807,21 @@ pub(crate) fn hand_on_priority(
         }
 
         Action::ResolveChoice { .. } => {
-            // A choice raised while a spell or ability resolved hands
-            // priority to the active player afterwards (CR 117.3b). A
-            // choice that completed a cast or an activation — X funding,
-            // an exile cost, an "up to N" target slot — is part of that
-            // cast, so the caster keeps priority (CR 117.3c); the
-            // non-active player answering Devil's Play's funding used to
-            // lose priority to the opponent.
-            state.priority_player = Some(cast_prompt_player.unwrap_or(state.active_player));
+            // Whoever is to have priority has it as the question is asked.
+            // One raised while a spell or ability resolved finds it with
+            // the active player, whom the last pass gave it to (CR 117.3b).
+            // One that is part of a cast or an activation, X's funding, a
+            // cost to choose, an "up to N" target slot, finds it with the
+            // player who is casting or activating, who keeps it (117.3c).
+            // And one asked as triggered abilities are put on the stack,
+            // their order or a target, finds it with "the player who would
+            // have received priority", who then does (117.5): a spell the
+            // non-active player had cast lost them priority to the active
+            // player when it triggered an ability with a target of theirs
+            // (Burning Vengeance).
+            if state.priority_player.is_none() {
+                state.priority_player = Some(state.active_player);
+            }
         }
 
         // Handled before the submit.

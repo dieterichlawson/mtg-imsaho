@@ -179,9 +179,8 @@ fn played(state: &mut GameState, registry: &CardRegistry, action: &Action) {
     if !offered {
         return;
     }
-    let cast_prompt_player = crate::engine::cast_time_prompt_player(state);
     crate::engine::submit_action_on(state, action, registry);
-    crate::engine::hand_on_priority(state, action, cast_prompt_player, 2, registry);
+    crate::engine::hand_on_priority(state, action, 2, registry);
 }
 
 /// Whether the game loop asks the player it has come to for a decision,

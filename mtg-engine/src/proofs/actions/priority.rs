@@ -59,7 +59,7 @@ crate::proofs::cards::card_proof! {
             state.stack.push(StackEntry::Spell(ObjectId(1)));
         }
 
-        crate::engine::hand_on_priority(&mut state, &Action::PassPriority, None, 2, &registry);
+        crate::engine::hand_on_priority(&mut state, &Action::PassPriority, 2, &registry);
 
         // SAFETY: as in `did`.
         let (d, n) = unsafe { (*std::ptr::addr_of!(DID.value), *std::ptr::addr_of!(DID_N.value)) };
@@ -81,13 +81,15 @@ crate::proofs::cards::card_proof! {
     #[kani::stub(crate::stack::resolve_top_of_stack, top_resolved)]
     /// Priority after an action other than a pass (CR 117.3b-c, 508.1,
     /// 509.1): a declaration of attackers or of blockers gives it to the
-    /// active player; an answer to a question gives it to the player
-    /// casting or activating, if the question was part of the cast or the
-    /// activation, and to the active player otherwise; a land played, a
-    /// spell cast, an ability activated, a mulligan or a discard leaves it
-    /// where it is; and none of them ends the step or resolves anything.
-    /// For either player active, priority with either or with nobody, and
-    /// the question part of a cast by either player or not.
+    /// active player; an answer to a question leaves it with the player
+    /// who held it as the question was asked, who is the one casting or
+    /// activating, the active player once something has resolved, or
+    /// whoever would have received priority as triggered abilities were
+    /// put on the stack (117.5), and gives it to the active player if
+    /// nobody held it; a land played, a spell cast, an ability activated,
+    /// a mulligan or a discard leaves it where it is; and none of them
+    /// ends the step or resolves anything. For either player active, and
+    /// priority with either or with nobody.
     fn an_action_other_than_a_pass_leaves_priority_where_the_rules_put_it() {
         let mut registry = CardRegistry::new();
         let _ = registry.register(Box::new(crate::proofs::cards::Blank));
@@ -96,7 +98,6 @@ crate::proofs::cards::card_proof! {
         state.active_player = active;
         let holder: Option<PlayerId> = if kani::any() { Some(PlayerId(u8::from(kani::any::<bool>()))) } else { None };
         state.priority_player = holder;
-        let caster: Option<PlayerId> = if kani::any() { Some(PlayerId(u8::from(kani::any::<bool>()))) } else { None };
         let kind = kani::any::<u8>() % 7;
         let action = match kind {
             0 => Action::DeclareAttackers { attackers: Vec::new(), planeswalker_attacks: Vec::new() },
@@ -108,13 +109,13 @@ crate::proofs::cards::card_proof! {
             _ => Action::DiscardCards { cards: Vec::new() },
         };
 
-        crate::engine::hand_on_priority(&mut state, &action, caster, 2, &registry);
+        crate::engine::hand_on_priority(&mut state, &action, 2, &registry);
 
         // SAFETY: as in `did`.
         let n = unsafe { *std::ptr::addr_of!(DID_N.value) };
         let expected = match kind {
             0 | 1 => Some(active),
-            2 => Some(caster.unwrap_or(active)),
+            2 => Some(holder.unwrap_or(active)),
             _ => holder,
         };
         assert!(n == 0 && state.priority_player == expected);
