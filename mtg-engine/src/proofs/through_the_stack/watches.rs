@@ -996,6 +996,48 @@ through_the_stack! {
     charmbreaker_devils_of_the_second_player_have_the_four_power_until_the_turn_ends: charmbreaker_devils_until_end_of_turn(1);
 }
 
+/// Charmbreaker Devils of the player `whose` names, in whose graveyard is
+/// no instant or sorcery card as their upkeep begins. "At the beginning of
+/// your upkeep, return an instant or sorcery card at random from your
+/// graveyard to your hand." has triggered, and in response they cast Think
+/// Twice from their hand, for which the Devils' other ability triggers.
+///
+/// That one resolves and the Devils are 8/4; Think Twice resolves, a card
+/// is drawn and Think Twice is in their graveyard; and then the first
+/// ability returns it to their hand: "Because the first ability doesn't
+/// target the instant or sorcery card, any instants or sorceries put into
+/// your graveyard in response to that ability may be returned to your
+/// hand." (2017-11-17). Nothing else of the game has changed but the turn.
+fn charmbreaker_devils_in_their_controllers_upkeep(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(CharmbreakerDevils));
+    let devils = on_the_battlefield(&mut state, &registry, card, whose);
+    a_library(&mut state, &mut registry, whose, 2);
+    let id = a_card_to_cast(&mut state, &mut registry, Spell::AnInstant, whose);
+    before_the_turn_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+    charmbreaker_devils_have_triggered(&state, &registry, &mut expected, devils);
+    is_cast(&mut state, &registry, &mut expected, Spell::AnInstant, id, whose);
+    to_the_next_decision(&mut state, &registry);
+    charmbreaker_devils_have_triggered(&state, &registry, &mut expected, devils);
+    charmbreaker_devils_grow(&mut state, &registry, &mut expected, devils);
+    resolves(&mut state, &registry, &mut expected, Spell::AnInstant, id, whose);
+    assert!(state.stack.len() == 1 && expected.of(id).zone == Zone::Graveyard);
+
+    all_pass(&mut state, &registry);
+    expected.stack -= 1;
+    expected.goes_to(id, Zone::Hand);
+    expected.leaves_the_graveyard(id, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    charmbreaker_devils_return_an_instant_card_put_into_the_graveyard_in_response: charmbreaker_devils_in_their_controllers_upkeep(0);
+    charmbreaker_devils_of_the_second_player_return_an_instant_card_cast_in_response: charmbreaker_devils_in_their_controllers_upkeep(1);
+}
+
 /// A 3/3 artifact creature card that prints no text.
 const A_GOLEM: Plain = Plain { name: "Plain Golem", types: &[CardType::Artifact, CardType::Creature], power: Some(3), toughness: Some(3), ..A_CREATURE };
 
