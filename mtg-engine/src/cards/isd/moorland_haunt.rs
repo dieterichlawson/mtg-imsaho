@@ -64,7 +64,7 @@ impl CardBehavior for MoorlandHaunt {
         }
     }
 
-    /// "{1}{W}, {T}, Exile a creature card from your graveyard:" — everything
+    /// "{W}{U}, {T}, Exile a creature card from your graveyard:" — everything
     /// before the colon is a cost, paid on activation (CR 601.2h via 602.2b).
     /// The token it buys is the effect and waits for resolution.
     fn pay_activation_cost(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
