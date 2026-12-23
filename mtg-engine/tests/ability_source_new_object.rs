@@ -3,7 +3,7 @@
 //! entry carries its source's zone change count as it went on the stack
 //! (`GameState::put_on_stack`), and the counters, shields, taps, untaps and
 //! transforms it would put on its source each refuse a source that has
-//! changed zones since (`GameState::is_new_source`).
+//! changed zones since (`GameState::is_new_object`).
 //!
 //! Each case resolves one ability twice: with its source still there, where
 //! the effect lands (so the case can see it), and with the source exiled and

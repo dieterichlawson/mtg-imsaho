@@ -155,6 +155,10 @@ pub fn queue_damage(
         no_damage_line(state, source, &target, kind);
         return;
     }
+    // "That creature", come back since as another, is dealt nothing (CR 400.7).
+    if matches!(target, DamageTarget::Object(id) if state.is_new_object(id)) {
+        return;
+    }
     state.pending_damage.push(PendingDamage {
         source, target, amount, kind, applied: Vec::new(), settled: false,
     });

@@ -64,7 +64,7 @@ impl HamletCaptain {
         // a DFC on the battlefield has only its current face's
         // characteristics — `has_subtype` reads that face.
         let humans = state.ids_in_zone(Zone::Battlefield, controller, |o| {
-            state.is_creature(o.id, registry) && o.id != self_id && state.has_subtype(o.id, "Human", registry)
+            state.is_creature(o.id, registry) && state.is_other(o.id, self_id) && state.has_subtype(o.id, "Human", registry)
         });
 
         for id in &humans {

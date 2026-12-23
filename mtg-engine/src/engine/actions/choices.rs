@@ -516,9 +516,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     state.log(LogLevel::Event,
                         format!("p{} chose to sacrifice {pile_label} ({})", chooser.0, state.obj_name(choice_source)));
                     let reason = format!("to {}", state.obj_name(choice_source));
-                    for &perm_id in chosen_pile.iter() {
-                        crate::destruction::sacrifice_by(&mut *state, perm_id, &reason, registry);
-                    }
+                    crate::destruction::sacrifice_all_by(&mut *state, chosen_pile, &reason, registry);
                 }
                 (ResolutionChoiceKind::ChooseCardName { options, source_id, .. },
                  ResolvedChoice::ChosenIndex(index, _)) => {

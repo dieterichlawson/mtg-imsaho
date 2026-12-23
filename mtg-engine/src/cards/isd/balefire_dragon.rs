@@ -50,11 +50,11 @@ impl CardBehavior for BalefireDragon {
 
         // One batch: "each creature" is dealt its damage at once, so every
         // event is settled (CR 616.1) before any of it lands.
-        for creature_id in creatures {
+        state.for_each_of(&creatures, |state, creature_id| {
             crate::damage::queue_damage(state, self_id,
                 crate::events::DamageTarget::Object(creature_id), amount,
                 crate::damage::DamageKind::NonCombat);
-        }
+        });
         crate::damage::process_pending_damage(state, registry);
     }
 }

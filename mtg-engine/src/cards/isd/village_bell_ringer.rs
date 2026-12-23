@@ -40,8 +40,8 @@ impl CardBehavior for VillageBellRinger {
             .filter(|o| state.is_creature(o.id, registry) && o.tapped)
             .map(|o| o.id)
             .collect();
-        for id in to_untap {
+        state.for_each_of(&to_untap, |state, id| {
             state.untap_for(id, "Village Bell-Ringer");
-        }
+        });
     }
 }

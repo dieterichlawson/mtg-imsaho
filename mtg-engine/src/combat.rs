@@ -451,6 +451,8 @@ pub fn fight(state: &mut GameState, a: ObjectId, b: ObjectId, registry: &CardReg
     let fights = |id: ObjectId| {
         state.get_object(id).is_some_and(|o| o.zone == Zone::Battlefield)
             && state.is_creature(id, registry)
+            // One that left and came back is another creature (CR 400.7).
+            && !state.is_new_object(id)
     };
     if !fights(a) || !fights(b) {
         return;

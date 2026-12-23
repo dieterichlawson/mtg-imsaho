@@ -596,7 +596,7 @@ pub fn controller_of(state: &GameState, object_id: ObjectId) -> PlayerId {
 /// `apply_transform`) decline on their own, which they already do.
 #[must_use]
 pub fn still_on_battlefield(state: &GameState, object_id: ObjectId) -> bool {
-    state.get_object(object_id).is_some_and(|o| o.zone == Zone::Battlefield) && !state.is_new_source(object_id)
+    state.get_object(object_id).is_some_and(|o| o.zone == Zone::Battlefield) && !state.is_new_object(object_id)
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -728,7 +728,7 @@ pub fn transform_quietly(
         // there (CR 701.28c), because the Twin is single-faced (#1060).
         // CR 400.7: the ability's own source back on the battlefield since
         // it went on the stack is a new object, not the permanent it names.
-        Some(o) if o.zone == Zone::Battlefield && !state.is_new_source(object_id) =>
+        Some(o) if o.zone == Zone::Battlefield && !state.is_new_object(object_id) =>
             (o.card_id, o.is_transformed, o.copy_grantor),
         _ => return TransformResult::NotAPermanent,
     };

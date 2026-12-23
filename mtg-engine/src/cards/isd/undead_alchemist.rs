@@ -68,7 +68,9 @@ impl CardBehavior for UndeadAlchemist {
         //
         // The token is created either way. It is not conditional on the exile.
         let still_in_a_graveyard = state.get_object(milled_object)
-            .is_some_and(|o| o.zone == Zone::Graveyard);
+            .is_some_and(|o| o.zone == Zone::Graveyard)
+            // Nor one that left it and has come back since.
+            && !state.is_new_object(milled_object);
         if still_in_a_graveyard {
             state.move_object(milled_object, Zone::Exile, registry);
         }

@@ -63,16 +63,22 @@ pub struct TriggerSource {
     pub source_transforms: Option<u32>,
     /// The source's `zone_change_count` as this went on the stack (CR
     /// 400.7); stamped by `GameState::put_on_stack` and read by
-    /// `GameState::is_new_source`.
+    /// `GameState::is_new_object`.
     #[serde(default)]
     pub source_zone_changes: Option<u32>,
+    /// The `zone_change_count` of what the event names (`TriggerEvent::
+    /// names`) as this triggered (CR 400.7); stamped by `note_triggers` and
+    /// read by `GameState::is_new_object`.
+    #[serde(default)]
+    pub named_zone_changes: Option<u32>,
 }
 
 impl TriggerSource {
     #[must_use]
     pub fn new(id: ObjectId, card_id: CardId, controller: PlayerId, description: impl Into<String>) -> Self {
         Self { id, card_id, controller, description: description.into(),
-               chosen_targets: Vec::new(), target_zone_changes: Vec::new(), from_back_face: false, source_transforms: None, source_zone_changes: None }
+               chosen_targets: Vec::new(), target_zone_changes: Vec::new(), from_back_face: false, source_transforms: None, source_zone_changes: None,
+               named_zone_changes: None }
     }
 
     /// Record which face this triggered from (CR 712.8 — the faces have
@@ -166,6 +172,24 @@ pub enum TriggerEvent {
 }
 
 impl TriggerEvent {
+    /// What the event names besides the ability's source, that the ability
+    /// may do something to: "that creature", "that card", "it".
+    #[must_use]
+    pub fn names(&self) -> Option<ObjectId> {
+        match self {
+            TriggerEvent::CreatureEntered { entered: id, .. }
+            | TriggerEvent::AnyCombatDamageToPlayer { dealer: id, .. }
+            | TriggerEvent::AnyDamageToPlayer { dealer: id, .. }
+            | TriggerEvent::CombatDamageToCreature { damaged_creature: id, .. }
+            | TriggerEvent::Attacks { attacker: id, .. }
+            | TriggerEvent::CreatureAttacked { attacker: id, .. }
+            | TriggerEvent::Blocks { blocked_attacker: id }
+            | TriggerEvent::BecomesBlocked { blocker_id: id }
+            | TriggerEvent::CreatureCardMilled { milled_object: id, .. } => Some(*id),
+            _ => None,
+        }
+    }
+
     /// The creature this event hands the ability to damage or destroy, its
     /// "that creature": the one blocked, the one blocking, the one dealt
     /// combat damage.
@@ -622,6 +646,13 @@ pub(crate) fn note_triggers(state: &mut GameState, registry: &CardRegistry) -> b
     let pending: Vec<PendingTrigger> = state.pending_triggers.drain(..).collect();
     for t in pending {
         c.push(t);
+    }
+
+    // Which object the event named, now, while it is what the event was
+    // about (CR 400.7).
+    for t in c.ap.iter_mut().chain(&mut c.nap) {
+        t.source.named_zone_changes = t.event.names()
+            .and_then(|id| state.get_object(id)).map(|o| o.zone_change_count);
     }
 
     let had_triggers = !c.is_empty();

@@ -27,8 +27,11 @@ pub enum DestroyResult {
     NotAPermanent,
 }
 
+/// Whether it is on the battlefield, and still the permanent the resolving
+/// ability means (CR 400.7): "destroy that creature" does not concern the
+/// one that has come back since, nor "sacrifice this" the source that has.
 fn on_battlefield(state: &GameState, id: ObjectId) -> bool {
-    state.get_object(id).is_some_and(|o| o.zone == Zone::Battlefield)
+    state.get_object(id).is_some_and(|o| o.zone == Zone::Battlefield) && !state.is_new_object(id)
 }
 
 /// Attempt to destroy a permanent.
@@ -131,9 +134,8 @@ pub fn try_destroy_all_by(
     registry: &CardRegistry,
 ) -> Vec<(ObjectId, DestroyResult)> {
     let names: Vec<String> = ids.iter().map(|&id| state.obj_name(id)).collect();
-    let decisions: Vec<(ObjectId, DestroyResult)> = ids.iter()
-        .map(|&id| (id, decide_destroy(state, id, registry)))
-        .collect();
+    let mut decisions = Vec::with_capacity(ids.len());
+    state.for_each_of(ids, |s, id| decisions.push((id, decide_destroy(s, id, registry))));
     for (name, &(_, result)) in names.iter().zip(&decisions) {
         state.log(LogLevel::Event, destroy_line(source, name, result));
     }
@@ -161,9 +163,8 @@ pub fn try_destroy_all(
 ) -> Vec<(ObjectId, DestroyResult)> {
     // Phase 1 — decide. Nothing has moved yet, so every check sees the same
     // battlefield.
-    let decisions: Vec<(ObjectId, DestroyResult)> = ids.iter()
-        .map(|&id| (id, decide_destroy(state, id, registry)))
-        .collect();
+    let mut decisions = Vec::with_capacity(ids.len());
+    state.for_each_of(ids, |s, id| decisions.push((id, decide_destroy(s, id, registry))));
 
     apply_destroy_all(state, &decisions, registry)
 }
@@ -232,9 +233,7 @@ pub fn try_destroy_no_regen(state: &mut GameState, id: ObjectId, registry: &Card
 ///
 /// Prefer [`sacrifice_by`], which also writes the log line.
 pub fn sacrifice(state: &mut GameState, id: ObjectId, registry: &CardRegistry) -> bool {
-    let exists = state.get_object(id)
-        .is_some_and(|o| o.zone == Zone::Battlefield);
-    if !exists {
+    if !on_battlefield(state, id) {
         return false;
     }
     destroy(state, id, Some(registry));
@@ -263,12 +262,10 @@ pub fn sacrifice_by(
     reason: &str,
     registry: &CardRegistry,
 ) -> bool {
-    let Some(who) = state.get_object(id)
-        .filter(|o| o.zone == Zone::Battlefield)
-        .map(|o| o.controller)
-    else {
+    if !on_battlefield(state, id) {
         return false;
-    };
+    }
+    let Some(who) = state.get_object(id).map(|o| o.controller) else { return false };
     let name = state.obj_name(id);
     let line = if reason.is_empty() {
         format!("p{} sacrificed {name}", who.0)
@@ -277,6 +274,26 @@ pub fn sacrifice_by(
     };
     state.log(LogLevel::Event, line);
     sacrifice(state, id, registry)
+}
+
+/// Sacrifice each of `ids` still on the battlefield, all at once (CR
+/// 608.2f), each logged as [`sacrifice_by`] logs one.
+///
+/// Every death is captured before any of them moves. A pile of Liliana of
+/// the Veil's was sacrificed one permanent at a time, so a creature that an
+/// anthem in the same pile had kept larger died smaller than it was.
+pub fn sacrifice_all_by(state: &mut GameState, ids: &[ObjectId], reason: &str, registry: &CardRegistry) {
+    let mut going = Vec::with_capacity(ids.len());
+    state.for_each_of(ids, |state, id| {
+        if !on_battlefield(state, id) {
+            return;
+        }
+        let Some(who) = state.get_object(id).map(|o| o.controller) else { return };
+        let line = format!("p{} sacrificed {} {reason}", who.0, state.obj_name(id));
+        state.log(LogLevel::Event, line);
+        going.push((id, DestroyResult::Died));
+    });
+    apply_destroy_all(state, &going, registry);
 }
 
 /// Sacrifice `id` to pay for an activated ability of `source`: "to pay for its

@@ -99,15 +99,15 @@ impl CardBehavior for TrepanationBlade {
 
             // The buff needs a creature to land on: skipped if the attacker
             // died, and it goes on the creature that attacked even if the
-            // Blade has since moved elsewhere.
-            if state.get_object(creature_id).is_some_and(|o| o.zone == Zone::Battlefield) {
-                state.until_end_of_turn.push(
-                    crate::state::TemporaryEffect::ModifyPT {
-                        target: creature_id,
-                        power_mod: cards_revealed,
-                        toughness_mod: 0,
-                    }
-                );
+            // Blade has since moved elsewhere. Not on a creature that died and
+            // came back: that one did not attack (CR 400.7).
+            if state.get_object(creature_id).is_some_and(|o| o.zone == Zone::Battlefield)
+                && state.add_until_end_of_turn(crate::state::TemporaryEffect::ModifyPT {
+                    target: creature_id,
+                    power_mod: cards_revealed,
+                    toughness_mod: 0,
+                })
+            {
                 state.log(crate::state::LogLevel::Event,
                     format!("Trepanation Blade: equipped creature gets +{cards_revealed}/+0"));
             }

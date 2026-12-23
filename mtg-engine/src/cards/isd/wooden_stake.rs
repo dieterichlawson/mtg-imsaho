@@ -15,6 +15,10 @@ impl WoodenStake {
     /// the Vampire, the nearest noun, which the ruling confirms ("The Vampire
     /// is destroyed before any combat damage is dealt").
     fn stake(&self, state: &mut GameState, vampire: ObjectId, registry: &CardRegistry) {
+        // One that has come back since is another Vampire (CR 400.7).
+        if state.is_new_object(vampire) {
+            return;
+        }
         state.log(crate::state::LogLevel::Event,
             format!("Wooden Stake destroys {} (Vampire)", state.obj_name(vampire)));
         crate::destruction::try_destroy_no_regen(state, vampire, registry);

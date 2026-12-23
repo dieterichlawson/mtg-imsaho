@@ -199,7 +199,7 @@ fn discarding_moves_exactly_a_card_in_a_hand_to_a_graveyard() {
 /// the count was kept, which is not checked); `id` having changed zones up
 /// to twice. Whether `id` is that ability's own source and has changed
 /// zones since, so that it is a new object the ability does not act on
-/// (CR 400.7, `GameState::is_new_source`).
+/// (CR 400.7, `GameState::is_new_object`).
 fn resolving(state: &mut crate::state::GameState, id: ObjectId) -> bool {
     use crate::state::StackEntry;
     let changes = u32::from(kani::any::<u8>() % 3);

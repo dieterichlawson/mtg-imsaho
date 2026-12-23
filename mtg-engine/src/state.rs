@@ -71,7 +71,7 @@ pub enum StackEntry {
         /// The source's `zone_change_count` as this went on the stack (CR
         /// 400.7); stamped by [`GameState::put_on_stack`]. A source that has
         /// changed zones since is a new object the ability does not act on
-        /// ([`GameState::is_new_source`]). `None` on an entry made before it
+        /// ([`GameState::is_new_object`]). `None` on an entry made before it
         /// was recorded, which is not checked.
         #[serde(default)]
         source_zone_changes: Option<u32>,
@@ -303,7 +303,7 @@ pub struct GameState {
     /// Set around the card's hook, kept while a choice it raised is pending,
     /// and cleared with `resolving_ability_activator` once the chain runs
     /// out. Read by the view, and for what the ability's source was as it
-    /// went on (`is_new_source`, and CR 701.28f's transform count).
+    /// went on (`is_new_object`, and CR 701.28f's transform count).
     #[serde(default)]
     pub resolving_ability: Option<StackEntry>,
 
@@ -428,6 +428,11 @@ pub struct GameState {
     /// `ceased_tokens`.
     #[serde(default)]
     pub departed: Vec<Departed>,
+
+    /// Set while an ability acts on each permanent that fits a description
+    /// ([`GameState::for_each_of`]), and never between actions.
+    #[serde(skip)]
+    pub acting_by_description: bool,
 
     /// How many actions have been submitted to reach this state. Two
     /// consecutive decision points are one action apart exactly when this
@@ -716,9 +721,10 @@ impl GameState {
         }
     }
 
-    /// Whether `id` is the resolving ability's own source and has changed
-    /// zones since the ability was put on the stack (CR 400.7): the object
-    /// `id` names now is a new one, which the ability does not act on.
+    /// Whether `id` is the resolving ability's own source, or what the event
+    /// it triggered on named, and has changed zones since the ability was
+    /// put on the stack, or since that event (CR 400.7): the object `id`
+    /// names now is a new one, which the ability does not act on.
     ///
     /// Champion of the Parish's trigger put its counter on a Champion that
     /// Fiend Hunter had exiled and the Hunter's death had returned in
@@ -728,10 +734,42 @@ impl GameState {
     /// source each ask this; a
     /// trigger's source dead as it triggered is stamped in the graveyard,
     /// where its "it" is (CR 603.10a). A spell is not an ability.
+    ///
+    /// And of what the event named: Rakish Heir's counter went on a Vampire
+    /// that had died and been returned with the trigger on the stack, and
+    /// Creepy Doll destroyed one.
     #[must_use]
-    pub fn is_new_source(&self, id: ObjectId) -> bool {
-        self.source_as_stacked(id)
+    pub fn is_new_object(&self, id: ObjectId) -> bool {
+        if self.acting_by_description {
+            return false;
+        }
+        let named = match &self.resolving_ability {
+            Some(StackEntry::Trigger(t)) if t.event.names() == Some(id) => t.source.named_zone_changes,
+            _ => None,
+        };
+        named.or_else(|| self.source_as_stacked(id))
             .is_some_and(|then| self.objects.get(&id).is_some_and(|o| o.zone_change_count != then))
+    }
+
+    /// Whether `id` is an "other" permanent to the ability of `source`: any
+    /// but the one it came from, which one that has come back since is not
+    /// (CR 400.7).
+    #[must_use]
+    pub fn is_other(&self, id: ObjectId, source: ObjectId) -> bool {
+        id != source || self.is_new_object(source)
+    }
+
+    /// Do `act` to each of `ids`, found as an ability resolves by fitting
+    /// its description: "each other creature you control", not "this
+    /// creature" or "that creature". Its own source come back as a new
+    /// object fits as any other permanent does, though the ability could
+    /// do nothing to it by name ([`Self::is_new_object`]).
+    pub fn for_each_of(&mut self, ids: &[ObjectId], mut act: impl FnMut(&mut Self, ObjectId)) {
+        let was = std::mem::replace(&mut self.acting_by_description, true);
+        for &id in ids {
+            act(self, id);
+        }
+        self.acting_by_description = was;
     }
 
     /// How often `id` had changed zones when the resolving ability, if `id`
@@ -747,12 +785,12 @@ impl GameState {
 
     /// Create an until-end-of-turn effect, unless what it is about is the
     /// resolving ability's own source come back as a new object
-    /// ([`Self::is_new_source`], CR 400.7): Darkthicket Wolf's "+2/+2"
+    /// ([`Self::is_new_object`], CR 400.7): Darkthicket Wolf's "+2/+2"
     /// does not pump the Wolf that returned. Whether it was created. One
     /// about a permanent gone altogether is dropped as the resolution ends
     /// ([`Self::prune_effects_on_departed_objects`]).
     pub fn add_until_end_of_turn(&mut self, effect: TemporaryEffect) -> bool {
-        if until_eot_object_target(&effect).is_some_and(|id| self.is_new_source(id)) {
+        if until_eot_object_target(&effect).is_some_and(|id| self.is_new_object(id)) {
             return false;
         }
         self.until_end_of_turn.push(effect);
@@ -870,6 +908,7 @@ impl GameState {
             legends_kept: Vec::new(),
             ceased_tokens: ObjectMap::new(),
             departed: Vec::new(),
+            acting_by_description: false,
             submit_seq: 0,
             observe_every_submit: false,
             pending_triggers: Vec::new(),
@@ -1874,6 +1913,15 @@ impl GameState {
             } else {
                 None
             };
+
+        // CR 400.7: what enters is a new object, which has dealt no damage.
+        // An Abattoir Ghoul that died and came back gained life for a
+        // creature its earlier self had damaged.
+        if is_entering {
+            for other in self.objects.values_mut() {
+                other.damaged_by.retain(|&source| source != id);
+            }
+        }
 
         if let Some(obj) = self.objects.get_mut(&id) {
             let from = obj.zone;
@@ -3375,7 +3423,7 @@ impl GameState {
     /// because CR 400.7 makes it a new object rather than because anything
     /// untapped it, and not for one entering tapped, which was never untapped.
     pub fn untap(&mut self, id: ObjectId) -> bool {
-        if self.is_new_source(id) {
+        if self.is_new_object(id) {
             return false;
         }
         match self.get_object_mut(id) {
@@ -3442,7 +3490,7 @@ impl GameState {
     }
 
     pub fn tap(&mut self, id: ObjectId) -> bool {
-        if self.is_new_source(id) {
+        if self.is_new_object(id) {
             return false;
         }
         match self.get_object_mut(id) {
@@ -3625,6 +3673,11 @@ impl GameState {
         registry: &crate::cards::CardRegistry,
     ) {
         let Some(source_obj) = self.get_object(source) else { return };
+        // CR 611.2b: "for as long as you control" a permanent that has left
+        // is over before it begins, whatever has come back as a new object.
+        if self.is_new_object(source) {
+            return;
+        }
         let source_controller = source_obj.controller;
         if self.get_object(object).is_none() {
             return;
@@ -3852,8 +3905,8 @@ impl GameState {
         // the 0/0 the ruling requires. The counter then rode along if the
         // Grime was ever reanimated.
         // Nor does one land on a source that has come back since its
-        // ability went on the stack: that is a new object (`is_new_source`).
-        if count == 0 || self.objects.get(&id).is_none_or(|o| o.zone != Zone::Battlefield) || self.is_new_source(id) {
+        // ability went on the stack: that is a new object (`is_new_object`).
+        if count == 0 || self.objects.get(&id).is_none_or(|o| o.zone != Zone::Battlefield) || self.is_new_object(id) {
             return false;
         }
         if let Some(obj) = self.objects.get_mut(&id) {
@@ -3889,7 +3942,7 @@ impl GameState {
     /// earned. Grimoire of the Dead, Unburial Rites and Moldgraf Monstrosity
     /// are all in this set.
     pub fn add_regeneration_shield(&mut self, id: ObjectId) {
-        if self.objects.get(&id).is_none_or(|o| o.zone != Zone::Battlefield) || self.is_new_source(id) {
+        if self.objects.get(&id).is_none_or(|o| o.zone != Zone::Battlefield) || self.is_new_object(id) {
             return;
         }
         let Some(obj) = self.objects.get_mut(&id) else { return };
@@ -3915,7 +3968,7 @@ impl GameState {
     /// sacrificed in the same cost, and the removal has to happen before the
     /// zone change clears them all (CR 601.2h).
     pub fn remove_counters(&mut self, id: ObjectId, counter_type: crate::types::CounterType, count: u32) {
-        if self.is_new_source(id) {
+        if self.is_new_object(id) {
             return;
         }
         let before = self.get_counter_count(id, counter_type);

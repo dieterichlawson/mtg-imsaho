@@ -125,13 +125,13 @@ impl CardBehavior for MikaeusTheLunarch {
                 // Put a +1/+1 counter on each other creature you control.
                 let other_creatures: Vec<ObjectId> = state.objects_in_zone(Zone::Battlefield, controller)
                     .iter()
-                    .filter(|o| o.id != object_id && state.is_creature(o.id, registry))
+                    .filter(|o| state.is_other(o.id, object_id) && state.is_creature(o.id, registry))
                     .map(|o| o.id)
                     .collect();
                 // One line per creature, from `add_counters` (#762).
-                for cid in &other_creatures {
-                    state.add_counters(*cid, CounterType::PlusOnePlusOne, 1);
-                }
+                state.for_each_of(&other_creatures, |state, id| {
+                    state.add_counters(id, CounterType::PlusOnePlusOne, 1);
+                });
             }
             _ => {}
         }
