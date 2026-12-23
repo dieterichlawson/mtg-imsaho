@@ -20,18 +20,18 @@ use super::steps::{its_trigger_waits, nothing_has_triggered, on_the_battlefield}
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
-    avacynian_priest::AvacynianPriest, avacyns_pilgrim::AvacynsPilgrim, blazing_torch::BlazingTorch,
+    avacynian_priest::AvacynianPriest, avacyns_pilgrim::AvacynsPilgrim, back_from_the_brink::BackFromTheBrink, blazing_torch::BlazingTorch,
     bump_in_the_night::BumpInTheNight, butchers_cleaver::ButchersCleaver, cellar_door::CellarDoor, claustrophobia::Claustrophobia,
     cobbled_wings::CobbledWings, curse_of_deaths_hold::CurseOfDeathsHold, curse_of_the_pierced_heart::CurseOfThePiercedHeart,
-    dream_twist::DreamTwist, garruk_relentless::GarrukRelentless,
+    diregraf_ghoul::DiregrafGhoul, dream_twist::DreamTwist, evil_twin::EvilTwin, garruk_relentless::GarrukRelentless,
     ghoulcallers_bell::GhoulcallersBell, heartless_summoning::HeartlessSummoning, makeshift_mauler::MakeshiftMauler, manor_gargoyle::ManorGargoyle,
     mikaeus_the_lunarch::MikaeusTheLunarch, naturalize::Naturalize, nephalia_drownyard::NephaliaDrownyard, nevermore::Nevermore,
     rooftop_storm::RooftopStorm, selhoff_occultist::SelhoffOccultist, skaab_goliath::SkaabGoliath, skaab_ruinator::SkaabRuinator,
     stensia_bloodhall::StensiaBloodhall, stitched_drake::StitchedDrake, stony_silence::StonySilence, think_twice::ThinkTwice,
-    travelers_amulet::TravelersAmulet,
+    travelers_amulet::TravelersAmulet, unbreathing_horde::UnbreathingHorde, village_bell_ringer::VillageBellRinger,
     villagers_of_estwald::VillagersOfEstwald, walking_corpse::WalkingCorpse, witchbane_orb::WitchbaneOrb,
 };
-use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt, sol_ring::SolRing, CardData, TargetRequirement};
+use crate::cards::{doom_blade::DoomBlade, glorious_anthem::GloriousAnthem, lightning_bolt::LightningBolt, sol_ring::SolRing, CardData, TargetRequirement};
 use crate::funding::FundingResponse;
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, ManaCost};
@@ -2191,4 +2191,692 @@ through_the_stack! {
     witchbane_orb_of_the_second_player_gives_hexproof_from_when_it_enters_to_when_it_leaves: witchbane_orb_from_first_to_last(1);
     witchbane_orb_makes_its_controller_an_illegal_target_for_a_spell_on_the_stack: witchbane_orb_enters_above_a_spell_aimed_at_its_controller(0);
     witchbane_orb_of_the_second_player_makes_them_an_illegal_target_for_a_spell_on_the_stack: witchbane_orb_enters_above_a_spell_aimed_at_its_controller(1);
+}
+
+// ---- Back from the Brink.
+
+/// The activation of `brink`'s ability, "Exile a creature card from your
+/// graveyard and pay its mana cost: ...", that exiles `card`, if the engine
+/// offers the player it is asking one, which it names by the card.
+fn the_return_of(state: &GameState, registry: &CardRegistry, brink: ObjectId, card: ObjectId) -> Option<Action> {
+    let at = usize::try_from(card.0).expect("a small id");
+    let legal = crate::engine::legal_actions(state, registry);
+    let mut found = None;
+    for action in &legal.actions {
+        if let Action::ActivateAbility { object_id, ability_index, targets, sacrifice, .. } = action {
+            if *object_id == brink && *ability_index == at {
+                assert!(found.is_none() && targets.is_empty() && sacrifice.is_none());
+                found = Some(action.clone());
+            }
+        }
+    }
+    std::mem::forget(legal);
+    found
+}
+
+/// The engine offers the player it is asking `brink`'s ability once for each
+/// of `cards`, the card exiled for it, and in no other way.
+fn is_offered_to_return_exactly(state: &GameState, registry: &CardRegistry, brink: ObjectId, cards: &[ObjectId]) {
+    assert!(super::abilities::abilities_offered(state, registry, brink) == cards.len());
+    for card in cards {
+        let offered = the_return_of(state, registry, brink, *card);
+        assert!(offered.is_some());
+        std::mem::forget(offered);
+    }
+}
+
+/// `brink`'s ability is not offered with `card` exiled for it, and `offered`,
+/// an activation of it the engine offered earlier or for another card, says
+/// what to answer it with all the same: with that card, nothing is done (CR
+/// 602.2, 734.1).
+fn is_not_returned(state: &mut GameState, registry: &CardRegistry, brink: ObjectId, card: ObjectId, offered: &Action) {
+    let now = the_return_of(state, registry, brink, card);
+    assert!(now.is_none());
+    let mut forged = offered.clone();
+    if let Action::ActivateAbility { ability_index, .. } = &mut forged {
+        *ability_index = usize::try_from(card.0).expect("a small id");
+    }
+    let (before, depth) = (everything(state, registry), state.stack.len());
+    play(state, registry, &forged);
+    std::mem::forget(forged);
+    assert!(state.stack.len() == depth && state.awaiting_action.is_none());
+    assert!(the_same(&everything(state, registry), &before));
+}
+
+/// The player with priority, with the mana of `cost`, the mana cost the
+/// Oracle prints for `card`, a card in their graveyard, and `spare`
+/// colourless mana more, activates `brink`'s ability as the engine offers it
+/// and is asked nothing. Everything before the colon is its cost (CR 602.1a),
+/// paid as it is activated (602.2b, 601.2h): the card is in exile, `spare`
+/// mana is left, the ability is on the stack and theirs, and there is no
+/// token yet. `expected` is changed to that.
+fn is_exiled_for_a_token(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, brink: ObjectId, card: ObjectId, cost: &[ManaSymbol], spare: u32) {
+    let you = state.priority_player.expect("someone has priority");
+    let pool = &mut state.players[usize::from(you.0)].mana_pool;
+    assert!(pool.total() == 0);
+    pool.add(ManaType::Colorless, spare);
+    mana_for_symbols(state, you, cost);
+    let ability = the_return_of(state, registry, brink, card).expect("the engine offers the ability");
+    let depth = state.stack.len();
+    play(state, registry, &ability);
+    std::mem::forget(ability);
+    assert!(state.stack.len() == depth + 1 && state.awaiting_action.is_none());
+    assert!(matches!(&state.stack[depth], StackEntry::Ability { source_id, activator, .. } if *source_id == brink && *activator == you));
+    expected.leaves_the_graveyard(card, you.0);
+    expected.goes_to(card, Zone::Exile);
+    expected.stack = depth + 1;
+    expected.players[usize::from(you.0)].mana = spare;
+    expected.priority = Some(you);
+    assert!(the_same(&everything(state, registry), expected));
+}
+
+/// Back from the Brink on the battlefield under the player `by` names since
+/// before this turn, in their main phase, and its card.
+fn a_brink(by: u8) -> (CardRegistry, GameState, ObjectId) {
+    let (registry, mut state, card) = board(Box::new(BackFromTheBrink));
+    let brink = on_the_battlefield(&mut state, &registry, card, by);
+    in_the_main_phase_of(&mut state, by);
+    (registry, state, brink)
+}
+
+/// Back from the Brink, "Exile a creature card from your graveyard and pay
+/// its mana cost: Create a token that's a copy of that card. Activate only as
+/// a sorcery.", under the player `by` names, in whose graveyard is `card`,
+/// any creature card with a mana cost, of the colours `colours`.
+///
+/// The mana of the card's mana cost pays for it and the card is exiled
+/// ([`is_exiled_for_a_token`]). Each player passes and it resolves: there is
+/// a token under that player, who owns it (CR 111.2), new there this turn,
+/// with the name, the mana cost, the colours, the types, the abilities and
+/// the size the card prints (707.2). The card stays in exile, and Back from
+/// the Brink where it is.
+fn back_from_the_brink_returns((card, colours, by): (Plain, &'static [Color], u8)) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let exiled = in_the_graveyard(&mut state, &mut registry, card, by);
+    let mut expected = everything(&state, &registry);
+    is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, exiled, card.cost.expect("a mana cost"), 0);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let token = the_new_object(&state, &expected);
+    is_a_token_as_printed(&state, &registry, token, (card.name, colours, what_it_prints(card)), PlayerId(by));
+    expected.is_a_new_token(token, by, (card.power.expect("a creature"), card.toughness.expect("a creature")));
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// An artifact creature card, a 2/2 for {2}.
+const AN_ARTIFACT_CREATURE_CARD: Plain = Plain { name: "Plain Artifact Creature", types: &[CardType::Artifact, CardType::Creature], ..A_CREATURE_CARD };
+
+through_the_stack! {
+    back_from_the_brink_exiles_a_creature_card_and_makes_a_copy_of_it: back_from_the_brink_returns((A_CREATURE_CARD, &[], 0));
+    back_from_the_brink_of_the_second_player_exiles_a_creature_card_and_makes_a_copy_of_it: back_from_the_brink_returns((A_CREATURE_CARD, &[], 1));
+    back_from_the_brink_makes_a_copy_with_the_colours_and_keywords_of_the_card: back_from_the_brink_returns((A_WINGED_CREATURE_CARD, &[Color::White, Color::Blue], 0));
+    back_from_the_brink_of_the_second_player_makes_a_copy_with_the_colours_and_keywords_of_the_card: back_from_the_brink_returns((A_WINGED_CREATURE_CARD, &[Color::White, Color::Blue], 1));
+    back_from_the_brink_makes_a_copy_of_an_artifact_creature_card: back_from_the_brink_returns((AN_ARTIFACT_CREATURE_CARD, &[], 0));
+}
+
+/// "Pay its mana cost": all of it and in its colours. The player `by` names
+/// has `card` in their graveyard and Back from the Brink, and is offered the
+/// ability with the mana of the card's mana cost in their pool. With `pool`
+/// there and no more, which does not pay it, it is not offered, and activated
+/// all the same nothing is exiled and nothing is paid (CR 107.4a, 602.2b,
+/// 601.2h).
+fn back_from_the_brink_is_not_paid_for_with((card, pool, by): (Plain, &'static [ManaSymbol], u8)) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let buried = in_the_graveyard(&mut state, &mut registry, card, by);
+    let you = PlayerId(by);
+    mana_for_symbols(&mut state, you, card.cost.expect("a mana cost"));
+    let offered = the_return_of(&state, &registry, brink, buried).expect("the engine offers the ability");
+    state.players[usize::from(by)].mana_pool.empty();
+    mana_for_symbols(&mut state, you, pool);
+    is_offered_to_return_exactly(&state, &registry, brink, &[]);
+    is_not_returned(&mut state, &registry, brink, buried, &offered);
+    std::mem::forget((registry, state, offered));
+}
+
+through_the_stack! {
+    back_from_the_brink_is_not_activated_for_no_mana: back_from_the_brink_is_not_paid_for_with((A_CREATURE_CARD, &[], 0));
+    back_from_the_brink_is_not_activated_for_one_mana_less_than_the_cards_cost: back_from_the_brink_is_not_paid_for_with((A_CREATURE_CARD, &[ManaSymbol::Generic(1)], 0));
+    back_from_the_brink_is_not_activated_without_the_generic_mana_of_the_cards_cost: back_from_the_brink_is_not_paid_for_with((A_WINGED_CREATURE_CARD, &[WHITE, BLUE], 0));
+    back_from_the_brink_is_not_activated_without_the_white_mana_of_the_cards_cost: back_from_the_brink_is_not_paid_for_with((A_WINGED_CREATURE_CARD, &[ManaSymbol::Generic(1), BLUE, BLUE], 0));
+    back_from_the_brink_is_not_activated_without_the_blue_mana_of_the_cards_cost: back_from_the_brink_is_not_paid_for_with((A_WINGED_CREATURE_CARD, &[ManaSymbol::Generic(1), WHITE, WHITE], 1));
+    back_from_the_brink_is_not_activated_for_as_much_mana_of_no_colour: back_from_the_brink_is_not_paid_for_with((A_WINGED_CREATURE_CARD, &[ManaSymbol::Generic(3)], 0));
+}
+
+/// "Exile a creature card from your graveyard": the player `by` names, with
+/// Back from the Brink and mana of each colour, is offered it with each
+/// creature card in their graveyard and with no other card: not the sorcery,
+/// the artifact and the land card there, not a creature card in the other
+/// player's graveyard, nor one in their own hand, library or exile, nor their
+/// creature on the battlefield. Activated with one of those all the same,
+/// nothing is done.
+fn back_from_the_brink_exiles_only(by: u8) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let sorcery = in_the_graveyard(&mut state, &mut registry, A_SORCERY_CARD, by);
+    let creature = in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by);
+    let artifact = in_the_graveyard(&mut state, &mut registry, Permanent::Artifact.card(), by);
+    let artifact_creature = in_the_graveyard(&mut state, &mut registry, AN_ARTIFACT_CREATURE_CARD, by);
+    let land = in_the_graveyard(&mut state, &mut registry, Permanent::Land.card(), by);
+    let a_human = Permanent::Human.card();
+    let not = [
+        sorcery, artifact, land,
+        in_the_graveyard(&mut state, &mut registry, a_human, 1 - by),
+        a_card_of(&mut state, &mut registry, a_human, by, Zone::Hand),
+        a_card_of(&mut state, &mut registry, a_human, by, Zone::Exile),
+        a_card_of(&mut state, &mut registry, a_human, by, Zone::Battlefield),
+        a_card_of(&mut state, &mut registry, a_human, by, Zone::Library),
+    ];
+    state.players[usize::from(by)].library_order.push(not[7]);
+    mana_for_symbols(&mut state, PlayerId(by), &[ManaSymbol::Generic(5), WHITE, BLUE, BLACK, GREEN]);
+    is_offered_to_return_exactly(&state, &registry, brink, &[creature, artifact_creature]);
+    let offered = the_return_of(&state, &registry, brink, creature).expect("the engine offers the ability");
+    for card in not {
+        is_not_returned(&mut state, &registry, brink, card, &offered);
+    }
+    std::mem::forget((registry, state, offered));
+}
+
+/// Two creature cards of one name in the graveyard of the player `by` names:
+/// they are the same choice, the same cost and the same token, and it is
+/// offered once. Activated for one of them and resolved, it is offered with
+/// the other, and activated for that: both cards are in exile and there are
+/// two tokens.
+fn back_from_the_brink_returns_two_of_one_name(by: u8) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let cards = [in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by), in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by)];
+    let cost = A_CREATURE_CARD.cost.expect("a mana cost");
+    let mut expected = everything(&state, &registry);
+    let mut left = 2;
+    for _ in 0..2 {
+        mana_for_symbols(&mut state, PlayerId(by), cost);
+        assert!(super::abilities::abilities_offered(&state, &registry, brink) == 1);
+        let mut first = None;
+        for card in cards {
+            let offered = the_return_of(&state, &registry, brink, card);
+            if offered.is_some() {
+                first = Some(card);
+            }
+            std::mem::forget(offered);
+        }
+        state.players[usize::from(by)].mana_pool.empty();
+        is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, first.expect("one of the two"), cost, 0);
+        the_top_resolves(&mut state, &registry, &mut expected);
+        let token = the_new_object(&state, &expected);
+        expected.is_a_new_token(token, by, (2, 2));
+        nothing_has_triggered(&state, &registry, &expected);
+        left -= 1;
+        assert!(state.objects_in_zone(Zone::Graveyard, PlayerId(by)).len() == left);
+    }
+    mana_for_symbols(&mut state, PlayerId(by), cost);
+    is_offered_to_return_exactly(&state, &registry, brink, &[]);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    back_from_the_brink_exiles_a_creature_card_of_its_controllers_graveyard_and_no_other: back_from_the_brink_exiles_only(0);
+    back_from_the_brink_of_the_second_player_exiles_a_creature_card_of_their_graveyard_and_no_other: back_from_the_brink_exiles_only(1);
+    back_from_the_brink_returns_two_cards_of_one_name_one_after_the_other: back_from_the_brink_returns_two_of_one_name(0);
+}
+
+/// When Back from the Brink is tried in a row of [`back_from_the_brink_when`].
+#[derive(Clone, Copy, PartialEq)]
+enum When {
+    /// In the second main phase of its controller's turn.
+    InTheSecondMainPhase,
+    /// In their upkeep.
+    InTheUpkeep,
+    /// In their beginning of combat step.
+    InCombat,
+    /// In their main phase with a spell of theirs on the stack.
+    WithASpellOnTheStack,
+    /// In the other player's main phase, that player having passed.
+    InTheOtherPlayersTurn,
+    /// In the other player's main phase, by the other player, who has a
+    /// creature card in their graveyard and the mana of its cost.
+    ByTheOtherPlayer,
+}
+
+/// "Activate only as a sorcery": "it means only that the player must have
+/// priority, it must be during the main phase of their turn, and the stack
+/// must be empty" (CR 307.5, 602.5d). Back from the Brink is the player `by`
+/// names', a creature card in their graveyard and the mana of its cost in
+/// their pool, and it is offered to them in their main phase, the first or
+/// the second. In their upkeep, in combat, with a spell on the stack and in
+/// the other player's turn it is not, and activated all the same nothing is
+/// done. Nor is it the other player's to activate, with a card of their own:
+/// only its controller may (602.2).
+fn back_from_the_brink_when((when, by): (When, u8)) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let (you, other) = (PlayerId(by), PlayerId(1 - by));
+    let cost = A_CREATURE_CARD.cost.expect("a mana cost");
+    let card = in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by);
+    let theirs = in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, 1 - by);
+    let instant = a_card_of(&mut state, &mut registry, AN_INSTANT_CARD, by, Zone::Hand);
+    if when == When::InTheSecondMainPhase {
+        state.step = Step::PostcombatMain;
+    }
+    mana_for_symbols(&mut state, you, cost);
+    let offered = the_return_of(&state, &registry, brink, card).expect("the engine offers the ability");
+    state.players[usize::from(by)].mana_pool.empty();
+    match when {
+        When::InTheSecondMainPhase => {
+            let mut expected = everything(&state, &registry);
+            is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, card, cost, 0);
+            the_top_resolves(&mut state, &registry, &mut expected);
+            let token = the_new_object(&state, &expected);
+            expected.is_a_new_token(token, by, (2, 2));
+            nothing_has_triggered(&state, &registry, &expected);
+            std::mem::forget((registry, state, offered));
+            return;
+        }
+        When::InTheUpkeep => {
+            state.step = Step::Upkeep;
+        }
+        When::InCombat => {
+            state.step = Step::BeginCombat;
+        }
+        When::WithASpellOnTheStack => {
+            mana_for_symbols(&mut state, you, AN_INSTANT_CARD.cost.expect("a mana cost"));
+            casts(&mut state, &registry, instant, Vec::new());
+            assert!(state.stack.len() == 1 && state.priority_player == Some(you));
+        }
+        When::InTheOtherPlayersTurn => {
+            in_the_main_phase_of(&mut state, other.0);
+            comes_to_have_priority(&mut state, &registry, you);
+        }
+        When::ByTheOtherPlayer => {
+            in_the_main_phase_of(&mut state, other.0);
+        }
+    }
+    let (who, whose) = if when == When::ByTheOtherPlayer { (other, theirs) } else { (you, card) };
+    assert!(state.priority_player == Some(who));
+    mana_for_symbols(&mut state, who, cost);
+    is_offered_to_return_exactly(&state, &registry, brink, &[]);
+    is_not_returned(&mut state, &registry, brink, whose, &offered);
+    std::mem::forget((registry, state, offered));
+}
+
+through_the_stack! {
+    back_from_the_brink_is_activated_in_the_second_main_phase: back_from_the_brink_when((When::InTheSecondMainPhase, 0));
+    back_from_the_brink_is_not_activated_in_its_controllers_upkeep: back_from_the_brink_when((When::InTheUpkeep, 0));
+    back_from_the_brink_is_not_activated_in_combat: back_from_the_brink_when((When::InCombat, 0));
+    back_from_the_brink_is_not_activated_with_a_spell_on_the_stack: back_from_the_brink_when((When::WithASpellOnTheStack, 0));
+    back_from_the_brink_is_not_activated_in_the_other_players_turn: back_from_the_brink_when((When::InTheOtherPlayersTurn, 0));
+    back_from_the_brink_of_the_second_player_is_not_activated_in_the_firsts_turn: back_from_the_brink_when((When::InTheOtherPlayersTurn, 1));
+    back_from_the_brink_is_not_activated_by_the_other_player: back_from_the_brink_when((When::ByTheOtherPlayer, 0));
+    back_from_the_brink_of_the_second_player_is_not_activated_by_the_first: back_from_the_brink_when((When::ByTheOtherPlayer, 1));
+}
+
+/// "If the exiled creature card has {X} in its mana cost, X is considered to
+/// be zero." (ruling of 2011-09-22; CR 107.3g). The card is Mikaeus, the
+/// Lunarch, a legendary 0/0 for {X}{W} that "enters with X +1/+1 counters on
+/// it", and its controller has the {W} and `spare` colourless mana more, any
+/// at all: they pay {W}, are asked for no X, and keep the rest.
+///
+/// The token has no counter, X being 0 for it too. Beside Glorious Anthem,
+/// "Creatures you control get +1/+1.", it is a 1/1; without, its toughness is
+/// 0 and it is put into its owner's graveyard (704.5f), where it ceases to
+/// exist (111.7).
+fn back_from_the_brink_and_x((spare, anthem, by): (u32, bool, u8)) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let mikaeus = registry.register(Box::new(MikaeusTheLunarch));
+    let exiled = a_buried_card(&mut state, &registry, mikaeus, by);
+    if anthem {
+        let card = registry.register(Box::new(GloriousAnthem));
+        on_the_battlefield(&mut state, &registry, card, by);
+    }
+    let mut expected = everything(&state, &registry);
+    is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, exiled, &[WHITE], spare);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if anthem {
+        let token = the_new_object(&state, &expected);
+        let as_it_is_there = Printed {
+            cost: oracle::cost("Mikaeus, the Lunarch"), legendary: true, subtypes: &["Human", "Cleric"], power: Some(1), toughness: Some(1),
+            ..what_it_prints(A_CREATURE_CARD)
+        };
+        is_a_token_as_printed(&state, &registry, token, ("Mikaeus, the Lunarch", &[Color::White], as_it_is_there), PlayerId(by));
+        expected.is_a_new_token(token, by, (0, 0));
+        let seen = expected.of(token);
+        (seen.power_now, seen.toughness_now) = (Some(1), Some(1));
+    } else {
+        expected.a_creature_died = true;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// A creature card with no mana cost: "An ability can also have an unpayable
+/// cost if its cost is based on the mana cost of an object with no mana
+/// cost." (CR 118.6), and "Unpayable costs can't be paid." (601.2h). The
+/// player `by` names has one in their graveyard, Back from the Brink and five
+/// mana, and is not offered the ability with it, though they are with the
+/// creature card beside it. Activated with it all the same, nothing is done.
+fn back_from_the_brink_and_no_mana_cost(by: u8) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let costless = in_the_graveyard(&mut state, &mut registry, Plain { name: "Plain Creature of No Mana Cost", cost: None, ..A_CREATURE_CARD }, by);
+    let beside = in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by);
+    mana_for_symbols(&mut state, PlayerId(by), &[ManaSymbol::Generic(5)]);
+    is_offered_to_return_exactly(&state, &registry, brink, &[beside]);
+    let offered = the_return_of(&state, &registry, brink, beside).expect("the engine offers the ability");
+    is_not_returned(&mut state, &registry, brink, costless, &offered);
+    std::mem::forget((registry, state, offered));
+}
+
+through_the_stack! {
+    back_from_the_brink_pays_nothing_for_the_x_of_a_card: back_from_the_brink_and_x((0, true, 0));
+    back_from_the_brink_asks_for_no_x_with_three_mana_to_spare: back_from_the_brink_and_x((3, true, 0));
+    back_from_the_brink_of_the_second_player_asks_for_no_x_with_three_mana_to_spare: back_from_the_brink_and_x((3, true, 1));
+    back_from_the_brink_of_a_card_that_is_nothing_without_its_x_makes_a_token_that_dies: back_from_the_brink_and_x((0, false, 0));
+    back_from_the_brink_does_not_exile_a_card_with_no_mana_cost: back_from_the_brink_and_no_mana_cost(0);
+    back_from_the_brink_of_the_second_player_does_not_exile_a_card_with_no_mana_cost: back_from_the_brink_and_no_mana_cost(1);
+}
+
+/// "If you exile a double-faced creature card this way, you'll pay the mana
+/// cost of the front face. The token will be a copy of the front face"
+/// (ruling of 2011-09-22). The card is Villagers of Estwald, a green 2/3
+/// Human Werewolf for {2}{G}, whose back face is Howlpack of Estwald, a 4/6
+/// Werewolf with no mana cost: its controller pays {2}{G}, and the token is
+/// Villagers of Estwald.
+///
+/// That ruling goes on "and it won't be able to transform", which the rules
+/// have since made otherwise: the token of a double-faced card not on the
+/// battlefield "is a double-faced token that has both a front face and a back
+/// face" (CR 707.8a), and what is double-faced may transform (701.27a). No
+/// spell is cast this turn. At the beginning of the next upkeep "if no spells
+/// were cast last turn, transform this creature" triggers and resolves, and
+/// the token is Howlpack of Estwald.
+fn back_from_the_brink_of_a_double_faced_card(by: u8) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let villagers = registry.register(Box::new(VillagersOfEstwald));
+    let exiled = a_buried_card(&mut state, &registry, villagers, by);
+    state.is_first_turn = false;
+    state.step = Step::PostcombatMain;
+    let mut expected = everything(&state, &registry);
+    is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, exiled, oracle::cost("Villagers of Estwald"), 0);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let token = the_new_object(&state, &expected);
+    is_a_token_as_printed(&state, &registry, token, ("Villagers of Estwald", &[Color::Green], oracle::printed("Villagers of Estwald")), PlayerId(by));
+    expected.is_a_new_token(token, by, (2, 3));
+    nothing_has_triggered(&state, &registry, &expected);
+
+    all_pass(&mut state, &registry);
+    assert!(state.step == Step::EndStep);
+    play(&mut state, &registry, &Action::PassPriority);
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    assert!(state.step == Step::Upkeep && state.active_player == PlayerId(1 - by));
+    its_trigger_is_on_the_stack(&state, token, None);
+    all_pass(&mut state, &registry);
+    let howlpack = oracle::printed("Howlpack of Estwald");
+    has_what_is_printed(&state, &registry, token, howlpack);
+    expected.turn += 1;
+    expected.active = PlayerId(1 - by);
+    expected.step = Step::Upkeep;
+    expected.priority = Some(PlayerId(1 - by));
+    let seen = expected.of(token);
+    seen.transformed = true;
+    (seen.power_now, seen.toughness_now) = (howlpack.power, howlpack.toughness);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// "Any "enters" abilities of the creature will trigger when the token
+/// enters." (ruling of 2011-09-22). The card is Village Bell-Ringer, "When
+/// this creature enters, untap all creatures you control.", and every
+/// permanent on the battlefield but Back from the Brink is tapped. The
+/// token's ability is on the stack, and as it resolves its controller's
+/// creature untaps, an artifact of theirs and the other player's creature
+/// staying tapped.
+fn back_from_the_brink_of_a_bell_ringer(by: u8) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let ringer = registry.register(Box::new(VillageBellRinger));
+    let exiled = a_buried_card(&mut state, &registry, ringer, by);
+    let yours = a_permanent(&mut state, &mut registry, Permanent::Creature, (by, by));
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (by, by));
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - by, 1 - by));
+    for id in [yours, artifact, theirs] {
+        state.get_object_mut(id).expect("just created").tapped = true;
+    }
+    let mut expected = everything(&state, &registry);
+    is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, exiled, oracle::cost("Village Bell-Ringer"), 0);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let token = the_new_object(&state, &expected);
+    is_a_token_as_printed(&state, &registry, token, ("Village Bell-Ringer", &[Color::White], oracle::printed("Village Bell-Ringer")), PlayerId(by));
+    expected.is_a_new_token(token, by, (1, 4));
+    its_trigger_waits(&state, &registry, token, &mut expected);
+    all_pass(&mut state, &registry);
+    expected.of(yours).tapped = false;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// "Any "as [this creature] enters" or "[this creature] enters with"
+/// abilities of the creature will also work." (ruling of 2011-09-22; CR
+/// 614.1c). The token of Diregraf Ghoul, "This creature enters tapped.",
+/// enters tapped. That of Unbreathing Horde, "This creature enters with a
+/// +1/+1 counter on it for each other Zombie you control and each Zombie card
+/// in your graveyard.", with one Zombie of its controller's on the
+/// battlefield and two Zombie cards in their graveyard, enters with three:
+/// the Horde's own card is in exile, and the other player's Zombie and Zombie
+/// card are not counted.
+fn back_from_the_brink_of_one_that_enters_otherwise((horde, by): (bool, u8)) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let (name, card) = if horde {
+        ("Unbreathing Horde", registry.register(Box::new(UnbreathingHorde)))
+    } else {
+        ("Diregraf Ghoul", registry.register(Box::new(DiregrafGhoul)))
+    };
+    let exiled = a_buried_card(&mut state, &registry, card, by);
+    if horde {
+        let a_zombie = Permanent::Zombie.card();
+        a_permanent(&mut state, &mut registry, Permanent::Zombie, (0, 0));
+        a_permanent(&mut state, &mut registry, Permanent::Zombie, (1, 1));
+        for whose in [by, by, 1 - by] {
+            in_the_graveyard(&mut state, &mut registry, a_zombie, whose);
+        }
+    }
+    let mut expected = everything(&state, &registry);
+    is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, exiled, oracle::cost(name), 0);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let token = the_new_object(&state, &expected);
+    let printed = oracle::printed(name);
+    let (its_name, its_colours) = (state.name_of(token, &registry), state.colors_of(token, &registry));
+    assert!(its_name == name && its_colours == [Color::Black] && state.has_subtype(token, "Zombie", &registry));
+    std::mem::forget((its_name, its_colours));
+    let (power, toughness) = (printed.power.expect("a creature"), printed.toughness.expect("a creature"));
+    expected.is_a_new_token(token, by, (power, toughness));
+    let seen = expected.of(token);
+    if horde {
+        (seen.power_now, seen.toughness_now, seen.counters) = (Some(power + 3), Some(toughness + 3), 3);
+        assert!(state.get_object(token).expect("still an object").counters.get(&crate::types::CounterType::PlusOnePlusOne) == Some(&3));
+    } else {
+        seen.tapped = true;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// The card is Evil Twin, "You may have this creature enter as a copy of any
+/// creature on the battlefield, except ...", an ability of the "as [this
+/// creature] enters" kind, and so one that works (ruling of 2011-09-22; CR
+/// 707.5, 614.1c). As the ability resolves its controller is asked, before
+/// the token is there (614.12a), and offered each creature on the
+/// battlefield and none. Entered as a copy of the other player's 2/6 it is
+/// that; entered as itself it is a 0/0, which is put into its owner's
+/// graveyard (704.5f) and ceases to exist there (111.7).
+fn back_from_the_brink_of_an_evil_twin((copies, by): (bool, u8)) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let twins = registry.register(Box::new(EvilTwin));
+    let exiled = a_buried_card(&mut state, &registry, twins, by);
+    let yours = a_permanent(&mut state, &mut registry, Permanent::Monstrous, (by, by));
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Stout, (1 - by, 1 - by));
+    a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - by, 1 - by));
+    let mut expected = everything(&state, &registry);
+    is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, exiled, oracle::cost("Evil Twin"), 0);
+    play(&mut state, &registry, &Action::PassPriority);
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { options, optional, .. }, .. }) => {
+            assert!(*player == PlayerId(by) && *optional);
+            assert!(options.len() == 2 && options.contains(&Target::Object(yours)) && options.contains(&Target::Object(theirs)));
+        }
+        _ => panic!("the engine asks what the token enters as a copy of"),
+    }
+    let asked = everything(&state, &registry);
+    assert!(asked.objects == expected.objects);
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(copies.then_some(Target::Object(theirs))) };
+    play(&mut state, &registry, &answer);
+    std::mem::forget(answer);
+    to_the_next_decision(&mut state, &registry);
+    if copies {
+        let token = the_new_object(&state, &expected);
+        let stout = Permanent::Stout.card();
+        is_a_token_as_printed(&state, &registry, token, (stout.name, &[], what_it_prints(stout)), PlayerId(by));
+        expected.is_a_new_token(token, by, (2, 6));
+    } else {
+        expected.a_creature_died = true;
+    }
+    expected.stack = 0;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    back_from_the_brink_of_a_double_faced_card_makes_its_front_face_and_the_token_transforms: back_from_the_brink_of_a_double_faced_card(0);
+    back_from_the_brink_of_the_second_player_of_a_double_faced_card_makes_its_front_face_and_the_token_transforms: back_from_the_brink_of_a_double_faced_card(1);
+    back_from_the_brink_makes_a_token_whose_enters_ability_triggers: back_from_the_brink_of_a_bell_ringer(0);
+    back_from_the_brink_of_the_second_player_makes_a_token_whose_enters_ability_triggers: back_from_the_brink_of_a_bell_ringer(1);
+    back_from_the_brink_makes_a_token_that_enters_tapped: back_from_the_brink_of_one_that_enters_otherwise((false, 0));
+    back_from_the_brink_makes_a_token_that_enters_with_counters: back_from_the_brink_of_one_that_enters_otherwise((true, 0));
+    back_from_the_brink_of_the_second_player_makes_a_token_that_enters_with_counters: back_from_the_brink_of_one_that_enters_otherwise((true, 1));
+    back_from_the_brink_makes_a_token_that_enters_as_a_copy: back_from_the_brink_of_an_evil_twin((true, 0));
+    back_from_the_brink_of_the_second_player_makes_a_token_that_enters_as_a_copy: back_from_the_brink_of_an_evil_twin((true, 1));
+    back_from_the_brink_makes_a_token_that_enters_as_a_copy_of_nothing_and_dies: back_from_the_brink_of_an_evil_twin((false, 0));
+}
+
+/// What stands beside Back from the Brink and speaks of casting.
+#[derive(Clone, Copy, PartialEq)]
+enum OfCasting {
+    /// The card's own "As an additional cost to cast this spell, exile three
+    /// creature cards from your graveyard.": Skaab Ruinator, with no other
+    /// card there.
+    AnAdditionalCost,
+    /// Heartless Summoning, "Creature spells you cast cost {2} less to cast.
+    /// Creatures you control get -1/-1.".
+    HeartlessSummoning,
+    /// Rooftop Storm, "You may pay {0} rather than pay the mana cost for
+    /// Zombie creature spells you cast."
+    RooftopStorm,
+    /// Nevermore, which has named the card: "Spells with the chosen name
+    /// can't be cast."
+    Nevermore,
+}
+
+/// "Although you're paying the card's mana cost, you aren't casting that
+/// card. Abilities that reduce the cost to cast a creature spell won't apply,
+/// and additional costs to cast that creature can't be paid. Alternative
+/// costs that affect what it costs to cast a creature spell, such as evoke,
+/// can't." (ruling of 2011-09-22).
+///
+/// The player `by` names has Back from the Brink, `beside` it a permanent of
+/// theirs that speaks of casting, and in their graveyard a Zombie creature
+/// card alone: Walking Corpse, {1}{B}, or Skaab Ruinator, {1}{U}{U}. With the
+/// mana its cost would be if it were being cast, for a {2} less or for {0},
+/// they are not offered the ability, and activated all the same nothing is
+/// done. With the mana of its mana cost they are, whatever can't be cast and
+/// with no other card to exile, and the token is there; under Heartless
+/// Summoning it is 1/1 less.
+fn back_from_the_brink_casts_nothing((beside, by): (OfCasting, u8)) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let you = PlayerId(by);
+    let (name, card): (&str, Box<dyn CardBehavior>) = if beside == OfCasting::AnAdditionalCost {
+        ("Skaab Ruinator", Box::new(SkaabRuinator))
+    } else {
+        ("Walking Corpse", Box::new(WalkingCorpse))
+    };
+    let card = registry.register(card);
+    let exiled = a_buried_card(&mut state, &registry, card, by);
+    let short: Option<&[ManaSymbol]> = match beside {
+        OfCasting::AnAdditionalCost => None,
+        OfCasting::HeartlessSummoning => {
+            let summoning = registry.register(Box::new(HeartlessSummoning));
+            on_the_battlefield(&mut state, &registry, summoning, by);
+            Some(&[BLACK])
+        }
+        OfCasting::RooftopStorm => {
+            let storm = registry.register(Box::new(RooftopStorm));
+            on_the_battlefield(&mut state, &registry, storm, by);
+            Some(&[])
+        }
+        OfCasting::Nevermore => {
+            let nevermore = registry.register(Box::new(Nevermore));
+            a_nevermore_names(&mut state, &registry, nevermore, by, name);
+            None
+        }
+    };
+    let printed = oracle::printed(name);
+    if let Some(short) = short {
+        mana_for_symbols(&mut state, you, printed.cost);
+        let offered = the_return_of(&state, &registry, brink, exiled).expect("the engine offers the ability");
+        state.players[usize::from(by)].mana_pool.empty();
+        mana_for_symbols(&mut state, you, short);
+        is_offered_to_return_exactly(&state, &registry, brink, &[]);
+        is_not_returned(&mut state, &registry, brink, exiled, &offered);
+        state.players[usize::from(by)].mana_pool.empty();
+        std::mem::forget(offered);
+    }
+    let mut expected = everything(&state, &registry);
+    is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, exiled, printed.cost, 0);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let token = the_new_object(&state, &expected);
+    let (power, toughness) = (printed.power.expect("a creature"), printed.toughness.expect("a creature"));
+    let less = i32::from(beside == OfCasting::HeartlessSummoning);
+    let there = Printed { power: Some(power - less), toughness: Some(toughness - less), ..printed };
+    let colour = if beside == OfCasting::AnAdditionalCost { Color::Blue } else { Color::Black };
+    is_a_token_as_printed(&state, &registry, token, (name, &[colour], there), you);
+    expected.is_a_new_token(token, by, (power, toughness));
+    let seen = expected.of(token);
+    (seen.power_now, seen.toughness_now) = (there.power, there.toughness);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// The player `by` names activates Back from the Brink, and the other player
+/// destroys it with Naturalize in response, the ability on the stack: "Once
+/// activated or triggered, an ability exists on the stack independently of
+/// its source. Destruction or removal of the source after that time won't
+/// affect the ability." (CR 113.7a). It resolves with Back from the Brink in
+/// its owner's graveyard, and there is a token of the card exiled for it,
+/// under the player who activated it (602.2a).
+fn back_from_the_brink_is_destroyed_in_response(by: u8) {
+    let (mut registry, mut state, brink) = a_brink(by);
+    let other = 1 - by;
+    let exiled = in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by);
+    let naturalize = a_naturalize(&mut state, &mut registry, other);
+    let mut expected = everything(&state, &registry);
+    is_exiled_for_a_token(&mut state, &registry, &mut expected, brink, exiled, A_CREATURE_CARD.cost.expect("a mana cost"), 0);
+    comes_to_have_priority(&mut state, &registry, PlayerId(other));
+    mana_for_symbols(&mut state, PlayerId(other), oracle::cost("Naturalize"));
+    casts(&mut state, &registry, naturalize, vec![Target::Object(brink)]);
+    all_pass(&mut state, &registry);
+    expected.is_buried(brink, by);
+    expected.has_resolved(naturalize, Cast { by: other, flashback: false }, PlayerId(by));
+    expected.stack = 1;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let token = the_new_object(&state, &expected);
+    is_a_token_as_printed(&state, &registry, token, (A_CREATURE_CARD.name, &[], what_it_prints(A_CREATURE_CARD)), PlayerId(by));
+    expected.is_a_new_token(token, by, (2, 2));
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    back_from_the_brink_does_not_ask_for_the_additional_cost_of_the_card: back_from_the_brink_casts_nothing((OfCasting::AnAdditionalCost, 0));
+    back_from_the_brink_is_not_made_cheaper_by_heartless_summoning: back_from_the_brink_casts_nothing((OfCasting::HeartlessSummoning, 0));
+    back_from_the_brink_is_not_paid_for_with_nothing_beside_rooftop_storm: back_from_the_brink_casts_nothing((OfCasting::RooftopStorm, 0));
+    back_from_the_brink_of_the_second_player_is_not_paid_for_with_nothing_beside_rooftop_storm: back_from_the_brink_casts_nothing((OfCasting::RooftopStorm, 1));
+    back_from_the_brink_returns_the_card_nevermore_has_named: back_from_the_brink_casts_nothing((OfCasting::Nevermore, 0));
+    back_from_the_brink_destroyed_in_response_makes_the_token_all_the_same: back_from_the_brink_is_destroyed_in_response(0);
+    back_from_the_brink_of_the_second_player_destroyed_in_response_makes_the_token_all_the_same: back_from_the_brink_is_destroyed_in_response(1);
 }
