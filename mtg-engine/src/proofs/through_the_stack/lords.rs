@@ -16,12 +16,13 @@ use super::combat::{a_creature_of, are_declared_blockers, combat_damage_is_dealt
 use super::dies::are_new_tokens;
 use super::enters::{in_the_main_phase_of, A_CREATURE, A_HUMAN, A_STOUT_CREATURE, A_VAMPIRE};
 use super::rules::{the_damage_is_divided, the_step_ends};
-use super::steps::{nothing_has_triggered, on_the_battlefield};
+use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
     ambush_viper::AmbushViper, bloodline_keeper::BloodlineKeeper, heartless_summoning::HeartlessSummoning, ludevics_test_subject::LudevicsTestSubject,
     mikaeus_the_lunarch::MikaeusTheLunarch, olivia_voldaren::OliviaVoldaren, smite_the_monstrous::SmiteTheMonstrous,
+    village_bell_ringer::VillageBellRinger,
 };
 use crate::cards::{doom_blade::DoomBlade, glorious_anthem::GloriousAnthem, lightning_bolt::LightningBolt};
 use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind, StackEntry};
@@ -141,6 +142,24 @@ fn is_taken(state: &mut GameState, registry: &CardRegistry, expected: &mut Every
         std::mem::forget(hers);
     }
     std::mem::forget(it);
+}
+
+/// The player with priority, whose turn it is, casts `ringer`, their
+/// Village Bell-Ringer, from their hand for its printed cost, and it
+/// resolves: "When this creature enters, untap all creatures you
+/// control." triggers, and resolved it untaps `tapped`, the one creature
+/// of theirs that is tapped (CR 701.26b). `expected` is changed to that.
+fn is_untapped_by(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, ringer: ObjectId, tapped: ObjectId) {
+    let (you, printed) = (state.active_player, oracle::printed("Village Bell-Ringer"));
+    mana_for_symbols(state, you, printed.cost);
+    casts(state, registry, ringer, Vec::new());
+    all_pass(state, registry);
+    *expected.of(ringer) = printed.on_the_battlefield(*expected.of(ringer), 0);
+    expected.stack += 1;
+    assert!(the_same(&everything(state, registry), expected));
+    the_top_resolves(state, registry, expected);
+    expected.of(tapped).tapped = false;
+    assert!(the_same(&everything(state, registry), expected));
 }
 
 /// `id` has `by` more power and toughness than `expected` had it with,
@@ -362,14 +381,59 @@ through_the_stack! {
     lord_of_lineage_makes_no_vampire_the_turn_it_arrives: bloodline_keeper_makes_a_vampire((true, Making::TheTurnItArrives, 0));
 }
 
+/// "{T}: Create a 2/2 black Vampire creature token with flying." is an
+/// ability with no "Activate only once each turn": in a turn of the
+/// player `whose` names their Keeper makes them a Vampire, or
+/// `on_its_back` the Lord does, is untapped by a Village Bell-Ringer
+/// ([`is_untapped_by`]), is offered the ability again, and makes them a
+/// second (CR 117.1b). The Lord gives each of the two +2/+2.
+fn bloodline_keeper_makes_another_vampire((on_its_back, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(BloodlineKeeper));
+    let coven = a_coven(&mut state, &mut registry, card, if on_its_back { 4 } else { 0 }, (whose, whose));
+    let ringer = an_answer(&mut state, &mut registry, Box::new(VillageBellRinger), whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+    if on_its_back {
+        becomes_the_lord(&mut state, &registry, &mut expected, &coven);
+    }
+    for made in 0..2 {
+        let last = ObjectId(ringer.0 + made);
+        is_offered_exactly(&state, &registry, coven.keeper, &[0]);
+        expected.of(coven.keeper).tapped = true;
+        is_used(&mut state, &registry, &mut expected, coven.keeper, (if on_its_back { LORD } else { KEEPER }, 0));
+        the_top_resolves(&mut state, &registry, &mut expected);
+        are_new_tokens(&state, &registry, &mut expected, (last, 1, whose), (2, 2), Color::Black, "Vampire", &[Keyword::Flying]);
+        if on_its_back {
+            changes_size(&mut expected, ObjectId(last.0 + 1), 2);
+        }
+        nothing_has_triggered(&state, &registry, &expected);
+        if made == 0 {
+            is_untapped_by(&mut state, &registry, &mut expected, ringer, coven.keeper);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    bloodline_keeper_makes_another_vampire_once_untapped: bloodline_keeper_makes_another_vampire((false, 0));
+    lord_of_lineage_makes_another_vampire_once_untapped: bloodline_keeper_makes_another_vampire((true, 0));
+    lord_of_lineage_of_the_second_player_makes_them_another_vampire_once_untapped: bloodline_keeper_makes_another_vampire((true, 1));
+}
+
 /// How a row of [`bloodline_keeper_transforms`] goes.
 #[derive(Clone, Copy, PartialEq)]
 enum Turning {
     InItsControllersTurn,
     InTheOtherPlayersTurn,
+    /// In its controller's end step, and it is looked at again in the
+    /// other player's upkeep.
+    InTheEndStep,
     /// The card is the other player's, and its controller's Vampires are
     /// what is counted.
     OfTheOtherPlayersCard,
+    /// Its controller has a Vampire card in their hand, one in their
+    /// library, one in their graveyard and one in exile.
+    WithVampireCardsElsewhere,
     WhenTapped,
     TheTurnItArrives,
     ForNoMana,
@@ -381,6 +445,9 @@ enum Turning {
     /// The other player casts Lightning Bolt at the Keeper with the
     /// ability on the stack.
     DestroyedInResponse,
+    /// The other player gains control of the Keeper with the ability on
+    /// the stack ([`is_taken`]).
+    TakenInResponse,
     /// Its controller activates the ability twice before either
     /// resolves.
     Twice,
@@ -404,16 +471,25 @@ enum Turning {
 /// Keeper's abilities (CR 712.6d): with {B} in the pool again only the
 /// Lord's own "{T}" is offered.
 ///
+/// It transforms and stays so: in the turn after, the Lord is what it was
+/// and gives what it gave, "transform" having no end.
+///
 /// With fewer than five the ability is not offered, however many the
 /// other player controls, and played all the same nothing changes
 /// (602.5); nor is it for no mana, or for one mana of no colour
-/// (601.2h).
+/// (601.2h). "Vampires" are permanents on the battlefield (109.2): with
+/// four there, the Vampire cards in its controller's hand, library and
+/// graveyard and in exile are none of the five.
 ///
 /// "Activate only if" is an instruction for activating it and no part of
 /// its effect (602.1b): with a Vampire destroyed in response its
 /// controller has four, and it transforms all the same. With the Keeper
 /// itself destroyed in response nothing transforms: the card in the
-/// graveyard is a new object (400.7). And of two activations before
+/// graveyard is a new object (400.7). Taken by the other player in
+/// response, "this creature" is that permanent still and transforms
+/// (113.7a): "you" of the Lord's text is its new controller, whose
+/// Vampires get +2/+2, Olivia among them, where those of the player who
+/// activated the ability get nothing. And of two activations before
 /// either resolves the second does nothing, the Keeper having
 /// transformed since it was put on the stack (701.27g).
 ///
@@ -436,7 +512,22 @@ fn bloodline_keeper_transforms((others, how, whose): (usize, Turning, u8)) {
     let o = state.get_object_mut(coven.keeper).expect("just created");
     o.tapped = how == Turning::WhenTapped;
     o.summoning_sick = how == Turning::TheTurnItArrives;
+    let olivia = (how == Turning::TakenInResponse).then(|| an_olivia(&mut state, &mut registry, other));
+    if how == Turning::WithVampireCardsElsewhere {
+        for zone in [Zone::Hand, Zone::Library, Zone::Graveyard, Zone::Exile] {
+            let vampire = a_card_of(&mut state, &mut registry, A_VAMPIRE, whose, zone);
+            let theirs = &mut state.players[usize::from(whose)];
+            match zone {
+                Zone::Library => theirs.library_order.push(vampire),
+                Zone::Graveyard => theirs.graveyard_order.push(vampire),
+                _ => {}
+            }
+        }
+    }
     has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Turning::InTheOtherPlayersTurn { other } else { whose });
+    if how == Turning::InTheEndStep {
+        before_the_turn_of(&mut state, other);
+    }
     let its_cost = oracle::ability_cost(KEEPER, 1);
 
     if others < 4 || how == Turning::ForNoMana || how == Turning::ForManaOfNoColour {
@@ -470,6 +561,20 @@ fn bloodline_keeper_transforms((others, how, whose): (usize, Turning, u8)) {
             expected.a_creature_died = true;
             assert!(the_same(&everything(&state, &registry), &expected));
             the_top_resolves(&mut state, &registry, &mut expected);
+        }
+        Turning::TakenInResponse => {
+            is_used(&mut state, &registry, &mut expected, coven.keeper, (KEEPER, 1));
+            is_taken(&mut state, &registry, &mut expected, olivia.expect("made"), coven.keeper, false);
+            assert!(the_same(&everything(&state, &registry), &expected));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            let of_the_other_player = Coven { others: [Some(coven.theirs), olivia, None, None, None], ..coven };
+            is_the_lord(&state, &registry, &mut expected, &of_the_other_player);
+        }
+        Turning::InTheEndStep => {
+            becomes_the_lord(&mut state, &registry, &mut expected, &coven);
+            the_upkeep_begins(&mut state, &registry, &mut expected, other);
+            has_what_is_printed(&state, &registry, coven.keeper, oracle::printed(LORD));
+            is_named(&state, &registry, coven.keeper, LORD, Color::Black);
         }
         Turning::Twice => {
             is_used(&mut state, &registry, &mut expected, coven.keeper, (KEEPER, 1));
@@ -514,6 +619,10 @@ through_the_stack! {
     bloodline_keeper_of_the_second_player_with_three_other_vampires_does_not_transform: bloodline_keeper_transforms((3, Turning::InItsControllersTurn, 1));
     bloodline_keeper_with_no_other_vampire_does_not_transform: bloodline_keeper_transforms((0, Turning::InItsControllersTurn, 0));
     bloodline_keeper_that_is_the_other_players_card_is_not_transformed_for_the_other_players_vampires: bloodline_keeper_transforms((3, Turning::OfTheOtherPlayersCard, 0));
+    bloodline_keeper_does_not_transform_for_vampire_cards_that_are_not_on_the_battlefield: bloodline_keeper_transforms((3, Turning::WithVampireCardsElsewhere, 0));
+    bloodline_keeper_becomes_lord_of_lineage_in_an_end_step_and_is_still_in_the_next_turn: bloodline_keeper_transforms((4, Turning::InTheEndStep, 0));
+    bloodline_keeper_taken_in_response_becomes_its_new_controllers_lord_of_lineage: bloodline_keeper_transforms((4, Turning::TakenInResponse, 0));
+    bloodline_keeper_of_the_second_player_taken_in_response_becomes_the_firsts_lord_of_lineage: bloodline_keeper_transforms((4, Turning::TakenInResponse, 1));
     bloodline_keeper_does_not_transform_for_no_mana: bloodline_keeper_transforms((4, Turning::ForNoMana, 0));
     bloodline_keeper_does_not_transform_for_mana_of_no_colour: bloodline_keeper_transforms((4, Turning::ForManaOfNoColour, 0));
     bloodline_keeper_transforms_though_a_vampire_is_destroyed_in_response: bloodline_keeper_transforms((4, Turning::AVampireIsDestroyedInResponse, 0));
@@ -647,8 +756,8 @@ fn a_creature_becomes_a_vampire((it_is_the_fifth, whose): (bool, u8)) {
 /// The defending player's 2/2 with no flying is not offered to them as a
 /// blocker, and declared one all the same does not block it (702.9b):
 /// the Lord deals its 5 to them. Their 2/2 with flying (`by_a_flier`)
-/// may block it, and does: it is destroyed, and its 2 is marked on the
-/// Lord (510.1c, 704.5g).
+/// may block it, and does: it is destroyed (510.1c, 704.5g), and its 2 is
+/// marked on the Lord (510.1d).
 fn lord_of_lineage_attacks((by_a_flier, whose): (bool, u8)) {
     let (mut registry, mut state, card) = board(Box::new(BloodlineKeeper));
     let (you, other) = (PlayerId(whose), 1 - whose);
@@ -1197,9 +1306,10 @@ enum Giving {
 /// without him (113.7a), and "you" is the player who activated it
 /// (602.2a), though the card be the other player's. So it does with him
 /// destroyed in response, or taken by the other player: it is still the
-/// creatures of the player who activated it that get a counter. Which creatures those are is looked at as it
-/// resolves (608.2h): one destroyed in response gets no counter in its
-/// graveyard, and one that arrived in response, with flash, gets one.
+/// creatures of the player who activated it that get a counter. Which
+/// creatures those are is looked at as it resolves (608.2h): one
+/// destroyed in response gets no counter in its graveyard, and one that
+/// arrived in response, with flash, gets one.
 ///
 /// With no counter on him the cost can't be paid (118.3): the ability is
 /// not offered, and played all the same nothing changes.
