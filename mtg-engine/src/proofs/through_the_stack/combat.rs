@@ -2519,6 +2519,41 @@ through_the_stack! {
     elite_inquisitor_is_blocked_by_a_human: has_protection_from((Box::new(EliteInquisitor), "Elite Inquisitor", A_HUMAN, false, false, 0));
 }
 
+/// The second player's Grave Bramble, a 3/4 with protection from Zombies,
+/// blocks the first player's 6/6 Zombie with trample. All the damage the
+/// Zombie would deal it is prevented (CR 702.16e), and what is lethal to it
+/// is 4 all the same: "When checking for assigned lethal damage, take into
+/// account damage already marked on the creature and damage from other
+/// creatures that's being assigned during the same combat damage step, but
+/// not any abilities or effects that might change the amount of damage
+/// that's actually dealt" (702.19b). The engine asks how much of the 6 the
+/// Bramble is assigned, from 4; it is `assigns`, and the player is dealt
+/// the rest. No damage is marked on the Bramble, its 3 is on the Zombie,
+/// and nothing else of the game has changed.
+fn grave_bramble_blocks_a_trampler(assigns: u32) {
+    let (mut registry, mut state, card) = board(Box::new(GraveBramble));
+    let bramble = on_the_battlefield(&mut state, &registry, card, 1);
+    let zombie = a_creature_of(&mut state, &mut registry, Plain { power: Some(6), toughness: Some(6), keywords: &[Keyword::Trample], ..A_ZOMBIE }, 0);
+    at_the_beginning_of_combat_of(&mut state, 0);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, zombie);
+    are_declared_blockers(&mut state, &registry, &mut expected, &[(bramble, zombie)]);
+    the_step_ends(&mut state, &registry, Step::CombatDamage);
+    is_assigned(&mut state, &registry, zombie, bramble, Asked { least: 4, most: 6, lethal: 4, assigns });
+    to_the_next_decision(&mut state, &registry);
+    expected.step = Step::CombatDamage;
+    expected.of(zombie).damage = 3;
+    expected.players[1].life -= i32::try_from(6 - assigns).expect("at most 2");
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    grave_bramble_is_assigned_lethal_damage_by_a_zombie_with_trample_though_none_is_dealt_it: grave_bramble_blocks_a_trampler(4);
+    grave_bramble_may_be_assigned_all_the_damage_of_a_zombie_with_trample: grave_bramble_blocks_a_trampler(6);
+}
+
 /// A creature card with protection from Zombies, on the battlefield
 /// under the player `whose` names beside a 2/2 of theirs. The other
 /// player's Grimgrin, Corpse-Born, a Zombie with "Whenever Grimgrin

@@ -809,6 +809,8 @@ proofs::through_the_stack::combat::elite_inquisitor_is_not_blocked_by_a_werewolf
 proofs::through_the_stack::combat::elite_inquisitor_is_not_blocked_by_a_zombie  # NOT_RUN
 proofs::through_the_stack::combat::elite_inquisitor_of_the_second_player_is_not_blocked_by_a_vampire  # NOT_RUN
 proofs::through_the_stack::combat::elite_inquisitor_is_blocked_by_a_human  # NOT_RUN
+proofs::through_the_stack::combat::grave_bramble_is_assigned_lethal_damage_by_a_zombie_with_trample_though_none_is_dealt_it  # NOT_RUN
+proofs::through_the_stack::combat::grave_bramble_may_be_assigned_all_the_damage_of_a_zombie_with_trample  # NOT_RUN
 proofs::through_the_stack::combat::grave_bramble_is_no_target_of_a_zombies_ability  # NOT_RUN
 proofs::through_the_stack::combat::grave_bramble_alone_leaves_a_zombies_ability_no_target  # NOT_RUN
 proofs::through_the_stack::combat::grave_bramble_of_the_first_player_is_no_target_of_a_zombies_ability  # NOT_RUN
@@ -2343,6 +2345,8 @@ proofs::through_the_stack::rules::combat_more_than_lethal_damage_to_one_blocker_
 proofs::through_the_stack::rules::combat_damage_of_two_attackers_is_divided_before_any_is_dealt  # NOT_RUN
 proofs::through_the_stack::rules::deathtouch_divided_between_two_blockers_destroys_each  # NOT_RUN
 proofs::through_the_stack::rules::double_strike_divides_its_damage_among_two_blockers_in_each_step  # NOT_RUN
+proofs::through_the_stack::rules::double_strike_deals_all_its_second_damage_to_the_blocker_left_after_the_first  # NOT_RUN
+proofs::through_the_stack::rules::double_strike_without_trample_deals_nothing_in_the_second_step_with_no_blocker_left  # NOT_RUN
 proofs::through_the_stack::rules::menace_is_blocked_by_two_creatures  # NOT_RUN
 proofs::through_the_stack::rules::menace_is_not_blocked_by_one_creature  # NOT_RUN
 proofs::through_the_stack::rules::trample_over_two_blockers_deals_the_rest_to_the_player_once_each_has_lethal  # NOT_RUN
@@ -2352,6 +2356,8 @@ proofs::through_the_stack::rules::trample_over_two_blockers_deals_nothing_to_the
 proofs::through_the_stack::rules::trample_over_two_blockers_deals_nothing_to_the_player_with_less_than_lethal_to_the_second  # NOT_RUN
 proofs::through_the_stack::rules::trample_counts_the_damage_already_marked_on_a_blocker  # NOT_RUN
 proofs::through_the_stack::rules::trample_needs_no_damage_on_a_blocker_with_lethal_damage_marked  # NOT_RUN
+proofs::through_the_stack::rules::trample_deals_all_its_second_damage_to_the_player_with_no_blocker_left  # NOT_RUN
+proofs::through_the_stack::rules::trample_in_the_second_step_needs_lethal_damage_only_on_the_blocker_left  # NOT_RUN
 proofs::through_the_stack::rules::trample_with_deathtouch_needs_one_damage_on_each_of_two_blockers  # NOT_RUN
 proofs::through_the_stack::rules::turn_the_end_step_ends_through_cleanup_and_untap_into_the_next_players_upkeep  # NOT_RUN
 proofs::through_the_stack::rules::turn_the_draw_step_draws_the_active_player_a_card  # NOT_RUN

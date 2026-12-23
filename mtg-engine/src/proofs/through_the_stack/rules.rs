@@ -397,7 +397,13 @@ const fn by_two_bears(attacker: Fighter, asks: [Option<Asked>; 2], to_the_player
 /// already marked on the blocker (702.19b), and is one damage from a
 /// source with deathtouch (702.2c). Each blocker's damage is dealt to the
 /// attacker (510.1d) at the same time (510.2); an attacker with double
-/// strike has its damage divided again in the second step (510.4). The
+/// strike has its damage divided again in the second step (510.4), among
+/// the blockers still there: all of it to the one left without a
+/// question, or, with none left, none of it (510.1c: "If no creatures are
+/// currently blocking it (if, for example, they were destroyed or removed
+/// from combat), it assigns no combat damage") unless it has trample, and
+/// then all of it to the defending player (702.19d: "as though all
+/// blocking creatures have been assigned lethal damage"). The
 /// game is then as the row says and nothing else of it has changed.
 fn a_double_block(row: DoubleBlock) {
     let (mut registry, mut state) = a_table();
@@ -643,6 +649,8 @@ through_the_stack! {
         asks: [[any_of(2, 2, 1), None], [any_of(2, 1, 1), None]],
         ..by_two_bears(with(&[Keyword::DoubleStrike]), [None; 2], 0, [Fate::Dead, Fate::Dead, Fate::Dead])
     });
+    double_strike_deals_all_its_second_damage_to_the_blocker_left_after_the_first: a_double_block(by_two_bears(with(&[Keyword::DoubleStrike]), [any_of(2, 2, 2), None], 0, [Fate::Dead, Fate::Dead, Fate::Dead]));
+    double_strike_without_trample_deals_nothing_in_the_second_step_with_no_blocker_left: a_double_block(by_two_bears(Fighter { keywords: &[Keyword::DoubleStrike], ..A_FOUR_FOUR }, [any_of(4, 2, 2), None], 0, [UNHURT, Fate::Dead, Fate::Dead]));
     menace_is_blocked_by_two_creatures: a_double_block(by_two_bears(with(&[Keyword::Menace]), [any_of(2, 2, 2), None], 0, [Fate::Dead, Fate::Dead, UNHURT]));
     menace_is_not_blocked_by_one_creature: menace_is_not_blocked_by_one(());
 }
@@ -663,6 +671,12 @@ through_the_stack! {
         blockers: [with(&[Keyword::Indestructible]), A_BEAR],
         marked: [2, 0],
         ..by_two_bears(A_BIG_TRAMPLER, [any_of(5, 0, 0), at_least(2, 5, 2)], 3, [Fate::Marked(4), Fate::Marked(2), Fate::Dead])
+    });
+    trample_deals_all_its_second_damage_to_the_player_with_no_blocker_left: a_double_block(by_two_bears(Fighter { keywords: &[Keyword::Trample, Keyword::DoubleStrike], ..A_BIG_TRAMPLER }, [any_of(5, 2, 2), at_least(2, 3, 2)], 6, [UNHURT, Fate::Dead, Fate::Dead]));
+    trample_in_the_second_step_needs_lethal_damage_only_on_the_blocker_left: a_double_block(DoubleBlock {
+        blockers: [A_BEAR, A_WALL],
+        asks: [[any_of(5, 2, 2), None], [None, at_least(3, 5, 3)]],
+        ..by_two_bears(Fighter { keywords: &[Keyword::Trample, Keyword::DoubleStrike], ..A_BIG_TRAMPLER }, [None; 2], 2, [Fate::Marked(2), Fate::Dead, Fate::Dead])
     });
     trample_with_deathtouch_needs_one_damage_on_each_of_two_blockers: a_double_block(DoubleBlock {
         blockers: [A_WALL; 2],
