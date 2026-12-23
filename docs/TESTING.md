@@ -62,7 +62,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | choosing among replacement and prevention effects on one damage event (CR 616.1) | `damage_effect_choice.rs` |
 | state-based actions (CR 704) | `state_based_actions.rs`, `attachment_legality_sba.rs` |
 | tokens and counters | `tokens_counters_triggers.rs`, `token_is_not_a_card.rs`, `token_copy.rs` |
-| the rules in force, where a reading of all of them found the engine did otherwise | `rules_in_force_1.rs`, `rules_in_force_2.rs` |
+| the rules in force, where a reading of all of them found the engine did otherwise | `rules_in_force_1.rs`, `rules_in_force_2.rs`, `rules_in_force_5.rs` |
 | the rules of a card's parts, the zones and the turn that no other test plays (CR 200-514) | `rules_in_force_4.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 614.12b) | `enters_as_copy.rs` |
