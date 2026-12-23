@@ -12,21 +12,23 @@
 //! other way. `scripts/kani/claims.tsv` has each row against the lines it
 //! is of.
 
-use super::abilities::{comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_aimed_only_at, is_not_activated, the_ability, the_top_resolves};
+use super::abilities::{abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_aimed_only_at, is_not_activated, the_ability, the_top_resolves};
 use super::abilities::{Refused, A_BRUTE};
-use super::combat::{a_creature_of, at_the_beginning_of_combat_of};
+use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt};
 use super::combat::{has_counters_more, is_declared_an_attacker, A_BARRIER, A_GIANT, A_WHELP};
-use super::enters::{in_the_graveyard, in_the_main_phase_of, its_trigger_is_aimed, its_trigger_is_on_the_stack, A_CREATURE, A_VAMPIRE, A_ZOMBIE};
-use super::lords::{an_answer, changes_size, is_offered_exactly, is_refused, is_used, the_activation};
+use super::enters::{in_the_graveyard, in_the_main_phase_of, its_trigger_is_aimed, its_trigger_is_on_the_stack, A_CREATURE, A_HUMAN, A_VAMPIRE, A_ZOMBIE};
+use super::lords::{an_answer, changes_size, is_named, is_offered_exactly, is_refused, is_used, the_activation};
 use super::rules::{is_attacking, the_step_ends};
 use super::sacrifices::discards;
-use super::steps::{before_the_turn_of, in_the_second_main_phase_of, nothing_has_triggered, on_the_battlefield, the_end_step_begins, the_upkeep_begins};
+use super::steps::{before_the_turn_of, in_the_second_main_phase_of, its_trigger_waits, nothing_has_triggered, on_the_battlefield, the_end_step_begins, the_upkeep_begins};
 use super::walkers::{is_no_answer, AN_AUTOMATON, A_HEALER, A_HERMIT, A_WRAITH};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
-    bloodline_keeper::BloodlineKeeper, butchers_cleaver::ButchersCleaver, cackling_counterpart::CacklingCounterpart, daybreak_ranger::DaybreakRanger,
-    diregraf_ghoul::DiregrafGhoul, fiend_hunter::FiendHunter, grasp_of_phantoms::GraspOfPhantoms, grimoire_of_the_dead::GrimoireOfTheDead,
+    bloodline_keeper::BloodlineKeeper, butchers_cleaver::ButchersCleaver, cackling_counterpart::CacklingCounterpart,
+    champion_of_the_parish::ChampionOfTheParish, daybreak_ranger::DaybreakRanger, dearly_departed::DearlyDeparted, diregraf_ghoul::DiregrafGhoul,
+    essence_of_the_wild::EssenceOfTheWild, evil_twin::EvilTwin, festerhide_boar::FesterhideBoar, fiend_hunter::FiendHunter,
+    geist_of_saint_traft::GeistOfSaintTraft, grasp_of_phantoms::GraspOfPhantoms, grimoire_of_the_dead::GrimoireOfTheDead,
     moan_of_the_unhallowed::MoanOfTheUnhallowed, moonmist::Moonmist, naturalize::Naturalize, olivia_voldaren::OliviaVoldaren,
     purify_the_grave::PurifyTheGrave, rangers_guile::RangersGuile, sensory_deprivation::SensoryDeprivation, silent_departure::SilentDeparture,
     spectral_flight::SpectralFlight, spidery_grasp::SpideryGrasp, traitorous_blood::TraitorousBlood, unbreathing_horde::UnbreathingHorde,
@@ -2317,4 +2319,631 @@ through_the_stack! {
     daybreak_ranger_as_the_predator_does_not_fight_the_turn_it_arrives: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::NotTheTurnItArrives, 0));
     daybreak_ranger_as_the_predator_fights_itself_and_dies: nightfall_predator_fights_itself((false, 0));
     daybreak_ranger_as_the_predator_fights_itself_for_twice_its_power: nightfall_predator_fights_itself((true, 0));
+}
+
+// ---------------------------------------------------------------------
+// Essence of the Wild
+// ---------------------------------------------------------------------
+
+const ESSENCE: &str = "Essence of the Wild";
+
+/// A noncreature artifact card for {2} that prints nothing else.
+const A_DEVICE: Plain = Plain { name: "Plain Device", types: &[CardType::Artifact], power: None, toughness: None, ..A_CREATURE };
+
+/// Essence of the Wild, `owner`'s card, on the battlefield under the player
+/// `whose` names, there since before this turn. If it is `worn`, it is
+/// tapped, has 2 damage marked on it and a +1/+1 counter, and has Spectral
+/// Flight attached to it, "Enchanted creature gets +2/+2 and has flying.":
+/// a 9/9 with flying.
+fn an_essence(state: &mut GameState, registry: &mut CardRegistry, card: CardId, (owner, whose): (u8, u8), worn: bool) -> ObjectId {
+    let essence = on_the_battlefield(state, registry, card, owner);
+    state.get_object_mut(essence).expect("just created").controller = PlayerId(whose);
+    if worn {
+        let o = state.get_object_mut(essence).expect("just created");
+        o.tapped = true;
+        o.damage_marked = 2;
+        o.counters.insert(CounterType::PlusOnePlusOne, 1);
+        let flight = registry.register(Box::new(SpectralFlight));
+        let flight = on_the_battlefield(state, registry, flight, whose);
+        state.get_object_mut(flight).expect("just created").attached_to = Some(essence);
+    }
+    essence
+}
+
+/// The player `by` names, who has priority, casts `spell`, a permanent card
+/// in their hand, for `cost`; each player passes and it resolves (CR 608.3),
+/// the game come to its next decision. Whoever's turn it is, it is `by`'s.
+fn is_cast_to_enter(state: &mut GameState, registry: &CardRegistry, by: u8, spell: ObjectId, cost: &'static [ManaSymbol]) {
+    assert!(state.active_player == PlayerId(by) && state.priority_player == Some(PlayerId(by)));
+    mana_for_symbols(state, PlayerId(by), cost);
+    casts(state, registry, spell, Vec::new());
+    play(state, registry, &Action::PassPriority);
+    play(state, registry, &Action::PassPriority);
+    to_the_next_decision(state, registry);
+}
+
+/// `id`, a card in a hand, a graveyard or on the stack, is on the
+/// battlefield under the player `under` names, having entered as a copy of
+/// Essence of the Wild: it is there as that card prints itself, untapped,
+/// undamaged, with no counter and nothing attached to it, come under that
+/// player's control this turn. `expected` is changed to that.
+fn is_there_as_essence(expected: &mut Everything, id: ObjectId, under: u8) {
+    let printed = oracle::printed(ESSENCE);
+    is_there(expected, id, printed, under);
+    let seen = expected.of(id);
+    (seen.power, seen.toughness) = (printed.power, printed.toughness);
+}
+
+/// The permanent `id` has the copiable values of Essence of the Wild (CR
+/// 707.2) and nothing beside: its name, its mana cost, its colour, green
+/// (202.2), its type line, 6/6, and no keyword and no counter.
+fn is_an_essence(state: &GameState, registry: &CardRegistry, id: ObjectId) {
+    has_what_is_printed(state, registry, id, oracle::printed(ESSENCE));
+    is_named(state, registry, id, ESSENCE, Color::Green);
+    match state.face_cost(id, registry) {
+        Some(cost) => {
+            assert!(cost.symbols == oracle::cost(ESSENCE));
+        }
+        None => panic!("a copy has the mana cost of what it copies"),
+    }
+}
+
+/// What enters in a row of [`essence_has_a_creature_enter`].
+#[derive(Clone, Copy, PartialEq)]
+enum Entrant {
+    A(Plain),
+    /// A second Essence of the Wild.
+    AnEssence,
+}
+
+/// Essence of the Wild, "Creatures you control enter as a copy of this
+/// creature.", `owner`'s card, on the battlefield under the player `whose`
+/// names, worn or not ([`an_essence`]), and beside it a plain creature of
+/// each player's.
+///
+/// The Essence's controller casts a creature card and it resolves: it never
+/// is what it is printed as on the battlefield, but enters as a copy of the
+/// Essence (CR 614.1d, 614.12), an Avatar, green, 6/6, of that name, with
+/// nothing the card itself prints: not its keywords, colours, types or an
+/// artifact's being one. The ruling of 2011-09-22: "Creatures you control
+/// don't copy whether Essence of the Wild is tapped or untapped, whether it
+/// has any counters on it or any Auras and Equipment attached to it, or any
+/// non-copy effects that have changed its power, toughness, types, color,
+/// or so on." A second Essence of the Wild enters so as well. The creatures
+/// that were there already are what they were, and nothing else of the game
+/// has changed.
+fn essence_has_a_creature_enter((what, worn, (owner, whose)): (Entrant, bool, (u8, u8))) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    let essence = an_essence(&mut state, &mut registry, card, (owner, whose), worn);
+    let there = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let beside = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let (spell, cost) = match what {
+        Entrant::A(plain) => (a_card_of(&mut state, &mut registry, plain, whose, Zone::Hand), what_it_prints(plain).cost),
+        Entrant::AnEssence => (state.create_card(card, PlayerId(whose), Zone::Hand, &registry), oracle::cost(ESSENCE)),
+    };
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    assert!(expected.of(essence).power_now == Some(if worn { 9 } else { 6 }));
+
+    is_cast_to_enter(&mut state, &registry, whose, spell, cost);
+    is_there_as_essence(&mut expected, spell, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_an_essence(&state, &registry, spell);
+    for id in [there, beside] {
+        has_what_is_printed(&state, &registry, id, what_it_prints(A_CREATURE));
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Essence of the Wild, `owner`'s card, under the player `whose` names, and
+/// a permanent that is none of the "creatures you control" its text is of:
+/// a creature card the other player casts, though they own the Essence, or
+/// a noncreature artifact card (`a_device`) of its own controller's. It
+/// enters as it is printed, and nothing else of the game has changed.
+fn essence_leaves_alone((a_device, (owner, whose)): (bool, (u8, u8))) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    an_essence(&mut state, &mut registry, card, (owner, whose), false);
+    let (plain, by) = if a_device { (A_DEVICE, whose) } else { (A_CREATURE, 1 - whose) };
+    let spell = a_card_of(&mut state, &mut registry, plain, by, Zone::Hand);
+    in_the_main_phase_of(&mut state, by);
+    let mut expected = everything(&state, &registry);
+    let printed = what_it_prints(plain);
+
+    is_cast_to_enter(&mut state, &registry, by, spell, printed.cost);
+    is_there(&mut expected, spell, printed, by);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_there_as_printed(&state, &registry, spell, printed, PlayerId(by));
+    let name = state.name_of(spell, &registry);
+    assert!(name == plain.name);
+    std::mem::forget((name, registry, state));
+}
+
+/// Two creature tokens made at once with Moan of the Unhallowed, "Create
+/// two 2/2 black Zombie creature tokens.", cast by the player `by` names,
+/// with Essence of the Wild under the player `whose` names.
+///
+/// By its controller, each enters as a copy of it (CR 111.1, 614.12): two
+/// tokens that are Essence of the Wild and no Zombies. By the other player,
+/// they are the 2/2 Zombies the card says.
+fn essence_and_two_tokens((by, whose): (u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    an_essence(&mut state, &mut registry, card, (whose, whose), false);
+    let moan = an_answer(&mut state, &mut registry, Box::new(MoanOfTheUnhallowed), by);
+    in_the_main_phase_of(&mut state, by);
+    let mut expected = everything(&state, &registry);
+
+    is_cast_by(&mut state, &registry, &mut expected, by, (moan, "Moan of the Unhallowed"), Vec::new());
+    for n in 1..=2 {
+        let token = ObjectId(moan.0 + n);
+        expected.is_a_new_token(token, by, if by == whose { (6, 6) } else { (2, 2) });
+        if by == whose {
+            is_an_essence(&state, &registry, token);
+        } else {
+            is_named(&state, &registry, token, "Zombie Token", Color::Black);
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// Geist of Saint Traft and Essence of the Wild under the player `whose`
+/// names, who attacks with the Geist: "create a 4/4 white Angel creature
+/// token with flying that's tapped and attacking. Exile that token at end
+/// of combat."
+///
+/// The token enters as a copy of the Essence, and what the Geist's ability
+/// says of how it enters is done to it all the same (the ruling of
+/// 2011-09-22: "External abilities may still affect how a creature
+/// enters."): a tapped and attacking Essence of the Wild. Nothing blocks,
+/// and the Geist's 2 and its 6 are dealt to the defending player; and at
+/// end of combat that token is exiled, and is no more (CR 111.7).
+fn essence_has_an_attacking_token_enter(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    an_essence(&mut state, &mut registry, card, (whose, whose), false);
+    let geist = registry.register(Box::new(GeistOfSaintTraft));
+    let geist = on_the_battlefield(&mut state, &registry, geist, whose);
+    let token = ObjectId(geist.0 + 1);
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, geist);
+    its_trigger_waits(&state, &registry, geist, &mut expected);
+    the_top_resolves_of_one(&mut state, &registry, &mut expected);
+    expected.is_a_new_token(token, whose, (6, 6));
+    expected.of(token).tapped = true;
+    nothing_has_triggered(&state, &registry, &expected);
+    is_an_essence(&state, &registry, token);
+    assert!(is_attacking(&state, token));
+
+    are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+    expected.players[usize::from(1 - whose)].life -= 8;
+    nothing_has_triggered(&state, &registry, &expected);
+    the_step_ends(&mut state, &registry, Step::EndCombat);
+    to_the_next_decision(&mut state, &registry);
+    expected.step = Step::EndCombat;
+    its_trigger_waits(&state, &registry, geist, &mut expected);
+    the_top_resolves_of_one(&mut state, &registry, &mut expected);
+    expected.objects[usize::try_from(token.0).expect("a small id")] = None;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// [`the_top_resolves`] of the one trigger there is on the stack.
+fn the_top_resolves_of_one(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+    expected.stack = 1;
+    the_top_resolves(state, registry, expected);
+}
+
+/// The player `whose` names, who controls Essence of the Wild, returns a
+/// creature card from their graveyard to the battlefield with Unburial
+/// Rites, "Return target creature card from your graveyard to the
+/// battlefield.": it enters as a copy of the Essence as one that is cast
+/// does.
+fn essence_has_a_card_return(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    an_essence(&mut state, &mut registry, card, (whose, whose), false);
+    let buried = in_the_graveyard(&mut state, &mut registry, A_WINGED_CREATURE_CARD, whose);
+    let rites = an_answer(&mut state, &mut registry, Box::new(UnburialRites), whose);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_cast_by(&mut state, &registry, &mut expected, whose, (rites, "Unburial Rites"), vec![Target::Object(buried)]);
+    expected.leaves_the_graveyard(buried, whose);
+    is_there_as_essence(&mut expected, buried, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_an_essence(&state, &registry, buried);
+    std::mem::forget((registry, state));
+}
+
+/// Where Essence of the Wild is as Grimoire of the Dead raises every
+/// creature card in a row of [`essence_and_the_grimoire`].
+#[derive(Clone, Copy, PartialEq)]
+enum Where {
+    /// On the battlefield under the Grimoire's controller.
+    There,
+    /// On the battlefield under the other player.
+    WithTheOtherPlayer,
+    /// In a graveyard, one of the cards raised.
+    AmongTheRaised,
+}
+
+/// Grimoire of the Dead raises for the player `whose` names a plain
+/// creature card from each graveyard and an Essence of the Wild card from
+/// the other player's, all at once.
+///
+/// With another Essence under their control already, each enters as a copy
+/// of it, whoever owns it, and is a black Zombie in addition to what it is
+/// (the ruling of 2011-09-22: "External abilities may still affect how a
+/// creature enters."): green and black, an Avatar and a Zombie. With that
+/// one under the other player's control, the creatures are not "creatures
+/// you control" to it, and each enters as printed.
+///
+/// With the raised Essence the only one, no other is a copy of it, though
+/// it enters with them: its effect is not there before the event it would
+/// modify (CR 614.4), and it does not apply to itself or to what enters
+/// beside it.
+fn essence_and_the_grimoire((place, whose): (Where, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    let other = 1 - whose;
+    let grimoire = registry.register(Box::new(GrimoireOfTheDead));
+    let grimoire = a_grimoire(&mut state, &registry, grimoire, 3, (whose, whose));
+    if place != Where::AmongTheRaised {
+        let whose = if place == Where::There { whose } else { other };
+        an_essence(&mut state, &mut registry, card, (whose, whose), false);
+    }
+    let mine = in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
+    let raised = state.create_card(card, PlayerId(other), Zone::Graveyard, &registry);
+    state.players[usize::from(other)].graveyard_order.push(raised);
+    let theirs = in_the_graveyard(&mut state, &mut registry, A_WINGED_CREATURE_CARD, other);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    the_dead_are_called(&mut state, &registry, &mut expected, grimoire);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let its = (ESSENCE, oracle::printed(ESSENCE));
+    for (id, owner, (name, printed), colours) in [
+        (mine, whose, (A_CREATURE.name, what_it_prints(A_CREATURE)), JUST_BLACK),
+        (raised, other, its, GREEN_AND_BLACK),
+        (theirs, other, (A_WINGED_CREATURE_CARD.name, what_it_prints(A_WINGED_CREATURE_CARD)), AND_BLACK),
+    ] {
+        expected.leaves_the_graveyard(id, owner);
+        if place == Where::There {
+            is_there_as_essence(&mut expected, id, whose);
+            is_printed_and(&state, &registry, id, its, "Zombie", GREEN_AND_BLACK);
+        } else {
+            is_there(&mut expected, id, printed, whose);
+            is_printed_and(&state, &registry, id, (name, printed), "Zombie", colours);
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+const GREEN_AND_BLACK: &[Color] = &[Color::Green, Color::Black];
+
+/// A creature card with something to say of how it enters, or of what
+/// happens when it does.
+#[derive(Clone, Copy, PartialEq)]
+enum Own {
+    /// "This creature enters tapped."
+    DiregrafGhoul,
+    /// "This creature enters with two +1/+1 counters on it if a creature
+    /// died this turn.", and one has.
+    FesterhideBoar,
+    /// "This creature enters with a +1/+1 counter on it for each other
+    /// Zombie you control and each Zombie card in your graveyard.", and
+    /// there is one of each.
+    UnbreathingHorde,
+    /// "When this creature enters, you may exile another target creature."
+    FiendHunter,
+    /// "When this creature enters, untap all creatures you control."
+    VillageBellRinger,
+    /// "You may have this creature enter as a copy of any creature on the
+    /// battlefield, except it has "{U}{B}, {T}: Destroy target creature
+    /// with the same name as this creature.""
+    EvilTwin,
+}
+
+/// The player `whose` names, who controls Essence of the Wild and a tapped
+/// Zombie, has a Zombie card in their graveyard, and in whose turn a
+/// creature has died, casts a creature card that says something of how it
+/// enters.
+///
+/// The rulings of 2011-09-22: "Other "enters" replacement abilities printed
+/// on the creature entering won't be applied because the creature will
+/// already be Essence of the Wild at that point (and therefore it won't
+/// have those abilities). For example, a creature that normally enters
+/// tapped will enter as an untapped Essence of the Wild, and a creature
+/// that would normally enter with counters on it will enter as an Essence
+/// of the Wild with no counters."; "Because creatures you control enter as
+/// copies of Essence of the Wild, any "enters" triggered abilities printed
+/// on such creatures won't trigger."; and of one that would enter as a copy
+/// of something itself, "No matter what order these effects are applied,
+/// the creature will be a copy of Essence of the Wild when it enters.", so
+/// that nothing is asked, and it has no ability to destroy a creature.
+fn essence_has_a_creature_enter_that_says_how((what, whose): (Own, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    an_essence(&mut state, &mut registry, card, (whose, whose), false);
+    let zombie = a_creature_of(&mut state, &mut registry, A_ZOMBIE, whose);
+    state.get_object_mut(zombie).expect("just created").tapped = true;
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    in_the_graveyard(&mut state, &mut registry, A_ZOMBIE, whose);
+    state.creature_died_this_turn = true;
+    let (behaviour, name): (Box<dyn CardBehavior>, _) = match what {
+        Own::DiregrafGhoul => (Box::new(DiregrafGhoul), "Diregraf Ghoul"),
+        Own::FesterhideBoar => (Box::new(FesterhideBoar), "Festerhide Boar"),
+        Own::UnbreathingHorde => (Box::new(UnbreathingHorde), "Unbreathing Horde"),
+        Own::FiendHunter => (Box::new(FiendHunter), HUNTER),
+        Own::VillageBellRinger => (Box::new(VillageBellRinger), "Village Bell-Ringer"),
+        Own::EvilTwin => (Box::new(EvilTwin), "Evil Twin"),
+    };
+    let spell = registry.register(behaviour);
+    let spell = state.create_card(spell, PlayerId(whose), Zone::Hand, &registry);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_cast_to_enter(&mut state, &registry, whose, spell, oracle::cost(name));
+    is_there_as_essence(&mut expected, spell, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_an_essence(&state, &registry, spell);
+    assert!(state.get_object(spell).expect("still an object").copied_ability.is_none());
+    std::mem::forget((registry, state));
+}
+
+/// A plain Human creature card is cast by the player `whose` names, who
+/// controls Champion of the Parish, "Whenever another Human you control
+/// enters, put a +1/+1 counter on this creature.", and has Dearly Departed
+/// in their graveyard, "As long as this creature is in your graveyard, each
+/// Human creature you control enters with an additional +1/+1 counter on
+/// it.".
+///
+/// With Essence of the Wild under their control (`yours`) no Human enters:
+/// it is an Avatar as it would exist on the battlefield (CR 614.12), and
+/// has no counter, and the Champion's ability does not trigger. With it
+/// under the other player's, the Human enters with the counter, and the
+/// Champion's ability triggers and resolves.
+fn essence_and_a_human((yours, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    let essences = if yours { whose } else { 1 - whose };
+    an_essence(&mut state, &mut registry, card, (essences, essences), false);
+    let champion = registry.register(Box::new(ChampionOfTheParish));
+    let champion = on_the_battlefield(&mut state, &registry, champion, whose);
+    let departed = registry.register(Box::new(DearlyDeparted));
+    let departed = state.create_card(departed, PlayerId(whose), Zone::Graveyard, &registry);
+    state.players[usize::from(whose)].graveyard_order.push(departed);
+    let spell = a_card_of(&mut state, &mut registry, A_HUMAN, whose, Zone::Hand);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    let printed = what_it_prints(A_HUMAN);
+
+    is_cast_to_enter(&mut state, &registry, whose, spell, printed.cost);
+    if yours {
+        is_there_as_essence(&mut expected, spell, whose);
+        is_an_essence(&state, &registry, spell);
+    } else {
+        is_there(&mut expected, spell, printed, whose);
+        has_counters_more(&state, &mut expected, spell, 1);
+        has_the_type_line_printed(&state, &registry, spell, printed);
+        its_trigger_waits(&state, &registry, champion, &mut expected);
+        the_top_resolves_of_one(&mut state, &registry, &mut expected);
+        has_counters_more(&state, &mut expected, champion, 1);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// The other player destroys Essence of the Wild with Doom Blade while a
+/// creature spell of its controller's, the player `whose` names, is on the
+/// stack: there is no Essence as the creature would enter (CR 614.4), and
+/// it enters as printed. It is Village Bell-Ringer, and "When this creature
+/// enters, untap all creatures you control." triggers and untaps the
+/// tapped creature beside it.
+fn essence_is_gone_first(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    let you = PlayerId(whose);
+    let essence = an_essence(&mut state, &mut registry, card, (whose, whose), false);
+    let tapped = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    state.get_object_mut(tapped).expect("just created").tapped = true;
+    let ringer = an_answer(&mut state, &mut registry, Box::new(VillageBellRinger), whose);
+    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), 1 - whose);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    let printed = oracle::printed("Village Bell-Ringer");
+
+    mana_for_symbols(&mut state, you, printed.cost);
+    casts(&mut state, &registry, ringer, Vec::new());
+    is_doom_bladed(&mut state, &registry, &mut expected, (blade, 1 - whose), essence);
+    assert!(state.stack.len() == 1);
+    play(&mut state, &registry, &Action::PassPriority);
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    is_there(&mut expected, ringer, printed, whose);
+    is_there_as_printed(&state, &registry, ringer, printed, you);
+    its_trigger_waits(&state, &registry, ringer, &mut expected);
+    the_top_resolves_of_one(&mut state, &registry, &mut expected);
+    expected.of(tapped).tapped = false;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// A creature the player `whose` names casts enters as a copy of their
+/// Essence of the Wild, and the other player destroys the Essence with Doom
+/// Blade. What entered is what it entered as, and has no end: it is Essence
+/// of the Wild still, with the ability too (CR 707.2a), and the next
+/// creature cast enters as a copy of it. Destroyed in its turn, the first
+/// is in its owner's graveyard a new object, the card it is printed as
+/// (400.7), and the second is as it was.
+fn essence_is_followed_by_its_copies(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    let other = 1 - whose;
+    let essence = an_essence(&mut state, &mut registry, card, (whose, whose), false);
+    let first = a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand);
+    let second = a_card_of(&mut state, &mut registry, A_WINGED_CREATURE_CARD, whose, Zone::Hand);
+    let blade = registry.register(Box::new(DoomBlade));
+    let one = state.create_card(blade, PlayerId(other), Zone::Hand, &registry);
+    let two = state.create_card(blade, PlayerId(other), Zone::Hand, &registry);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_cast_to_enter(&mut state, &registry, whose, first, what_it_prints(A_CREATURE).cost);
+    is_there_as_essence(&mut expected, first, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_doom_bladed(&mut state, &registry, &mut expected, (one, other), essence);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_an_essence(&state, &registry, first);
+
+    is_cast_to_enter(&mut state, &registry, whose, second, what_it_prints(A_WINGED_CREATURE_CARD).cost);
+    is_there_as_essence(&mut expected, second, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_an_essence(&state, &registry, second);
+
+    is_doom_bladed(&mut state, &registry, &mut expected, (two, other), first);
+    let printed = what_it_prints(A_CREATURE);
+    let seen = expected.of(first);
+    (seen.power, seen.toughness) = (printed.power, printed.toughness);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_an_essence(&state, &registry, second);
+    let (name, colours, subtypes) = (state.name_of(first, &registry), state.colors_of(first, &registry), state.subtypes_of(first, &registry));
+    assert!(name == A_CREATURE.name && colours.is_empty() && subtypes.is_empty());
+    std::mem::forget((name, colours, subtypes, registry, state));
+}
+
+/// Which Essences of the Wild the player `whose` names controls in a row of
+/// [`essence_as_the_evil_twin_has_it`].
+#[derive(Clone, Copy, PartialEq)]
+enum Essences {
+    /// Only their Evil Twin, a copy of the other player's.
+    TheTwin,
+    /// The other player's too, taken with Traitorous Blood; the Twin's
+    /// copy effect is applied last.
+    TheTwinLast,
+    /// The same; the other's is applied last.
+    TheTwinFirst,
+}
+
+/// Evil Twin, cast by the player `whose` names, enters as a copy of the
+/// other player's Essence of the Wild, "except it has "{U}{B}, {T}: Destroy
+/// target creature with the same name as this creature."". They then cast a
+/// creature card.
+///
+/// It enters as a copy of the Twin, and has that ability as well: a copy
+/// effect's own changes are copied (CR 707.9a, and the ruling of 2011-09-22
+/// on one that "copies Essence of the Wild and modifies its own copy
+/// effect, that modification is also copied by creatures entering under
+/// your control").
+///
+/// Having taken the other player's Essence for the turn first, they control
+/// two that are not alike, and "creatures you control will enter as a copy
+/// of the one whose copy effect you apply last" (the ruling of the same
+/// day): the engine asks them which of the two, takes no answer that is
+/// neither, and the creature is that one, with the Twin's ability or
+/// without it.
+fn essence_as_the_evil_twin_has_it((how, whose): (Essences, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let essence = an_essence(&mut state, &mut registry, card, (other, other), false);
+    let twin_card = registry.register(Box::new(EvilTwin));
+    let twin = state.create_card(twin_card, you, Zone::Hand, &registry);
+    let blood = an_answer(&mut state, &mut registry, Box::new(TraitorousBlood), whose);
+    let spell = a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_cast_to_enter(&mut state, &registry, whose, twin, oracle::cost("Evil Twin"));
+    is_asked_what_it_copies(&state, twin, you, true, &[essence]);
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(essence))) };
+    play(&mut state, &registry, &answer);
+    to_the_next_decision(&mut state, &registry);
+    is_there_as_essence(&mut expected, twin, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    if how != Essences::TheTwin {
+        is_cast_by(&mut state, &registry, &mut expected, whose, (blood, "Traitorous Blood"), vec![Target::Object(essence)]);
+        is_under(&mut expected, essence, whose);
+        expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+
+    is_cast_to_enter(&mut state, &registry, whose, spell, what_it_prints(A_CREATURE).cost);
+    if how != Essences::TheTwin {
+        is_asked_what_it_copies(&state, spell, you, false, &[essence, twin]);
+        is_no_answer(&mut state, &registry, ResolvedChoice::ChosenTarget(None));
+        is_no_answer(&mut state, &registry, ResolvedChoice::ChosenTarget(Some(Target::Object(spell))));
+        let last = if how == Essences::TheTwinLast { twin } else { essence };
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(last))) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        to_the_next_decision(&mut state, &registry);
+    }
+    is_there_as_essence(&mut expected, spell, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_an_essence(&state, &registry, spell);
+
+    // With the mana of its cost, once it is no longer new to them, the
+    // ability is offered at each creature of that name, or there is none.
+    state.get_object_mut(spell).expect("still an object").summoning_sick = false;
+    mana_for_symbols(&mut state, you, &[ManaSymbol::Colored(Color::Blue), ManaSymbol::Colored(Color::Black)]);
+    assert!(abilities_offered(&state, &registry, spell) == if how == Essences::TheTwinFirst { 0 } else { 3 });
+    std::mem::forget((answer, registry, state));
+}
+
+/// The engine asks `you` which permanent `entering` enters as a copy of:
+/// one of `of`, all of them creatures on the battlefield, or, if it is
+/// `optional`, none. It is not on the battlefield yet (CR 614.12a).
+fn is_asked_what_it_copies(state: &GameState, entering: ObjectId, you: PlayerId, optional: bool, of: &[ObjectId]) {
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional: may, effect, .. } }) => {
+            assert!(*player == you && *source == entering && *may == optional);
+            assert!(matches!(effect, PendingEffect::EnterAsCopy { object } if *object == entering));
+            assert!(options.len() == of.len());
+            for id in of {
+                assert!(options.contains(&Target::Object(*id)));
+            }
+        }
+        _ => panic!("the engine asks what it enters as a copy of"),
+    }
+    assert!(state.get_object(entering).expect("still an object").zone != Zone::Battlefield);
+}
+
+const WORN: bool = true;
+
+through_the_stack! {
+    essence_of_the_wild_has_a_creature_enter_as_a_copy_of_it: essence_has_a_creature_enter((Entrant::A(A_CREATURE), false, (0, 0)));
+    essence_of_the_wild_of_the_second_player_has_a_creature_enter_as_a_copy_of_it: essence_has_a_creature_enter((Entrant::A(A_WINGED_CREATURE_CARD), false, (1, 1)));
+    essence_of_the_wild_tapped_damaged_and_enchanted_has_a_creature_enter_as_it_is_printed: essence_has_a_creature_enter((Entrant::A(A_WINGED_CREATURE_CARD), WORN, (0, 0)));
+    essence_of_the_wild_of_the_second_player_tapped_damaged_and_enchanted_has_a_creature_enter_as_it_is_printed: essence_has_a_creature_enter((Entrant::A(A_CREATURE), WORN, (1, 1)));
+    essence_of_the_wild_has_an_artifact_creature_enter_as_a_copy_of_it: essence_has_a_creature_enter((Entrant::A(AN_AUTOMATON), false, (0, 0)));
+    essence_of_the_wild_has_a_creature_with_hexproof_enter_without_it: essence_has_a_creature_enter((Entrant::A(A_HERMIT), false, (0, 0)));
+    essence_of_the_wild_that_the_other_player_owns_has_its_controllers_creature_enter_as_a_copy_of_it: essence_has_a_creature_enter((Entrant::A(A_CREATURE), false, (1, 0)));
+    essence_of_the_wild_has_a_second_essence_enter_as_it_is_printed: essence_has_a_creature_enter((Entrant::AnEssence, WORN, (0, 0)));
+    essence_of_the_wild_leaves_the_other_players_creature_as_printed: essence_leaves_alone((false, (0, 0)));
+    essence_of_the_wild_of_the_second_player_leaves_the_first_players_creature_as_printed: essence_leaves_alone((false, (1, 1)));
+    essence_of_the_wild_leaves_its_owners_creature_as_printed_under_the_other_players_control: essence_leaves_alone((false, (1, 0)));
+    essence_of_the_wild_leaves_a_noncreature_artifact_as_printed: essence_leaves_alone((true, (0, 0)));
+    essence_of_the_wild_has_two_tokens_enter_at_once_as_copies_of_it: essence_and_two_tokens((0, 0));
+    essence_of_the_wild_of_the_second_player_has_two_tokens_enter_at_once_as_copies_of_it: essence_and_two_tokens((1, 1));
+    essence_of_the_wild_leaves_the_other_players_tokens_as_they_are_made: essence_and_two_tokens((1, 0));
+    essence_of_the_wild_has_the_angel_of_geist_of_saint_traft_enter_tapped_and_attacking: essence_has_an_attacking_token_enter(0);
+    essence_of_the_wild_has_a_card_from_a_graveyard_enter_as_a_copy_of_it: essence_has_a_card_return(0);
+    essence_of_the_wild_of_the_second_player_has_a_card_from_a_graveyard_enter_as_a_copy_of_it: essence_has_a_card_return(1);
+    essence_of_the_wild_has_all_that_grimoire_of_the_dead_raises_enter_as_copies_of_it: essence_and_the_grimoire((Where::There, 0));
+    essence_of_the_wild_of_the_other_player_leaves_all_that_grimoire_of_the_dead_raises: essence_and_the_grimoire((Where::WithTheOtherPlayer, 0));
+    essence_of_the_wild_leaves_alone_what_enters_together_with_it: essence_and_the_grimoire((Where::AmongTheRaised, 0));
+    essence_of_the_wild_of_the_second_player_leaves_alone_what_enters_together_with_it: essence_and_the_grimoire((Where::AmongTheRaised, 1));
+    essence_of_the_wild_has_diregraf_ghoul_enter_untapped: essence_has_a_creature_enter_that_says_how((Own::DiregrafGhoul, 0));
+    essence_of_the_wild_has_festerhide_boar_enter_with_no_counter: essence_has_a_creature_enter_that_says_how((Own::FesterhideBoar, 0));
+    essence_of_the_wild_has_unbreathing_horde_enter_with_no_counter: essence_has_a_creature_enter_that_says_how((Own::UnbreathingHorde, 1));
+    essence_of_the_wild_has_fiend_hunter_enter_and_exile_nothing: essence_has_a_creature_enter_that_says_how((Own::FiendHunter, 0));
+    essence_of_the_wild_has_village_bell_ringer_enter_and_untap_nothing: essence_has_a_creature_enter_that_says_how((Own::VillageBellRinger, 1));
+    essence_of_the_wild_has_evil_twin_enter_as_a_copy_of_it_unasked: essence_has_a_creature_enter_that_says_how((Own::EvilTwin, 0));
+    essence_of_the_wild_has_a_human_enter_that_is_no_human: essence_and_a_human((true, 0));
+    essence_of_the_wild_of_the_other_player_leaves_a_human_one: essence_and_a_human((false, 0));
+    essence_of_the_wild_destroyed_in_response_leaves_the_creature_as_printed: essence_is_gone_first(0);
+    essence_of_the_wild_of_the_second_player_destroyed_in_response_leaves_the_creature_as_printed: essence_is_gone_first(1);
+    essence_of_the_wild_gone_leaves_its_copies_with_its_ability: essence_is_followed_by_its_copies(0);
+    essence_of_the_wild_of_the_second_player_gone_leaves_its_copies_with_its_ability: essence_is_followed_by_its_copies(1);
+    essence_of_the_wild_as_evil_twin_has_it_is_copied_with_the_twins_ability: essence_as_the_evil_twin_has_it((Essences::TheTwin, 0));
+    essence_of_the_wild_and_evil_twins_are_asked_between_and_evil_twins_is_last: essence_as_the_evil_twin_has_it((Essences::TheTwinLast, 0));
+    essence_of_the_wild_and_evil_twins_are_asked_between_and_evil_twins_is_first: essence_as_the_evil_twin_has_it((Essences::TheTwinFirst, 0));
+    essence_of_the_wild_and_evil_twins_of_the_second_player_are_asked_between: essence_as_the_evil_twin_has_it((Essences::TheTwinLast, 1));
 }
