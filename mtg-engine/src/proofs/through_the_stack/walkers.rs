@@ -1960,30 +1960,40 @@ enum Split {
     /// A creature and an artifact, and Liliana, with one loyalty counter
     /// left, is dealt 1 damage by Geistflame with the ability on the stack.
     WithLilianaGone,
+    /// A creature and an artifact, and Liliana, who had six loyalty
+    /// counters and is in her owner's graveyard, is that player's card.
+    WithLilianaTheirCard,
 }
 
-/// Liliana of the Veil's third ability again, with seven loyalty counters
-/// under the player `whose` names, at a player who controls what `what`
-/// says: the other player, or with Liliana among them her own controller.
+/// Liliana of the Veil's third ability again, with seven loyalty counters,
+/// or six, under the player `whose` names, at a player who controls what
+/// `what` says: the other player, or with Liliana among them her own
+/// controller.
 ///
 /// It is all permanents they control as the ability resolves, whatever
 /// their kind: a player who controls none is asked nothing, one that left
 /// in response is in no pile, and Liliana, if she is theirs and there, is
-/// in one like any other. The permanents of the chosen pile are
-/// sacrificed (CR 701.21a) and not destroyed, so indestructible and a
-/// regeneration shield save nothing; each is in its owner's graveyard,
-/// and a token ceases to exist (111.7). A creature and the Aura on it may
-/// be in different piles (the ruling of 2022-09-09: "When Liliana's third
-/// ability resolves, you put each permanent the player controls into one
-/// of the two piles. For example, you could put a creature into one pile
-/// and an Aura enchanting that creature into the other pile."): the
-/// creature sacrificed, the Aura is attached to nothing and is in its
-/// owner's graveyard too (704.5m); the Aura sacrificed, the creature is a
-/// 2/2 again. With Liliana gone in response all goes the same (113.7a).
+/// in one like any other. The permanents of the chosen pile are sacrificed
+/// (CR 701.21a) and not destroyed, so indestructible and a regeneration
+/// shield save nothing; each is in its owner's graveyard, and a token
+/// ceases to exist (111.7). A creature and the Aura on it may be in
+/// different piles (the ruling of 2022-09-09: "When Liliana's third ability
+/// resolves, you put each permanent the player controls into one of the two
+/// piles. For example, you could put a creature into one pile and an Aura
+/// enchanting that creature into the other pile."): the creature
+/// sacrificed, the Aura is attached to nothing and is in its owner's
+/// graveyard too (704.5m); the Aura sacrificed, the creature is a 2/2
+/// again. With Liliana gone in response all goes the same (113.7a), and the
+/// piles are made by the player who activated the ability (109.5),
+/// whoever's card she is.
 fn more_is_split((what, whose): (Split, u8)) {
     let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
     let other = 1 - whose;
-    let liliana = a_walker(&mut state, &registry, card, whose, 7);
+    let theirs_too = what == Split::WithLilianaTheirCard;
+    let liliana = a_walker(&mut state, &registry, card, whose, if theirs_too { 6 } else { 7 });
+    if theirs_too {
+        state.get_object_mut(liliana).expect("just created").owner = PlayerId(other);
+    }
     let hers = matches!(what, Split::LilianaHerself | Split::ACreatureFromLiliana);
     let at = if hers { whose } else { other };
     let mut theirs = [liliana; 5];
@@ -2013,7 +2023,7 @@ fn more_is_split((what, whose): (Split, u8)) {
             theirs[1] = a_creature_of(&mut state, &mut registry, A_CREATURE, at);
             2
         }
-        Split::WhatIsLeftAfterAResponse | Split::WithLilianaGone => {
+        Split::WhatIsLeftAfterAResponse | Split::WithLilianaGone | Split::WithLilianaTheirCard => {
             theirs[0] = a_permanent(&mut state, &mut registry, Permanent::Artifact, (at, at));
             theirs[1] = a_creature_of(&mut state, &mut registry, A_CREATURE, at);
             2
@@ -2071,7 +2081,7 @@ fn more_is_split((what, whose): (Split, u8)) {
             is_split((&mut state, &registry), &mut expected, (whose, at), &theirs[..n], &theirs[..1], THE_FIRST);
             expected.is_buried(liliana, whose);
         }
-        Split::ACreatureFromLiliana | Split::WithLilianaGone => {
+        Split::ACreatureFromLiliana | Split::WithLilianaGone | Split::WithLilianaTheirCard => {
             is_split((&mut state, &registry), &mut expected, (whose, at), &theirs[..n], &theirs[..1], THE_SECOND);
             a_creature_dies(&mut expected, theirs[1]);
         }
@@ -2142,6 +2152,7 @@ through_the_stack! {
     liliana_of_the_veil_is_in_the_pile_that_stays: more_is_split((Split::ACreatureFromLiliana, 0));
     liliana_of_the_veil_splits_what_is_left_once_a_creature_is_gone: more_is_split((Split::WhatIsLeftAfterAResponse, 0));
     liliana_of_the_veil_gone_in_response_still_splits_the_permanents: more_is_split((Split::WithLilianaGone, 1));
+    liliana_of_the_veil_splits_the_permanents_of_the_player_whose_card_she_is: more_is_split((Split::WithLilianaTheirCard, 0));
     liliana_of_the_veil_has_a_pile_sacrificed_at_once_the_mayor_of_a_human_named_first: a_pile_is_sacrificed_at_once(true);
     liliana_of_the_veil_has_a_pile_sacrificed_at_once_the_mayor_of_a_human_named_last: a_pile_is_sacrificed_at_once(false);
 }
