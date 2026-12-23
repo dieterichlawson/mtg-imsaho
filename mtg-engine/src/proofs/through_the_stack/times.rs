@@ -16,6 +16,10 @@ an_instant_at! { 1
     ancient_grudge_is_flashed_back_in_the_other_players_turn: destroys((Box::new(AncientGrudge), Permanent::Artifact, FLASHBACK, (1, 1), Guard::Nothing));
     // brimstone_volley_destroys_the_other_players_small_creature
     brimstone_volley_is_cast_in_the_other_players_turn: damages_a_creature((Box::new(BrimstoneVolley), Amount::Morbid { died: false }, (Permanent::Creature, 0), FIRST, 1));
+    // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
+    desperate_ravings_is_cast_in_the_other_players_turn: desperate_ravings((3, 1, (0, 2), FIRST));
+    // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
+    desperate_ravings_is_flashed_back_in_the_other_players_turn: desperate_ravings((3, 1, (0, 2), FLASHBACK));
     // doom_blade_destroys_the_second_players_creature
     doom_blade_is_cast_in_the_other_players_turn: destroys((Box::new(DoomBlade), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
     // dream_twist_mills_the_top_three_of_the_other_players_four
@@ -26,6 +30,10 @@ an_instant_at! { 1
     feeling_of_dread_is_cast_in_the_other_players_turn: does_to_each_of_up_to_two((Box::new(FeelingOfDread), ToEach::Tap, 1, FIRST));
     // feeling_of_dread_flashed_back_taps_two_and_is_exiled
     feeling_of_dread_is_flashed_back_in_the_other_players_turn: does_to_each_of_up_to_two((Box::new(FeelingOfDread), ToEach::Tap, 2, FLASHBACK));
+    // forbidden_alchemy_puts_the_card_its_caster_names_into_hand_and_the_other_three_into_the_graveyard
+    forbidden_alchemy_is_cast_in_the_other_players_turn: forbidden_alchemy((5, 1, FIRST));
+    // forbidden_alchemy_flashed_back_puts_the_card_named_into_hand_and_is_exiled
+    forbidden_alchemy_is_flashed_back_in_the_other_players_turn: forbidden_alchemy((5, 1, FLASHBACK));
     // geistflame_marks_one_on_the_other_players_creature
     geistflame_is_cast_in_the_other_players_turn: damages_a_creature((Box::new(Geistflame), Amount::Fixed(1), (Permanent::Creature, 0), FIRST, 1));
     // geistflame_flashed_back_takes_one_life_and_is_exiled
@@ -89,6 +97,10 @@ an_instant_at! { 2
     ancient_grudge_is_flashed_back_in_its_casters_upkeep: destroys((Box::new(AncientGrudge), Permanent::Artifact, FLASHBACK, (1, 1), Guard::Nothing));
     // brimstone_volley_destroys_the_other_players_small_creature
     brimstone_volley_is_cast_in_its_casters_upkeep: damages_a_creature((Box::new(BrimstoneVolley), Amount::Morbid { died: false }, (Permanent::Creature, 0), FIRST, 1));
+    // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
+    desperate_ravings_is_cast_in_its_casters_upkeep: desperate_ravings((3, 1, (0, 2), FIRST));
+    // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
+    desperate_ravings_is_flashed_back_in_its_casters_upkeep: desperate_ravings((3, 1, (0, 2), FLASHBACK));
     // doom_blade_destroys_the_second_players_creature
     doom_blade_is_cast_in_its_casters_upkeep: destroys((Box::new(DoomBlade), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
     // dream_twist_mills_the_top_three_of_the_other_players_four
@@ -99,6 +111,10 @@ an_instant_at! { 2
     feeling_of_dread_is_cast_in_its_casters_upkeep: does_to_each_of_up_to_two((Box::new(FeelingOfDread), ToEach::Tap, 1, FIRST));
     // feeling_of_dread_flashed_back_taps_two_and_is_exiled
     feeling_of_dread_is_flashed_back_in_its_casters_upkeep: does_to_each_of_up_to_two((Box::new(FeelingOfDread), ToEach::Tap, 2, FLASHBACK));
+    // forbidden_alchemy_puts_the_card_its_caster_names_into_hand_and_the_other_three_into_the_graveyard
+    forbidden_alchemy_is_cast_in_its_casters_upkeep: forbidden_alchemy((5, 1, FIRST));
+    // forbidden_alchemy_flashed_back_puts_the_card_named_into_hand_and_is_exiled
+    forbidden_alchemy_is_flashed_back_in_its_casters_upkeep: forbidden_alchemy((5, 1, FLASHBACK));
     // geistflame_marks_one_on_the_other_players_creature
     geistflame_is_cast_in_its_casters_upkeep: damages_a_creature((Box::new(Geistflame), Amount::Fixed(1), (Permanent::Creature, 0), FIRST, 1));
     // geistflame_flashed_back_takes_one_life_and_is_exiled
@@ -295,7 +311,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 138 rows for 51 cards. Cards with rows by hand and none here, and why:
+// 146 rows for 53 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn

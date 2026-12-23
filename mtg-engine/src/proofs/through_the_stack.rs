@@ -4418,6 +4418,187 @@ through_the_stack! {
     tribute_to_hunger_is_not_cast_at_its_caster: tribute_to_hunger((Tribute::NotAtItsCaster, FIRST));
 }
 
+use crate::cards::isd::{desperate_ravings::DesperateRavings, forbidden_alchemy::ForbiddenAlchemy};
+
+/// Desperate Ravings, "Draw two cards, then discard a card at random.",
+/// cast and resolved by its caster, who has `held` other cards in hand
+/// and a library of `cards` cards; the other player has a card in hand
+/// and one in their library. The game's random stream stands at `seed`.
+///
+/// The whole game after is the game before with the top two cards of
+/// its caster's library in their hand (CR 121.1), one card of that
+/// hand in its owner's graveyard (701.9a), and the spell resolved,
+/// above it there (608.2n): nothing else. The card discarded is not
+/// one its caster chose (701.9b): it is the one the engine's random
+/// stream gives at that seed, which `discards` counts in the hand, the
+/// cards drawn first and then those held. Across the rows it is a card
+/// held before, the first card drawn and the second, each at some
+/// seed. The other player's hand and library are as they were, and no
+/// one was asked anything (ruling of 2016-06-08: "You draw two cards
+/// and discard one randomly all while Desperate Ravings is resolving.
+/// Nothing can happen between the two, and no player may choose to
+/// take actions.").
+///
+/// A caster whose library held one card has drawn it, discarded a card
+/// of the hand they then had, and lost the game as the state-based
+/// actions were checked, having drawn from a library with no card in it
+/// (CR 121.4, 704.5b).
+fn desperate_ravings((cards, held, (seed, discards), cast): (usize, usize, (u64, usize), Cast)) {
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(DesperateRavings));
+    let library = a_library(&mut state, &mut registry, by, cards);
+    a_library(&mut state, &mut registry, 1 - by, 1);
+    let mut holds = [None; 2];
+    for (k, slot) in holds.iter_mut().enumerate().take(held) {
+        *slot = Some(a_card_in(&mut state, &mut registry, by, Zone::Hand, k == 0));
+    }
+    a_card_in(&mut state, &mut registry, 1 - by, Zone::Hand, true);
+    state.rng_state = seed;
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    if cards >= 2 {
+        cast_and_resolve(&mut state, &registry, spell, Vec::new());
+    } else {
+        // A draw from a library too small ends the game as the
+        // state-based actions are checked, before anyone has priority
+        // again.
+        casts(&mut state, &registry, spell, Vec::new());
+        play(&mut state, &registry, &Action::PassPriority);
+        play(&mut state, &registry, &Action::PassPriority);
+        to_the_next_decision(&mut state, &registry);
+        assert!(state.stack.is_empty());
+    }
+
+    let drawn = cards.min(2);
+    let mut hand = [None; 4];
+    for k in 0..drawn {
+        expected.takes_the_top_card(by, Zone::Hand);
+        hand[k] = library[k];
+    }
+    hand[drawn..drawn + held].copy_from_slice(&holds[..held]);
+    expected.is_buried(hand[discards].expect("a card of that hand"), by);
+    expected.has_resolved(spell, cast, state.active_player);
+    if cards < 2 {
+        expected.players[usize::from(by)].lost = true;
+    }
+    assert!(state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before: desperate_ravings((3, 1, (0, 2), FIRST));
+    desperate_ravings_draws_two_cards_and_at_another_seed_discards_the_first_card_drawn: desperate_ravings((3, 1, (1, 0), FIRST));
+    desperate_ravings_draws_two_cards_and_at_a_third_seed_discards_the_second_card_drawn: desperate_ravings((3, 1, (5, 1), FIRST));
+    desperate_ravings_cast_by_the_second_player_draws_them_two_cards_and_discards_one_of_theirs: desperate_ravings((3, 1, (0, 2), SECOND));
+    desperate_ravings_from_an_empty_hand_discards_the_first_card_drawn_at_one_seed: desperate_ravings((3, 0, (0, 0), FIRST));
+    desperate_ravings_from_an_empty_hand_discards_the_second_card_drawn_at_another: desperate_ravings((3, 0, (2, 1), FIRST));
+    desperate_ravings_with_two_cards_held_discards_the_second_card_drawn_at_one_seed: desperate_ravings((3, 2, (6, 1), FIRST));
+    desperate_ravings_with_two_cards_held_discards_the_second_of_them_at_another: desperate_ravings((3, 2, (19, 3), FIRST));
+    desperate_ravings_draws_both_cards_of_a_library_of_two: desperate_ravings((2, 1, (1, 0), FIRST));
+    desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled: desperate_ravings((3, 1, (0, 2), FLASHBACK));
+    desperate_ravings_with_a_library_of_one_draws_it_discards_it_and_its_caster_has_lost: desperate_ravings((1, 1, (0, 0), FIRST));
+}
+
+/// Forbidden Alchemy, "Look at the top four cards of your library. Put
+/// one of them into your hand and the rest into your graveyard.", cast
+/// and resolved by its caster, whose library is `cards` cards; the other
+/// player's is one card.
+///
+/// As it resolves the engine asks its caster which card, offering the
+/// top four of their library in its order and nothing else, or all of
+/// it if it is shorter (ruling of 2011-09-22: "If you have fewer than
+/// four cards in your library, you'll look at all the cards there and
+/// put one into your hand and the rest into your graveyard."). They
+/// name the card `named` counts from the top. The whole game after is
+/// the game before with that card in their hand, the others of the four
+/// in their graveyard in the order the library had them, one of the
+/// orders their owner may give them (CR 404.3), a fifth card still the
+/// library's, and the spell resolved and above them in the graveyard
+/// (608.2n): nothing else. The one card of a library of
+/// one goes to hand with nothing asked, and from an empty library
+/// nothing is taken and no one has lost: nothing is drawn.
+///
+/// Answered with the fifth card, which was not looked at, the engine
+/// does nothing: the question still stands and the whole game is as it
+/// was.
+fn forbidden_alchemy((cards, named, cast): (usize, usize, Cast)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(ForbiddenAlchemy));
+    let mut library = [None; 5];
+    for (k, slot) in library.iter_mut().enumerate().take(cards) {
+        let plain = if k % 2 == 0 { A_CREATURE_CARD } else { Permanent::Land.card() };
+        let id = a_card_of(&mut state, &mut registry, plain, by, Zone::Library);
+        if by == 0 {
+            state.players[0].library_order.push(id);
+        } else {
+            state.players[1].library_order.push(id);
+        }
+        *slot = Some(id);
+    }
+    a_library(&mut state, &mut registry, 1 - by, 1);
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    casts(&mut state, &registry, spell, Vec::new());
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty());
+
+    let looked = cards.min(4);
+    if looked >= 2 {
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseFromLookedAt { looked_at, .. } }) => {
+                assert!(*player == PlayerId(by) && *source == spell && looked_at.len() == looked);
+                for (k, id) in looked_at.iter().enumerate() {
+                    assert!(library[k] == Some(*id));
+                }
+            }
+            _ => panic!("the engine asks its caster which card"),
+        }
+        // Nothing has been moved before the answer.
+        for id in library.iter().flatten() {
+            assert!(state.get_object(*id).expect("still an object").zone == Zone::Library);
+        }
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenCard(library[named].expect("made")) };
+        if named >= looked {
+            let before = everything(&state, &registry);
+            play(&mut state, &registry, &answer);
+            assert!(state.awaiting_action.is_some());
+            assert!(the_same(&everything(&state, &registry), &before));
+            std::mem::forget(answer);
+            std::mem::forget((registry, state));
+            return;
+        }
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        to_the_next_decision(&mut state, &registry);
+    }
+    for k in 0..looked {
+        expected.takes_the_top_card(by, if k == named { Zone::Hand } else { Zone::Graveyard });
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none() && state.stack.is_empty());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    forbidden_alchemy_puts_the_card_its_caster_names_into_hand_and_the_other_three_into_the_graveyard: forbidden_alchemy((5, 1, FIRST));
+    forbidden_alchemy_cast_by_the_second_player_puts_the_card_they_name_into_their_hand: forbidden_alchemy((5, 2, SECOND));
+    forbidden_alchemy_puts_the_top_card_into_hand_if_its_caster_names_it: forbidden_alchemy((5, 0, FIRST));
+    forbidden_alchemy_puts_the_fourth_card_into_hand_if_its_caster_names_it: forbidden_alchemy((5, 3, FIRST));
+    forbidden_alchemy_takes_the_whole_of_a_library_of_four: forbidden_alchemy((4, 1, FIRST));
+    forbidden_alchemy_looks_at_all_three_cards_of_a_library_of_three: forbidden_alchemy((3, 2, FIRST));
+    forbidden_alchemy_looks_at_both_cards_of_a_library_of_two: forbidden_alchemy((2, 0, FIRST));
+    forbidden_alchemy_puts_the_one_card_of_a_library_of_one_into_hand: forbidden_alchemy((1, 0, FIRST));
+    forbidden_alchemy_takes_nothing_from_an_empty_library: forbidden_alchemy((0, 0, FIRST));
+    forbidden_alchemy_flashed_back_puts_the_card_named_into_hand_and_is_exiled: forbidden_alchemy((5, 1, FLASHBACK));
+    forbidden_alchemy_is_not_answered_with_the_fifth_card: forbidden_alchemy((5, 4, FIRST));
+}
+
 mod abilities;
 mod combat;
 mod counts;

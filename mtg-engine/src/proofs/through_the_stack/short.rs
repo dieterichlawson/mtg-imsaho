@@ -26,6 +26,10 @@ one_mana_short! {
     bump_in_the_night_is_not_flashed_back_for_one_mana_less: bump_in_the_night(FLASHBACK);
     // counterspell_counters_the_first_players_spell
     counterspell_is_not_cast_for_one_mana_less: counters((Box::new(Counterspell), Countered::Buried, 0, 1, false));
+    // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
+    desperate_ravings_is_not_cast_for_one_mana_less: desperate_ravings((3, 1, (0, 2), FIRST));
+    // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
+    desperate_ravings_is_not_flashed_back_for_one_mana_less: desperate_ravings((3, 1, (0, 2), FLASHBACK));
     // dissipate_counters_the_first_players_spell_and_exiles_it
     dissipate_is_not_cast_for_one_mana_less: counters((Box::new(Dissipate), Countered::Exiled, 0, 1, false));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
@@ -40,6 +44,10 @@ one_mana_short! {
     feeling_of_dread_is_not_cast_for_one_mana_less: does_to_each_of_up_to_two((Box::new(FeelingOfDread), ToEach::Tap, 1, FIRST));
     // feeling_of_dread_flashed_back_taps_two_and_is_exiled
     feeling_of_dread_is_not_flashed_back_for_one_mana_less: does_to_each_of_up_to_two((Box::new(FeelingOfDread), ToEach::Tap, 2, FLASHBACK));
+    // forbidden_alchemy_puts_the_card_its_caster_names_into_hand_and_the_other_three_into_the_graveyard
+    forbidden_alchemy_is_not_cast_for_one_mana_less: forbidden_alchemy((5, 1, FIRST));
+    // forbidden_alchemy_flashed_back_puts_the_card_named_into_hand_and_is_exiled
+    forbidden_alchemy_is_not_flashed_back_for_one_mana_less: forbidden_alchemy((5, 1, FLASHBACK));
     // geistflame_marks_one_on_the_other_players_creature
     geistflame_is_not_cast_for_one_mana_less: damages_a_creature((Box::new(Geistflame), Amount::Fixed(1), (Permanent::Creature, 0), FIRST, 1));
     // geistflame_flashed_back_takes_one_life_and_is_exiled
@@ -156,4 +164,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 73 rows for 55 cards, 18 of them with a flashback row.
+// 77 rows for 57 cards, 20 of them with a flashback row.
