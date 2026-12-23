@@ -39,6 +39,29 @@ fn fight_damage_respects_prevent_damage_remove_counter() {
         "the other fighter still takes damage normally");
 }
 
+/// Garruk Relentless: "0: Garruk deals 3 damage to target creature. That
+/// creature deals damage equal to its power to him." The instructions are
+/// followed in the order written (CR 608.2c), so an Unbreathing Horde that
+/// has lost a +1/+1 counter to the first deals the smaller number: a 3/3
+/// Horde deals him 2, not 3.
+#[test]
+fn garruk_is_dealt_the_power_unbreathing_horde_has_after_his_damage() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let garruk = named_permanent(&mut state, &reg, "Garruk Relentless", P0);
+    set_loyalty(&mut state, garruk, 5);
+    let horde = named_permanent(&mut state, &reg, "Unbreathing Horde", P1);
+    state.add_counters(horde, CounterType::PlusOnePlusOne, 3);
+
+    let mut state = engine::submit_action(&state, &mtg_engine::actions::Action::ActivateLoyaltyAbility {
+        object_id: garruk, ability_index: 0, targets: vec![Target::Object(horde)],
+    }, &reg);
+    mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+
+    assert_eq!(counters_of(&state, horde, CounterType::PlusOnePlusOne), 2, "the Horde lost one counter");
+    assert_eq!(counters_of(&state, garruk, CounterType::Loyalty), 3, "and dealt Garruk the 2 it has left");
+}
+
 /// Noncombat damage from a deathtouch source must set the deathtouch flag
 /// so SBAs destroy the damaged creature (CR 704.5h applies to ANY damage).
 #[test]

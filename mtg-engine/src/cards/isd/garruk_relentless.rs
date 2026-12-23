@@ -116,13 +116,17 @@ impl CardBehavior for GarrukRelentless {
                 // 0: Garruk deals 3 damage to target creature. That creature deals damage
                 // equal to its power to him.
                 if let Some(Target::Object(target_id)) = targets.first() {
-                    let target_power = state.effective_power(*target_id, registry).unwrap_or(0);
                     let garruk_effect = PendingEffect::DealDamage {
                         amount: 3,
                         source_id: self_id,
                     };
                     crate::engine::apply_pending_effect(state, &Target::Object(*target_id), &garruk_effect, registry);
 
+                    // CR 608.2c: the second sentence is done after the
+                    // first, and "its power" is what it is then (608.2h).
+                    // Unbreathing Horde has one less for what Garruk just
+                    // dealt it.
+                    let target_power = state.effective_power(*target_id, registry).unwrap_or(0);
                     if target_power > 0 {
                         let remove = u32::try_from(target_power).unwrap_or(0);
                         let creature_effect = PendingEffect::DealDamage {
