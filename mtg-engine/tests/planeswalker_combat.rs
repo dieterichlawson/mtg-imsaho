@@ -123,7 +123,7 @@ fn a_blocker_keeps_the_damage_off_the_walker() {
 }
 
 /// Trample through a blocker: lethal to the blocker, the rest to the WALKER
-/// (CR 702.19d — excess goes to the player or planeswalker being attacked).
+/// (CR 702.19b — excess goes to the player or planeswalker being attacked).
 #[test]
 fn trample_overflow_lands_on_the_attacked_walker() {
     let reg = registry();

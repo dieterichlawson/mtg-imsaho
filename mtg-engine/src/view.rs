@@ -295,7 +295,7 @@ pub struct PermanentView {
     pub blocked_by: Vec<ObjectId>,
     /// Whether this attacker is blocked (CR 509.1h). It stays blocked when
     /// every creature blocking it has left combat, and then deals no combat
-    /// damage unless it has trample (CR 506.4, 702.19e) — a fact
+    /// damage unless it has trample (CR 510.1c, 702.19d) — a fact
     /// `blocked_by`, which lists only the blockers still there, cannot say:
     /// every surface showed such an attacker as plainly attacking, and the
     /// damage never came (#725).

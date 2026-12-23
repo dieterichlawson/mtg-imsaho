@@ -356,8 +356,9 @@ fn a_blocker_that_goes_home_after_being_hit_was_blocking_when_it_was_hit() {
     assert_eq!(state.get_object(vampire).unwrap().controller, P1, "stolen");
 
     // P0 attacks with a 4/5; Olivia (3/3) and the stolen Vampire block it,
-    // and P0 assigns her lethal and the Vampire the remaining 1 — and the attacker survives their 4, so it is still in
-    // combat when the checker looks.
+    // and P0 assigns her lethal and the Vampire the remaining 1. The
+    // attacker survives their 4, so it is still in combat when the checker
+    // looks.
     let attacker = ready_creature(&mut state, P0, 4, 5);
     state.step = Step::CombatDamage;
     attacks_blocked_by(&mut state, attacker, P1, &[olivia, vampire]);
