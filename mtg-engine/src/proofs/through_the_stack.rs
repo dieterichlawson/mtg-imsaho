@@ -4774,6 +4774,326 @@ through_the_stack! {
     caravan_vigil_after_a_death_with_no_basic_land_card_in_the_library_asks_nothing: caravan_vigil((Vigil::HasNoBasicLand, Some(true), FIRST));
 }
 
+use crate::cards::isd::{divine_reckoning::DivineReckoning, memorys_journey::MemorysJourney};
+
+/// How a row of [`memorys_journey`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Journey {
+    /// Aimed at the other player, with so many of the four cards of
+    /// their graveyard named, the oldest first.
+    Cards(usize),
+    /// Aimed at its caster, with the oldest and the newest of the four
+    /// cards of their own graveyard named.
+    AtItsCaster,
+    /// Three cards named, the second a Think Twice its owner casts from
+    /// their graveyard in response.
+    OneFlashedBackInResponse,
+    NotACardOfTheOtherGraveyard,
+    NotFourCards,
+    NotTheSameCardTwice,
+    NotAtACreature,
+}
+
+/// Memory's Journey, "Target player shuffles up to three target cards
+/// from their graveyard into their library.", cast by its caster at a
+/// player whose graveyard is four cards and whose library is two; the
+/// other player has a card in each.
+///
+/// The cast names the player, and the engine then asks its caster
+/// which cards, nothing yet paid and the card where it was (CR 601.2c):
+/// it offers the four cards of that player's graveyard and nothing
+/// else, none to three of them (ruling of 2011-09-22: "You don't have
+/// to target any cards when you cast Memory's Journey, but you must
+/// target a player."). Flashed back at its caster it is not one of the
+/// four (ruling of 2011-09-22: "it won't be in the graveyard when you
+/// choose targets. It can't target itself."). The cast goes on from the
+/// answer. The whole game after it resolves is the game before with the
+/// cards named in that player's library, the cards left in the
+/// graveyard in the order they were, the library shuffled
+/// ([`dies::is_shuffled`]), and the spell resolved: nothing else. With
+/// no card named the library is shuffled all the same (701.24d).
+///
+/// A card named that has left the graveyard by then is left where it is
+/// and the others are shuffled in (CR 608.2b; ruling of 2011-09-22:
+/// "Any of the targeted cards that are illegal targets by the time
+/// Memory's Journey resolves aren't shuffled into their owner's
+/// library."): a Think Twice its owner flashed back in response has
+/// drawn them a card and is in exile.
+///
+/// Answered with a card of the other graveyard, with four cards or with
+/// one card twice (CR 115.3), the engine makes no cast of it (734.1):
+/// nothing is asked any more, nothing is on the stack, and the whole
+/// game is as it was before the cast was begun, the card where it was
+/// and the mana in its caster's pool. It is not cast at a creature.
+fn memorys_journey((how, cast): (Journey, Cast)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    let by = cast.by;
+    let at = if how == Journey::AtItsCaster { by } else { 1 - by };
+    let (mut registry, mut state, card) = board(Box::new(MemorysJourney));
+    let twice = registry.register(Box::new(crate::cards::isd::think_twice::ThinkTwice));
+    let library = a_library(&mut state, &mut registry, at, 2);
+    a_library(&mut state, &mut registry, 1 - at, 1);
+    let mut buried = [ObjectId(0); 4];
+    for (k, slot) in buried.iter_mut().enumerate() {
+        *slot = if k == 1 && how == Journey::OneFlashedBackInResponse {
+            let id = state.create_card(twice, PlayerId(at), Zone::Graveyard, &registry);
+            if at == 0 {
+                state.players[0].graveyard_order.push(id);
+            } else {
+                state.players[1].graveyard_order.push(id);
+            }
+            id
+        } else {
+            a_card_in(&mut state, &mut registry, at, Zone::Graveyard, k % 2 == 0)
+        };
+    }
+    let other = a_card_in(&mut state, &mut registry, 1 - at, Zone::Graveyard, true);
+    let creature = a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - by, 1 - by));
+    let spell = a_spell(&mut state, &registry, card, cast);
+    if how == Journey::OneFlashedBackInResponse {
+        mana_for_symbols(&mut state, PlayerId(at), oracle::flashback_cost("Think Twice"));
+    }
+    let mut expected = everything(&state, &registry);
+
+    if how == Journey::NotAtACreature {
+        cast_is_refused(&mut state, &registry, spell, vec![Target::Object(creature)]);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let action = the_cast(&state, &registry, spell, vec![Target::Player(PlayerId(at))]);
+    play(&mut state, &registry, &action);
+    std::mem::forget(action);
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTargetSet { options, min, max, source_id, fixed, .. }, .. }) => {
+            assert!(*player == PlayerId(by) && *source_id == spell && *min == 0 && *max == 3);
+            assert!(fixed.len() == 1 && fixed[0] == Target::Player(PlayerId(at)));
+            assert!(options.len() == 4);
+            for id in buried {
+                assert!(options.contains(&Target::Object(id)));
+            }
+        }
+        _ => panic!("the engine asks its caster which cards"),
+    }
+    assert!(state.stack.is_empty() && state.players[usize::from(by)].mana_pool.total() > 0);
+
+    let all = [Target::Object(buried[0]), Target::Object(buried[1]), Target::Object(buried[2]), Target::Object(buried[3])];
+    let named = match how {
+        Journey::Cards(n) => all[..n].to_vec(),
+        Journey::AtItsCaster => vec![Target::Object(buried[0]), Target::Object(buried[3])],
+        Journey::OneFlashedBackInResponse => all[..3].to_vec(),
+        Journey::NotACardOfTheOtherGraveyard => vec![Target::Object(buried[0]), Target::Object(other)],
+        Journey::NotFourCards => all.to_vec(),
+        Journey::NotTheSameCardTwice | Journey::NotAtACreature => vec![Target::Object(buried[0]), Target::Object(buried[0])],
+    };
+    std::mem::forget(all);
+    let mut taken = [None; 3];
+    for (slot, target) in taken.iter_mut().zip(&named) {
+        if let Target::Object(id) = target {
+            *slot = Some(*id);
+        }
+    }
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTargetSet(named) };
+    if matches!(how, Journey::NotACardOfTheOtherGraveyard | Journey::NotFourCards | Journey::NotTheSameCardTwice) {
+        play(&mut state, &registry, &answer);
+        assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+        assert!(the_same(&everything(&state, &registry), &expected));
+        std::mem::forget(answer);
+        std::mem::forget((registry, state));
+        return;
+    }
+    play(&mut state, &registry, &answer);
+    std::mem::forget(answer);
+    assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell) && state.awaiting_action.is_none());
+    assert!(state.players[usize::from(by)].mana_pool.total() == 0 && state.priority_player == Some(PlayerId(by)));
+
+    let mut drawn = 0;
+    if how == Journey::OneFlashedBackInResponse {
+        play(&mut state, &registry, &Action::PassPriority);
+        assert!(state.priority_player == Some(PlayerId(at)));
+        casts(&mut state, &registry, buried[1], Vec::new());
+        all_pass(&mut state, &registry);
+        // Think Twice has resolved and the first spell is still on the
+        // stack.
+        assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell));
+        expected.takes_the_top_card(at, Zone::Hand);
+        expected.goes_to(buried[1], Zone::Exile);
+        expected.leaves_the_graveyard(buried[1], at);
+        expected.players[usize::from(at)].mana = 0;
+        taken[1] = None;
+        drawn = 1;
+    }
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty());
+
+    // The library as it stood before the shuffle: what was left of it,
+    // and under it the cards named, in the order they were named.
+    let mut order = [ObjectId(0); 6];
+    let mut n = 0;
+    for id in library.iter().flatten().skip(drawn) {
+        order[n] = *id;
+        n += 1;
+    }
+    for id in taken.iter().flatten() {
+        expected.goes_to(*id, Zone::Library);
+        expected.leaves_the_graveyard(*id, at);
+        order[n] = *id;
+        n += 1;
+    }
+    dies::is_shuffled(&mut state, &mut expected, at, &order[..n]);
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    memorys_journey_shuffles_the_three_cards_named_from_the_other_players_graveyard_into_their_library: memorys_journey((Journey::Cards(3), FIRST));
+    memorys_journey_cast_by_the_second_player_shuffles_three_cards_of_the_first_players_graveyard_into_their_library: memorys_journey((Journey::Cards(3), SECOND));
+    memorys_journey_shuffles_the_two_cards_named_into_the_library: memorys_journey((Journey::Cards(2), FIRST));
+    memorys_journey_shuffles_the_one_card_named_into_the_library: memorys_journey((Journey::Cards(1), FIRST));
+    memorys_journey_with_no_card_named_shuffles_the_library_all_the_same: memorys_journey((Journey::Cards(0), FIRST));
+    memorys_journey_aimed_at_its_caster_shuffles_cards_of_their_own_graveyard_into_their_library: memorys_journey((Journey::AtItsCaster, FIRST));
+    memorys_journey_flashed_back_shuffles_three_cards_into_the_library_and_is_exiled: memorys_journey((Journey::Cards(3), FLASHBACK));
+    memorys_journey_flashed_back_at_its_caster_is_offered_the_other_cards_of_their_graveyard_and_not_itself: memorys_journey((Journey::AtItsCaster, FLASHBACK));
+    memorys_journey_leaves_out_a_card_its_owner_flashed_back_in_response: memorys_journey((Journey::OneFlashedBackInResponse, FIRST));
+    memorys_journey_does_not_take_a_card_of_the_other_graveyard: memorys_journey((Journey::NotACardOfTheOtherGraveyard, FIRST));
+    memorys_journey_does_not_take_four_cards: memorys_journey((Journey::NotFourCards, FIRST));
+    memorys_journey_does_not_take_the_same_card_twice: memorys_journey((Journey::NotTheSameCardTwice, FIRST));
+    memorys_journey_is_not_cast_at_a_creature: memorys_journey((Journey::NotAtACreature, FIRST));
+}
+
+/// How a row of [`divine_reckoning`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Reckoning {
+    /// Each player asked names a creature they control.
+    Named,
+    /// The same, and the caster's creature that is not kept has a
+    /// regeneration shield.
+    ARestThatRegenerates,
+    /// The first player asked names a creature of the other player's.
+    NotTheOtherPlayersCreature,
+}
+
+/// Divine Reckoning, "Each player chooses a creature they control.
+/// Destroy the rest.", cast and resolved by its caster, who controls
+/// `mine` creatures and an enchantment; the other player controls
+/// `theirs` creatures and an artifact.
+///
+/// As it resolves the engine asks each player who controls two
+/// creatures or more which one, the player whose turn it is first
+/// (ruling of 2011-09-22: "Starting with the player whose turn it is,
+/// each player chooses a creature in turn order."), offering the
+/// creatures that player controls and nothing else; `keeps` counts the
+/// one each names. Nothing is destroyed before the last answer. A
+/// player with one creature keeps it with nothing asked, and one with
+/// none is asked nothing. The whole game after is the game before with
+/// every creature not kept in its owner's graveyard, destroyed (CR
+/// 701.8a), two of one player's in the order the engine gives them,
+/// one of the orders their owner may (404.3); and the spell resolved:
+/// nothing else, the enchantment and the artifact where they were.
+///
+/// A creature of the rest with a regeneration shield is not destroyed:
+/// the shield is spent and it is tapped (CR 701.19a). Answered with a
+/// creature the player asked does not control, the engine does
+/// nothing: the question still stands and the whole game is as it was.
+fn divine_reckoning(((mine, theirs), keeps, how, cast): ((usize, usize), (usize, usize), Reckoning, Cast)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(DivineReckoning));
+    let mut creatures = [[None; 3]; 2];
+    for (slot, kind) in creatures[0].iter_mut().zip([Permanent::Creature, Permanent::Stout, Permanent::Monstrous]).take(mine) {
+        *slot = Some(a_permanent(&mut state, &mut registry, kind, (by, by)));
+    }
+    for (slot, kind) in creatures[1].iter_mut().zip([Permanent::Stout, Permanent::Creature, Permanent::Monstrous]).take(theirs) {
+        *slot = Some(a_permanent(&mut state, &mut registry, kind, (1 - by, 1 - by)));
+    }
+    a_permanent(&mut state, &mut registry, Permanent::Enchantment, (by, by));
+    a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - by, 1 - by));
+    let shielded = if how == Reckoning::ARestThatRegenerates { creatures[0][1 - keeps.0] } else { None };
+    if let Some(shielded) = shielded {
+        state.add_regeneration_shield(shielded);
+    }
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    casts(&mut state, &registry, spell, Vec::new());
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty());
+
+    for (side, (count, keep)) in [(mine, keeps.0), (theirs, keeps.1)].into_iter().enumerate() {
+        if count < 2 {
+            continue;
+        }
+        let asked = if side == 0 { by } else { 1 - by };
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::CardEffect { source_id, .. }, .. } }) => {
+                assert!(*player == PlayerId(asked) && *source == spell && *source_id == spell && !*optional);
+                assert!(options.len() == count);
+                for id in creatures[side].iter().flatten() {
+                    assert!(options.contains(&Target::Object(*id)));
+                }
+            }
+            _ => panic!("the engine asks that player which creature"),
+        }
+        // Nothing is destroyed before the last answer.
+        for id in creatures.iter().flatten().flatten() {
+            assert!(state.get_object(*id).expect("still an object").zone == Zone::Battlefield);
+        }
+        if how == Reckoning::NotTheOtherPlayersCreature {
+            let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(creatures[1 - side][0].expect("made")))) };
+            let before = everything(&state, &registry);
+            play(&mut state, &registry, &answer);
+            assert!(state.awaiting_action.is_some());
+            assert!(the_same(&everything(&state, &registry), &before));
+            std::mem::forget(answer);
+            std::mem::forget((registry, state));
+            return;
+        }
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(creatures[side][keep].expect("made")))) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        to_the_next_decision(&mut state, &registry);
+    }
+
+    for (side, keep) in [keeps.0, keeps.1].into_iter().enumerate() {
+        let owner = if side == 0 { by } else { 1 - by };
+        for (k, id) in creatures[side].iter().enumerate() {
+            let Some(id) = *id else { continue };
+            if k == keep {
+                continue;
+            }
+            if Some(id) == shielded {
+                let seen = expected.of(id);
+                (seen.tapped, seen.shields) = (true, 0);
+            } else {
+                expected.is_buried(id, owner);
+                expected.a_creature_died = true;
+            }
+        }
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none() && state.stack.is_empty());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    divine_reckoning_destroys_each_creature_but_the_one_each_player_names: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FIRST));
+    divine_reckoning_cast_by_the_second_player_asks_them_first_and_destroys_the_rest: divine_reckoning(((2, 2), (0, 1), Reckoning::Named, SECOND));
+    divine_reckoning_spares_the_other_creature_of_each_player_if_they_name_it: divine_reckoning(((2, 2), (0, 1), Reckoning::Named, FIRST));
+    divine_reckoning_destroys_both_other_creatures_of_a_player_with_three: divine_reckoning(((1, 3), (0, 1), Reckoning::Named, FIRST));
+    divine_reckoning_spares_a_players_one_creature_with_nothing_asked_of_them: divine_reckoning(((2, 1), (1, 0), Reckoning::Named, FIRST));
+    divine_reckoning_with_one_creature_each_destroys_nothing_and_asks_nothing: divine_reckoning(((1, 1), (0, 0), Reckoning::Named, FIRST));
+    divine_reckoning_destroys_the_rest_of_the_other_player_when_its_caster_has_no_creature: divine_reckoning(((0, 2), (0, 1), Reckoning::Named, FIRST));
+    divine_reckoning_destroys_the_rest_of_its_caster_when_the_other_player_has_no_creature: divine_reckoning(((2, 0), (1, 0), Reckoning::Named, FIRST));
+    divine_reckoning_with_no_creature_on_the_battlefield_destroys_nothing: divine_reckoning(((0, 0), (0, 0), Reckoning::Named, FIRST));
+    divine_reckoning_does_not_destroy_a_creature_of_the_rest_that_regenerates: divine_reckoning(((2, 2), (1, 0), Reckoning::ARestThatRegenerates, FIRST));
+    divine_reckoning_flashed_back_destroys_the_rest_and_is_exiled: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FLASHBACK));
+    divine_reckoning_does_not_take_the_other_players_creature_for_an_answer: divine_reckoning(((2, 2), (0, 0), Reckoning::NotTheOtherPlayersCreature, FIRST));
+}
+
 mod abilities;
 mod combat;
 mod counts;

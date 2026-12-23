@@ -40,6 +40,10 @@ one_mana_short! {
     dissipate_is_not_cast_for_one_mana_less: counters((Box::new(Dissipate), Countered::Exiled, 0, 1, false));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_for_one_mana_less: draws((Box::new(Divination), 2, 3, FIRST));
+    // divine_reckoning_destroys_each_creature_but_the_one_each_player_names
+    divine_reckoning_is_not_cast_for_one_mana_less: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FIRST));
+    // divine_reckoning_flashed_back_destroys_the_rest_and_is_exiled
+    divine_reckoning_is_not_flashed_back_for_one_mana_less: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FLASHBACK));
     // doom_blade_destroys_the_second_players_creature
     doom_blade_is_not_cast_for_one_mana_less: destroys((Box::new(DoomBlade), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
     // dream_twist_mills_the_top_three_of_the_other_players_four
@@ -84,6 +88,10 @@ one_mana_short! {
     make_a_wish_is_not_cast_for_one_mana_less: make_a_wish((3, FIRST));
     // maw_of_the_mire_destroys_the_other_players_land_and_gains_four
     maw_of_the_mire_is_not_cast_for_one_mana_less: destroys_a_land_and((Box::new(MawOfTheMire), false, FIRST, 1));
+    // memorys_journey_shuffles_the_three_cards_named_from_the_other_players_graveyard_into_their_library
+    memorys_journey_is_not_cast_for_one_mana_less: memorys_journey((Journey::Cards(3), FIRST));
+    // memorys_journey_flashed_back_shuffles_three_cards_into_the_library_and_is_exiled
+    memorys_journey_is_not_flashed_back_for_one_mana_less: memorys_journey((Journey::Cards(3), FLASHBACK));
     // midnight_haunting_makes_its_caster_two_flying_spirits
     midnight_haunting_is_not_cast_for_one_mana_less: makes_tokens((Box::new(MidnightHaunting), 2, (1, 1), Color::White, "Spirit", Some(Keyword::Flying), FIRST));
     // moan_of_the_unhallowed_makes_its_caster_two_zombies
@@ -170,4 +178,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 80 rows for 59 cards, 21 of them with a flashback row.
+// 84 rows for 61 cards, 23 of them with a flashback row.

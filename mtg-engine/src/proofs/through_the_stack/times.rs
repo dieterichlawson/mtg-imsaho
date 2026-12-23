@@ -48,6 +48,10 @@ an_instant_at! { 1
     hysterical_blindness_is_cast_in_the_other_players_turn: gives_each((Box::new(HystericalBlindness), ToAll::TheirsMinusFour, FIRST));
     // lightning_bolt_destroys_the_other_players_small_creature
     lightning_bolt_is_cast_in_the_other_players_turn: damages_a_creature((Box::new(LightningBolt), Amount::Fixed(3), (Permanent::Creature, 0), FIRST, 1));
+    // memorys_journey_shuffles_the_three_cards_named_from_the_other_players_graveyard_into_their_library
+    memorys_journey_is_cast_in_the_other_players_turn: memorys_journey((Journey::Cards(3), FIRST));
+    // memorys_journey_flashed_back_shuffles_three_cards_into_the_library_and_is_exiled
+    memorys_journey_is_flashed_back_in_the_other_players_turn: memorys_journey((Journey::Cards(3), FLASHBACK));
     // midnight_haunting_makes_its_caster_two_flying_spirits
     midnight_haunting_is_cast_in_the_other_players_turn: makes_tokens((Box::new(MidnightHaunting), 2, (1, 1), Color::White, "Spirit", Some(Keyword::Flying), FIRST));
     // moment_of_heroism_gives_your_creature_two_and_two_and_lifelink
@@ -129,6 +133,10 @@ an_instant_at! { 2
     hysterical_blindness_is_cast_in_its_casters_upkeep: gives_each((Box::new(HystericalBlindness), ToAll::TheirsMinusFour, FIRST));
     // lightning_bolt_destroys_the_other_players_small_creature
     lightning_bolt_is_cast_in_its_casters_upkeep: damages_a_creature((Box::new(LightningBolt), Amount::Fixed(3), (Permanent::Creature, 0), FIRST, 1));
+    // memorys_journey_shuffles_the_three_cards_named_from_the_other_players_graveyard_into_their_library
+    memorys_journey_is_cast_in_its_casters_upkeep: memorys_journey((Journey::Cards(3), FIRST));
+    // memorys_journey_flashed_back_shuffles_three_cards_into_the_library_and_is_exiled
+    memorys_journey_is_flashed_back_in_its_casters_upkeep: memorys_journey((Journey::Cards(3), FLASHBACK));
     // midnight_haunting_makes_its_caster_two_flying_spirits
     midnight_haunting_is_cast_in_its_casters_upkeep: makes_tokens((Box::new(MidnightHaunting), 2, (1, 1), Color::White, "Spirit", Some(Keyword::Flying), FIRST));
     // moment_of_heroism_gives_your_creature_two_and_two_and_lifelink
@@ -186,6 +194,10 @@ a_sorcery_at! { 1
     caravan_vigil_is_not_cast_in_the_other_players_turn: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_in_the_other_players_turn: draws((Box::new(Divination), 2, 3, FIRST));
+    // divine_reckoning_destroys_each_creature_but_the_one_each_player_names
+    divine_reckoning_is_not_cast_in_the_other_players_turn: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FIRST));
+    // divine_reckoning_flashed_back_destroys_the_rest_and_is_exiled
+    divine_reckoning_is_not_flashed_back_in_the_other_players_turn: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FLASHBACK));
     // grasp_of_phantoms_puts_the_other_players_creature_on_their_library_of_two
     grasp_of_phantoms_is_not_cast_in_the_other_players_turn: grasp_of_phantoms((2, FIRST, (1, 1)));
     // grasp_of_phantoms_flashed_back_puts_a_creature_on_its_library_and_is_exiled
@@ -263,6 +275,10 @@ a_sorcery_at! { 2
     caravan_vigil_is_not_cast_in_its_casters_upkeep: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_in_its_casters_upkeep: draws((Box::new(Divination), 2, 3, FIRST));
+    // divine_reckoning_destroys_each_creature_but_the_one_each_player_names
+    divine_reckoning_is_not_cast_in_its_casters_upkeep: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FIRST));
+    // divine_reckoning_flashed_back_destroys_the_rest_and_is_exiled
+    divine_reckoning_is_not_flashed_back_in_its_casters_upkeep: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FLASHBACK));
     // grasp_of_phantoms_puts_the_other_players_creature_on_their_library_of_two
     grasp_of_phantoms_is_not_cast_in_its_casters_upkeep: grasp_of_phantoms((2, FIRST, (1, 1)));
     // grasp_of_phantoms_flashed_back_puts_a_creature_on_its_library_and_is_exiled
@@ -323,7 +339,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 152 rows for 55 cards. Cards with rows by hand and none here, and why:
+// 160 rows for 57 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn
