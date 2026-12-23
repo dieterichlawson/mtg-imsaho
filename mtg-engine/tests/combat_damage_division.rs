@@ -363,7 +363,10 @@ fn an_amount_outside_the_range_is_refused() {
         choice: ResolvedChoice::ChosenIndex(6, "6".into()),
     }, &reg);
     assert_eq!(bounds(&refused), Some((0, 5, 2)), "the prompt is still open");
-    assert!(refused.combat.as_ref().unwrap().chosen_damage.get(&blockers[0]).is_none());
+    assert_eq!(marked(&refused, blockers[0]) + marked(&refused, blockers[1]), 0, "no damage is dealt");
+    assert!(refused.combat.as_ref().unwrap().chosen_damage.is_empty(), "and nothing is recorded as chosen");
+    let last = assign(&refused, 5, &reg);
+    assert_eq!(marked(&last, blockers[0]), 5, "the most on offer is taken at the prompt left standing");
 }
 
 /// Each damage step divides its own damage, against what is already
