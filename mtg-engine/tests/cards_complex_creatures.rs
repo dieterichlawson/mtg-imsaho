@@ -1725,6 +1725,44 @@ fn back_from_the_brink_uses_creature_mana_cost() {
         "Should have created a token copy of Savannah Lions");
 }
 
+/// A creature card that prints no mana cost, as no card of the set does.
+struct NoManaCost;
+
+impl mtg_engine::cards::CardBehavior for NoManaCost {
+    fn card_data(&self) -> mtg_engine::cards::CardData {
+        mtg_engine::cards::CardData {
+            name: "No Mana Cost".into(),
+            cost: None,
+            card_types: vec![CardType::Creature],
+            power: Some(2),
+            toughness: Some(2),
+            ..Default::default()
+        }
+    }
+}
+
+/// "An ability can also have an unpayable cost if its cost is based on the
+/// mana cost of an object with no mana cost." (CR 118.6), and "Unpayable costs
+/// can't be paid." (601.2h). Such a card was exiled for nothing and copied.
+#[test]
+fn back_from_the_brink_does_not_exile_a_card_with_no_mana_cost() {
+    let mut reg = CardRegistry::with_all_cards();
+    reg.register(Box::new(NoManaCost));
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let enchant = named_permanent(&mut state, &reg, "Back from the Brink", P0);
+    named_card_in_graveyard(&mut state, &reg, "No Mana Cost", P0);
+    let lions = named_card_in_graveyard(&mut state, &reg, "Savannah Lions", P0);
+    add_mana(&mut state, P0, &[(ManaType::White, 5)]);
+
+    let offered: Vec<usize> = engine::legal_actions(&state, &reg).actions.iter()
+        .filter_map(|a| match a {
+            Action::ActivateAbility { object_id, ability_index, .. } if *object_id == enchant => Some(*ability_index),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [usize::try_from(lions.0).unwrap()], "the Lions for {{W}}, and nothing for nothing");
+}
+
 // ── Grimgrin, Corpse-Born ──────────────────────────────────────────
 
 /// "Grimgrin enters tapped" is a replacement effect (CR 614.1c), so it is

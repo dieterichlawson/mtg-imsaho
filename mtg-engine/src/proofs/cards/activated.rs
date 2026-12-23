@@ -565,7 +565,6 @@ struct Brink {
     me: ObjectId,
     you: PlayerId,
     mikaeus: [ObjectId; 2],
-    blank: ObjectId,
 }
 
 /// [`brink`]'s board, with the second Mikaeus in the graveyard if
@@ -596,26 +595,24 @@ fn brink_shaped(second_dead: bool, blank_creature: bool, you: PlayerId) -> Brink
     let o = state.get_object_mut(token).expect("just created");
     o.is_token = true;
     o.card_types = vec![CardType::Creature];
-    Brink { registry, state, me, you, mikaeus: [first, second], blank }
+    Brink { registry, state, me, you, mikaeus: [first, second] }
 }
 
 impl Brink {
     fn card(&self) -> CardId {
         self.state.get_object(self.me).expect("on the board").card_id
     }
-
-    fn creature(&self, id: ObjectId) -> bool {
-        self.state.get_object(id).expect("on the board").card_types.contains(&CardType::Creature)
-    }
 }
 
 /// Back from the Brink's abilities: one for each creature card in its
 /// controller's graveyard (no token, CR 109.1), two cards of one name
 /// being one ability (the same cost, the same token, CR 707.2), each
-/// costing that card's mana cost with X as 0 (CR 107.3e: no X is
+/// costing that card's mana cost with X as 0 (CR 107.3g: no X is
 /// announced, the card not being cast) and activated only as a
-/// sorcery; the ability's index names the card. None for a player
-/// with no creature card in their graveyard.
+/// sorcery; the ability's index names the card. None for the blank card,
+/// a creature card or not: it prints no mana cost, which can't be paid
+/// (CR 118.6). None for a player with no creature card in their
+/// graveyard.
 ///
 /// For one board and controller, a constant in each harness: a board the
 /// solver chose had a graveyard of every length, and so a list of
@@ -629,15 +626,9 @@ fn back_from_the_brink_has_its_abilities((second_dead, blank_creature, you): (bo
     if b.you == PlayerId(1) {
         assert!(defs.is_empty());
     } else {
-        let mut expected = Vec::with_capacity(2);
-        expected.push((b.mikaeus[0], Ability { cost: mana(0, &[Color::White]), sorcery_speed: true, ..Ability::default() }));
-        if b.creature(b.blank) {
-            expected.push((b.blank, Ability { sorcery_speed: true, ..Ability::default() }));
-        }
-        assert!(defs.len() == expected.len());
-        for (def, (id, ability)) in defs.iter().zip(&expected) {
-            assert!(def.ability_index == usize::try_from(id.0).expect("small") && ability.describes(def));
-        }
+        let expected = Ability { cost: mana(0, &[Color::White]), sorcery_speed: true, ..Ability::default() };
+        assert!(defs.len() == 1);
+        assert!(defs[0].ability_index == usize::try_from(b.mikaeus[0].0).expect("small") && expected.describes(&defs[0]));
         std::mem::forget(expected);
     }
     std::mem::forget(b);
@@ -645,9 +636,9 @@ fn back_from_the_brink_has_its_abilities((second_dead, blank_creature, you): (bo
 
 case_by_case! { back_from_the_brink_has_its_abilities;
     back_from_the_brink_has_an_ability_for_one_mikaeus: (false, false, 0),
-    back_from_the_brink_has_an_ability_for_one_mikaeus_and_a_creature_card: (false, true, 0),
+    back_from_the_brink_has_an_ability_for_one_mikaeus_and_none_for_a_card_with_no_mana_cost: (false, true, 0),
     back_from_the_brink_has_one_ability_for_two_mikaeus: (true, false, 0),
-    back_from_the_brink_has_one_ability_for_two_mikaeus_and_one_for_a_creature_card: (true, true, 0),
+    back_from_the_brink_has_one_ability_for_two_mikaeus_and_none_for_a_card_with_no_mana_cost: (true, true, 0),
     back_from_the_brink_of_the_other_player_has_none_over_one_mikaeus: (false, false, 1),
     back_from_the_brink_of_the_other_player_has_none_over_one_mikaeus_and_a_creature_card: (false, true, 1),
     back_from_the_brink_of_the_other_player_has_none_over_two_mikaeus: (true, false, 1),

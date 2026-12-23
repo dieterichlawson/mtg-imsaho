@@ -53,7 +53,7 @@ impl CardBehavior for BackFromTheBrink {
         // list allocated at the graveyard's length is one of a size a proof
         // leaves open.
         let mut seen: Vec<&str> = Vec::new();
-        let mut creatures: Vec<&crate::state::GameObject> = Vec::new();
+        let mut creatures: Vec<(&crate::state::GameObject, &ManaCost)> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
             // "exile a creature **card**" — CR 109.1: a token in a graveyard
             // is not a card, and is only there until the next SBA check.
@@ -66,20 +66,21 @@ impl CardBehavior for BackFromTheBrink {
             if !(state.is_card(o.id) && state.is_creature(o.id, registry)) || seen.contains(&o.name.as_str()) {
                 continue;
             }
+            // "An ability can also have an unpayable cost if its cost is based
+            // on the mana cost of an object with no mana cost" (CR 118.6):
+            // such a card can't be exiled for it. It was, for nothing.
+            let Some(cost) = state.face_cost(o.id, registry) else { continue };
             seen.push(&o.name);
-            creatures.push(o);
+            creatures.push((o, cost));
         }
 
-        creatures.into_iter().map(|creature| {
-            // Look up the creature's mana cost from the registry. X is 0 in a
-            // mana cost paid other than by casting the spell, and there is no
-            // announcement (CR 107.3e) — without this the engine saw {X} in
-            // the ability's cost and put the player through the X-funding
-            // prompt, letting them dump mana into a value that can only be 0.
-            let mana_cost = state.face_cost(creature.id, registry)
-                .cloned()
-                .unwrap_or_else(ManaCost::free)
-                .without_x();
+        creatures.into_iter().map(|(creature, cost)| {
+            // X is 0 in a mana cost paid other than by casting the spell, and
+            // there is no announcement (CR 107.3g) — without this the engine
+            // saw {X} in the ability's cost and put the player through the
+            // X-funding prompt, letting them dump mana into a value that can
+            // only be 0.
+            let mana_cost = cost.without_x();
 
             // Use the creature's ObjectId as the ability_index so we can
             // identify which creature to exile when the cost is paid.
