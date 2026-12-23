@@ -11,17 +11,19 @@
 
 use super::abilities::{abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_aimed_only_at, is_not_activated};
 use super::abilities::{the_ability, the_top_resolves, Refused};
-use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, is_declared_an_attacker, A_BARRIER, A_GIANT};
+use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, is_declared_an_attacker, is_declared_to_block, A_BARRIER, A_GIANT};
 use super::dies::are_new_tokens;
 use super::enters::{a_basic_land, in_the_graveyard, Basic, A_CREATURE, A_STOUT_CREATURE};
-use super::lords::{an_olivia, is_taken};
+use super::lords::{an_olivia, is_named, is_taken, the_activation};
 use super::rules::{the_damage_is_divided, the_step_ends};
 use super::sacrifices::is_sacrificed_for;
 use super::steps::{answers_whether, before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
+use crate::actions::ResolvedChoice;
 use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::{elder_of_laurels::ElderOfLaurels, ghost_quarter::GhostQuarter, kessig_wolf_run::KessigWolfRun};
 use crate::cards::isd::{heretics_punishment::HereticsPunishment, ludevics_test_subject::LudevicsTestSubject};
+use crate::cards::isd::{mindshrieker::Mindshrieker, moorland_haunt::MoorlandHaunt};
 use crate::cards::isd::{midnight_haunting::MidnightHaunting, shimmering_grotto::ShimmeringGrotto, witchbane_orb::WitchbaneOrb};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 
@@ -584,7 +586,7 @@ fn kessig_wolf_run((how, (x, most), at, whose): (Run, (u32, u32), u8, u8)) {
             is_asked_for_the_x_of(&state, &registry, run, most, &expected);
             let mut tapped = crate::funding::FundingResponse::default();
             tapped.taps.insert("Mountain".into(), x);
-            let answer = Action::ResolveChoice { choice: crate::actions::ResolvedChoice::XFunding(tapped) };
+            let answer = Action::ResolveChoice { choice: ResolvedChoice::XFunding(tapped) };
             play(&mut state, &registry, &answer);
             std::mem::forget((answer, ability));
             is_on_the_stack_for_x(&state, &mut expected, (run, target), you, 0);
@@ -836,9 +838,10 @@ fn is_paid_for(state: &mut GameState, registry: &CardRegistry, expected: &mut Ev
     std::mem::forget(ability);
 }
 
-/// The newest object of the game: a token made next is the one after.
+/// The newest object there has been in the game: a token made next is the
+/// one after.
 fn the_newest(state: &GameState) -> ObjectId {
-    state.objects.values().map(|o| o.id).max().expect("an object")
+    ObjectId(state.next_object_id - 1)
 }
 
 /// What Elder of Laurels's ability is aimed at in a row of
@@ -1416,3 +1419,457 @@ through_the_stack! {
     heretics_punishment_of_the_second_player_is_aimed_at_any_target_for_its_printed_cost: heretics_punishment_is_not_activated((false, 1));
     heretics_punishment_is_not_aimed_at_a_player_with_hexproof: heretics_punishment_is_not_activated((true, 0));
 }
+
+/// Mindshrieker's ability, the name of its card and which of the
+/// abilities the Oracle prints for it that is.
+const SHRIEKS: (&str, usize) = ("Mindshrieker", 0);
+
+/// How a row of [`mindshrieker`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Shriek {
+    /// In its controller's main phase, and it resolves.
+    Resolves,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The Mindshrieker is tapped, and came under its controller's
+    /// control this turn.
+    TappedAndNew,
+    /// Activated again with the first on the stack.
+    InResponseToItself,
+    /// Activated again once the first has resolved.
+    OnceMore,
+    /// The other player's Doom Blade destroys the Mindshrieker with its
+    /// ability on the stack.
+    GoneInResponse,
+    /// In the second player's end step, and the turn ends.
+    UntilEndOfTurn,
+}
+
+/// Mindshrieker, a 1/1 with flying and "{2}: Target player mills a card.
+/// This creature gets +X/+X until end of turn, where X is the milled
+/// card's mana value.", under the player `whose` names. The library of
+/// the player `at` names is `library`, the first card on top; the other
+/// library is three cards for {3}{G}{G}. Its controller activates it at
+/// the player `at` names ([`is_paid_for`]), and no card is milled before
+/// anyone may respond.
+///
+/// Each player passes and it resolves. The top card of that player's
+/// library, and that card only, is in that player's graveyard, and the
+/// Mindshrieker has as much more power and toughness as the card's mana
+/// value: 0 of a land card (CR 202.3a), the front face's of a double-faced
+/// one (712.6a), 1 of a card for {X}{R} (202.3e). With no card in that
+/// library none is milled and it has no more (107.2: "If anything needs to
+/// use a number that can't be determined, either as a result or in a
+/// calculation, it uses 0 instead."), and that player has not lost.
+/// Nothing else of the game has changed, and it has flying and no other
+/// keyword. Its cost has no {T} in it, and a tapped Mindshrieker that
+/// arrived this turn has its ability all the same.
+///
+/// Activated again in response to itself, or once it has resolved, the
+/// next card is milled for the second to resolve, and it has the bonus of
+/// each. Destroyed in response, the ability resolves without it (113.7a):
+/// the card is milled, and the card in the graveyard, a new object
+/// (400.7), has nothing. In the next turn it is a 1/1 again (514.2).
+fn mindshrieker((how, library, at, whose): (Shriek, &'static [Worth], u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(Mindshrieker));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let shrieker = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    the_library_is(&mut state, &mut registry, at, library);
+    the_library_is(&mut state, &mut registry, 1 - at, &[Worth::Five, Worth::Five, Worth::Five]);
+    let blade = (how == Shriek::GoneInResponse).then(|| an_answer_of(&mut state, &mut registry, Box::new(DoomBlade), other));
+    if how == Shriek::TappedAndNew {
+        let o = state.get_object_mut(shrieker).expect("just created");
+        (o.tapped, o.summoning_sick) = (true, true);
+    }
+    if how == Shriek::UntilEndOfTurn {
+        before_the_turn_of(&mut state, 0);
+        comes_to_have_priority(&mut state, &registry, you);
+    } else {
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Shriek::InTheOtherPlayersTurn { other } else { whose });
+    }
+    let mut expected = everything(&state, &registry);
+
+    let target = Target::Player(PlayerId(at));
+    is_paid_for(&mut state, &registry, &mut expected, shrieker, SHRIEKS, Some(&target));
+    if how == Shriek::InResponseToItself {
+        is_paid_for(&mut state, &registry, &mut expected, shrieker, SHRIEKS, Some(&target));
+    }
+    if let Some(blade) = blade {
+        is_answered_by(&mut state, &registry, &mut expected, other, (blade, "Doom Blade"), Some(shrieker), Some(shrieker));
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    let times = if matches!(how, Shriek::InResponseToItself | Shriek::OnceMore) { 2 } else { 1 };
+    let mut bonus = 0;
+    for n in 0..times {
+        if how == Shriek::OnceMore && n == 1 {
+            is_paid_for(&mut state, &registry, &mut expected, shrieker, SHRIEKS, Some(&target));
+        }
+        the_top_resolves(&mut state, &registry, &mut expected);
+        let milled = mills(&mut expected, at, 1);
+        assert!(milled == usize::from(n < library.len()));
+        if how == Shriek::GoneInResponse {
+            assert!(state.until_end_of_turn.is_empty());
+        } else {
+            let x = library.get(n).map_or(0, |card| i32::try_from(card.mana_value()).expect("a little"));
+            bonus += x;
+            gets(&mut expected, shrieker, (x, x));
+            expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+            has_only(&state, &registry, shrieker, &[Keyword::Flying]);
+        }
+        assert!(state.awaiting_action.is_none() && the_same(&everything(&state, &registry), &expected));
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    if how == Shriek::UntilEndOfTurn {
+        the_upkeep_begins(&mut state, &registry, &mut expected, 0);
+        gets(&mut expected, shrieker, (-bonus, -bonus));
+        no_effect_lasts(&state, &mut expected);
+        nothing_has_triggered(&state, &registry, &expected);
+        has_what_is_printed(&state, &registry, shrieker, oracle::printed("Mindshrieker"));
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Mindshrieker under the player `whose` names, with a creature and a
+/// planeswalker of each player's beside it, and Witchbane Orb ("You have
+/// hexproof.") under the player `hidden` names, if any. For its printed
+/// cost its ability is offered at each player and at nothing else, no
+/// creature and no planeswalker, itself among those it is not
+/// ([`is_aimed_only_at`]); with the Orb of the other player's not at that
+/// player, and with an Orb of its controller's at both, for hexproof on a
+/// player means "You can't be the target of spells or abilities your
+/// opponents control." (CR 702.11c). It is not activated for one mana
+/// less ([`is_not_activated`]).
+fn mindshrieker_is_not_activated((hidden, whose): (Option<u8>, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(Mindshrieker));
+    let shrieker = on_the_battlefield(&mut state, &registry, card, whose);
+    let mut not = [const { Target::Player(PlayerId(0)) }; 6];
+    not[0] = Target::Object(shrieker);
+    let kinds = [(Permanent::Creature, whose), (Permanent::Creature, 1 - whose), (Permanent::Planeswalker, whose), (Permanent::Planeswalker, 1 - whose)];
+    for (slot, (what, of)) in not[1..].iter_mut().zip(kinds) {
+        *slot = Target::Object(a_permanent(&mut state, &mut registry, what, (of, of)));
+    }
+    if let Some(player) = hidden {
+        let orb = registry.register(Box::new(WitchbaneOrb));
+        on_the_battlefield(&mut state, &registry, orb, player);
+    }
+    let at = [Target::Player(PlayerId(whose)), Target::Player(PlayerId(1 - whose))];
+    not[5] = at[1].clone();
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    if hidden == Some(1 - whose) {
+        is_aimed_only_at(&mut state, &registry, shrieker, SHRIEKS, &at[..1], &not);
+    } else {
+        is_aimed_only_at(&mut state, &registry, shrieker, SHRIEKS, &at, &not[..5]);
+    }
+    state.players[usize::from(whose)].mana_pool.empty();
+    is_not_activated(&mut state, &registry, shrieker, SHRIEKS, Some(at[0].clone()), Refused::ForOneManaLess);
+    std::mem::forget((registry, state, at, not));
+}
+
+through_the_stack! {
+    mindshrieker_mills_the_other_player_a_card_for_three: mindshrieker((Shriek::Resolves, &[Worth::Three, Worth::Five], 1, 0));
+    mindshrieker_mills_its_controller_a_card_for_two: mindshrieker((Shriek::Resolves, &[Worth::Two, Worth::Five], 0, 0));
+    mindshrieker_of_the_second_player_mills_the_first_player_a_card_for_five: mindshrieker((Shriek::Resolves, &[Worth::Five, Worth::Nothing], 0, 1));
+    mindshrieker_of_the_second_player_mills_them_a_card_for_one: mindshrieker((Shriek::Resolves, &[Worth::One, Worth::Five], 1, 1));
+    mindshrieker_gets_nothing_of_a_land: mindshrieker((Shriek::Resolves, &[Worth::Nothing, Worth::Five], 1, 0));
+    mindshrieker_gets_one_of_a_card_for_x_and_red: mindshrieker((Shriek::Resolves, &[Worth::OneAndX, Worth::Five], 1, 0));
+    mindshrieker_gets_the_front_of_a_two_faced_card: mindshrieker((Shriek::Resolves, &[Worth::TwoOnItsFront, Worth::Five], 1, 0));
+    mindshrieker_gets_nothing_of_a_player_with_no_library: mindshrieker((Shriek::Resolves, &[], 1, 0));
+    mindshrieker_mills_the_last_card_of_a_library: mindshrieker((Shriek::Resolves, &[Worth::Three], 0, 0));
+    mindshrieker_mills_in_the_other_players_turn: mindshrieker((Shriek::InTheOtherPlayersTurn, &[Worth::Two, Worth::Five], 1, 0));
+    mindshrieker_tapped_the_turn_it_arrives_has_its_ability: mindshrieker((Shriek::TappedAndNew, &[Worth::Three, Worth::Five], 1, 0));
+    mindshrieker_in_response_to_itself_gets_each_card: mindshrieker((Shriek::InResponseToItself, &[Worth::Three, Worth::One, Worth::Five], 1, 0));
+    mindshrieker_of_the_second_player_in_response_to_itself_gets_each_card: mindshrieker((Shriek::InResponseToItself, &[Worth::Nothing, Worth::Two, Worth::Five], 1, 1));
+    mindshrieker_in_response_to_itself_gets_nothing_of_the_library_it_emptied: mindshrieker((Shriek::InResponseToItself, &[Worth::Two], 1, 0));
+    mindshrieker_activated_twice_gets_each_card: mindshrieker((Shriek::OnceMore, &[Worth::Two, Worth::Three, Worth::Five], 1, 0));
+    mindshrieker_destroyed_in_response_mills_the_card_all_the_same: mindshrieker((Shriek::GoneInResponse, &[Worth::Three, Worth::Five], 1, 0));
+    mindshrieker_of_the_second_player_destroyed_in_response_mills_the_card_all_the_same: mindshrieker((Shriek::GoneInResponse, &[Worth::Three, Worth::Five], 1, 1));
+    mindshrieker_is_as_printed_in_the_next_turn: mindshrieker((Shriek::UntilEndOfTurn, &[Worth::Three, Worth::Five], 1, 0));
+    mindshrieker_of_the_second_player_is_as_printed_in_the_next_turn: mindshrieker((Shriek::UntilEndOfTurn, &[Worth::Two, Worth::Five], 0, 1));
+    mindshrieker_is_aimed_only_at_a_player_for_its_printed_cost: mindshrieker_is_not_activated((None, 0));
+    mindshrieker_of_the_second_player_is_aimed_only_at_a_player_for_its_printed_cost: mindshrieker_is_not_activated((None, 1));
+    mindshrieker_is_not_aimed_at_the_other_player_with_hexproof: mindshrieker_is_not_activated((Some(1), 0));
+    mindshrieker_is_aimed_at_its_controller_with_hexproof: mindshrieker_is_not_activated((Some(0), 0));
+}
+
+/// Moorland Haunt's second ability, the name of its card and which of the
+/// abilities the Oracle prints for it that is.
+const HAUNTS: (&str, usize) = ("Moorland Haunt", 1);
+
+/// A 2/2 artifact creature card that prints nothing else: a creature card
+/// like any other.
+const AN_AUTOMATON: Plain = Plain { name: "Plain Automaton", types: &[CardType::Artifact, CardType::Creature], ..A_CREATURE };
+
+/// Three creature cards, or the first so many, in the graveyard of the
+/// player `whose` names, a sorcery card under them and an artifact card
+/// over the first; a creature of theirs on the battlefield and a creature
+/// card in their hand; and a creature card in the other player's
+/// graveyard. The creature cards of their graveyard: what the cost of
+/// Moorland Haunt's ability may exile (CR 109.2a).
+fn a_graveyard_of(state: &mut GameState, registry: &mut CardRegistry, whose: u8, cards: usize) -> ([ObjectId; 3], ObjectId) {
+    let sorcery = in_the_graveyard(state, registry, A_SORCERY_CARD, whose);
+    let mut creatures = [sorcery; 3];
+    for (n, slot) in creatures.iter_mut().take(cards).enumerate() {
+        *slot = in_the_graveyard(state, registry, if n == 1 { AN_AUTOMATON } else { A_CREATURE }, whose);
+        if n == 0 {
+            in_the_graveyard(state, registry, Permanent::Artifact.card(), whose);
+        }
+    }
+    a_creature_of(state, registry, A_CREATURE, whose);
+    a_card_of(state, registry, A_CREATURE, whose, Zone::Hand);
+    let theirs = in_the_graveyard(state, registry, A_CREATURE, 1 - whose);
+    (creatures, theirs)
+}
+
+/// The player with priority, their pool empty, is given {W}{U}, is offered
+/// the second ability of `haunt` and plays it, exiling `exiled` for it.
+/// With one creature card in `cards`, those of their graveyard, that is
+/// the one; with more the engine asks them which, offering each of
+/// `cards` and nothing else, and they may not answer with `not`, a card
+/// it does not offer, nor with none: the question stands, the game being
+/// as it was, each of the cards in the graveyard still.
+///
+/// Then the Haunt is tapped, the mana is spent, that card is in exile and
+/// no other card has moved, all of it the cost (CR 602.2b, 601.2h); and
+/// the ability is on the stack, theirs, and they have priority. `expected`
+/// is changed to that, and the whole game is as it says: there is no
+/// token yet.
+fn is_haunted(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, haunt: ObjectId, cards: &[ObjectId], exiled: ObjectId, not: ObjectId) {
+    let you = state.priority_player.expect("someone has priority");
+    let depth = state.stack.len();
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    mana_for_symbols(state, you, oracle::ability_cost(HAUNTS.0, HAUNTS.1));
+    let ability = the_ability(state, registry, haunt, None).expect("the engine offers the ability");
+    assert!(ability == the_activation(haunt, HAUNTS.1));
+    play(state, registry, &ability);
+    if cards.len() > 1 {
+        let asked = everything(state, registry);
+        assert!(asked.asked);
+        for answer in [Some(not), None, Some(exiled)] {
+            match &state.awaiting_action {
+                Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, .. } }) => {
+                    assert!(*player == you && *source == haunt && !*optional && options.len() == cards.len());
+                    assert!(cards.iter().all(|card| options.contains(&Target::Object(*card))));
+                }
+                _ => panic!("the engine asks which card is exiled"),
+            }
+            assert!(the_same(&everything(state, registry), &asked) && cards.iter().all(|card| state.get_object(*card).expect("a card").zone == Zone::Graveyard));
+            let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(answer.map(Target::Object)) };
+            play(state, registry, &answer);
+            std::mem::forget(answer);
+        }
+    }
+    assert!(state.stack.len() == depth + 1 && state.awaiting_action.is_none());
+    assert!(matches!(&state.stack[depth], StackEntry::Ability { source_id, activator, targets, .. } if *source_id == haunt && *activator == you && targets.is_empty()));
+    expected.of(haunt).tapped = true;
+    expected.leaves_the_graveyard(exiled, you.0);
+    expected.goes_to(exiled, Zone::Exile);
+    expected.stack = depth + 1;
+    expected.priority = Some(you);
+    assert!(the_same(&everything(state, registry), expected));
+    std::mem::forget(ability);
+}
+
+/// What a token with flying of a row is: its name, its power and
+/// toughness, its colour and its creature type. "If the spell or ability
+/// doesn't specify the name of the token, its name is the same as its
+/// subtype(s) plus the word "Token."" (CR 111.4).
+type Winged = (&'static str, (i32, i32), Color, &'static str);
+/// "a 1/1 white Spirit creature token with flying"
+const A_SPIRIT: Winged = ("Spirit Token", (1, 1), Color::White, "Spirit");
+
+/// The ability on the top of the stack resolves: it creates one `token`
+/// for the player `whose` names, and nothing else of the game changes.
+/// `expected` is changed to that. The token.
+fn a_token_is_made(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, whose: u8, (name, size, color, subtype): Winged) -> ObjectId {
+    let last = the_newest(state);
+    the_top_resolves(state, registry, expected);
+    are_new_tokens(state, registry, expected, (last, 1, whose), size, color, subtype, &[Keyword::Flying]);
+    let token = ObjectId(last.0 + 1);
+    is_named(state, registry, token, name, color);
+    nothing_has_triggered(state, registry, expected);
+    token
+}
+
+/// `token`, made for the player `whose` names in the other player's end
+/// step, in the upkeep after it. It is no longer new (CR 302.6) and
+/// attacks this turn, and the engine offers `blocker`, the other player's one
+/// creature, as a blocker of it exactly if it `may` be one: "A creature
+/// with flying can't be blocked except by creatures with flying and/or
+/// reach." (702.9b). The game comes to the combat damage step, and
+/// `expected` is changed to all of it but what the damage did.
+fn attacks_this_turn(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, token: ObjectId, (blocker, may): (ObjectId, bool), whose: u8) {
+    for step in [Step::Draw, Step::PrecombatMain, Step::BeginCombat] {
+        the_step_ends(state, registry, step);
+        to_the_next_decision(state, registry);
+    }
+    expected.takes_the_top_card(whose, Zone::Hand);
+    is_declared_an_attacker(state, registry, expected, token);
+    is_declared_to_block(state, registry, expected, (blocker, token), may);
+    nothing_has_triggered(state, registry, expected);
+    the_step_ends(state, registry, Step::CombatDamage);
+    to_the_next_decision(state, registry);
+    expected.step = Step::CombatDamage;
+}
+
+/// How a row of [`moorland_haunt`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Haunting {
+    /// In its controller's main phase, and it resolves.
+    Resolves,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The turn the Haunt came under its controller's control.
+    TheTurnItArrives,
+    /// The Haunt is the other player's card.
+    OwnedByTheOther,
+    /// The Haunt is destroyed with its ability on the stack.
+    GoneInResponse,
+}
+
+/// Moorland Haunt, "{W}{U}, {T}, Exile a creature card from your
+/// graveyard: Create a 1/1 white Spirit creature token with flying.",
+/// under the player `whose` names, whose graveyard has `cards` creature
+/// cards in it, and other cards ([`a_graveyard_of`]). They activate it,
+/// exiling the one of them `which` names, counted from none
+/// ([`is_haunted`]); each player passes, and they have the token
+/// ([`a_token_is_made`]).
+///
+/// So in either player's turn (CR 117.1b), and the turn the Haunt
+/// arrives, a land being no creature (302.6). "Your graveyard" is that of
+/// the player who activates it, whoever owns the card (109.5). Destroyed
+/// in response, by the other player's Ghost Quarter, the Haunt has its
+/// ability resolve as it would have (113.7a).
+fn moorland_haunt((how, (cards, which), whose): (Haunting, (usize, usize), u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MoorlandHaunt));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let haunt = on_the_battlefield(&mut state, &registry, card, whose);
+    let (creatures, theirs) = a_graveyard_of(&mut state, &mut registry, whose, cards);
+    let quarter = (how == Haunting::GoneInResponse).then(|| a_quarter(&mut state, &mut registry, other));
+    let o = state.get_object_mut(haunt).expect("just created");
+    o.summoning_sick = how == Haunting::TheTurnItArrives;
+    if how == Haunting::OwnedByTheOther {
+        o.owner = PlayerId(other);
+    }
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Haunting::InTheOtherPlayersTurn { other } else { whose });
+    let mut expected = everything(&state, &registry);
+
+    is_haunted(&mut state, &registry, &mut expected, haunt, &creatures[..cards], creatures[which], theirs);
+    if let Some(quarter) = quarter {
+        is_quartered(&mut state, &registry, &mut expected, quarter, haunt);
+    }
+    a_token_is_made(&mut state, &registry, &mut expected, whose, A_SPIRIT);
+    std::mem::forget((registry, state));
+}
+
+/// Moorland Haunt of the player `whose` names, for {W}{U}, with no
+/// creature card in their graveyard: not at first, a creature card being in
+/// the other player's graveyard, on the battlefield and in their hand
+/// ([`a_graveyard_of`]); or, `first`, once the only one has been exiled for
+/// another Haunt, whether that one's ability is still on the stack or has
+/// resolved. The cost cannot be paid (CR 118.3), and the engine does not
+/// offer the ability; played all the same nothing changes.
+fn moorland_haunt_with_no_creature_card((first, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MoorlandHaunt));
+    let you = PlayerId(whose);
+    let haunt = on_the_battlefield(&mut state, &registry, card, whose);
+    let another = on_the_battlefield(&mut state, &registry, card, whose);
+    let (creatures, theirs) = a_graveyard_of(&mut state, &mut registry, whose, usize::from(first));
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+    let mut expected = everything(&state, &registry);
+    if first {
+        is_haunted(&mut state, &registry, &mut expected, another, &creatures[..1], creatures[0], theirs);
+    }
+    let cost = oracle::ability_cost(HAUNTS.0, HAUNTS.1);
+    for resolved in [false, true] {
+        if resolved && first {
+            a_token_is_made(&mut state, &registry, &mut expected, whose, A_SPIRIT);
+        }
+        mana_for_symbols(&mut state, you, cost);
+        expected.players[usize::from(whose)].mana = 2;
+        assert!(abilities_offered(&state, &registry, haunt) == 0);
+        play(&mut state, &registry, &the_activation(haunt, HAUNTS.1));
+        assert!(state.awaiting_action.is_none() && the_same(&everything(&state, &registry), &expected));
+        state.players[usize::from(whose)].mana_pool.empty();
+        expected.players[usize::from(whose)].mana = 0;
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Moorland Haunt of the player `whose` names with a creature card in
+/// their graveyard. Its second ability is offered for {W}{U}, and is not
+/// activated for one mana less, nor for two mana with none of it white, or
+/// blue, or either, nor with the Haunt tapped ([`is_not_paid_for_with`],
+/// [`is_not_activated`]); and the card is still in the graveyard.
+fn moorland_haunt_is_not_activated(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(MoorlandHaunt));
+    let haunt = on_the_battlefield(&mut state, &registry, card, whose);
+    let (creatures, _) = a_graveyard_of(&mut state, &mut registry, whose, 1);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    for mana in [[ManaType::White, ManaType::Colorless], [ManaType::Blue, ManaType::Colorless], [ManaType::Colorless, ManaType::Colorless], [ManaType::White, ManaType::White]] {
+        is_not_paid_for_with(&mut state, &registry, haunt, HAUNTS, None, &mana);
+        state.players[usize::from(whose)].mana_pool.empty();
+    }
+    for why in [Refused::ForOneManaLess, Refused::Tapped] {
+        is_not_activated(&mut state, &registry, haunt, HAUNTS, None, why);
+        state.players[usize::from(whose)].mana_pool.empty();
+    }
+    assert!(state.get_object(creatures[0]).expect("a card").zone == Zone::Graveyard);
+    std::mem::forget((registry, state));
+}
+
+/// The Spirit of the player `whose` names, made by Moorland Haunt in the
+/// other player's end step, attacks in the turn after it, the other
+/// player's one creature being of the plain card `card`, which `may` block
+/// it or may not ([`attacks_this_turn`]). Unblocked, the Spirit
+/// deals the other player 1 damage; blocked by a 2/2, it is destroyed, and
+/// is no more, being a token (CR 704.5g, 704.5d).
+fn moorland_haunt_spirit_attacks((card, may, whose): (Plain, bool, u8)) {
+    let (mut registry, mut state, haunts) = board(Box::new(MoorlandHaunt));
+    let haunt = on_the_battlefield(&mut state, &registry, haunts, whose);
+    let exiled = in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
+    let blocker = a_creature_of(&mut state, &mut registry, card, 1 - whose);
+    a_library(&mut state, &mut registry, whose, 2);
+    before_the_turn_of(&mut state, whose);
+    comes_to_have_priority(&mut state, &registry, PlayerId(whose));
+    let mut expected = everything(&state, &registry);
+
+    is_haunted(&mut state, &registry, &mut expected, haunt, &[exiled], exiled, blocker);
+    let spirit = a_token_is_made(&mut state, &registry, &mut expected, whose, A_SPIRIT);
+    the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+    attacks_this_turn(&mut state, &registry, &mut expected, spirit, (blocker, may), whose);
+    if may {
+        expected.of(blocker).damage = 1;
+        expected.objects[usize::try_from(spirit.0).expect("a small id")] = None;
+        expected.a_creature_died = true;
+    } else {
+        expected.players[usize::from(1 - whose)].life -= 1;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    moorland_haunt_exiles_the_one_creature_card_for_a_spirit: moorland_haunt((Haunting::Resolves, (1, 0), 0));
+    moorland_haunt_of_the_second_player_exiles_the_one_creature_card_for_a_spirit: moorland_haunt((Haunting::Resolves, (1, 0), 1));
+    moorland_haunt_exiles_the_first_of_two_creature_cards: moorland_haunt((Haunting::Resolves, (2, 0), 0));
+    moorland_haunt_exiles_the_artifact_creature_card_of_two: moorland_haunt((Haunting::Resolves, (2, 1), 0));
+    moorland_haunt_of_the_second_player_exiles_the_last_of_three_creature_cards: moorland_haunt((Haunting::Resolves, (3, 2), 1));
+    moorland_haunt_makes_a_spirit_in_the_other_players_turn: moorland_haunt((Haunting::InTheOtherPlayersTurn, (1, 0), 0));
+    moorland_haunt_exiles_the_card_named_in_the_other_players_turn: moorland_haunt((Haunting::InTheOtherPlayersTurn, (3, 1), 0));
+    moorland_haunt_makes_a_spirit_the_turn_it_arrives: moorland_haunt((Haunting::TheTurnItArrives, (1, 0), 0));
+    moorland_haunt_exiles_from_its_controllers_graveyard_and_not_its_owners: moorland_haunt((Haunting::OwnedByTheOther, (2, 1), 0));
+    moorland_haunt_destroyed_in_response_makes_a_spirit: moorland_haunt((Haunting::GoneInResponse, (1, 0), 0));
+    moorland_haunt_of_the_second_player_destroyed_in_response_makes_a_spirit: moorland_haunt((Haunting::GoneInResponse, (2, 1), 1));
+    moorland_haunt_is_not_activated_with_no_creature_card_in_its_controllers_graveyard: moorland_haunt_with_no_creature_card((false, 0));
+    moorland_haunt_of_the_second_player_is_not_activated_with_no_creature_card_in_their_graveyard: moorland_haunt_with_no_creature_card((false, 1));
+    moorland_haunt_is_not_activated_once_the_only_creature_card_is_exiled: moorland_haunt_with_no_creature_card((true, 0));
+    moorland_haunt_is_not_activated_for_other_mana_or_tapped: moorland_haunt_is_not_activated(0);
+    moorland_haunt_of_the_second_player_is_not_activated_for_other_mana_or_tapped: moorland_haunt_is_not_activated(1);
+    moorland_haunt_makes_a_spirit_a_creature_on_the_ground_does_not_block: moorland_haunt_spirit_attacks((A_CREATURE, false, 0));
+    moorland_haunt_of_the_second_player_makes_a_spirit_a_creature_on_the_ground_does_not_block: moorland_haunt_spirit_attacks((A_CREATURE, false, 1));
+    moorland_haunt_makes_a_spirit_a_creature_with_flying_blocks: moorland_haunt_spirit_attacks((A_FLIER, true, 0));
+}
+
+/// A 2/2 creature card with flying that prints nothing else.
+const A_FLIER: Plain = Plain { name: "Plain Flier", keywords: &[Keyword::Flying], ..A_CREATURE };
