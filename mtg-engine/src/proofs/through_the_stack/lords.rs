@@ -989,10 +989,11 @@ through_the_stack! {
 
 /// Mikaeus, the Lunarch, {X}{W}, with one mana in his caster's pool
 /// beyond the {W}. Asked for X, they answer with two mana for it, which
-/// is more than they have: "Unpayable costs can't be paid" (CR 601.2h).
-/// That is no answer to what was asked: the question stands, and the
-/// whole game is as it was as it was put, nothing paid and the card in
-/// their hand. They answer with the one, and he enters with one counter.
+/// is more than they have, and with the white mana, which the {W} is to
+/// be paid with: "Unpayable costs can't be paid" (CR 601.2h). Neither is
+/// an answer to what was asked: the question stands, and the whole game
+/// is as it was as it was put, nothing paid and the card in their hand.
+/// They answer with the one, and he enters with one counter.
 fn mikaeus_is_not_funded_with_mana_there_is_not(cast: Cast) {
     let (caster, by) = (PlayerId(cast.by), usize::from(cast.by));
     let (registry, mut state, card) = board(Box::new(MikaeusTheLunarch));
@@ -1001,12 +1002,12 @@ fn mikaeus_is_not_funded_with_mana_there_is_not(cast: Cast) {
     let the_spell = the_cast(&state, &registry, spell, Vec::new());
     play(&mut state, &registry, &the_spell);
     let asked = everything(&state, &registry);
-    for mana in [2, 1] {
+    for (of, mana) in [(ManaType::Colorless, 2), (ManaType::White, 1), (ManaType::Colorless, 1)] {
         assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseXFunding { options, .. } })
             if *player == caster && *source == spell && options.max_announceable_x() == 1));
         assert!(the_same(&everything(&state, &registry), &asked));
         let mut funds = crate::funding::FundingResponse::default();
-        funds.pool.insert(ManaType::Colorless, mana);
+        funds.pool.insert(of, mana);
         let answer = Action::ResolveChoice { choice: ResolvedChoice::XFunding(funds) };
         play(&mut state, &registry, &answer);
         std::mem::forget(answer);
