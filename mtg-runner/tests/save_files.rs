@@ -15,6 +15,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+#[path = "../../mtg-engine/tests/common/mod.rs"]
+#[allow(dead_code, unused_imports)]
+mod common;
+
 fn runner() -> Command {
     Command::new(env!("CARGO_BIN_EXE_mtg-runner"))
 }
@@ -259,6 +263,76 @@ fn a_refused_resume_says_why_in_the_log() {
     let text = std::fs::read_to_string(&log).unwrap_or_default();
     assert!(text.contains("FATAL save file") && text.contains("is not a valid game save"),
         "the log says why the run stopped:\n{text}");
+}
+
+/// A game saved before the damage assignment order left the engine (the
+/// rules in force have none, #982) is still a game: one waiting on that
+/// question goes on from where the rules now do, the active player with
+/// priority, exactly as the same game saved today; and one waiting on how
+/// much of an attacker's damage goes to a blocker, saved before the
+/// question said what is lethal, is asked it as it was.
+#[test]
+fn a_save_from_before_the_damage_order_was_retired_is_played_on() {
+    use common::*;
+    use mtg_engine::types::Step;
+    use serde_json::{json, Value};
+
+    let scratch = Scratch::new("retired-order");
+    let reg = registry();
+    let mut state = game_at_step(Step::DeclareAttackers, P0);
+    state.turn_number = 3;
+    let attacker = named_permanent(&mut state, &reg, "Kalonian Tusker", P0);
+    let blockers = [named_permanent(&mut state, &reg, "Grizzly Bears", P1), named_permanent(&mut state, &reg, "Grizzly Bears", P1)];
+    for player in [P0, P1] {
+        for id in stock_library(&mut state, &reg, player, 10) {
+            state.get_object_mut(id).unwrap().name = "Forest".into();
+        }
+    }
+    submit_declare_attackers(&mut state, &[(attacker, P1)], &reg);
+    state.step = Step::DeclareBlockers;
+    submit_declare_blockers(&mut state, P1, &[(blockers[0], attacker), (blockers[1], attacker)], &reg);
+    state.priority_player = Some(P0);
+    state.trigger_event_index = state.events.len();
+    let played_on = |name: &str, state: Value| -> Value {
+        let (save, after) = (scratch.path(name), scratch.path(&format!("{name}-after")));
+        std::fs::write(&save, json!({"state": state, "player_names": ["a", "b"], "seats": ["random", "random"]}).to_string()).unwrap();
+        let out = runner()
+            .current_dir(repo_root())
+            .env("TMPDIR", &scratch.dir)
+            .args(["--p1", "random", "--p2", "random", "--seed", "7", "--quiet", "--check-invariants"])
+            .args(["--resume", &save, "--save", &after])
+            .output()
+            .expect("failed to run the runner");
+        assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+        let after: Value = serde_json::from_str(&std::fs::read_to_string(&after).unwrap()).unwrap();
+        assert!(!after["state"]["result"].is_null(), "{name}: played to an end");
+        after["state"].clone()
+    };
+
+    // The same board, waiting on the order as it was asked: the defending
+    // player's declaration just made, priority not yet the active player's.
+    let today = serde_json::to_value(&state).unwrap();
+    let mut before = today.clone();
+    before["priority_player"] = json!(P1);
+    before["combat"]["damage_assignment_order"] = json!({});
+    before["awaiting_action"] = json!({"ResolutionChoice": {"player": P0, "source": attacker, "choice": {
+        "ChooseDamageAssignmentOrder": {"description": "order the blockers", "attacker": attacker, "remaining": blockers, "options": ["a", "b"]}}}});
+    assert_eq!(played_on("waiting-on-the-order", before), played_on("today", today), "the two are one game");
+
+    // Waiting on the division: the prompt says no `lethal`, its least was
+    // it, and the order announced is on the combat.
+    state.priority_player = None;
+    mtg_engine::engine::advance_step(&mut state, &reg);
+    state.trigger_event_index = state.events.len();
+    let mut before = serde_json::to_value(&state).unwrap();
+    before["combat"]["damage_assignment_order"] = json!({attacker.0.to_string(): blockers});
+    let asked = before.pointer_mut("/awaiting_action/ResolutionChoice/choice/AssignCombatDamage")
+        .expect("the damage step asks for the division").as_object_mut().unwrap();
+    assert!(asked.remove("lethal").is_some());
+    assert_eq!((&asked["min"], &asked["max"]), (&json!(0), &json!(3)));
+    asked["min"] = json!(2);
+    asked["options"] = json!(["2", "3"]);
+    played_on("waiting-on-the-division", before);
 }
 
 /// #836: the notes block — the tail of an LLM seat's last reasoning — is
