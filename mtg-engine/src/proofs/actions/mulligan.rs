@@ -93,39 +93,51 @@ card_proof! {
     }
 }
 
+/// Taking a mulligan (CR 103.5): the player's hand goes into their
+/// library, each card, the library is shuffled, and they draw seven
+/// cards, of which they owe one to the bottom for each mulligan they
+/// have taken, this one counted, after what is owed already. For `player`
+/// with two cards in hand, the first to the seventh mulligan.
+#[allow(dead_code)] // called only by the proofs
+fn takes_a_mulligan(player: PlayerId) {
+    let mut registry = CardRegistry::new();
+    let blank = registry.register(Box::new(Blank));
+    let mut state = crate::proofs::cards::new_game();
+    let hand = [
+        state.create_object(blank, player, Zone::Hand, None, None),
+        state.create_object(blank, player, Zone::Hand, None, None),
+    ];
+    let taken: u32 = kani::any();
+    kani::assume(1 <= taken && taken <= 7);
+    state.get_player_mut(player).mulligan_count = taken;
+    state.pending_mulligan_bottoms.reserve(2);
+    let owed = (state.opponent(player), 1);
+    state.pending_mulligan_bottoms.push(owed);
+
+    crate::engine::actions::mulligan::take_mulligan(&mut state, player, &registry);
+
+    assert!(asked_for(&[
+        Act::ToLibrary(hand[0], LibraryPosition::Bottom),
+        Act::ToLibrary(hand[1], LibraryPosition::Bottom),
+        Act::Shuffle(player),
+        Act::Draw(player, 7),
+    ]));
+    assert!(state.get_player(player).mulligan_count == taken && !state.get_player(player).mulligan_kept);
+    assert!(state.pending_mulligan_bottoms.as_slice() == [owed, (player, taken as usize)]);
+    std::mem::forget((registry, state, hand));
+}
+
 card_proof! {
-    /// Taking a mulligan (CR 103.5): the player's hand goes into their
-    /// library, each card, the library is shuffled, and they draw seven
-    /// cards, of which they owe one to the bottom for each mulligan they
-    /// have taken, this one counted, after what is owed already. For either
-    /// player, with two cards in hand, the first to the seventh mulligan.
-    fn a_mulligan_shuffles_the_hand_away_draws_seven_and_owes_a_card_for_each() {
-        let mut registry = CardRegistry::new();
-        let blank = registry.register(Box::new(Blank));
-        let mut state = crate::proofs::cards::new_game();
-        let player = PlayerId(u8::from(kani::any::<bool>()));
-        let hand = [
-            state.create_object(blank, player, Zone::Hand, None, None),
-            state.create_object(blank, player, Zone::Hand, None, None),
-        ];
-        let taken: u32 = kani::any();
-        kani::assume(1 <= taken && taken <= 7);
-        state.get_player_mut(player).mulligan_count = taken;
-        state.pending_mulligan_bottoms.reserve(2);
-        let owed = (state.opponent(player), 1);
-        state.pending_mulligan_bottoms.push(owed);
+    /// [`takes_a_mulligan`], the first player.
+    fn a_mulligan_of_the_first_player_shuffles_the_hand_away_draws_seven_and_owes_a_card_for_each() {
+        takes_a_mulligan(PlayerId(0));
+    }
+}
 
-        crate::engine::actions::mulligan::take_mulligan(&mut state, player, &registry);
-
-        assert!(asked_for(&[
-            Act::ToLibrary(hand[0], LibraryPosition::Bottom),
-            Act::ToLibrary(hand[1], LibraryPosition::Bottom),
-            Act::Shuffle(player),
-            Act::Draw(player, 7),
-        ]));
-        assert!(state.get_player(player).mulligan_count == taken && !state.get_player(player).mulligan_kept);
-        assert!(state.pending_mulligan_bottoms.as_slice() == [owed, (player, taken as usize)]);
-        std::mem::forget((registry, state, hand));
+card_proof! {
+    /// [`takes_a_mulligan`], the second player.
+    fn a_mulligan_of_the_second_player_shuffles_the_hand_away_draws_seven_and_owes_a_card_for_each() {
+        takes_a_mulligan(PlayerId(1));
     }
 }
 
