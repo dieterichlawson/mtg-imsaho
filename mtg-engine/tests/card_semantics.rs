@@ -7983,7 +7983,7 @@ fn play_from(state: &GameState, registry: &CardRegistry, spell: Option<ObjectId>
                 return match script.next() {
                     Some(Answer::X(x)) => {
                         let pool = if *x == 0 { BTreeMap::new() } else { BTreeMap::from([(ManaType::Colorless, *x)]) };
-                        Action::ResolveChoice { choice: ResolvedChoice::XFunding(mtg_engine::funding::FundingResponse { pool, taps: BTreeMap::new() }) }
+                        Action::ResolveChoice { choice: ResolvedChoice::XFunding(mtg_engine::funding::FundingResponse { pool, taps: BTreeMap::new(), x: Some(*x) }) }
                     }
                     Some(other) => {
                         trouble = Some(format!("the script answers {other:?} to choosing X"));

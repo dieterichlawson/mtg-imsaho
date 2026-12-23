@@ -212,7 +212,9 @@ export type ViewObject = (PermanentView | CardView | StackItemView | { object_id
 
 // ------------------------------------------------------------- actions
 
-export interface FundingResponse { pool: Partial<Record<ManaType, number>>; taps: Record<string, number> }
+/** `x` is the X announced: the mana does not say it where a cost reduction
+ *  pays for part of X. Left out, X is the most the mana pays for. */
+export interface FundingResponse { pool: Partial<Record<ManaType, number>>; taps: Record<string, number>; x?: number }
 
 export type ResolvedChoice =
   | "CancelCast"

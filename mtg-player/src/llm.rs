@@ -3966,7 +3966,7 @@ impl LlmPlayer {
                             .collect();
                         format!("Pile A: [{}]", if names.is_empty() { "empty".into() } else { names.join(", ") })
                     }
-                    ResolvedChoice::XFunding(response) => format!("Fund X = {}", response.x_value()),
+                    ResolvedChoice::XFunding(response) => format!("Fund X = {}", response.x.unwrap_or_else(|| response.mana_total())),
                     ResolvedChoice::ChosenTargetSet(ts) => {
                         if ts.is_empty() {
                             "Target: (none)".into()
@@ -5209,6 +5209,16 @@ impl LlmPlayer {
         }
         let n_sources = source_slots.len();
 
+        // What a cost reduction pays of X. The mana says it when there is
+        // any; when there is none, X is any number up to the reduction (CR
+        // 107.3a, 601.2f) and the answer has to say which. With no reduction
+        // it can only be 0, and an answer may leave it out.
+        let mut reduction = int_enum_str((0..=options.x_discount).collect());
+        reduction["description"] = serde_json::json!("The part of X a cost reduction pays, 0 where the question names none");
+        if options.x_discount == 0 {
+            reduction[ONLY_VALUE] = serde_json::json!(true);
+        }
+
         let mut schema = serde_json::json!({
             "type": "object",
             "properties": {
@@ -5227,20 +5237,20 @@ impl LlmPlayer {
                     "minItems": n_sources,
                     "maxItems": n_sources,
                     "description": "Mana to take from each listed source, one entry per source in the order listed"
-                }
+                },
+                "reduction": reduction
             },
-            "required": ["thoughts", "floating", "sources"],
+            "required": ["thoughts", "floating", "sources", "reduction"],
             "additionalProperties": false,
         });
 
-        let discount_note = if options.x_discount > 0 {
+        let x_is = if options.x_discount > 0 {
             format!(
-                " A cost reduction already pays for {} of X, so X = {} + everything you allocate, \
-                 up to {}.",
-                options.x_discount, options.x_discount, options.max_announceable_x(),
-            )
+                "X = `reduction` + the sum of all allocated amounts. Legal X values: 0 to {}. A cost reduction pays \
+                 the first {d} of X: `reduction` is {d} if you allocate any mana, 0 to {d} if you allocate none.",
+                options.max_announceable_x(), d = options.x_discount)
         } else {
-            String::new()
+            format!("X = sum of all allocated amounts. Legal X values: 0 to {}.", options.max_announceable_x())
         };
         let sources_text = if source_rows.is_empty() {
             "Sources: none untapped (`sources` is [])".to_string()
@@ -5256,10 +5266,9 @@ impl LlmPlayer {
         };
         let prompt_text = format!(
             "{description}\n\
-             X = sum of all allocated amounts. Legal X values: 0 to {}.{discount_note}\n\
+             {x_is}\n\
              {sources_text}{pool_text}\n\
              Sources with variable output or cost-bearing activation (e.g. pain lands) aren't listed — tap those manually first to float the mana.",
-            options.max_announceable_x(),
         );
         Self::offer_cancel(&mut schema);
         let full_prompt = self.build_prompt(view, &prompt_text);
@@ -5321,6 +5330,18 @@ impl LlmPlayer {
                 None => unreadable.push(format!("sources[{i}] ({}) = {val}", g.name)),
             }
         }
+        if options.x_discount > 0 {
+            // Left out, X is the most the mana pays for: with any mana, the
+            // whole reduction and that.
+            match response.get("reduction").and_then(parse_int_str) {
+                Some(r) if funding.is_empty() || r == options.x_discount => funding.x = Some(r + funding.mana_total()),
+                Some(r) => self.log_rejected(&format!(
+                    "reduction = {r} beside {} mana: the reduction pays the first {} of X",
+                    funding.mana_total(), options.x_discount)),
+                None => self.log_rejected(&format!(
+                    "no usable 'reduction' ({}); X is the most the mana pays for", response["reduction"])),
+            }
+        }
         if !unreadable.is_empty() {
             self.log_rejected(&format!(
                 "X funding allocations the harness could not read ({}), taken as 0",
@@ -5328,13 +5349,13 @@ impl LlmPlayer {
         }
 
         // Best-effort validation: if the model produced something invalid,
-        // clamp to empty (X = 0) so the cast still completes rather than
-        // crashing. Log the issue for investigation.
+        // spend nothing, so the cast still completes rather than crashing.
+        // Log the issue for investigation.
         if let Err(e) = mtg_engine::funding::validate(&funding, options) {
-            self.log_rejected(&format!("invalid X funding response ({e}), defaulting to X=0"));
+            self.log_rejected(&format!("invalid X funding response ({e}), spending nothing"));
             funding = FundingResponse::default();
         }
-        self.log("CHOSE", &format!("X funding sum = {}", funding.x_value()));
+        self.log("CHOSE", &format!("X = {}, {} mana", funding.announced_x(options), funding.mana_total()));
         Action::ResolveChoice { choice: ResolvedChoice::XFunding(funding) }
     }
 
@@ -8798,6 +8819,51 @@ pub(crate) mod tests {
         player
     }
 
+    /// Beside Heartless Summoning, an X of 0, 1 or 2 costs the same nothing,
+    /// and X is what the caster announces (CR 107.3a, 601.2f): the question
+    /// says so, the answer's `reduction` says which, and an answer the mana
+    /// contradicts, or that leaves it out, is the most the mana pays for.
+    /// With no reduction the field can only be 0 and is not asked for.
+    #[test]
+    fn an_x_a_cost_reduction_pays_for_is_the_one_announced() {
+        use mtg_engine::actions::ResolvedChoice;
+        use mtg_engine::state::ResolutionChoiceKind;
+        let mut legal = x_funding_offer();
+        let Some(ResolutionChoiceKind::ChooseXFunding { options, .. }) = legal.resolution_prompt.as_mut() else {
+            panic!("a funding prompt")
+        };
+        options.x_discount = 2;
+        let options = options.clone();
+        let mut schemas = Vec::new();
+        for (reduction, sources, x) in [
+            (Some("0"), "0", 0), (Some("1"), "0", 1), (Some("2"), "0", 2), (None, "0", 2),
+            (Some("2"), "4", 6), (Some("1"), "4", 6), (None, "2", 4),
+        ] {
+            let recorded = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let mut reply = serde_json::json!({"thoughts": "t", "cancel": false, "floating": {}, "sources": [sources]});
+            if let Some(r) = reduction {
+                reply["reduction"] = serde_json::json!(r);
+            }
+            let mut p = LlmPlayer::for_prompt_tests("Seat-reduced-x").with_pass_until(false);
+            p.backend = Box::new(SchemaRecorder { reply, schemas: recorded.clone() });
+            let Action::ResolveChoice { choice: ResolvedChoice::XFunding(f) } = p.choose_action(&empty_view(), &legal) else {
+                panic!("an X funding prompt is answered with a funding response")
+            };
+            assert_eq!((f.announced_x(&options), f.mana_total().to_string().as_str()), (x, sources), "{reduction:?}");
+            assert_eq!(mtg_engine::funding::validate(&f, &options), Ok(()));
+            schemas.push(recorded.borrow()[0].clone());
+        }
+        let line = answer_text::answer_format(&schemas[0]);
+        assert!(line.contains(r#""reduction": integer 0 to 2"#), "{line}");
+        let recorded = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut p = LlmPlayer::for_prompt_tests("Seat-no-reduction").with_pass_until(false);
+        p.backend = Box::new(SchemaRecorder { reply: serde_json::json!({}), schemas: recorded.clone() });
+        let _ = p.choose_action(&empty_view(), &x_funding_offer());
+        let plain = recorded.borrow()[0].clone();
+        assert!(!answer_text::answer_format(&plain).contains("reduction"));
+        assert_eq!(cache_stable_schema(&plain), cache_stable_schema(&schemas[0]), "one schema, whatever is reduced");
+    }
+
     /// Two untapped Sol Rings and nothing else: the only allocations are
     /// 0, 2 and 4, and the schema offers them as the strings "0", "2", "4".
     fn x_funding_offer() -> mtg_engine::engine::LegalActions {
@@ -8844,7 +8910,7 @@ pub(crate) mod tests {
         use mtg_engine::actions::ResolvedChoice;
         let view = empty_view();
         match player.choose_action(&view, legal) {
-            Action::ResolveChoice { choice: ResolvedChoice::XFunding(f) } => f.x_value(),
+            Action::ResolveChoice { choice: ResolvedChoice::XFunding(f) } => f.mana_total(),
             other => panic!("an X funding prompt is answered with a funding response: {other:?}"),
         }
     }

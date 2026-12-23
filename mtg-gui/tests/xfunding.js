@@ -49,8 +49,10 @@ const fixture = path.join(__dirname, "x-funding-cases.jsonl");
       // Only the nonzero entries are the allocation; the engine's maps omit
       // the zeroes, and so must the comparison.
       const trim = (o) => Object.fromEntries(Object.entries(o).filter(([, n]) => n !== 0).sort());
-      const got = { pool: trim(response.pool), taps: trim(response.taps), shortfall };
-      const exp = { pool: trim(want.pool), taps: trim(want.taps), shortfall: want.shortfall };
+      // The X announced goes with the mana: beside a cost reduction, X = 0,
+      // 1 and 2 are all paid for with nothing (CR 107.3a).
+      const got = { pool: trim(response.pool), taps: trim(response.taps), announces: response.x ?? null, shortfall };
+      const exp = { pool: trim(want.pool), taps: trim(want.taps), announces: want.announces, shortfall: want.shortfall };
       if (JSON.stringify(got) !== JSON.stringify(exp)) {
         fail(board, `the allocation for X = ${want.x} differs`, got, exp);
       }

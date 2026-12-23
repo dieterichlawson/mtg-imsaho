@@ -617,8 +617,8 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         // permanent is untapped, unmana'd and unsacrificed
                         // until this point, which is what let the prompt be
                         // cancelled at all (issue #290).
-                        let funded = crate::funding::apply(&mut *state, player, options, response, registry);
-                        let x = funded + options.x_discount;
+                        crate::funding::apply(&mut *state, player, options, response, registry);
+                        let x = response.announced_x(options);
                         state.last_activated_x_value = Some(x);
                         super::abilities::announce_activation(
                             &mut *state, pending.activator, pending.source_id,
@@ -668,10 +668,10 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         // Step 3: apply the funding response (pays X by
                         // tapping funding sources + draining pool). A cost
                         // reduction with no generic pips to come off pays for
-                        // the first `x_discount` of X, so the announced value
-                        // is the funded mana plus that (CR 601.2f).
-                        let funded = crate::funding::apply(&mut *state, player, options, response, registry);
-                        let x = funded + options.x_discount;
+                        // the first `x_discount` of X (CR 601.2f), so X is
+                        // what was announced (107.3a) and not what was paid.
+                        crate::funding::apply(&mut *state, player, options, response, registry);
+                        let x = response.announced_x(options);
                         state.log(LogLevel::Event, format!("Funded X = {x}"));
 
                         // Step 4: move spell to stack, set metadata,

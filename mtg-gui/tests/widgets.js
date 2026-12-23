@@ -249,7 +249,7 @@ async function main() {
         else if (!drawn.some(t => t.includes("X = 2: nothing for X (the cost reduction pays 2)"))) fail(`choose-x-reduced: the plan does not say what the reduction pays: ${JSON.stringify(drawn.filter(s => s.startsWith("X")))}`);
         else ok("choose-x-reduced → the reduction's share of X is said");
         await page.keyboard.press("Enter");
-        await expectSent("choose-x-reduced", a => { const f = a.ResolveChoice && a.ResolveChoice.choice.XFunding; return f && !f.taps.Island; });
+        await expectSent("choose-x-reduced", a => { const f = a.ResolveChoice && a.ResolveChoice.choice.XFunding; return f && !f.taps.Island && f.x === 2; });
       }
       // #938: a long plan was one clipped line, and the cut fell on the
       // creatures the allocator spends last. It wraps, whole, in the modal

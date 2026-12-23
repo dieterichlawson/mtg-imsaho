@@ -949,7 +949,7 @@ mod rolls {
                     mtg_engine::funding::validate(&r, options).is_ok(),
                     "the seat must answer with a response the engine accepts: {r:?}"
                 );
-                seen.insert(r.x_value());
+                seen.insert(r.mana_total());
             }
         }
         for x in 0..=5 {
@@ -983,8 +983,8 @@ mod rolls {
                     mtg_engine::funding::validate(&r, options).is_ok(),
                     "an under-tapped response is still a legal one: {r:?}"
                 );
-                assert_eq!(r.x_value() % 2, 0, "a two-mana tap cannot fund an odd X: {r:?}");
-                seen.insert(r.x_value());
+                assert_eq!(r.mana_total() % 2, 0, "a two-mana tap cannot fund an odd X: {r:?}");
+                seen.insert(r.mana_total());
             }
         }
         for x in [0, 2, 4, 6] {
@@ -1017,10 +1017,10 @@ mod rolls {
                 // Every answer funds an X the seat could have rolled: no
                 // response comes back under-funded.
                 let (exact, shortfall) =
-                    mtg_engine::funding::allocate_for_x(options, r.x_value());
+                    mtg_engine::funding::allocate_for_x(options, r.mana_total());
                 assert_eq!(shortfall, 0, "the seat announced an unfundable X: {r:?}");
                 assert_eq!(exact, r, "the seat's answer is the allocation for its X");
-                *counts.entry(r.x_value()).or_insert(0usize) += 1;
+                *counts.entry(r.mana_total()).or_insert(0usize) += 1;
             }
         }
         assert_eq!(
@@ -1054,14 +1054,13 @@ mod rolls {
         for a in answers(&legal, 400) {
             if let Action::ResolveChoice { choice: ResolvedChoice::XFunding(r) } = a {
                 assert!(mtg_engine::funding::validate(&r, options).is_ok(), "{r:?}");
-                seen.insert(r.x_value());
+                seen.insert((r.announced_x(options), r.mana_total()));
             }
         }
-        // The response funds `X - x_discount`, so the values it can carry
-        // are 0..=2 — the seat announcing 5 spends 2 mana for it.
-        for funded in 0..=2 {
-            assert!(seen.contains(&funded), "a response funding {funded} never came back: {seen:?}");
-        }
+        // Every X from 0 to 5, the first three points of it free: the seat
+        // announcing 5 spends 2 mana for it, and one announcing 0, 1, 2 or
+        // 3 spends none (CR 107.3a, 601.2f).
+        assert_eq!(seen, (0..=5u32).map(|x| (x, x.saturating_sub(3))).collect());
     }
 
     /// Issue #455: the count exiled for an `ExileXFromGraveyard` cost IS X,

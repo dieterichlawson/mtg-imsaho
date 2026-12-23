@@ -4844,7 +4844,7 @@ impl CliPlayer {
                             .collect();
                         format!("Pile A: [{}]", if names.is_empty() { "empty".into() } else { names.join(", ") })
                     }
-                    ResolvedChoice::XFunding(response) => format!("Fund X = {}", response.x_value()),
+                    ResolvedChoice::XFunding(response) => format!("Fund X = {}", response.x.unwrap_or_else(|| response.mana_total())),
                     ResolvedChoice::ChosenTargetSet(ts) => {
                         if ts.is_empty() {
                             "Target: (none)".into()

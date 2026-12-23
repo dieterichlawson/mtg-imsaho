@@ -369,19 +369,46 @@ static mut STASHED_COST: Held<bool> = Held::new(false, (&raw const STASHED_COST)
 static mut PUSHED: Held<Option<(ObjectId, usize, crate::ids::CardId, PlayerId, Option<u32>, usize)>> = Held::new(None, (&raw const PUSHED).cast());
 
 /// Stands in for `funding::validate`: every response valid, as a seat
-/// that answers from the prompt's own options gives.
+/// that answers from the prompt's own options gives. What it refuses is
+/// played over every answer there is in `funding`'s tests and in
+/// `tests/x_cost_funding_flow.rs`.
 #[allow(dead_code)] // each named only by `kani::stub`
 fn validated(_: &crate::funding::FundingResponse, _: &crate::funding::FundingOptions) -> Result<(), crate::funding::FundingError> {
     Ok(())
 }
 
-/// Stands in for `funding::apply`, proved in the kernel (`mtg_kernel::
-/// funding`, which taps and drains what it was told): any mana paid, up
-/// to the prompt's most.
+/// The mana an answer in these proofs spends on X.
+static mut SPENT: Held<u32> = Held::new(0, (&raw const SPENT).cast());
+
+/// Stands in for `FundingResponse::mana_total`, the sum of two maps: the
+/// mana the proof says.
 #[allow(dead_code)]
-fn funded(_: &mut GameState, _: PlayerId, options: &crate::funding::FundingOptions, _: &crate::funding::FundingResponse, _: &CardRegistry) -> u32 {
-    let paid: u32 = kani::any();
-    kani::assume(paid <= options.max_x);
+fn spent(_: &crate::funding::FundingResponse) -> u32 {
+    // SAFETY: as in `funded`, for SPENT.
+    unsafe { *std::ptr::addr_of!(SPENT.value) }
+}
+
+/// Any answer to a prompt for X with `discount` of it paid by a cost
+/// reduction: up to ten mana, and the X announced, of those that cost that
+/// much (`funding::validate`), or left out. With the X it announces: the
+/// one it says, or all its mana pays for.
+fn any_funding(discount: u32) -> (crate::funding::FundingResponse, u32) {
+    let mana: u32 = kani::any();
+    kani::assume(mana <= 10);
+    // SAFETY: as in `funded`, for SPENT.
+    unsafe { *std::ptr::addr_of_mut!(SPENT.value) = mana };
+    let x: Option<u32> = kani::any();
+    let announced = x.unwrap_or(mana + discount);
+    kani::assume(announced.saturating_sub(discount) == mana);
+    (crate::funding::FundingResponse { x, ..Default::default() }, announced)
+}
+
+/// Stands in for `funding::apply`, proved in the kernel (`mtg_kernel::
+/// funding`, which taps and drains what it was told): the mana of the
+/// response, noted as paid.
+#[allow(dead_code)]
+fn funded(_: &mut GameState, _: PlayerId, _: &crate::funding::FundingOptions, response: &crate::funding::FundingResponse, _: &CardRegistry) -> u32 {
+    let paid = response.mana_total();
     // SAFETY: as in `Asking::on_declined_choice`, for FUNDED.
     let f = unsafe { &mut *std::ptr::addr_of_mut!(FUNDED.value) };
     assert!(f.is_none(), "funded once");
@@ -418,19 +445,21 @@ fn pushed(
 card_proof! {
     #[kani::stub(crate::funding::validate, validated)]
     #[kani::stub(crate::funding::apply, funded)]
+    #[kani::stub(crate::funding::FundingResponse::mana_total, spent)]
     #[kani::stub(crate::engine::actions::abilities::pay_activation_costs, costs_paid)]
     #[kani::stub(crate::engine::actions::abilities::put_ability_on_stack, pushed)]
     /// An ability's X funded (`resolve_choice` of `ChooseXFunding`, CR
-    /// 601.2b, 601.2f-h via 602.2b, 107.3): X is the mana the funding paid
-    /// plus the part of X a cost reduction pays for, and is what the
+    /// 601.2b, 601.2f-h via 602.2b, 107.3a): X is what the answer announces,
+    /// or left out, the mana it spends and the part of X a cost reduction
+    /// pays for; the mana is paid, once; and X is what the
     /// ability resolves with (Kessig Wolf Run's "+X/+0"); only then are
     /// the ability's other costs paid, the ones stashed while X was asked,
     /// once, and then the ability goes on the stack, from its source, as
     /// that ability of the card granting it, under its activator; the
     /// question is answered, the activation no longer waits on anything,
     /// and the passes in a row start again. For the second player
-    /// activating, a cost reduction of none to three, and any mana paid up
-    /// to the most the prompt allows.
+    /// activating, a cost reduction of none to three, any mana paid up to
+    /// the most the prompt allows, and every X that costs it.
     fn an_abilitys_x_is_the_mana_funded_and_its_costs_are_paid_after() {
         let mut registry = CardRegistry::new();
         let card = registry.register(Box::new(Asking));
@@ -474,18 +503,20 @@ card_proof! {
         state.priority_player = Some(activator);
         state.consecutive_passes = 2;
 
+        let (answer, x) = any_funding(discount);
+        let mana = spent(&answer);
         let applied = crate::engine::actions::choices::resolve_choice(
-            &mut state, &ResolvedChoice::XFunding(crate::funding::FundingResponse::default()), &registry);
+            &mut state, &ResolvedChoice::XFunding(answer), &registry);
 
         // SAFETY: as in `funded`.
         let (paid, costs, stashed, pushed) = unsafe { (
             *std::ptr::addr_of!(FUNDED.value), *std::ptr::addr_of!(COSTS_PAID.value),
             *std::ptr::addr_of!(STASHED_COST.value), *std::ptr::addr_of!(PUSHED.value),
         ) };
-        let paid = paid.expect("funded");
+        assert!(paid == Some(mana));
         assert!(matches!(applied, crate::engine::Applied::Continue));
         assert!(costs == 1 && stashed);
-        assert!(pushed == Some((source, 1, card, activator, Some(paid + discount), 1)));
+        assert!(pushed == Some((source, 1, card, activator, Some(x), 1)));
         assert!(state.pending_ability_effect.is_none() && state.awaiting_action.is_none() && state.consecutive_passes == 0);
         std::mem::forget((registry, state));
     }
@@ -511,18 +542,19 @@ fn no_reserve(_: &GameState, _: &CardRegistry, _: PlayerId, _: Option<ObjectId>)
 }
 
 /// A spell's X funded (`resolve_choice` of `ChooseXFunding`, CR 601.2b,
-/// 601.2f-i, 107.3): the spell, stashed in the zone it is cast from
+/// 601.2f-i, 107.3a): the spell, stashed in the zone it is cast from
 /// while X was asked, has its additional costs paid once, moves to the
 /// stack holding the targets it was cast with, the zone it was cast
-/// from and whether it was cast with flashback, and its X is the mana
-/// the funding paid plus the part of X a cost reduction pays for (what
-/// Devil's Play deals); it goes on top of the stack, its casting is the
+/// from and whether it was cast with flashback, and its X is what the
+/// answer announces (what Devil's Play deals), or left out, the mana it
+/// spends and the part of X a cost reduction pays for; it goes on top of the stack, its casting is the
 /// one event, it is counted to its caster, and the cast no longer waits
 /// on anything. For the second player casting from their hand or, with
 /// flashback, their graveyard (`flashback`, a constant of each harness:
 /// left to the solver, the cast's log line built a list allocated on one
 /// path and not the other, which Kani cannot follow), a cost reduction of
-/// none to three, and any mana paid up to the most the prompt allows.
+/// none to three, any mana paid up to the most the prompt allows, and every
+/// X that costs it.
 fn spell_x_funded(flashback: bool) {
     let mut registry = CardRegistry::new();
     let card = registry.register(Box::new(Asking));
@@ -561,16 +593,18 @@ fn spell_x_funded(flashback: bool) {
     state.priority_player = Some(caster);
     let events = state.events.len();
 
+    let (answer, x) = any_funding(discount);
+    let mana = spent(&answer);
     let applied = crate::engine::actions::choices::resolve_choice(
-        &mut state, &ResolvedChoice::XFunding(crate::funding::FundingResponse::default()), &registry);
+        &mut state, &ResolvedChoice::XFunding(answer), &registry);
 
     // SAFETY: as in `funded`.
     let (paid, additional) = unsafe { (*std::ptr::addr_of!(FUNDED.value), *std::ptr::addr_of!(ADDITIONAL_PAID.value)) };
-    let paid = paid.expect("funded");
+    assert!(paid == Some(mana));
     assert!(matches!(applied, crate::engine::Applied::Continue));
     assert!(additional == 1 && asked_for(&[Act::Move(spell, Zone::Stack)]));
     let obj = state.get_object(spell).expect("on the board");
-    assert!(obj.x_value == Some(paid + discount) && obj.cast_from_zone == Some(from) && obj.cast_with_flashback == flashback);
+    assert!(obj.x_value == Some(x) && obj.cast_from_zone == Some(from) && obj.cast_with_flashback == flashback);
     assert!(matches!(obj.targets.as_slice(), [Target::Player(PlayerId(0))]));
     assert!(matches!(state.stack.as_slice(), [crate::state::StackEntry::Spell(s)] if *s == spell));
     assert!(matches!(&state.events[events..], [crate::events::GameEvent::SpellCast { player, object }] if *player == caster && *object == spell));
@@ -603,6 +637,7 @@ macro_rules! each_x_cast {
             #[kani::stub(crate::engine::effects::cast_log_line, no_cast_line)]
             #[kani::stub(crate::funding::validate, validated)]
             #[kani::stub(crate::funding::apply, funded)]
+            #[kani::stub(crate::funding::FundingResponse::mana_total, spent)]
             #[kani::stub(crate::engine::costs::pay_additional_cost, additional_paid)]
             #[kani::stub(crate::engine::demand_reserve, no_reserve)]
             /// [`spell_x_funded`] for the zone of its name.

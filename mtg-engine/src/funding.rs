@@ -1,6 +1,6 @@
 //! X-cost funding: when casting an X-cost spell or activating an X-cost
-//! ability, the player explicitly chooses which mana sources to tap and how
-//! much floating mana to spend. The sum determines X.
+//! ability, the player announces X and chooses which mana sources to tap and
+//! how much floating mana to spend on it.
 //!
 //! This replaces the older flow in which X was picked as a single integer
 //! and the engine auto-selected sources. The new prompt gives the player
@@ -95,8 +95,9 @@ pub struct FundingOptions {
     pub max_x: u32,
     /// Generic cost reduction that comes off the announced X rather than off
     /// the printed cost (CR 601.2f). The first `x_discount` of X costs no
-    /// mana, so the largest X the player may announce is `max_x + x_discount`
-    /// and a response funds `X - x_discount`.
+    /// mana, so the largest X the player may announce is `max_x + x_discount`,
+    /// a response funds `X - x_discount`, and one that funds nothing may
+    /// announce any X up to `x_discount` ([`FundingResponse::x`]).
     #[serde(default)]
     pub x_discount: u32,
     /// The order floating mana is spent on X in: what the rest of what the
@@ -129,7 +130,7 @@ impl FundingOptions {
 
 /// A player's response to a [`ResolutionChoiceKind::ChooseXFunding`] prompt.
 ///
-/// Values are mana amounts (not source counts). For groups with
+/// The maps' values are mana amounts (not source counts). For groups with
 /// `mana_per_tap > 1`, each value must be a multiple of `mana_per_tap`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FundingResponse {
@@ -139,15 +140,27 @@ pub struct FundingResponse {
     /// Mana to contribute from each group by tapping sources. Keys are
     /// `FundingGroup.name`s from the prompt's options.
     pub taps: BTreeMap<String, u32>,
+    /// The X announced (CR 107.3a: the spell's controller "chooses and
+    /// announces the value of X"). The mana does not say it where a cost
+    /// reduction pays for part of X: beside Heartless Summoning, an X of 0,
+    /// 1 or 2 costs the same nothing. Left out, X is the most this mana
+    /// pays for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<u32>,
 }
 
 impl FundingResponse {
-    /// The X value implied by this response (pool drain + tap output).
+    /// The mana this response spends on X (pool drain + tap output).
     #[must_use]
-    pub fn x_value(&self) -> u32 {
+    pub fn mana_total(&self) -> u32 {
         let pool_total: u32 = self.pool.values().sum();
-        let tap_total: u32 = self.taps.values().sum();
-        pool_total + tap_total
+        pool_total + self.tap_total()
+    }
+
+    /// The X this response announces, of a prompt with `options`.
+    #[must_use]
+    pub fn announced_x(&self, options: &FundingOptions) -> u32 {
+        self.x.unwrap_or_else(|| self.mana_total() + options.x_discount)
     }
 
     /// Total mana this response contributes from taps.
@@ -156,10 +169,11 @@ impl FundingResponse {
         self.taps.values().sum()
     }
 
-    /// True iff the response contains no allocations (X = 0, nothing tapped).
+    /// True iff the response contains no allocations (nothing spent or
+    /// tapped).
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.x_value() == 0
+        self.mana_total() == 0
     }
 }
 
@@ -191,8 +205,8 @@ pub fn fundable_x_values(options: &FundingOptions) -> Vec<u32> {
         .collect()
 }
 
-/// Build the response that funds `x`, and say how much of it could not be
-/// funded.
+/// Build the response that announces `x` and funds it, and say how much of
+/// it could not be funded.
 ///
 /// Funds `x` **exactly whenever the board can**, which is not the same as
 /// taking whole activations greedily in the order the prompt lists them:
@@ -208,9 +222,9 @@ pub fn fundable_x_values(options: &FundingOptions) -> Vec<u32> {
 ///
 /// When *no* allocation funds `x` — the genuinely unbuyable values, which
 /// [`fundable_x_values`] enumerates — this funds as much as it can and
-/// returns the shortfall. Callers that need an exact X check the second
-/// element, and an interactive surface should not offer a value whose
-/// shortfall is non-zero in the first place.
+/// returns the shortfall, announcing no X in particular. Callers that need
+/// an exact X check the second element, and an interactive surface should
+/// not offer a value whose shortfall is non-zero in the first place.
 ///
 /// One implementation, every seat. The terminal had it inline and the
 /// fuzzer had none — it answered every X prompt by allocating the whole
@@ -280,6 +294,7 @@ pub fn allocate_for_x(options: &FundingOptions, x: u32) -> (FundingResponse, u32
         }
     }
 
+    response.x = (remaining == 0).then_some(x);
     (response, remaining)
 }
 
@@ -369,8 +384,10 @@ pub enum FundingError {
         amount: u32,
         available: u32,
     },
-    /// Resulting X exceeds `max_x`.
+    /// The mana allocated exceeds `max_x`.
     ExceedsMaxX { x: u32, max_x: u32 },
+    /// The mana allocated is not what the announced X costs.
+    WrongManaForX { x: u32, mana: u32, costs: u32 },
 }
 
 impl std::fmt::Display for FundingError {
@@ -385,6 +402,8 @@ impl std::fmt::Display for FundingError {
                 write!(f, "requested {amount} {mana_type:?} from pool but only {available} available"),
             FundingError::ExceedsMaxX { x, max_x } =>
                 write!(f, "X = {x} exceeds max_x = {max_x}"),
+            FundingError::WrongManaForX { x, mana, costs } =>
+                write!(f, "X = {x} costs {costs} mana and the answer spends {mana}"),
         }
     }
 }
@@ -395,7 +414,8 @@ impl std::error::Error for FundingError {}
 ///
 /// # Errors
 /// Returns [`FundingError`] for any inconsistency (unknown group, wrong
-/// tap increment, pool overdraw, or X exceeding max).
+/// tap increment, pool overdraw, more mana than there is, or mana that is
+/// not what the announced X costs).
 pub fn validate(response: &FundingResponse, options: &FundingOptions) -> Result<(), FundingError> {
     // Tap allocations must match offered groups and be valid increments.
     for (group_name, &amount) in &response.taps {
@@ -445,13 +465,19 @@ pub fn validate(response: &FundingResponse, options: &FundingOptions) -> Result<
         }
     }
 
-    // X must not exceed max.
-    let x = response.x_value();
-    if x > options.max_x {
+    // No more mana than there is.
+    let mana = response.mana_total();
+    if mana > options.max_x {
         return Err(FundingError::ExceedsMaxX {
-            x,
+            x: mana,
             max_x: options.max_x,
         });
+    }
+    // The announced X costs exactly the mana spent on it (CR 601.2f, 601.2h).
+    let x = response.announced_x(options);
+    let costs = options.mana_for_x(x);
+    if costs != mana {
+        return Err(FundingError::WrongManaForX { x, mana, costs });
     }
     Ok(())
 }
@@ -651,7 +677,7 @@ pub fn order_around_demands(
 /// into the pool), and then drain the tapped mana back out so it goes toward
 /// paying X instead of floating.
 ///
-/// Returns the final X value.
+/// Returns the mana that paid for X.
 ///
 /// # Panics
 /// Panics if the response references a group not in `options` (validation
@@ -711,7 +737,7 @@ pub fn apply(
         }
     }
 
-    response.x_value()
+    response.mana_total()
 }
 
 fn mana_type_to_color(mt: ManaType) -> Option<Color> {
@@ -785,7 +811,7 @@ mod tests {
         };
         let response = FundingResponse::default();
         assert_eq!(validate(&response, &options), Ok(()));
-        assert_eq!(response.x_value(), 0);
+        assert_eq!(response.mana_total(), 0);
     }
 
     #[test]
@@ -902,7 +928,7 @@ mod tests {
         response.pool.insert(ManaType::Blue, 1);
         response.taps.insert("Mountain".into(), 2);
         response.taps.insert("Sol Ring".into(), 2);
-        assert_eq!(response.x_value(), 2 + 1 + 2 + 2);
+        assert_eq!(response.mana_total(), 2 + 1 + 2 + 2);
     }
 
     #[test]
@@ -933,7 +959,7 @@ mod tests {
         for x in 0..=3 {
             let (response, shortfall) = allocate_for_x(&options, x);
             assert_eq!(shortfall, 0, "X = {x} is exactly payable on this board");
-            assert_eq!(response.x_value(), x, "X = {x} funded {response:?}");
+            assert_eq!(response.mana_total(), x, "X = {x} funded {response:?}");
             assert_eq!(validate(&response, &options), Ok(()));
         }
         // And the tie-break survives: the Sol Ring alone pays 2, while 1
@@ -966,7 +992,7 @@ mod tests {
         for x in 0..=4 {
             let (response, shortfall) = allocate_for_x(&options, x);
             assert_eq!((x, shortfall), (x, 0));
-            assert_eq!(response.x_value(), x);
+            assert_eq!(response.mana_total(), x);
         }
         assert_eq!(allocate_for_x(&options, 2).0.taps,
             [("Sol Ring".to_string(), 2)].into_iter().collect());
@@ -989,7 +1015,7 @@ mod tests {
         };
         let (response, shortfall) = allocate_for_x(&options, 1);
         assert_eq!(shortfall, 1);
-        assert_eq!(response.x_value(), 0);
+        assert_eq!(response.mana_total(), 0);
         assert_eq!(fundable_x_values(&options), vec![0, 2]);
     }
 
@@ -1028,7 +1054,7 @@ mod tests {
         };
         let (response, shortfall) = allocate_for_x(&options, 2);
         assert_eq!(shortfall, 0);
-        assert_eq!(response.x_value(), 2);
+        assert_eq!(response.mana_total(), 2);
         assert!(response.pool.is_empty(), "the Red is kept: {response:?}");
         assert_eq!(fundable_x_values(&options), vec![0, 1, 2, 3]);
     }
@@ -1079,7 +1105,7 @@ mod tests {
                             "X = {x} on {options:?}: fundable says {}, shortfall is {shortfall}",
                             fundable.contains(&x));
                         if shortfall == 0 {
-                            assert_eq!(response.x_value(), options.mana_for_x(x),
+                            assert_eq!(response.mana_total(), options.mana_for_x(x),
                                 "X = {x} on {options:?} funded {response:?}");
                         }
                     }
@@ -1176,13 +1202,13 @@ mod tests {
                             validate(&response, &options), Ok(()),
                             "X = {x} on {options:?} produced {response:?}");
                         assert_eq!(
-                            response.x_value() + shortfall, target,
+                            response.mana_total() + shortfall, target,
                             "X = {x} on {options:?}: {response:?} funds {} and calls \
-                             {shortfall} short of {target}", response.x_value());
+                             {shortfall} short of {target}", response.mana_total());
                         assert_eq!(
-                            response.x_value(), reachable,
+                            response.mana_total(), reachable,
                             "X = {x} on {options:?}: {response:?} funds {} where some \
-                             allocation reaches {reachable}", response.x_value());
+                             allocation reaches {reachable}", response.mana_total());
                     }
                 }
             }

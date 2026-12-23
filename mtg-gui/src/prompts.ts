@@ -1187,7 +1187,8 @@ export function fundableXValues(opts: FundingOptions): number[] {
   return out;
 }
 
-/** The response that funds `x`, and what could not be funded.
+/** The response that announces `x` and funds it, and what could not be
+ *  funded; one that falls short announces no X in particular.
  *  Exact whenever the board can pay it — the page used to take whole
  *  activations greedily in category order, so one Mountain and one Sol Ring
  *  funded 1 for a player who typed 2 and left the Sol Ring untapped
@@ -1250,6 +1251,7 @@ export function allocateForX(opts: FundingOptions, x: number): { response: Fundi
     if (taps > 0) { const amount = taps * g.mana_per_tap; response.taps[g.name] = amount; left -= amount; }
   }
 
+  if (remaining === 0) response.x = x;
   return { response, shortfall: remaining };
 }
 

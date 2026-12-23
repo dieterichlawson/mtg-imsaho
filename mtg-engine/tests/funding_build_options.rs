@@ -73,8 +73,8 @@ fn pool_plus_taps_determines_max_x() {
 // The full mutation sweep (issues #26–#34) left the FundingResponse
 // getters and validate()'s bounds unpinned.
 
-/// x_value is pool drain plus tap output; tap_total counts only taps;
-/// is_empty means exactly X = 0.
+/// mana_total is pool drain plus tap output; tap_total counts only taps;
+/// is_empty means nothing is spent.
 #[test]
 fn a_funding_responses_arithmetic_adds_pool_and_taps() {
     use mtg_engine::funding::FundingResponse;
@@ -84,13 +84,13 @@ fn a_funding_responses_arithmetic_adds_pool_and_taps() {
     pool.insert(ManaType::Green, 2);
     let mut taps = BTreeMap::new();
     taps.insert("Forest".to_string(), 1);
-    let r = FundingResponse { pool, taps };
-    assert_eq!(r.x_value(), 3, "2 from the pool + 1 from taps");
+    let r = FundingResponse { pool, taps, x: None };
+    assert_eq!(r.mana_total(), 3, "2 from the pool + 1 from taps");
     assert_eq!(r.tap_total(), 1, "taps alone");
     assert!(!r.is_empty());
 
     let empty = FundingResponse::default();
-    assert_eq!(empty.x_value(), 0);
+    assert_eq!(empty.mana_total(), 0);
     assert_eq!(empty.tap_total(), 0);
     assert!(empty.is_empty());
 }
@@ -120,7 +120,7 @@ fn funding_validation_enforces_its_bounds_exactly() {
         if taps_amt > 0 { taps.insert("Forest".to_string(), taps_amt); }
         let mut pool = BTreeMap::new();
         if pool_amt > 0 { pool.insert(ManaType::Green, pool_amt); }
-        validate(&FundingResponse { pool, taps }, &options)
+        validate(&FundingResponse { pool, taps, x: None }, &options)
     };
 
     assert!(ok(2, 1).is_ok(), "both bounds exactly met is legal (X = max_x = 3)");
@@ -172,6 +172,7 @@ fn applying_a_funding_response_spends_exactly_what_it_named() {
             let response = funding::FundingResponse {
                 pool: drains.iter().copied().filter(|&(_, n)| n > 0).collect(),
                 taps: taps.iter().cloned().filter(|&(_, n)| n > 0).collect(),
+                x: None,
             };
             if funding::validate(&response, &options).is_err() {
                 continue;
@@ -180,7 +181,7 @@ fn applying_a_funding_response_spends_exactly_what_it_named() {
             let x = funding::apply(&mut after, P0, &options, &response, &registry);
             checked += 1;
 
-            assert_eq!(x, response.x_value(), "X is the response's own sum: {response:?}");
+            assert_eq!(x, response.mana_total(), "what is paid is the response's own sum: {response:?}");
 
             // Every type, not just the ones the pool started with: what the
             // taps produced has to be drained too, and a Forest produces green

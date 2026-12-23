@@ -252,6 +252,7 @@ fn the_page_is_given_the_engines_x_funding_answers() {
                             "x": x,
                             "pool": response.pool,
                             "taps": response.taps,
+                            "announces": response.x,
                             "shortfall": shortfall,
                             // What the prompt says this X spends (#845).
                             "plan": funding::describe_x_plan(&options, x),

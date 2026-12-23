@@ -586,6 +586,7 @@ fn an_x_the_player_cannot_pay_for_is_refused_and_the_question_stands() {
         choice: ResolvedChoice::XFunding(FundingResponse {
             pool: pool.iter().copied().collect(),
             taps: taps.iter().map(|(name, n)| ((*name).to_string(), *n)).collect(),
+            x: None,
         }),
     };
     for unpayable in [
@@ -634,19 +635,28 @@ fn a_reduction_with_no_generic_to_take_comes_off_the_announced_x() {
         "two lands' worth of mana plus the {{2}} the reduction pays for");
     assert_eq!(options.mana_for_x(2), 0, "X = 2 is paid entirely by the reduction");
 
-    // Announce X = 2 by funding nothing: the reduction covers it.
-    let after = engine::submit_action(
-        &post_cast,
-        &Action::ResolveChoice { choice: ResolvedChoice::XFunding(FundingResponse::default()) },
-        &registry,
-    );
-    assert_eq!(after.get_object(mikaeus).unwrap().x_value, Some(2),
-        "the announced X is the funded mana plus the reduction (CR 601.2f)");
-    let untapped = ["Plains", "Swamp"].iter()
-        .map(|n| after.objects_in_zone(Zone::Battlefield, P0).iter()
-            .filter(|o| o.name == *n && !o.tapped).count())
-        .sum::<usize>();
-    assert_eq!(untapped, 2, "only the {{W}} was paid — one land tapped, two left");
+    // Each X with each amount of mana, and with X left out: X is the
+    // number announced (CR 107.3a), 0 and 1 as well as 2 for no mana, and
+    // is refused beside any mana but what it costs, X less the reduction.
+    let untapped = |state: &GameState| state.objects_in_zone(Zone::Battlefield, P0).iter()
+        .filter(|o| ["Plains", "Swamp"].contains(&o.name.as_str()) && !o.tapped).count();
+    for mana in 0..=2u32 {
+        for announced in (0..=6).map(Some).chain([None]) {
+            let taps = if mana == 0 { std::collections::BTreeMap::new() } else { [("Swamp".to_string(), mana)].into() };
+            let answer = FundingResponse { taps, x: announced, ..FundingResponse::default() };
+            let after = engine::submit_action(
+                &post_cast, &Action::ResolveChoice { choice: ResolvedChoice::XFunding(answer) }, &registry);
+            let x = announced.unwrap_or(mana + 2);
+            if x.saturating_sub(2) == mana {
+                assert_eq!(after.get_object(mikaeus).unwrap().x_value, Some(x));
+                assert_eq!(untapped(&after), 2 - mana as usize, "the {{W}}, and {mana} for X = {x}");
+            } else {
+                assert_eq!(after.get_object(mikaeus).unwrap().zone, Zone::Hand, "X = {x} for {mana} mana");
+                assert!(after.awaiting_action.is_some(), "the question stands");
+                assert_eq!(untapped(&after), 3, "and nothing is paid");
+            }
+        }
+    }
 }
 
 /// The control: with no reduction in play the same spell has no discount and
