@@ -634,6 +634,29 @@ Enter assigned had been worked out beside it, where no test looked. A save
 at the retired question whose priority is left where it was is caught by
 the test of one.
 
+A second reading of the change, against the same rules, made 25 more:
+3 of the kernel, 18 of the engine and 4 of the seats. Eighteen were caught
+as the tests stood. Five were not, and are now:
+
+| mutant | caught by |
+|---|---|
+| a trampler whose blockers are all gone deals nothing past them (CR 702.19d) | `trample_deals_all_its_second_damage_to_the_player_with_no_blocker_left` |
+| what a blocker is protected from is not lethal to it (702.19b's last words on what is not taken into account) | the two rows of `grave_bramble_blocks_a_trampler` |
+| a refused answer recorded as the least (the test of the refusal looked under the blocker, and the amounts are kept under the attacker) | `an_amount_outside_the_range_is_refused` |
+| the amount sent as its place in the list, by the LLM seat | `a_combat_damage_division_is_answered_as_the_amount` |
+| the same, by the page | `damage_amount.mjs`, `widgets.js` |
+
+The last two had been caught while every prompt asked from lethal; once
+each asked from none, the amount and its place were one number in every
+test. The terminal's own subtraction, where no test reached, is a function
+now, and `an_amount_is_the_option_that_many_past_the_least` fails with the
+same mutant. Lethal measured against the printed toughness was seen only by the
+reference's sweep of what stands beside a double block, over a minute
+long, and `lethal_counts_the_toughness_a_blocker_has_now` sees it at once.
+One is equivalent: the question asked of every blocker listed, still in
+combat or not, since a creature that leaves combat or the battlefield is
+taken off the list as it goes (`GameState::remove_from_combat`).
+
 The double blocks of the reference, 1,092 of them, disagree with the
 engine when the reference keeps the old rule (654), has every blocker
 assigned some damage (785), or tramples past a blocker short of lethal
