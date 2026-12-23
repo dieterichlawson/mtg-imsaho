@@ -531,8 +531,11 @@ pub(crate) fn resolve_spell_as(
     // If the card set an awaiting_action, it's mid-resolution (e.g., Unburial
     // Rites waiting for player to choose a creature). Don't clean up yet —
     // `engine::finish_spell_resolution_if_idle` moves the spell once the
-    // choice chain completes (CR 608.2m: graveyard as the final step).
-    if state.awaiting_action.is_some() {
+    // choice chain completes (CR 608.2n: graveyard as the final step). Nor
+    // while something it puts onto the battlefield, itself or another,
+    // waits on what it enters as (614.12a): a cast Evil Twin was put into
+    // the graveyard here, and what it entered as asked with it there.
+    if state.awaiting_action.is_some() || !state.pending_entry_choices.is_empty() {
         return;
     }
 

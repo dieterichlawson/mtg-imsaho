@@ -131,11 +131,13 @@ impl CastPayment<'_> {
 /// with `awaiting_action` set and the spell tracked in
 /// `state.resolving_spell`. Once no further choice is pending, the engine —
 /// not the card — moves the spell off the stack (graveyard, or exile for
-/// flashback), per CR 608.2m. Handlers that already moved the spell (or
+/// flashback), per CR 608.2n. Handlers that already moved the spell (or
 /// permanents that entered the battlefield) cleared the tracker via
-/// `move_object`, making this a no-op.
+/// `move_object`, making this a no-op. An entry waiting on what it enters
+/// as is a choice pending, asked next
+/// (`replacement::process_pending_entry_choices`).
 pub(crate) fn finish_spell_resolution_if_idle(state: &mut GameState, registry: &CardRegistry) {
-    if state.awaiting_action.is_some() {
+    if state.awaiting_action.is_some() || !state.pending_entry_choices.is_empty() {
         return;
     }
     if let Some(spell_id) = state.resolving_spell.take() {

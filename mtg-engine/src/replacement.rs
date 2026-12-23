@@ -192,7 +192,12 @@ pub fn enters_with_subtype(state: &GameState, e: &EnteringPermanent, subtype: &s
 /// creature card in every graveyard).
 pub fn process_pending_entry_choices(state: &mut GameState, registry: &CardRegistry) {
     while state.awaiting_action.is_none() {
-        let Some(&object) = state.pending_entry_choices.first() else { return };
+        let Some(&object) = state.pending_entry_choices.first() else {
+            // The last of them entered with nothing asked: the spell that
+            // put it there has resolved.
+            crate::engine::finish_spell_resolution_if_idle(state, registry);
+            return;
+        };
         let Some((controller, question)) = state.waiting_entry(object, registry) else {
             state.pending_entry_controllers.remove(&object);
             state.pending_entry_choices.remove(0);
