@@ -35,7 +35,7 @@ use crate::types::{Color, CounterType};
 /// the source that is gone (113.7a), that mana is spent, and nothing else
 /// has changed ([`is_activated`]). `expected` is changed to that; a row
 /// whose source is a creature says that a creature died.
-fn is_sacrificed_for(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize), target: Option<Target>) {
+pub(super) fn is_sacrificed_for(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize), target: Option<Target>) {
     let you = state.priority_player.expect("someone has priority");
     assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
     mana_for_symbols(state, you, oracle::ability_cost(name, n));

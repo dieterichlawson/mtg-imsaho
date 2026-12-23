@@ -8542,6 +8542,7 @@ mod equipment;
 mod forbids;
 mod lords;
 mod oracle;
+mod pays;
 mod permanents;
 mod printed;
 mod rules;
