@@ -4,7 +4,7 @@ use crate::ids::ObjectId;
 use crate::state::{AwaitingAction, GameState, ResolutionChoiceKind};
 use crate::types::{ManaCost, ManaSymbol, CardType, Supertype, Zone, CounterType, Color};
 
-/// Grimoire of the Dead {4} Legendary Artifact.
+/// Grimoire of the Dead {4} Legendary Artifact — Book.
 /// {1}, {T}, Discard a card: Put a study counter on Grimoire of the Dead.
 /// {T}, Remove three study counters from Grimoire of the Dead and sacrifice it:
 /// Put all creature cards from all graveyards onto the battlefield under your control.
@@ -20,6 +20,7 @@ impl CardBehavior for GrimoireOfTheDead {
             ])),
             card_types: vec![CardType::Artifact],
             supertypes: vec![Supertype::Legendary],
+            subtypes: vec!["Book".into()],
             oracle_text: "{1}, {T}, Discard a card: Put a study counter on Grimoire of the Dead.\n{T}, Remove three study counters from Grimoire of the Dead and sacrifice it: Put all creature cards from all graveyards onto the battlefield under your control. They're black Zombies in addition to their other colors and types.".into(),
             ..Default::default()
         }

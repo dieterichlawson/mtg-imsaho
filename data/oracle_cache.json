@@ -1424,13 +1424,13 @@
     "Grimoire of the Dead": {
       "name": "Grimoire of the Dead",
       "mana_cost": "{4}",
-      "type_line": "Legendary Artifact",
+      "type_line": "Legendary Artifact — Book",
       "oracle_text": "{1}, {T}, Discard a card: Put a study counter on Grimoire of the Dead.\n{T}, Remove three study counters from Grimoire of the Dead and sacrifice it: Put all creature cards from all graveyards onto the battlefield under your control. They're black Zombies in addition to their other colors and types.",
       "power": null,
       "toughness": null,
       "source": "Scryfall API",
-      "source_url": "https://scryfall.com/card/isd/226/grimoire-of-the-dead?utm_source=api",
-      "cached_at": "2026-04-01"
+      "source_url": "https://scryfall.com/card/c19/213/grimoire-of-the-dead?utm_source=api",
+      "cached_at": "2026-12-23"
     },
     "Grizzled Outcasts": {
       "name": "Grizzled Outcasts",
@@ -2001,8 +2001,8 @@
       "power": "2",
       "toughness": "2",
       "source": "Scryfall API",
-      "source_url": "https://scryfall.com/card/isd/21/mentor-of-the-meek?utm_source=api",
-      "cached_at": "2026-04-01"
+      "source_url": "https://scryfall.com/card/hoc/170/mentor-of-the-meek?utm_source=api",
+      "cached_at": "2026-12-23"
     },
     "Midnight Haunting": {
       "name": "Midnight Haunting",
@@ -2799,8 +2799,8 @@
       "power": "2",
       "toughness": "1",
       "source": "Scryfall API",
-      "source_url": "https://scryfall.com/card/isd/78/snapcaster-mage?utm_source=api",
-      "cached_at": "2026-04-01",
+      "source_url": "https://scryfall.com/card/inr/478/snapcaster-mage?utm_source=api",
+      "cached_at": "2026-12-23",
       "keywords": [
         "Flash"
       ]
@@ -5513,8 +5513,8 @@
         "date": "2011-09-22",
         "text": "“Creature cards” includes each card with the type creature, even if it has additional types, such as artifact.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/d268d078-b854-47c1-bc7f-7698723405a2/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/0d8aac24-564a-420f-bb05-c67c3b0e2187/rulings",
+        "cached_at": "2026-12-23"
       }
     ],
     "Grizzled Outcasts": [
@@ -5939,24 +5939,24 @@
     "Mentor of the Meek": [
       {
         "date": "2025-01-24",
-        "text": "Mentor of the Meek’s ability checks the power of the other creature only as it enters. If that creature’s power is 2 or less, the ability will trigger. Once the ability triggers, raising that creature’s power above 2 won’t affect that ability. Similarly, reducing the creature’s power to 2 or less after it enters won’t cause the ability to trigger.",
+        "text": "If a creature enters with +1/+1 counters or a continuous effect such as that of Wedding Festivity will apply to the creature on the battlefield, those effects apply when checking to see if Mentor of the Meek's ability will trigger.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/bd8f179a-f6ab-4d4c-8195-ed077a7770d3/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/05b6a101-4d12-4f50-8f02-5c778e08b149/rulings",
+        "cached_at": "2026-12-23"
       },
       {
         "date": "2025-01-24",
-        "text": "If a creature enters with +1/+1 counters or a continuous effect such as that of Wedding Festivity will apply to the creature on the battlefield, those effects apply when checking to see if Mentor of the Meek’s ability will trigger.",
+        "text": "Mentor of the Meek's ability checks the power of the other creature only as it enters. If that creature's power is 2 or less, the ability will trigger. Once the ability triggers, raising that creature's power above 2 won't affect that ability. Similarly, reducing the creature's power to 2 or less after it enters won't cause the ability to trigger.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/bd8f179a-f6ab-4d4c-8195-ed077a7770d3/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/05b6a101-4d12-4f50-8f02-5c778e08b149/rulings",
+        "cached_at": "2026-12-23"
       },
       {
         "date": "2025-01-24",
-        "text": "While resolving the triggered ability of Mentor of the Meek, you can’t pay {1} multiple times to draw more than one card.",
+        "text": "While resolving the triggered ability of Mentor of the Meek, you can't pay {1} multiple times to draw more than one card.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/bd8f179a-f6ab-4d4c-8195-ed077a7770d3/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/05b6a101-4d12-4f50-8f02-5c778e08b149/rulings",
+        "cached_at": "2026-12-23"
       }
     ],
     "Mirror-Mad Phantasm": [
@@ -6765,81 +6765,81 @@
     ],
     "Snapcaster Mage": [
       {
-        "date": "2021-03-19",
-        "text": "\"Flashback [cost]\" means \"You may cast this card from your graveyard by paying [cost] rather than paying its mana cost\" and \"If the flashback cost was paid, exile this card instead of putting it anywhere else any time it would leave the stack.\"",
-        "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
-      },
-      {
-        "date": "2021-03-19",
+        "date": "2025-06-06",
         "text": "You must still follow any timing restrictions and permissions, including those based on the card's type. For instance, you can cast a sorcery using flashback only when you could normally cast a sorcery.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
       },
       {
-        "date": "2021-03-19",
-        "text": "To determine the total cost of a spell, start with the mana cost or alternative cost (such as a flashback cost) you're paying, add any cost increases, then apply any cost reductions. The mana value of the spell is determined only by its mana cost, no matter what the total cost to cast the spell was.",
+        "date": "2025-06-06",
+        "text": "\"Flashback [cost]\" means \"You may cast this card from your graveyard if the resulting spell is an instant or sorcery spell by paying [cost] rather than paying its mana cost\" and \"If the flashback cost was paid, exile this card instead of putting it anywhere else any time it would leave the stack.\"",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
       },
       {
-        "date": "2021-03-19",
+        "date": "2025-06-06",
         "text": "A spell cast using flashback will always be exiled afterward, whether it resolves, is countered, or leaves the stack in some other way.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
       },
       {
-        "date": "2021-03-19",
-        "text": "You can cast a spell using flashback even if it was somehow put into your graveyard without having been cast.",
-        "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
-      },
-      {
-        "date": "2021-03-19",
-        "text": "If a card with flashback is put into your graveyard during your turn, you can cast it if it's legal to do so before any other player can take any actions.",
-        "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
-      },
-      {
-        "date": "2021-03-19",
-        "text": "If you cast an instant or sorcery with {X} in its mana cost this way, you still choose the value of X as part of casting the spell and pay that cost.",
-        "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
-      },
-      {
-        "date": "2021-03-19",
-        "text": "If you cast a spell with flashback, you can't pay any alternative costs such as overload costs. You can pay additional costs such as kicker costs. If the spell has any mandatory additional costs, you must pay those to cast the spell with flashback.",
-        "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
-      },
-      {
-        "date": "2021-03-19",
+        "date": "2025-06-06",
         "text": "If a card has multiple instances of flashback, you may choose any of its flashback costs to pay.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
       },
       {
-        "date": "2021-03-19",
-        "text": "If a split card gains flashback, you pay only the cost of the half you're casting.",
+        "date": "2025-06-06",
+        "text": "To determine the total cost of a spell, start with the mana cost or alternative cost (such as a flashback cost) you're paying, add any cost increases, then apply any cost reductions. The mana value of the spell is determined only by its mana cost, no matter what the total cost to cast the spell was.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
       },
       {
-        "date": "2021-03-19",
+        "date": "2025-06-06",
+        "text": "If you cast an instant or sorcery with {X} in its mana cost this way, you still choose the value of X as part of casting the spell and pay that cost.",
+        "source": "Scryfall API",
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
+      },
+      {
+        "date": "2025-06-06",
+        "text": "You can cast a spell using flashback even if it was somehow put into your graveyard without having been cast.",
+        "source": "Scryfall API",
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
+      },
+      {
+        "date": "2025-06-06",
         "text": "If a card with no mana cost gains flashback, it has no flashback cost. It can't be cast this way.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/9e5b279e-4670-4a1e-87d0-3cab7e4f9e58/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
+      },
+      {
+        "date": "2025-06-06",
+        "text": "If a split card gains flashback, you pay only the cost of the half you're casting.",
+        "source": "Scryfall API",
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
+      },
+      {
+        "date": "2025-06-06",
+        "text": "If a card with flashback is put into your graveyard during your turn, you can cast it if it's legal to do so before any other player can take any actions.",
+        "source": "Scryfall API",
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
+      },
+      {
+        "date": "2025-06-06",
+        "text": "If you cast a spell with flashback, you can't pay any alternative costs such as overload costs. You can pay additional costs such as kicker costs. If the spell has any mandatory additional costs, you must pay those to cast the spell with flashback.",
+        "source": "Scryfall API",
+        "source_url": "https://api.scryfall.com/cards/22b36ad5-bf4d-436a-9c3c-fa4acd0052fe/rulings",
+        "cached_at": "2026-12-23"
       }
     ],
     "Spare from Evil": [
