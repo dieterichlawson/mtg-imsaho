@@ -1301,6 +1301,46 @@ through_the_stack! {
     stony_silence_does_not_stop_the_ability_a_blazing_torch_gives_the_other_players_creature: stony_silence_does_not_stop((OfNoArtifact::ACreatureWithABlazingTorch, 0, 1));
 }
 
+/// "Triggered abilities (starting with "when," "whenever," or "at") are
+/// unaffected." (ruling of 2017-03-14), and a static ability is not activated
+/// either (CR 113.3d). With a Stony Silence of the player `of` names on the
+/// battlefield the player `whose` names, to whom a Curse of the Pierced Heart
+/// of the other player's is attached, casts Witchbane Orb. "When this
+/// artifact enters, destroy all Curses attached to you." triggers and
+/// destroys it; and "You have hexproof." is so: Lightning Bolt, in the other
+/// player's hand with its mana in their pool, is offered at themself and not
+/// at the Orb's controller.
+fn stony_silence_and_an_artifact_that_triggers((of, whose): (u8, u8)) {
+    let (mut registry, mut state, silence) = board(Box::new(StonySilence));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    on_the_battlefield(&mut state, &registry, silence, of);
+    let curses = registry.register(Box::new(CurseOfThePiercedHeart));
+    let curse = super::steps::a_curse_on(&mut state, &registry, curses, whose);
+    let orbs = registry.register(Box::new(WitchbaneOrb));
+    let bolts = registry.register(Box::new(LightningBolt));
+    let bolt = state.create_card(bolts, other, Zone::Hand, &registry);
+    in_the_main_phase_of(&mut state, whose);
+    let orb = holds(&mut state, &registry, orbs, you);
+    let mut expected = everything(&state, &registry);
+    casts(&mut state, &registry, orb, Vec::new());
+    all_pass(&mut state, &registry);
+    expected.players[usize::from(whose)].mana = 0;
+    *expected.of(orb) = oracle::printed("Witchbane Orb").on_the_battlefield(*expected.of(orb), 0);
+    its_trigger_waits(&state, &registry, orb, &mut expected);
+    all_pass(&mut state, &registry);
+    expected.is_buried(curse, other.0);
+    nothing_has_triggered(&state, &registry, &expected);
+    comes_to_have_priority(&mut state, &registry, other);
+    mana_for_symbols(&mut state, other, oracle::cost("Lightning Bolt"));
+    is_offered_at_exactly(&mut state, &registry, bolt, &[Target::Player(other)]);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    stony_silence_does_not_stop_an_artifacts_triggered_and_static_abilities: stony_silence_and_an_artifact_that_triggers((0, 0));
+    stony_silence_does_not_stop_the_other_players_artifacts_triggered_and_static_abilities: stony_silence_and_an_artifact_that_triggers((0, 1));
+}
+
 /// The ability of `gargoyle`, a Manor Gargoyle of the player with priority,
 /// "{1}: Until end of turn, this creature loses defender and gains flying.",
 /// is offered them for {1} and activated, and resolves: `expected` is
