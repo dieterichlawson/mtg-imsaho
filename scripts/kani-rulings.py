@@ -7,10 +7,15 @@ cache holds, and the proofs through the game that account for each.
 keeps): the module of the card it is of, the card's name, the ruling's
 date, its text, and what accounts for it. That is one of:
 
-- the names of harnesses of `proofs::through_the_stack`, the card's own or
-  rows of the rules (`proofs::through_the_stack::rules`): proofs that play
-  the situation the ruling describes through the engine and hold what
-  comes of it to what the ruling says;
+- proofs that play the situation the ruling describes through the engine
+  and hold what comes of it to what the ruling says, `; ` between them,
+  each named as the ledger of the rules names its own
+  (`scripts/kani-rules.py`): a regular expression that a whole name of a
+  harness (`proofs::...`) or of a test (`tests/FILE::NAME`) must match;
+- `OVERTAKEN: ...`: the rules in force say otherwise than the ruling, and
+  which rule does; and, after ` BY `, the proofs that play what it says now;
+- `OTHER GAMES: ...`: it says something only of a game this engine does not
+  play (more than two players, a card that is not in the pool), and what;
 - `-`: nothing accounts for it yet;
 - `not in the pool`: the ruling is of a card the engine does not have. The
   cache holds cards looked up for other reasons, and their rulings are
@@ -18,19 +23,22 @@ date, its text, and what accounts for it. That is one of:
   that the engine could not be held to.
 
 Written by hand, by whoever writes the proof, and kept when the file is
-written again. A ruling counts as accounted for when it names a proof,
-and as proved when every proof it names last ended SUCCESSFUL
-(`scripts/kani/times.txt`).
+written again. A ruling counts as accounted for when it is not `-`, and as
+proved when every proof it names passed on the sources as they stand
+(`scripts/kani/times.txt`, `scripts/kani/native.txt`); one of other games
+names none, and is as settled as it can be.
 
 What this cannot say is whether the cache has every ruling there is for a
 card of the pool: it has what was fetched when the card was.
 
 With no argument, writes the file again from the cache and from what it
-has. With --check, exits 1 if the file is not what that would write, or a
-row names a harness that is not there or is another card's. With --count,
-prints the numbers.
+has. With --merge PART, takes the last column of rows (card's module, date,
+the ruling's text or its beginning, what accounts for it, tab-separated)
+from a file first. With --check, exits 1 if the file is not what that would
+write, or a row names a proof that is not there. With --count, prints the
+numbers.
 """
-import importlib.util, json, os, sys
+import importlib.util, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEDGER = f'{ROOT}/scripts/kani/rulings.tsv'
@@ -65,7 +73,7 @@ def kept():
         for row in open(LEDGER):
             if not row.startswith('#') and row.strip():
                 module, name, date, text, by = row.rstrip('\n').split('\t')
-                found[name, date, text] = by.split() if by != NOT_OURS else [NOT_OURS]
+                found[name, date, text] = by
     return found
 
 
@@ -76,9 +84,36 @@ def render(claims):
         if key in seen:
             continue    # the cache has a ruling twice
         seen.add(key)
-        by = [NOT_OURS] if module == '-' else [c for c in old.get(key, []) if c not in ('-', NOT_OURS)] or ['-']
-        rows.append((module, name, date, text, by))
-    return HEAD + ''.join(f'{m}\t{n}\t{d}\t{t}\t{" ".join(b)}\n' for m, n, d, t, b in rows), rows
+        was = old.get(key, '-')
+        rows.append((module, name, date, text, NOT_OURS if module == '-' else '-' if was == NOT_OURS else was))
+    return HEAD + ''.join('\t'.join(r) + '\n' for r in rows), rows
+
+
+def proofs_of(by):
+    """The proofs a last column names."""
+    if by.startswith('OVERTAKEN:'):
+        by = by.partition(' BY ')[2] or '-'
+    elif by.startswith('OTHER GAMES:') or by == NOT_OURS:
+        by = '-'
+    return [] if by == '-' else [p.strip() for p in by.split(';') if p.strip()]
+
+
+def merge(path):
+    """The ledger's rows with the last column of PART's rows."""
+    rows = [line.rstrip('\n').split('\t') for line in open(LEDGER) if not line.startswith('#') and line.strip()]
+    n = 0
+    for line in open(path):
+        if line.startswith('#') or not line.strip():
+            continue
+        module, date, text, by = line.rstrip('\n').split('\t')
+        its = [r for r in rows if r[0] == module and r[2] == date and r[3].startswith(text)]
+        if len(its) != 1:
+            sys.exit(f'{path}: {len(its)} rulings of {module}, {date}, begin {text[:60]!r}')
+        its[0][4] = by or '-'
+        n += 1
+    with open(LEDGER, 'w') as f:
+        f.write(HEAD + ''.join('\t'.join(r) + '\n' for r in rows))
+    print(f'{n} rulings of {path}')
 
 
 def twice():
@@ -88,41 +123,49 @@ def twice():
     return len(every) - len(set(every))
 
 
-def numbers(claims=None, rows=None, of=None):
+def numbers(claims=None, rows=None, proofs=None):
     """Rulings in the cache, those of cards not in the pool, those of the
-    pool's, and of those the ones accounted for and the ones proved."""
+    pool's, and of those the ones accounted for and the ones settled: proved,
+    or of other games."""
     claims = claims or load('kani-claims')
-    of = of if of is not None else claims.harnesses()
     rows = rows if rows is not None else render(claims)[1]
-    last = claims.results()
-    ours = [(m, b) for m, _, _, _, b in rows if b != [NOT_OURS]]
-    accounted = [(m, b) for m, b in ours if b != ['-']]
-    path = lambda m, h: of.get(m, {}).get(h) or of.get(claims.OF_THE_RULES, {}).get(h)
-    proved = [b for m, b in accounted if all(last.get(path(m, h)) == 'SUCCESSFUL' for h in b)]
-    return len(rows), len(rows) - len(ours), len(ours), len(accounted), len(proved)
+    ours = [r for r in rows if r[4] != NOT_OURS]
+    accounted = [r for r in ours if r[4] != '-']
+    if accounted:
+        proofs = proofs or load('kani-rules').Proofs()
+    settled = [r for r in accounted if r[4].startswith('OTHER GAMES:') or proofs_of(r[4]) and all(map(proofs.passed, proofs_of(r[4])))]
+    return len(rows), len(rows) - len(ours), len(ours), len(accounted), len(settled)
 
 
 def main():
+    if sys.argv[1:2] == ['--merge'] and len(sys.argv) == 3:
+        merge(sys.argv[2])
+    elif sys.argv[1:] not in ([], ['--count'], ['--check']):
+        sys.exit(__doc__)
     claims = load('kani-claims')
-    of = claims.harnesses()
     text, rows = render(claims)
-    said = '%d rulings in the cache (and %d it has twice): %d of cards not in the pool, %d of the pool\'s; %d of those accounted for by a proof, %d proved' % (
-        (len(rows), twice()) + numbers(claims, rows, of)[1:])
-    if sys.argv[1:] == ['--count']:
-        print(said)
-        return
     if sys.argv[1:] == ['--check']:
         if not os.path.exists(LEDGER) or open(LEDGER).read() != text:
             sys.exit('scripts/kani/rulings.tsv is not what scripts/kani-rulings.py writes: run it')
-        bad = [f'{module}: {h} is to account for a ruling of {name} and is not a harness of that card or of the rules'
-               for module, name, _, _, by in rows for h in by
-               if h not in ('-', NOT_OURS) and h not in of.get(module, {}) and h not in of.get(claims.OF_THE_RULES, {})]
+        ledger, bad = load('kani-rules'), []
+        known = ledger.names()
+        for module, name, date, _, by in rows:
+            if by.startswith('OVERTAKEN:') and not re.search(r'\b\d{3}\.\d', by):
+                bad.append(f'{name}, {date}: overtaken, and does not say by which rule')
+            for pattern in proofs_of(by):
+                try:
+                    found = ledger.matching(pattern, known)
+                except (re.error, AttributeError):
+                    found = []
+                if not found:
+                    bad.append(f'{name}, {date}: no proof is named {pattern}')
         if bad:
             sys.exit('\n'.join(bad))
-        return
-    with open(LEDGER, 'w') as f:
-        f.write(text)
-    print(said)
+    elif sys.argv[1:] != ['--count']:
+        with open(LEDGER, 'w') as f:
+            f.write(text)
+    print('%d rulings in the cache (and %d it has twice): %d of cards not in the pool, %d of the pool\'s; %d of those accounted for, %d settled' % (
+        (len(rows), twice()) + numbers(claims, rows)[1:]))
 
 
 if __name__ == '__main__':

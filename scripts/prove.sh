@@ -237,6 +237,7 @@ case "$what" in
     guards)
         python3 scripts/kani-printed-rows.py --check
         python3 scripts/kani-claims.py --check
+        python3 scripts/kani-rules.py --check
         python3 scripts/kani-rulings.py --check
         python3 scripts/kani-differences.py --check
         python3 scripts/verification-scoreboard.py --check reports/verification-scoreboard.md | cmp -s - reports/verification-scoreboard.md \

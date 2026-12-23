@@ -44,6 +44,8 @@ A proof is named by a regular expression that a whole name must match:
     kani-rules.py --check         exit 1 if a row is badly formed or names
                                   a proof that is not there
     kani-rules.py --count         print the numbers
+    kani-rules.py --kernel LOG    write `scripts/kani/kernel.txt`: what Verus
+                                  printed (`prove.sh verus 2>&1 | tee LOG`)
 """
 import glob, hashlib, importlib.util, os, re, sys
 
@@ -204,11 +206,58 @@ def check(rows):
     return bad
 
 
-def numbers(rows=None):
-    rows = rows or read()[1]
+def kernel_sources():
+    h = hashlib.sha256()
+    for f in sorted(glob.glob(f'{ROOT}/mtg-kernel/src/**/*.rs', recursive=True)) + [f'{ROOT}/mtg-kernel/Cargo.toml']:
+        h.update(open(f, 'rb').read())
+    return h.hexdigest()
+
+
+def kernel_passed():
+    """Whether Verus's recorded run is of the kernel as it stands, and
+    verified all of it (`kani-rules.py --kernel` writes the record from its output)."""
+    path = f'{ROOT}/scripts/kani/kernel.txt'
+    said = open(path).read() if os.path.exists(path) else ''
+    return f'on:{kernel_sources()}' in said and bool(re.search(r'\b[1-9]\d* verified, 0 errors', said))
+
+
+class Proofs:
+    """What the ledgers name, and which of it passed on the sources as they
+    stand: a harness by its recorded result (`kani-claims.py`, `results`),
+    a test by its recorded run (`native-rows.py`), a function of the kernel
+    by Verus's recorded run of it (`scripts/kani/kernel.txt`)."""
+
+    def __init__(self, last=None):
+        self.known = names()
+        self.last = last if last is not None else load('kani-claims').results()
+        native = load('native-rows')
+        self.tests = native.current(self.known['tests'])
+        self.kernel = kernel_passed()
+        self.seen = {}
+
+    def named(self, pattern):
+        if pattern not in self.seen:
+            self.seen[pattern] = matching(pattern, self.known)
+        return self.seen[pattern]
+
+    def passed(self, pattern):
+        """Everything the pattern names passed, and it names something."""
+        every = self.named(pattern)
+        return bool(every) and all(self.last.get(n) == 'SUCCESSFUL' if n.startswith('proofs::') else self.tests.get(n, False)
+                                   if n.startswith('tests/') else self.kernel for n in every)
+
+
+def numbers(rows=None, proofs=None):
+    """The rules; those read; those that matter; of those the ones a proof
+    is named for and the ones every such proof of passed, the same of
+    ranges, and the known deviations."""
+    rows, proofs = rows or read()[1], proofs or Proofs()
     yes = [r for r in rows if r[2] == 'yes']
+    named = [r for r in yes if of(r[3]) or of(r[4])]
+    ranged = [r for r in yes if of(r[4])]
     return {'rules': len(rows), 'read': sum(1 for r in rows if r[2] != '-'), 'matter': len(yes),
-            'proved': sum(1 for r in yes if of(r[3]) or of(r[4])), 'ranged': sum(1 for r in yes if of(r[4])),
+            'named': len(named), 'proved': sum(1 for r in named if all(map(proofs.passed, of(r[3]) + of(r[4])))),
+            'ranged': len(ranged), 'ranges_proved': sum(1 for r in ranged if all(map(proofs.passed, of(r[4])))),
             'deviate': sum(1 for r in yes if r[5].startswith('DEVIATES:'))}
 
 
@@ -228,6 +277,11 @@ def main():
         print(f'{len(rows)} rules, every proof named is there')
     elif args == ['--count']:
         print(numbers())
+    elif args[0] == '--kernel' and len(args) == 2:
+        said = re.findall(r'verification results:: .*', open(args[1]).read())
+        with open(f'{ROOT}/scripts/kani/kernel.txt', 'w') as f:
+            f.write('# What Verus printed of mtg-kernel (scripts/prove.sh verus), and the sources it was of.\n'
+                    f'on:{kernel_sources()}\n' + '\n'.join(said) + '\n')
     else:
         sys.exit(__doc__)
 
