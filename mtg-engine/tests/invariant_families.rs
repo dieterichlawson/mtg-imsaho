@@ -1426,7 +1426,7 @@ fn stash(state: &GameState, card: ObjectId) -> mtg_engine::state::PendingSpellCa
 fn next(prev: &GameState) -> GameState {
     let mut cur = prev.clone();
     cur.submit_seq = prev.submit_seq + 1;
-    cur.events.clear();
+    cur.forget_events();
     cur
 }
 
@@ -1637,7 +1637,7 @@ fn identity_and_monotone_edges_are_checked_one_at_a_time() {
     // advancing a step — does not move `submit_seq`, and that is not a
     // counter going backwards.
     let mut s = prev.clone();
-    s.events.clear();
+    s.forget_events();
     s.step = Step::BeginCombat;
     s.events.push(GameEvent::StepStarted { step: Step::BeginCombat });
     clean_transition(&prev, None, &s, &reg);
@@ -1732,7 +1732,7 @@ fn the_per_turn_records_are_checked_against_the_events() {
         for pl in [P0, P1] {
             c.get_player_mut(pl).land_plays_remaining = 1;
         }
-        c.events.clear();
+        c.forget_events();
         if cast_before {
             // A cast that happened before the turn turned over counts to
             // the turn that was ending.
@@ -2528,7 +2528,7 @@ fn the_hand_shaping_actions_move_exactly_what_they_name() {
         c
     };
     let mut before = waiting.clone();
-    before.events.clear();
+    before.forget_events();
     let mut taken = kept_by_p1(&mull(true));
     taken.submit_seq = next(&before).submit_seq;
     quiet_transition_about(&before, Some(&mtg_engine::actions::Action::MulliganKeep), &taken, &reg, "(CR 103.5)");
@@ -4710,15 +4710,29 @@ fn the_mulligan_and_discard_actions_each_do_what_they_say() {
     s.events.push(GameEvent::CardDrawn { player: P0, object: prev.get_player(P0).library_order[0] });
     flags_transition(&prev, Some(&keep), &s, &reg, "p0 shuffled or drew without taking a mulligan (CR 103.5)");
 
-    // CR 103.5: a mulligan shuffles, then draws, and the count moves.
+    // CR 103.5: a mulligan is declared, and the count moves; nobody has taken
+    // it until everyone has declared.
     let mull = Action::MulliganMull;
     let cur = mtg_engine::engine::submit_action(&prev, &mull, &reg);
     let mut s = cur.clone();
-    s.events.retain(|e| !matches!(e, GameEvent::LibraryShuffled { .. }));
-    flags_transition(&prev, Some(&mull), &s, &reg, "mulliganed without shuffling (CR 103.5)");
-    let mut s = cur.clone();
     s.get_player_mut(P0).mulligan_count = prev.get_player(P0).mulligan_count;
     flags_transition(&prev, Some(&mull), &s, &reg, "mulliganed without the count moving (CR 103.5)");
+    let mut s = cur.clone();
+    s.events.push(GameEvent::LibraryShuffled { player: P0 });
+    flags_transition(&prev, Some(&mull), &s, &reg, "p0 shuffled or drew without taking a mulligan (CR 103.5)");
+
+    // The other player keeps, and then it is taken: shuffle, then draw.
+    assert!(matches!(cur.awaiting_action, Some(AwaitingAction::MulliganDecision { player: P1 })), "{:?}", cur.awaiting_action);
+    let (declared, taken) = (cur.clone(), mtg_engine::engine::submit_action(&cur, &keep, &reg));
+    clean_transition(&declared, Some(&keep), &taken, &reg);
+    let mut s = taken.clone();
+    s.events.retain(|e| !matches!(e, GameEvent::LibraryShuffled { .. }));
+    flags_transition(&declared, Some(&keep), &s, &reg, "mulliganed without shuffling (CR 103.5)");
+    let mut s = taken.clone();
+    let at = s.events.iter().position(|e| matches!(e, GameEvent::LibraryShuffled { .. })).expect("a shuffle");
+    let shuffle = s.events.remove(at);
+    s.events.push(shuffle);
+    flags_transition(&declared, Some(&keep), &s, &reg, "drew the new hand before shuffling (CR 103.5)");
 
     // CR 514.1: a cleanup discard moves exactly the cards it names.
     let mut p = base().0;
