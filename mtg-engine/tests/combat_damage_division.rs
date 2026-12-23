@@ -310,6 +310,25 @@ fn lethal_counts_marked_damage_and_deathtouch() {
     }
 }
 
+/// What is lethal is measured against the toughness the blocker has (CR
+/// 120.6: "the total damage marked on a creature is greater than or equal
+/// to its toughness") and not the one it was printed with: a counter that
+/// makes it bigger makes it take more.
+#[test]
+fn lethal_counts_the_toughness_a_blocker_has_now() {
+    let reg = registry();
+    let (mut state, _, blockers) = blocked(6, &[2, 2], &[Keyword::Trample], &reg);
+    for (&b, n) in blockers.iter().zip([1, 2]) {
+        state.get_object_mut(b).unwrap().counters.insert(CounterType::PlusOnePlusOne, n);
+    }
+    enter_damage_step(&mut state, &reg);
+    assert_eq!(bounds(&state), Some((0, 6, 3)), "a 2/2 with one counter");
+    let state = assign(&state, 2, &reg);
+    assert!(division_prompt(&state).is_none(), "2 is short of lethal, and none can go past");
+    assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (2, 4));
+    assert_eq!(state.players[1].life, 20);
+}
+
 /// A trampler sent at a planeswalker that has left the battlefield is
 /// attacking nothing (CR 506.4c), and none of its damage can be assigned to
 /// the player (CR 702.19f): all of it goes to its blocker, or is divided
