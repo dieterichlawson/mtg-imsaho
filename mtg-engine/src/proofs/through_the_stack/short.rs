@@ -134,6 +134,10 @@ one_mana_short! {
     nightbirds_clutches_is_not_flashed_back_for_one_mana_less: does_to_each_of_up_to_two((Box::new(NightbirdsClutches), ToEach::CantBlock, 2, FLASHBACK));
     // paraselene_destroys_both_enchantments_and_gains_two
     paraselene_is_not_cast_for_one_mana_less: paraselene((FIRST, false));
+    // past_in_flames_gives_an_instant_card_flashback_for_its_mana_cost
+    past_in_flames_is_not_cast_for_one_mana_less: past_in_flames((Regained::TheInstant, FIRST));
+    // past_in_flames_flashed_back_gives_an_instant_card_flashback_and_is_exiled
+    past_in_flames_is_not_flashed_back_for_one_mana_less: past_in_flames((Regained::TheInstant, FLASHBACK));
     // prey_upon_has_your_creature_fight_the_other_players_and_both_die
     prey_upon_is_not_cast_for_one_mana_less: prey_upon((FIRST, Permanent::Creature));
     // purify_the_grave_exiles_a_card_from_the_other_players_graveyard
@@ -198,4 +202,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 94 rows for 68 cards, 26 of them with a flashback row.
+// 96 rows for 69 cards, 27 of them with a flashback row.

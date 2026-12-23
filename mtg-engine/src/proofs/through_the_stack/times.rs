@@ -252,6 +252,10 @@ a_sorcery_at! { 1
     nightbirds_clutches_is_not_flashed_back_in_the_other_players_turn: does_to_each_of_up_to_two((Box::new(NightbirdsClutches), ToEach::CantBlock, 2, FLASHBACK));
     // paraselene_destroys_both_enchantments_and_gains_two
     paraselene_is_not_cast_in_the_other_players_turn: paraselene((FIRST, false));
+    // past_in_flames_gives_an_instant_card_flashback_for_its_mana_cost
+    past_in_flames_is_not_cast_in_the_other_players_turn: past_in_flames((Regained::TheInstant, FIRST));
+    // past_in_flames_flashed_back_gives_an_instant_card_flashback_and_is_exiled
+    past_in_flames_is_not_flashed_back_in_the_other_players_turn: past_in_flames((Regained::TheInstant, FLASHBACK));
     // prey_upon_has_your_creature_fight_the_other_players_and_both_die
     prey_upon_is_not_cast_in_the_other_players_turn: prey_upon((FIRST, Permanent::Creature));
     // rolling_temblor_marks_two_on_each_creature
@@ -343,6 +347,10 @@ a_sorcery_at! { 2
     nightbirds_clutches_is_not_flashed_back_in_its_casters_upkeep: does_to_each_of_up_to_two((Box::new(NightbirdsClutches), ToEach::CantBlock, 2, FLASHBACK));
     // paraselene_destroys_both_enchantments_and_gains_two
     paraselene_is_not_cast_in_its_casters_upkeep: paraselene((FIRST, false));
+    // past_in_flames_gives_an_instant_card_flashback_for_its_mana_cost
+    past_in_flames_is_not_cast_in_its_casters_upkeep: past_in_flames((Regained::TheInstant, FIRST));
+    // past_in_flames_flashed_back_gives_an_instant_card_flashback_and_is_exiled
+    past_in_flames_is_not_flashed_back_in_its_casters_upkeep: past_in_flames((Regained::TheInstant, FLASHBACK));
     // prey_upon_has_your_creature_fight_the_other_players_and_both_die
     prey_upon_is_not_cast_in_its_casters_upkeep: prey_upon((FIRST, Permanent::Creature));
     // rolling_temblor_marks_two_on_each_creature
@@ -375,7 +383,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 178 rows for 63 cards. Cards with rows by hand and none here, and why:
+// 182 rows for 64 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - frightful_delusion: cast in response to the other player's spell, in their turn
