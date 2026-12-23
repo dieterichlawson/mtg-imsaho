@@ -8195,6 +8195,7 @@ mod printed;
 mod rules;
 mod sacrifices;
 mod short;
+mod snapcaster;
 mod steps;
 mod times;
 
