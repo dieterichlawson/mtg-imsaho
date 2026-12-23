@@ -13,10 +13,10 @@ use super::abilities::{
     abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_not_activated, is_tapped_for, the_ability,
     the_top_resolves, Refused,
 };
-use super::combat::{are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker};
-use super::dies::are_new_tokens;
+use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker};
+use super::dies::{are_new_tokens, is_shuffled_from};
 use super::enters::{in_the_graveyard, its_trigger_is_aimed, its_trigger_is_aimed_over_the_stack, its_trigger_resolves, A_CREATURE};
-use super::lords::{an_answer, is_answered_with};
+use super::lords::{an_answer, is_answered_with, is_refused, is_used};
 use super::rules::the_step_ends;
 use super::sacrifices::{discards, is_dealt_two};
 use super::steps::{before_the_turn_of, in_the_second_main_phase_of, its_trigger_waits, nothing_has_triggered, on_the_battlefield, the_end_step_begins, the_upkeep_begins};
@@ -25,9 +25,9 @@ use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
     bloodgift_demon::BloodgiftDemon, bump_in_the_night::BumpInTheNight, burning_vengeance::BurningVengeance,
     cackling_counterpart::CacklingCounterpart, charmbreaker_devils::CharmbreakerDevils, civilized_scholar::CivilizedScholar, dream_twist::DreamTwist,
-    evil_twin::EvilTwin, geistflame::Geistflame, grimoire_of_the_dead::GrimoireOfTheDead, laboratory_maniac::LaboratoryManiac, moonmist::Moonmist,
-    moorland_haunt::MoorlandHaunt, naturalize::Naturalize, past_in_flames::PastInFlames, skaab_ruinator::SkaabRuinator, think_twice::ThinkTwice,
-    villagers_of_estwald::VillagersOfEstwald,
+    evil_twin::EvilTwin, geistflame::Geistflame, grimoire_of_the_dead::GrimoireOfTheDead, laboratory_maniac::LaboratoryManiac,
+    mirror_mad_phantasm::MirrorMadPhantasm, moonmist::Moonmist, moorland_haunt::MoorlandHaunt, naturalize::Naturalize, past_in_flames::PastInFlames,
+    skaab_ruinator::SkaabRuinator, think_twice::ThinkTwice, villagers_of_estwald::VillagersOfEstwald,
 };
 use crate::cards::{counterspell::Counterspell, divination::Divination, doom_blade::DoomBlade};
 use crate::events::LossReason;
@@ -1873,4 +1873,412 @@ through_the_stack! {
     laboratory_maniac_wins_before_the_life_that_follows_the_draw_is_lost: laboratory_maniac_and_the_rest((Besides::ADrawThenALoss, 0));
     laboratory_maniac_wins_for_a_draw_the_other_player_has_its_controller_make: laboratory_maniac_and_the_rest((Besides::TheOtherPlayersDraw, 0));
     laboratory_maniac_of_the_second_player_wins_for_a_draw_the_first_has_them_make: laboratory_maniac_and_the_rest((Besides::TheOtherPlayersDraw, 1));
+}
+
+/// `cards` in the order they are in once shuffled into one library (CR
+/// 701.24a): the order the engine's own shuffle gives them from the game's
+/// random stream as it stood, `began`. The stream has moved on by the
+/// numbers that one shuffle takes and no others.
+fn shuffled(state: &mut GameState, cards: &[ObjectId], began: u64) -> [Option<ObjectId>; 6] {
+    let after = state.rng_state;
+    let mut order = [None; 6];
+    for (slot, id) in order.iter_mut().zip(cards) {
+        *slot = Some(*id);
+    }
+    state.rng_state = began;
+    state.shuffle(&mut order[..cards.len()]);
+    assert!(state.rng_state == after);
+    order
+}
+
+/// `expected` with the library of the player `owner` names in the order
+/// `order` and, as each card is revealed from the top of it, those before
+/// `named` in their graveyard, the first revealed the oldest there, and
+/// `named` out of the library: all of it, where `named` is none. How many
+/// were revealed before it.
+fn are_revealed(expected: &mut Everything, owner: u8, order: &[Option<ObjectId>; 6], named: Option<ObjectId>) -> usize {
+    expected.players[usize::from(owner)].library = [None; 6];
+    let (mut before, mut under, mut seen) = (0, 0, false);
+    for id in order.iter().flatten() {
+        if seen {
+            expected.players[usize::from(owner)].library[under] = Some(*id);
+            under += 1;
+        } else if named == Some(*id) {
+            seen = true;
+        } else {
+            before += 1;
+            expected.is_buried(*id, owner);
+        }
+    }
+    assert!(seen == named.is_some());
+    before
+}
+
+/// `expected` with `id`, a Mirror-Mad Phantasm card, put onto the
+/// battlefield from its owner `owner`'s library: a new object (CR 400.7),
+/// a 5/1 as the Oracle prints it, untapped, with no counter and come under
+/// their control this turn.
+fn the_phantasm_is_put_onto_the_battlefield(state: &GameState, registry: &CardRegistry, expected: &mut Everything, id: ObjectId, owner: u8) {
+    let printed = oracle::printed("Mirror-Mad Phantasm");
+    expected.goes_to(id, Zone::Battlefield);
+    *expected.of(id) = printed.on_the_battlefield(*expected.of(id), 0);
+    assert!(expected.of(id).controller == PlayerId(owner));
+    has_what_is_printed(state, registry, id, printed);
+}
+
+/// How a Mirror-Mad Phantasm stands as its ability is activated.
+#[derive(Clone, Copy, PartialEq)]
+enum Stands {
+    /// Untapped, there since before this turn.
+    AsItCame,
+    /// Tapped, with two +1/+1 counters on it.
+    TappedWithCounters,
+    /// Come under its controller's control this turn: its cost has no {T}
+    /// in it (CR 302.6).
+    TheTurnItArrives,
+}
+
+/// Mirror-Mad Phantasm, "{1}{U}: This creature's owner shuffles it into
+/// their library. If that player does, they reveal cards from the top of
+/// that library until a card named Mirror-Mad Phantasm is revealed. The
+/// player puts that card onto the battlefield and all other cards revealed
+/// this way into their graveyard.", on the battlefield under its owner,
+/// the player `whose` names, who activates it in a main phase of the
+/// player `turn` names. Their library has `cards` cards, up to four, and
+/// their graveyard one; `seed` is where the game's random stream stands,
+/// and `at` how many cards are on top of the Phantasm once it is shuffled
+/// from there.
+///
+/// The ability is on the stack for {1}{U} and the Phantasm where it was,
+/// as `stands` has it. Each player passes and it resolves: the library
+/// with the Phantasm in it is shuffled ([`shuffled`]), and those `at` cards
+/// come off the top of it before the Phantasm: none, some or all of them.
+/// They are in their owner's graveyard, the rest are in the
+/// library under where it was, in the shuffled order, and the Phantasm is
+/// on the battlefield, a new object with nothing of what it was
+/// ([`the_phantasm_is_put_onto_the_battlefield`]). It has not died
+/// (700.4). The other player's library is as it was, and nothing else of
+/// the game has changed.
+fn mirror_mad_phantasm(((cards, seed, at), stands, whose, turn): ((usize, u64, usize), Stands, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MirrorMadPhantasm));
+    let phantasm = on_the_battlefield(&mut state, &registry, card, whose);
+    match stands {
+        Stands::AsItCame => {}
+        Stands::TappedWithCounters => {
+            let o = state.get_object_mut(phantasm).expect("just created");
+            o.tapped = true;
+            o.counters.insert(CounterType::PlusOnePlusOne, 2);
+        }
+        Stands::TheTurnItArrives => {
+            state.get_object_mut(phantasm).expect("just created").summoning_sick = true;
+        }
+    }
+    let library = a_library(&mut state, &mut registry, whose, cards);
+    a_library(&mut state, &mut registry, 1 - whose, 3);
+    a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, false);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    state.rng_state = seed;
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), turn);
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, phantasm, ("Mirror-Mad Phantasm", 0));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let mut all = [phantasm; 5];
+    for (slot, id) in all.iter_mut().zip(library.iter().flatten()) {
+        *slot = *id;
+    }
+    let order = shuffled(&mut state, &all[..=cards], seed);
+    assert!(are_revealed(&mut expected, whose, &order, Some(phantasm)) == at);
+    the_phantasm_is_put_onto_the_battlefield(&state, &registry, &mut expected, phantasm, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mirror_mad_phantasm_on_top_of_the_shuffled_library_comes_straight_back: mirror_mad_phantasm(((4, 5, 0), Stands::AsItCame, 0, 0));
+    mirror_mad_phantasm_in_the_middle_of_the_shuffled_library_has_two_cards_put_into_the_graveyard: mirror_mad_phantasm(((4, 1, 2), Stands::AsItCame, 0, 0));
+    mirror_mad_phantasm_on_the_bottom_of_the_shuffled_library_has_all_of_it_put_into_the_graveyard: mirror_mad_phantasm(((4, 17, 4), Stands::AsItCame, 0, 0));
+    mirror_mad_phantasm_with_no_library_comes_straight_back: mirror_mad_phantasm(((0, 1, 0), Stands::AsItCame, 0, 0));
+    mirror_mad_phantasm_of_the_second_player_comes_back_from_their_library: mirror_mad_phantasm(((4, 1, 2), Stands::AsItCame, 1, 1));
+    mirror_mad_phantasm_is_activated_in_the_other_players_turn: mirror_mad_phantasm(((4, 1, 2), Stands::AsItCame, 0, 1));
+    mirror_mad_phantasm_tapped_with_counters_comes_back_untapped_with_none: mirror_mad_phantasm(((4, 5, 0), Stands::TappedWithCounters, 0, 0));
+    mirror_mad_phantasm_is_activated_the_turn_it_arrives: mirror_mad_phantasm(((4, 1, 2), Stands::TheTurnItArrives, 1, 1));
+}
+
+/// Mirror-Mad Phantasm owned by one player and controlled by the other,
+/// the one `whose` names, in a turn of its owner's. "You can only activate
+/// the ability if you control Mirror-Mad Phantasm, even if you don't own
+/// it." (2011-09-22): its owner has priority with the mana for it and is
+/// not offered it. They pass, and its controller activates it.
+///
+/// "This creature's owner shuffles it into their library": it is the
+/// owner's library, and the owner puts it onto the battlefield again and
+/// so under their own control (CR 110.2a), and the two cards revealed
+/// before it into their own graveyard. Its controller's library is as it
+/// was, and nothing else of the game has changed.
+fn mirror_mad_phantasm_of_the_other_players(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(MirrorMadPhantasm));
+    let owner = 1 - whose;
+    let phantasm = on_the_battlefield(&mut state, &registry, card, owner);
+    state.get_object_mut(phantasm).expect("just created").controller = PlayerId(whose);
+    let library = a_library(&mut state, &mut registry, owner, 4);
+    a_library(&mut state, &mut registry, whose, 3);
+    state.rng_state = 1;
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(owner), owner);
+    mana_for_symbols(&mut state, PlayerId(owner), oracle::ability_cost("Mirror-Mad Phantasm", 0));
+    assert!(abilities_offered(&state, &registry, phantasm) == 0);
+    comes_to_have_priority(&mut state, &registry, PlayerId(whose));
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, phantasm, ("Mirror-Mad Phantasm", 0));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let [Some(a), Some(b), Some(c), Some(d)] = library else { panic!("a library of four") };
+    let order = shuffled(&mut state, &[a, b, c, d, phantasm], 1);
+    assert!(are_revealed(&mut expected, owner, &order, Some(phantasm)) == 2);
+    the_phantasm_is_put_onto_the_battlefield(&state, &registry, &mut expected, phantasm, owner);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mirror_mad_phantasm_of_the_second_players_activated_by_the_first_comes_back_under_the_second: mirror_mad_phantasm_of_the_other_players(0);
+    mirror_mad_phantasm_of_the_first_players_activated_by_the_second_comes_back_under_the_first: mirror_mad_phantasm_of_the_other_players(1);
+}
+
+/// Two Mirror-Mad Phantasm cards of the player `whose` names: the one on
+/// the battlefield whose ability they activate, and one on top of a
+/// library of three; a third is on the battlefield beside the first.
+///
+/// They reveal "until a card named Mirror-Mad Phantasm is revealed": the
+/// first of the two that comes off the top of the shuffled library, by
+/// `seed` the one shuffled in or the `other`, which was there. That one is
+/// on the battlefield, and the one that is not is in the library still, in
+/// its place, whichever of the two it is. The third Phantasm is as it was.
+/// Nothing else of the game has changed.
+fn mirror_mad_phantasm_and_another((seed, other, whose): (u64, bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MirrorMadPhantasm));
+    let phantasm = on_the_battlefield(&mut state, &registry, card, whose);
+    on_the_battlefield(&mut state, &registry, card, whose);
+    let second = state.create_card(card, PlayerId(whose), Zone::Library, &registry);
+    state.players[usize::from(whose)].library_order.push(second);
+    let [Some(a), Some(b), ..] = a_library(&mut state, &mut registry, whose, 2) else { panic!("a library of two") };
+    state.rng_state = seed;
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, phantasm, ("Mirror-Mad Phantasm", 0));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let order = shuffled(&mut state, &[second, a, b, phantasm], seed);
+    // The one activated is in the library now, and one of the two leaves it.
+    expected.goes_to(phantasm, Zone::Library);
+    let found = if other { second } else { phantasm };
+    are_revealed(&mut expected, whose, &order, Some(found));
+    the_phantasm_is_put_onto_the_battlefield(&state, &registry, &mut expected, found, whose);
+    let left = if other { phantasm } else { second };
+    assert!(expected.players[usize::from(whose)].library.contains(&Some(left)));
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mirror_mad_phantasm_is_found_before_another_in_the_library: mirror_mad_phantasm_and_another((3, false, 0));
+    mirror_mad_phantasm_is_left_in_the_library_when_another_is_found_first: mirror_mad_phantasm_and_another((7, true, 0));
+}
+
+/// What a copy of Mirror-Mad Phantasm is shuffled into.
+#[derive(Clone, Copy, PartialEq)]
+enum Finds {
+    /// A library with no card of that name in it.
+    NoCard,
+    /// A library with a Mirror-Mad Phantasm card in it.
+    TheCard,
+}
+
+/// A copy of Mirror-Mad Phantasm under the player `whose` names, a token
+/// of Cackling Counterpart's or their Evil Twin, has the ability (CR
+/// 707.2), and they activate it with three other cards in their library.
+///
+/// It is shuffled into the library: the token, which is not a card
+/// (111.6), and will cease to exist (111.7), or the Evil Twin card, which
+/// is a copy of nothing there (400.7) and is named Evil Twin. "If no card
+/// named Mirror-Mad Phantasm is revealed (possibly because it was a card
+/// copying Mirror-Mad Phantasm or it was a token), all cards from that
+/// library will be put into their owner's graveyard." (2011-09-22): each
+/// of the three, and the Twin with them, and nothing is put onto the
+/// battlefield. With a Mirror-Mad Phantasm card in the library that card
+/// is found, on the battlefield, and what was under it is in the library
+/// still, the Twin among it if that is where it was. The Phantasm that was
+/// copied is as it was. Nothing else of the game has changed. `seed` is
+/// where the game's random stream stands: at 6 the copy comes off the top
+/// of the library before the third card, which is the Phantasm card if
+/// there is one, and a card is left under that; at 3 the third card is on
+/// top and the copy under it.
+fn mirror_mad_phantasm_copied((token, finds, seed, whose): (bool, Finds, u64, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MirrorMadPhantasm));
+    let original = on_the_battlefield(&mut state, &registry, card, whose);
+    let [Some(a), Some(b), third, _] = a_library(&mut state, &mut registry, whose, if finds == Finds::NoCard { 3 } else { 2 }) else { panic!("a library") };
+    let third = if let Some(third) = third {
+        third
+    } else {
+        let there = state.create_card(card, PlayerId(whose), Zone::Library, &registry);
+        state.players[usize::from(whose)].library_order.push(there);
+        there
+    };
+    let copy = is_copied(&mut state, &mut registry, token, original, whose);
+    has_what_is_printed(&state, &registry, copy, oracle::printed("Mirror-Mad Phantasm"));
+    state.rng_state = seed;
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, copy, ("Mirror-Mad Phantasm", 0));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let mut order = shuffled(&mut state, &[a, b, third, copy], seed);
+    if token {
+        // It is no card, wherever in the library it was.
+        assert!(state.get_object(copy).is_none());
+        expected.objects[usize::try_from(copy.0).expect("a small id")] = None;
+        for slot in &mut order {
+            if *slot == Some(copy) {
+                *slot = None;
+            }
+        }
+    } else {
+        let printed = oracle::printed("Evil Twin");
+        assert!(state.get_object(copy).expect("still a card").name == "Evil Twin");
+        expected.goes_to(copy, Zone::Library);
+        (expected.of(copy).power, expected.of(copy).toughness) = (printed.power, printed.toughness);
+    }
+    let found = if finds == Finds::TheCard { Some(third) } else { None };
+    are_revealed(&mut expected, whose, &order, found);
+    if let Some(found) = found {
+        the_phantasm_is_put_onto_the_battlefield(&state, &registry, &mut expected, found, whose);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mirror_mad_phantasm_copied_by_a_token_has_the_whole_library_put_into_the_graveyard: mirror_mad_phantasm_copied((true, Finds::NoCard, 6, 0));
+    mirror_mad_phantasm_copied_by_the_second_players_token_has_their_whole_library_put_into_the_graveyard: mirror_mad_phantasm_copied((true, Finds::NoCard, 3, 1));
+    mirror_mad_phantasm_copied_by_a_token_finds_the_card_under_it_in_the_library: mirror_mad_phantasm_copied((true, Finds::TheCard, 6, 0));
+    mirror_mad_phantasm_copied_by_a_token_finds_the_card_over_it_in_the_library: mirror_mad_phantasm_copied((true, Finds::TheCard, 3, 0));
+    mirror_mad_phantasm_copied_by_an_evil_twin_has_the_whole_library_and_the_twin_put_into_the_graveyard: mirror_mad_phantasm_copied((false, Finds::NoCard, 6, 0));
+    mirror_mad_phantasm_copied_by_an_evil_twin_finds_the_card_under_the_twin_in_the_library: mirror_mad_phantasm_copied((false, Finds::TheCard, 6, 0));
+    mirror_mad_phantasm_copied_by_an_evil_twin_finds_the_card_and_leaves_the_twin_in_the_library: mirror_mad_phantasm_copied((false, Finds::TheCard, 3, 0));
+}
+
+/// How a Mirror-Mad Phantasm is not the one it was as its ability
+/// resolves.
+#[derive(Clone, Copy, PartialEq)]
+enum Gone {
+    /// The other player destroyed it.
+    Destroyed,
+    /// It was destroyed, and was the card of the player who did not
+    /// control it.
+    DestroyedAndTheOtherPlayers,
+    /// It was destroyed and its controller has put it back onto the
+    /// battlefield with a Grimoire of the Dead.
+    DestroyedAndBack,
+    /// Its ability was activated twice, and the second to be activated has
+    /// resolved and put it back.
+    ActivatedTwice,
+}
+
+/// Mirror-Mad Phantasm's ability activated by the player `whose` names,
+/// and `how` it is gone from the battlefield before that resolves.
+///
+/// The ability resolves without it (CR 113.7a), and finds no Phantasm to
+/// shuffle: one put back onto the battlefield is a new object (400.7).
+/// "If an effect would cause a player to shuffle one or more specific
+/// objects into a library, that library is shuffled even if none of those
+/// objects are in the zone they're expected to be in" (701.24c): its
+/// owner's library is shuffled with nothing put into it. The owner did not
+/// shuffle it in, "if that player does", so no card is revealed or leaves
+/// the library, and the Phantasm is where it was: in the graveyard, or on
+/// the battlefield. Nothing else of the game has changed.
+fn mirror_mad_phantasm_gone((how, whose): (Gone, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MirrorMadPhantasm));
+    let owner = if how == Gone::DestroyedAndTheOtherPlayers { 1 - whose } else { whose };
+    let phantasm = on_the_battlefield(&mut state, &registry, card, owner);
+    state.get_object_mut(phantasm).expect("just created").controller = PlayerId(whose);
+    let grimoire = a_grimoire(&mut state, &mut registry, whose);
+    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), 1 - whose);
+    let library = a_library(&mut state, &mut registry, owner, 4);
+    a_library(&mut state, &mut registry, 1 - owner, 3);
+    let [Some(a), Some(b), Some(c), Some(d)] = library else { panic!("a library of four") };
+    state.rng_state = 1;
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, phantasm, ("Mirror-Mad Phantasm", 0));
+    let mut in_the_library = [a, b, c, d];
+    let mut left = 4;
+    if how == Gone::ActivatedTwice {
+        is_used(&mut state, &registry, &mut expected, phantasm, ("Mirror-Mad Phantasm", 0));
+        the_top_resolves(&mut state, &registry, &mut expected);
+        let order = shuffled(&mut state, &[a, b, c, d, phantasm], 1);
+        assert!(are_revealed(&mut expected, whose, &order, Some(phantasm)) == 2);
+        the_phantasm_is_put_onto_the_battlefield(&state, &registry, &mut expected, phantasm, whose);
+        left = 0;
+        for id in expected.players[usize::from(whose)].library.iter().flatten() {
+            in_the_library[left] = *id;
+            left += 1;
+        }
+        assert!(left == 2);
+    } else {
+        expected.is_buried(phantasm, owner);
+        expected.a_creature_died = true;
+        is_answered_with(&mut state, &registry, &mut expected, (blade, "Doom Blade"), phantasm);
+        if how == Gone::DestroyedAndBack {
+            comes_back_in_response(&mut state, &registry, &mut expected, grimoire, phantasm, (5, 1));
+        }
+    }
+    assert!(state.stack.len() == 1 && the_same(&everything(&state, &registry), &expected));
+
+    let began = state.rng_state;
+    the_top_resolves(&mut state, &registry, &mut expected);
+    is_shuffled_from(&mut state, &mut expected, owner, &in_the_library[..left], began);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mirror_mad_phantasm_destroyed_in_response_has_the_library_shuffled_and_nothing_revealed: mirror_mad_phantasm_gone((Gone::Destroyed, 0));
+    mirror_mad_phantasm_of_the_second_player_destroyed_in_response_has_their_library_shuffled: mirror_mad_phantasm_gone((Gone::Destroyed, 1));
+    mirror_mad_phantasm_of_the_other_players_destroyed_in_response_has_its_owners_library_shuffled: mirror_mad_phantasm_gone((Gone::DestroyedAndTheOtherPlayers, 0));
+    mirror_mad_phantasm_destroyed_and_back_is_not_shuffled_in: mirror_mad_phantasm_gone((Gone::DestroyedAndBack, 0));
+    mirror_mad_phantasm_activated_twice_is_shuffled_in_once: mirror_mad_phantasm_gone((Gone::ActivatedTwice, 0));
+}
+
+/// Mirror-Mad Phantasm on the battlefield under the player `whose` names,
+/// who has priority in their main phase: its ability is offered for
+/// {1}{U}, and not for one mana less, nor for two mana with no blue in it
+/// ([`is_not_activated`]).
+fn mirror_mad_phantasm_is_not_activated((why, whose): (Refused, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MirrorMadPhantasm));
+    let phantasm = on_the_battlefield(&mut state, &registry, card, whose);
+    a_library(&mut state, &mut registry, whose, 2);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    is_not_activated(&mut state, &registry, phantasm, ("Mirror-Mad Phantasm", 0), None, why);
+    std::mem::forget((registry, state));
+}
+
+/// Mirror-Mad Phantasm in the hand or the graveyard of the player `whose`
+/// names, the zone `there`: its ability functions only on the battlefield
+/// (CR 113.6), and with the mana for it in their pool it is not offered,
+/// and played all the same nothing changes ([`is_refused`]).
+fn mirror_mad_phantasm_off_the_battlefield((there, whose): (Zone, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MirrorMadPhantasm));
+    let phantasm = is_somewhere(&mut state, &registry, card, there, whose);
+    a_library(&mut state, &mut registry, whose, 2);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    mana_for_symbols(&mut state, PlayerId(whose), oracle::ability_cost("Mirror-Mad Phantasm", 0));
+    is_refused(&mut state, &registry, phantasm, 0, &[]);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mirror_mad_phantasm_is_not_activated_for_one_mana_less: mirror_mad_phantasm_is_not_activated((Refused::ForOneManaLess, 0));
+    mirror_mad_phantasm_is_not_activated_for_mana_with_no_blue_in_it: mirror_mad_phantasm_is_not_activated((Refused::ForManaOfNoColour, 0));
+    mirror_mad_phantasm_in_hand_is_not_activated: mirror_mad_phantasm_off_the_battlefield((Zone::Hand, 0));
+    mirror_mad_phantasm_in_the_graveyard_is_not_activated: mirror_mad_phantasm_off_the_battlefield((Zone::Graveyard, 0));
 }

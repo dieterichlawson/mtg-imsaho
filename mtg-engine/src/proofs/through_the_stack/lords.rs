@@ -54,7 +54,7 @@ fn is_offered_exactly(state: &GameState, registry: &CardRegistry, source: Object
 /// the same, the engine plays nothing (CR 602.2: "the activation is
 /// illegal; the game returns to the moment before that ability started
 /// to be activated"). The whole game is as it was.
-fn is_refused(state: &mut GameState, registry: &CardRegistry, source: ObjectId, n: usize, offered: &[usize]) {
+pub(super) fn is_refused(state: &mut GameState, registry: &CardRegistry, source: ObjectId, n: usize, offered: &[usize]) {
     is_offered_exactly(state, registry, source, offered);
     assert!(!offered.contains(&n));
     let (forged, before, depth) = (the_activation(source, n), everything(state, registry), state.stack.len());
@@ -70,7 +70,7 @@ fn is_refused(state: &mut GameState, registry: &CardRegistry, source: ObjectId, 
 /// plays it: it is on the stack, that mana is spent, and nothing else
 /// has changed but what `expected` says already, which is the rest of
 /// its cost ([`is_activated`]).
-fn is_used(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize)) {
+pub(super) fn is_used(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize)) {
     let you = state.priority_player.expect("someone has priority");
     assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
     mana_for_symbols(state, you, oracle::ability_cost(name, n));
