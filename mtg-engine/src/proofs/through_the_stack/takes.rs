@@ -15,21 +15,22 @@
 use super::abilities::{comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_aimed_only_at, is_not_activated, the_ability, the_top_resolves};
 use super::abilities::{Refused, A_BRUTE};
 use super::combat::{a_creature_of, at_the_beginning_of_combat_of};
-use super::combat::{has_counters_more, is_declared_an_attacker, A_WHELP};
+use super::combat::{has_counters_more, is_declared_an_attacker, A_BARRIER, A_GIANT, A_WHELP};
 use super::enters::{in_the_graveyard, in_the_main_phase_of, its_trigger_is_aimed, its_trigger_is_on_the_stack, A_CREATURE, A_VAMPIRE, A_ZOMBIE};
 use super::lords::{an_answer, changes_size, is_offered_exactly, is_refused, is_used, the_activation};
 use super::rules::{is_attacking, the_step_ends};
 use super::sacrifices::discards;
 use super::steps::{before_the_turn_of, in_the_second_main_phase_of, nothing_has_triggered, on_the_battlefield, the_end_step_begins, the_upkeep_begins};
-use super::walkers::{is_no_answer, AN_AUTOMATON, A_HERMIT};
+use super::walkers::{is_no_answer, AN_AUTOMATON, A_HEALER, A_HERMIT, A_WRAITH};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
     bloodline_keeper::BloodlineKeeper, butchers_cleaver::ButchersCleaver, cackling_counterpart::CacklingCounterpart, daybreak_ranger::DaybreakRanger,
     diregraf_ghoul::DiregrafGhoul, fiend_hunter::FiendHunter, grasp_of_phantoms::GraspOfPhantoms, grimoire_of_the_dead::GrimoireOfTheDead,
-    moan_of_the_unhallowed::MoanOfTheUnhallowed, naturalize::Naturalize, olivia_voldaren::OliviaVoldaren, purify_the_grave::PurifyTheGrave,
-    rangers_guile::RangersGuile, silent_departure::SilentDeparture, spectral_flight::SpectralFlight, traitorous_blood::TraitorousBlood,
-    unbreathing_horde::UnbreathingHorde, unburial_rites::UnburialRites, village_bell_ringer::VillageBellRinger,
+    moan_of_the_unhallowed::MoanOfTheUnhallowed, moonmist::Moonmist, naturalize::Naturalize, olivia_voldaren::OliviaVoldaren,
+    purify_the_grave::PurifyTheGrave, rangers_guile::RangersGuile, sensory_deprivation::SensoryDeprivation, silent_departure::SilentDeparture,
+    spectral_flight::SpectralFlight, spidery_grasp::SpideryGrasp, traitorous_blood::TraitorousBlood, unbreathing_horde::UnbreathingHorde,
+    unburial_rites::UnburialRites, village_bell_ringer::VillageBellRinger,
 };
 use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt, swords_to_plowshares::SwordsToPlowshares};
 use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind, StackEntry};
@@ -1910,4 +1911,410 @@ through_the_stack! {
     olivia_voldaren_takes_an_attacking_vampire_out_of_combat: olivia_takes_an_attacker(0);
     olivia_voldaren_of_the_second_player_takes_an_attacking_vampire_out_of_combat: olivia_takes_an_attacker(1);
     olivia_voldaren_taken_in_response_takes_nothing: olivia_is_taken_by_another_olivia(0);
+}
+
+// ---------------------------------------------------------------------
+// Daybreak Ranger // Nightfall Predator
+// ---------------------------------------------------------------------
+
+const RANGER: &str = "Daybreak Ranger";
+const PREDATOR: &str = "Nightfall Predator";
+
+/// A 2/2 creature card with flying that prints nothing else.
+const A_FLEDGLING: Plain = Plain { name: "Plain Fledgling", keywords: &[Keyword::Flying], ..A_CREATURE };
+/// A 2/2 creature card with flying and hexproof that prints nothing else.
+const A_HIDDEN_FLIER: Plain = Plain { name: "Plain Hidden Flier", keywords: &[Keyword::Flying, Keyword::Hexproof], ..A_CREATURE };
+/// A 4/4 creature card that prints nothing else.
+const A_MATCH: Plain = Plain { name: "Plain Match", power: Some(4), toughness: Some(4), ..A_CREATURE };
+
+/// `id`, a creature, is dealt `n` damage by another (CR 120.3e), and dies
+/// if that is lethal (704.5g). `expected` is changed to that.
+fn is_dealt(expected: &mut Everything, id: ObjectId, n: u32) {
+    let seen = expected.of(id);
+    seen.damage += n;
+    if n > 0 && seen.toughness_now.is_some_and(|t| i64::from(t) <= i64::from(seen.damage)) {
+        has_died(expected, id);
+    }
+}
+
+/// How a row of [`daybreak_ranger_shoots`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Shot {
+    InItsControllersTurn,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The other player destroys the target with Doom Blade in response.
+    TheTargetIsDestroyedInResponse,
+    /// The other player destroys the Ranger with Lightning Bolt in
+    /// response.
+    TheRangerIsDestroyedInResponse,
+    /// The Ranger's controller casts Moonmist in response: "Transform all
+    /// Humans." The Ranger, a Human, is Nightfall Predator as its ability
+    /// resolves.
+    TheRangerTransformsInResponse,
+    NotTapped,
+    NotTheTurnItArrives,
+}
+
+/// Daybreak Ranger, "{T}: This creature deals 2 damage to target creature
+/// with flying.", on the battlefield under the player `whose` names;
+/// `flier` is a creature with flying of the other player's or, `its_theirs`
+/// being false, of its controller's.
+///
+/// Its controller has priority and uses the ability at the creature: the
+/// Ranger is tapped, and nothing else has happened. Each player passes and
+/// it resolves: the creature has 2 damage marked on it, or is dead of it
+/// (CR 120.3e, 704.5g), and nothing else of the game has changed.
+///
+/// The target gone in response, the ability does not resolve (608.2b). The
+/// Ranger gone in response, it still deals the damage (113.7a: "The source
+/// can still perform the action even though it no longer exists."); and
+/// transformed in response, the ability on the stack is the one that was
+/// used, and it deals 2 damage and does not fight.
+///
+/// The ability is not offered, and played all the same does nothing, with
+/// the Ranger tapped, and in the turn it came under its controller's
+/// control (302.6).
+fn daybreak_ranger_shoots((flier, its_theirs, how, whose): (Plain, bool, Shot, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(DaybreakRanger));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let ranger = on_the_battlefield(&mut state, &registry, card, whose);
+    let target = a_creature_of(&mut state, &mut registry, flier, if its_theirs { other } else { whose });
+    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
+    let bolt = an_answer(&mut state, &mut registry, Box::new(LightningBolt), other);
+    let moonmist = an_answer(&mut state, &mut registry, Box::new(Moonmist), whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Shot::InTheOtherPlayersTurn { other } else { whose });
+    if matches!(how, Shot::NotTapped | Shot::NotTheTurnItArrives) {
+        let why = if how == Shot::NotTapped { Refused::Tapped } else { Refused::TheTurnItArrives };
+        is_not_activated(&mut state, &registry, ranger, (RANGER, 0), Some(Target::Object(target)), why);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let mut expected = everything(&state, &registry);
+
+    expected.of(ranger).tapped = true;
+    is_used_at(&mut state, &registry, &mut expected, ranger, (RANGER, 0), target);
+    match how {
+        Shot::TheTargetIsDestroyedInResponse => {
+            is_doom_bladed(&mut state, &registry, &mut expected, (blade, other), target);
+        }
+        Shot::TheRangerIsDestroyedInResponse => {
+            is_cast_by(&mut state, &registry, &mut expected, other, (bolt, "Lightning Bolt"), vec![Target::Object(ranger)]);
+            has_died(&mut expected, ranger);
+        }
+        Shot::TheRangerTransformsInResponse => {
+            is_cast_by(&mut state, &registry, &mut expected, whose, (moonmist, "Moonmist"), Vec::new());
+            has_turned(&mut expected, ranger);
+            // "Prevent all combat damage that would be dealt this turn by
+            // creatures other than Werewolves and Wolves": it stands there,
+            // and is of no damage this row has.
+            expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+            has_what_is_printed(&state, &registry, ranger, oracle::printed(PREDATOR));
+        }
+        _ => {}
+    }
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if how != Shot::TheTargetIsDestroyedInResponse {
+        is_dealt(&mut expected, target, 2);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// `ranger` has transformed, Nightfall Predator's face up: a 4/4, or as
+/// much larger or smaller than one as it was than a 2/2. `expected` is
+/// changed to that: it is the same permanent and nothing else of it has
+/// changed (CR 701.27a).
+fn has_turned(expected: &mut Everything, ranger: ObjectId) {
+    expected.of(ranger).transformed = true;
+    changes_size(expected, ranger, 2);
+}
+
+/// No creature on the battlefield has flying, and the player `whose` names,
+/// in their main phase, is not offered Daybreak Ranger's ability. They cast
+/// Spectral Flight on the other player's plain 2/2, "Enchanted creature gets
+/// +2/+2 and has flying.", and are offered it at that creature and at
+/// nothing else. They use it there.
+///
+/// Resolved, the 4/4 has 2 damage marked on it. With the Aura destroyed by
+/// the other player's Naturalize in response (`grounded`) the target is a
+/// creature without flying, no legal one, and the ability does not resolve
+/// (CR 608.2b): the 2/2 has no damage on it, and the Ranger stays tapped.
+fn daybreak_ranger_shoots_a_creature_given_flight((grounded, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(DaybreakRanger));
+    let other = 1 - whose;
+    let ranger = on_the_battlefield(&mut state, &registry, card, whose);
+    let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    let flight = an_answer(&mut state, &mut registry, Box::new(SpectralFlight), whose);
+    let naturalize = an_answer(&mut state, &mut registry, Box::new(Naturalize), other);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_offered_exactly(&state, &registry, ranger, &[]);
+    mana_for_symbols(&mut state, PlayerId(whose), oracle::cost("Spectral Flight"));
+    cast_and_resolve(&mut state, &registry, flight, vec![Target::Object(creature)]);
+    is_there(&mut expected, flight, oracle::printed("Spectral Flight"), whose);
+    expected.of(flight).attached_to = Some(creature);
+    changes_size(&mut expected, creature, 2);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    is_aimed_only_at(&mut state, &registry, ranger, (RANGER, 0), &[Target::Object(creature)], &[Target::Object(ranger)]);
+    expected.of(ranger).tapped = true;
+    is_used_at(&mut state, &registry, &mut expected, ranger, (RANGER, 0), creature);
+    if grounded {
+        is_cast_by(&mut state, &registry, &mut expected, other, (naturalize, "Naturalize"), vec![Target::Object(flight)]);
+        expected.is_buried(flight, whose);
+        changes_size(&mut expected, creature, -2);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if !grounded {
+        is_dealt(&mut expected, creature, 2);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// What each face's ability may be aimed at (CR 115.1, 602.2b, 601.2c).
+/// On the battlefield, each player has a plain creature and one with
+/// flying, and the other player an artifact, and a creature with hexproof
+/// and one with that and flying; in their graveyard is a creature card with
+/// flying.
+///
+/// Daybreak Ranger's "target creature with flying" is each creature there
+/// with flying, whosever it is, but one of the other player's with hexproof
+/// (702.11b), and none without it. Nightfall Predator's "target creature"
+/// is each creature there, whosever it is, itself among them, but one of
+/// the other player's with hexproof. Neither is a player, a permanent that
+/// is no creature, or a card in a graveyard (109.2).
+fn daybreak_ranger_is_aimed_only_as_it_says((as_the_predator, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(DaybreakRanger));
+    let other = 1 - whose;
+    let ranger = on_the_battlefield(&mut state, &registry, card, whose);
+    let mut there = [ranger; 4];
+    for (slot, (plain, whose)) in there.iter_mut().zip([(A_FLEDGLING, whose), (A_FLEDGLING, other), (A_CREATURE, whose), (A_CREATURE, other)]) {
+        *slot = a_creature_of(&mut state, &mut registry, plain, whose);
+    }
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (other, other));
+    let hermit = a_creature_of(&mut state, &mut registry, A_HERMIT, other);
+    let hidden = a_creature_of(&mut state, &mut registry, A_HIDDEN_FLIER, other);
+    let buried = in_the_graveyard(&mut state, &mut registry, A_FLEDGLING, other);
+    let it = Target::Object;
+    let (you, them) = (Target::Player(PlayerId(whose)), Target::Player(PlayerId(other)));
+    if as_the_predator {
+        before_the_turn_of(&mut state, whose);
+        let mut expected = everything(&state, &registry);
+        night_falls(&mut state, &registry, &mut expected, ranger, whose);
+        is_aimed_only_at(&mut state, &registry, ranger, (PREDATOR, 0), &[it(ranger), it(there[0]), it(there[1]), it(there[2]), it(there[3])],
+            &[it(artifact), it(hermit), it(hidden), it(buried), you, them]);
+    } else {
+        in_the_main_phase_of(&mut state, whose);
+        is_aimed_only_at(&mut state, &registry, ranger, (RANGER, 0), &[it(there[0]), it(there[1])],
+            &[it(ranger), it(there[2]), it(there[3]), it(artifact), it(hermit), it(hidden), it(buried), you, them]);
+    }
+    std::mem::forget((registry, state));
+}
+
+/// No spell was cast this turn. It ends, and at the beginning of the upkeep
+/// of the player `whose` names "if no spells were cast last turn, transform
+/// this creature" of `ranger`, Daybreak Ranger, whoever controls it, is on
+/// the stack and nothing else has changed but the turn; each player passes
+/// and it resolves. It is Nightfall Predator, the same permanent.
+/// `expected` is changed to that.
+fn night_falls(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, ranger: ObjectId, whose: u8) {
+    the_upkeep_begins(state, registry, expected, whose);
+    the_top_is_a_trigger_of(state, ranger, None, 1);
+    expected.stack = 1;
+    assert!(the_same(&everything(state, registry), expected));
+    the_top_resolves(state, registry, expected);
+    has_turned(expected, ranger);
+    nothing_has_triggered(state, registry, expected);
+}
+
+/// How a row of [`nightfall_predator_fights`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Fight {
+    InItsControllersUpkeep,
+    InTheOtherPlayersUpkeep,
+    /// The other player destroys the target with Doom Blade in response.
+    TheTargetIsDestroyedInResponse,
+    /// The other player gives the target, their creature, hexproof with
+    /// Ranger's Guile in response.
+    TheTargetGainsHexproofInResponse,
+    /// The other player destroys the Predator with Doom Blade in response.
+    ThePredatorIsDestroyedInResponse,
+    /// Its controller casts Spidery Grasp on it in response: "Untap target
+    /// creature. It gets +2/+4 and gains reach until end of turn."
+    ThePredatorGrowsInResponse,
+    NotForNoMana,
+    NotForManaOfNoColour,
+    NotTapped,
+    NotTheTurnItArrives,
+}
+
+/// Daybreak Ranger under the player `whose` names has become Nightfall
+/// Predator at an upkeep by its own trigger ([`night_falls`]), and `with`
+/// is a creature of the other player's or, `its_theirs` being false, of its
+/// controller's: "{R}, {T}: This creature fights target creature. (Each
+/// deals damage equal to its power to the other.)"
+///
+/// Its controller has priority with {R} in their pool and uses the ability
+/// at the creature: the Predator is tapped and the mana spent, and nothing
+/// else has happened. Each player passes and it resolves (CR 701.14a): the
+/// creature is dealt damage equal to the Predator's power, 4, and the
+/// Predator damage equal to the creature's, both at once, and each that has
+/// lethal damage dies (704.5g). A creature of power 0 deals none, and nor
+/// does one of less (107.1b, 120.8); one with lifelink has its controller
+/// gain as much life as it deals (702.15b). What power each has is asked as
+/// the ability resolves (608.2h): a Predator grown to 6/8 in response, and
+/// untapped by the same spell, deals 6.
+///
+/// The target destroyed or with hexproof in response, the ability does not
+/// resolve, and the Predator is dealt nothing (608.2b); the Predator gone
+/// in response, neither deals damage (701.14b).
+///
+/// The ability is not offered, and played all the same does nothing, with
+/// no mana, for mana that is not red, with the Predator tapped, and in the
+/// turn it came under its controller's control (302.6).
+fn nightfall_predator_fights((with, its_theirs, how, whose): (Plain, bool, Fight, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(DaybreakRanger));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let ranger = on_the_battlefield(&mut state, &registry, card, whose);
+    let target = a_creature_of(&mut state, &mut registry, with, if its_theirs { other } else { whose });
+    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
+    let guile = an_answer(&mut state, &mut registry, Box::new(RangersGuile), other);
+    let grasp = an_answer(&mut state, &mut registry, Box::new(SpideryGrasp), whose);
+    let upkeep_of = if how == Fight::InTheOtherPlayersUpkeep { other } else { whose };
+    before_the_turn_of(&mut state, upkeep_of);
+    let mut expected = everything(&state, &registry);
+    night_falls(&mut state, &registry, &mut expected, ranger, upkeep_of);
+    has_what_is_printed(&state, &registry, ranger, oracle::printed(PREDATOR));
+    comes_to_have_priority(&mut state, &registry, you);
+    let why = match how {
+        Fight::NotForNoMana => Some(Refused::ForOneManaLess),
+        Fight::NotForManaOfNoColour => Some(Refused::ForManaOfNoColour),
+        Fight::NotTapped => Some(Refused::Tapped),
+        Fight::NotTheTurnItArrives => Some(Refused::TheTurnItArrives),
+        _ => None,
+    };
+    if let Some(why) = why {
+        is_not_activated(&mut state, &registry, ranger, (PREDATOR, 0), Some(Target::Object(target)), why);
+        std::mem::forget((registry, state));
+        return;
+    }
+
+    expected.of(ranger).tapped = true;
+    is_used_at(&mut state, &registry, &mut expected, ranger, (PREDATOR, 0), target);
+    match how {
+        Fight::TheTargetIsDestroyedInResponse => {
+            is_doom_bladed(&mut state, &registry, &mut expected, (blade, other), target);
+        }
+        Fight::ThePredatorIsDestroyedInResponse => {
+            is_doom_bladed(&mut state, &registry, &mut expected, (blade, other), ranger);
+            // A card in a graveyard has its front face's characteristics.
+            expected.of(ranger).transformed = false;
+        }
+        Fight::TheTargetGainsHexproofInResponse => {
+            is_cast_by(&mut state, &registry, &mut expected, other, (guile, "Ranger's Guile"), vec![Target::Object(target)]);
+            changes_size(&mut expected, target, 1);
+            expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+        }
+        Fight::ThePredatorGrowsInResponse => {
+            is_cast_by(&mut state, &registry, &mut expected, whose, (grasp, "Spidery Grasp"), vec![Target::Object(ranger)]);
+            let seen = expected.of(ranger);
+            (seen.tapped, seen.power_now, seen.toughness_now) = (false, Some(6), Some(8));
+            expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+        }
+        _ => {}
+    }
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if !matches!(how, Fight::TheTargetIsDestroyedInResponse | Fight::TheTargetGainsHexproofInResponse | Fight::ThePredatorIsDestroyedInResponse) {
+        let deals = u32::try_from(with.power.expect("a creature")).unwrap_or(0);
+        if with.keywords.contains(&Keyword::Lifelink) {
+            expected.players[usize::from(if its_theirs { other } else { whose })].life += i32::try_from(deals).expect("a small power");
+        }
+        is_dealt(&mut expected, ranger, deals);
+        if expected.of(ranger).zone == Zone::Graveyard {
+            expected.of(ranger).transformed = false;
+        }
+        is_dealt(&mut expected, target, if how == Fight::ThePredatorGrowsInResponse { 6 } else { 4 });
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// Nightfall Predator's ability at itself, a creature like any other: "If a
+/// creature fights itself, it deals damage to itself equal to twice its
+/// power." (CR 701.14c). A 4/4 deals itself 8 and dies. With Sensory
+/// Deprivation on it (`deprived`), "Enchanted creature gets -3/-0.", a 1/4
+/// deals itself 2, and lives with that marked on it.
+fn nightfall_predator_fights_itself((deprived, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(DaybreakRanger));
+    let ranger = on_the_battlefield(&mut state, &registry, card, whose);
+    if deprived {
+        let aura = registry.register(Box::new(SensoryDeprivation));
+        let aura = on_the_battlefield(&mut state, &registry, aura, 1 - whose);
+        state.get_object_mut(aura).expect("just created").attached_to = Some(ranger);
+    }
+    before_the_turn_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    night_falls(&mut state, &registry, &mut expected, ranger, whose);
+    assert!(expected.of(ranger).power_now == Some(if deprived { 1 } else { 4 }));
+
+    expected.of(ranger).tapped = true;
+    is_used_at(&mut state, &registry, &mut expected, ranger, (PREDATOR, 0), ranger);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    is_dealt(&mut expected, ranger, if deprived { 2 } else { 8 });
+    if !deprived {
+        expected.of(ranger).transformed = false;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    daybreak_ranger_shoots_a_flier: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, THEIRS, Shot::InItsControllersTurn, 0));
+    daybreak_ranger_of_the_second_player_shoots_a_flier: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, THEIRS, Shot::InItsControllersTurn, 1));
+    daybreak_ranger_shoots_a_flier_of_toughness_two_dead: daybreak_ranger_shoots((A_FLEDGLING, THEIRS, Shot::InItsControllersTurn, 0));
+    daybreak_ranger_shoots_its_controllers_own_flier: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, YOURS, Shot::InItsControllersTurn, 0));
+    daybreak_ranger_shoots_in_the_other_players_turn: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, THEIRS, Shot::InTheOtherPlayersTurn, 0));
+    daybreak_ranger_of_the_second_player_shoots_in_the_other_players_turn: daybreak_ranger_shoots((A_FLEDGLING, THEIRS, Shot::InTheOtherPlayersTurn, 1));
+    daybreak_ranger_shoots_at_a_flier_destroyed_in_response: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, THEIRS, Shot::TheTargetIsDestroyedInResponse, 0));
+    daybreak_ranger_destroyed_in_response_still_shoots: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, THEIRS, Shot::TheRangerIsDestroyedInResponse, 0));
+    daybreak_ranger_of_the_second_player_destroyed_in_response_still_shoots: daybreak_ranger_shoots((A_FLEDGLING, THEIRS, Shot::TheRangerIsDestroyedInResponse, 1));
+    daybreak_ranger_transformed_in_response_shoots_and_does_not_fight: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, THEIRS, Shot::TheRangerTransformsInResponse, 0));
+    daybreak_ranger_does_not_shoot_tapped: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, THEIRS, Shot::NotTapped, 0));
+    daybreak_ranger_does_not_shoot_the_turn_it_arrives: daybreak_ranger_shoots((A_WINGED_CREATURE_CARD, THEIRS, Shot::NotTheTurnItArrives, 0));
+    daybreak_ranger_shoots_a_creature_an_aura_gives_flying: daybreak_ranger_shoots_a_creature_given_flight((false, 0));
+    daybreak_ranger_does_not_shoot_a_creature_that_has_lost_flying: daybreak_ranger_shoots_a_creature_given_flight((true, 0));
+    daybreak_ranger_of_the_second_player_does_not_shoot_a_creature_that_has_lost_flying: daybreak_ranger_shoots_a_creature_given_flight((true, 1));
+    daybreak_ranger_shoots_only_at_a_creature_with_flying: daybreak_ranger_is_aimed_only_as_it_says((false, 0));
+    daybreak_ranger_of_the_second_player_shoots_only_at_a_creature_with_flying: daybreak_ranger_is_aimed_only_as_it_says((false, 1));
+    daybreak_ranger_as_the_predator_fights_any_creature_and_nothing_else: daybreak_ranger_is_aimed_only_as_it_says((true, 0));
+    daybreak_ranger_of_the_second_player_as_the_predator_fights_any_creature_and_nothing_else: daybreak_ranger_is_aimed_only_as_it_says((true, 1));
+    daybreak_ranger_as_the_predator_fights_a_smaller_creature: nightfall_predator_fights((A_CREATURE, THEIRS, Fight::InItsControllersUpkeep, 0));
+    daybreak_ranger_of_the_second_player_as_the_predator_fights_a_smaller_creature: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::InItsControllersUpkeep, 1));
+    daybreak_ranger_as_the_predator_and_a_creature_of_its_size_kill_each_other: nightfall_predator_fights((A_MATCH, THEIRS, Fight::InItsControllersUpkeep, 0));
+    daybreak_ranger_as_the_predator_loses_to_a_larger_creature: nightfall_predator_fights((A_GIANT, THEIRS, Fight::InItsControllersUpkeep, 0));
+    daybreak_ranger_as_the_predator_fights_a_creature_of_no_power: nightfall_predator_fights((A_BARRIER, THEIRS, Fight::InItsControllersUpkeep, 0));
+    daybreak_ranger_as_the_predator_fights_a_creature_of_less_than_no_power: nightfall_predator_fights((A_WRAITH, THEIRS, Fight::InItsControllersUpkeep, 0));
+    daybreak_ranger_as_the_predator_fights_a_creature_with_lifelink: nightfall_predator_fights((A_HEALER, THEIRS, Fight::InItsControllersUpkeep, 0));
+    daybreak_ranger_as_the_predator_fights_its_controllers_own_creature: nightfall_predator_fights((A_BRUTE, YOURS, Fight::InItsControllersUpkeep, 0));
+    daybreak_ranger_as_the_predator_fights_in_the_other_players_turn: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::InTheOtherPlayersUpkeep, 0));
+    daybreak_ranger_of_the_second_player_as_the_predator_fights_in_the_other_players_turn: nightfall_predator_fights((A_CREATURE, THEIRS, Fight::InTheOtherPlayersUpkeep, 1));
+    daybreak_ranger_as_the_predator_fights_nothing_once_the_target_is_destroyed: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::TheTargetIsDestroyedInResponse, 0));
+    daybreak_ranger_as_the_predator_fights_nothing_once_the_target_has_hexproof: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::TheTargetGainsHexproofInResponse, 0));
+    daybreak_ranger_as_the_predator_destroyed_in_response_fights_nothing: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::ThePredatorIsDestroyedInResponse, 0));
+    daybreak_ranger_of_the_second_player_as_the_predator_destroyed_in_response_fights_nothing: nightfall_predator_fights((A_CREATURE, THEIRS, Fight::ThePredatorIsDestroyedInResponse, 1));
+    daybreak_ranger_as_the_predator_grown_in_response_deals_what_power_it_has: nightfall_predator_fights((A_GIANT, THEIRS, Fight::ThePredatorGrowsInResponse, 0));
+    daybreak_ranger_as_the_predator_does_not_fight_for_no_mana: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::NotForNoMana, 0));
+    daybreak_ranger_as_the_predator_does_not_fight_for_mana_of_no_colour: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::NotForManaOfNoColour, 0));
+    daybreak_ranger_as_the_predator_does_not_fight_tapped: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::NotTapped, 0));
+    daybreak_ranger_as_the_predator_does_not_fight_the_turn_it_arrives: nightfall_predator_fights((A_BRUTE, THEIRS, Fight::NotTheTurnItArrives, 0));
+    daybreak_ranger_as_the_predator_fights_itself_and_dies: nightfall_predator_fights_itself((false, 0));
+    daybreak_ranger_as_the_predator_fights_itself_for_twice_its_power: nightfall_predator_fights_itself((true, 0));
 }
