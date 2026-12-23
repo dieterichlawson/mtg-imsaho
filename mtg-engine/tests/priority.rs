@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use mtg_engine::actions::Action;
+use mtg_engine::actions::{Action, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine;
 use mtg_engine::types::*;
@@ -35,6 +35,17 @@ fn caster_retains_priority_after_casting() {
 
     assert_eq!(new_state.stack.len(), 1);
     assert_eq!(new_state.get_player(P0).mana_pool.total(), 0, "Mana should be spent");
+    assert_eq!(new_state.priority_player, Some(P0), "the caster has priority again");
+
+    // In the other player's turn too: it is the caster's, not the active
+    // player's.
+    let mut state = game_at_step(Step::PrecombatMain, P1);
+    state.priority_player = Some(P0);
+    let bears = named_permanent(&mut state, &registry, "Grizzly Bears", P1);
+    let bolt = castable_spell(&mut state, &registry, "Lightning Bolt", P0);
+    let new_state = cast_onto_stack(&state, &registry, bolt, vec![Target::Object(bears)]);
+    assert_eq!(new_state.stack.len(), 1);
+    assert_eq!(new_state.priority_player, Some(P0), "the caster has priority again");
 }
 
 /// Mana abilities do NOT reset consecutive passes (rule 117.1d).
