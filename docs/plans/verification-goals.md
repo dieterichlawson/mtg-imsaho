@@ -25,6 +25,66 @@ with a number a script can count. `reports/verification-scoreboard.md`
 (goal 0) is where they are counted; a goal is done when its number says
 so, not when a commit message does.
 
+## The goal in force (set 2026-12-23)
+
+Asked whether the engine can be called completely proved correct, the
+answer was no, and that finishing the goals below would not have made it
+yes: they end in single games, and a proof of one game is a proof of
+that game. So the target is raised, and the goals and layers below are
+read under this one. It is done when `reports/verification-scoreboard.md`,
+written by `scripts/verification-scoreboard.py` on the committed code,
+shows all of:
+
+1. **The rules in force.** The edition of the Comprehensive Rules the
+   engine is held to is named and is the latest published, and the Oracle
+   texts and rulings are Scryfall's of the same day. Every rule of that
+   edition that can matter to a two-player game with these cards is on a
+   ledger with the proof that plays it, and none is known to be broken.
+   Every one of the pool's 448 rulings is accounted for.
+2. **Single games.** Every one of the 998 printed lines is claimed by a
+   row played through the engine's own loop, and every row passes on the
+   shipped build, recorded with the fingerprint of the sources it ran on.
+3. **Ranges.** Every card and every rule on the ledger has a proof over
+   a range and not one game: every combination of who casts it, from
+   where and when, each kind of legal and illegal target, each amount its
+   text reads from none to a written bound, life totals, damage and
+   counters, the size of a hand and a library, and the other player's
+   answer to it, as far as each applies to it. It is a proof if it leaves
+   the values open to the prover (Kani, or Verus without a bound), or if
+   it plays every combination on the shipped build and prints how many.
+   A sample is not one. Each states its range.
+4. **Cards together.** Every pair of the pool's cards played on small
+   boards, every order and every choice, against the reader of card text
+   (`card_semantics`); all 199 permanents can be pieces.
+5. **Realism.** No harness calls a card's hook; no engine function is
+   stood in for unchecked; every `cfg(kani)` difference from the shipped
+   engine is gone or proved to change nothing.
+6. **Teeth.** Every card's code and the engine's rules are changed one
+   way at a time by a script, not by hand-picked mutants, and every
+   change fails a proof or is listed with the reason no game can see it.
+7. **The claim.** `reports/verification-claim.md` says in plain words
+   what is proved, within which limits, what it rests on (the compiler,
+   the provers, the reader of card text), and what is not proved, item by
+   item. It is the most that may be said of the engine: "proved correct
+   within these limits", never "completely".
+
+Decided with it, by the goals' owner:
+
+- **A row's test on the shipped build is its recorded run.** A row leaves
+  nothing to a solver, so Kani would follow the one game the test plays.
+  Kani is kept for the proofs that leave something open.
+- **What AWS may spend goes to those.** The month's limit is still $100,
+  and passing it still has to be asked first. The 1,099 engine proofs
+  recorded SUCCESSFUL took 62.6 hours of solver when they last ran: about
+  $8 on the machine priced below, ten at once.
+
+What the scoreboard does not count yet, and has to before this can be
+done: 1 (beyond the rulings), the rows' recorded tests of 2, and 3, 4, 6
+and 7. In order: the deviations from the rules in force that the audit of
+2026-12-23 finds; the lines without a row; the scoreboard's new counts;
+then ranges, a rule before the cards that lean on it; pairs beside them,
+which only need machines; then teeth, realism and the claim.
+
 ## Why the stack was out of reach, and that it no longer is
 
 One measurement on 2026-11-18 had `resolve_top_of_stack` under a real
@@ -247,12 +307,12 @@ row leaves nothing to the solver, so Kani follows the one game the test
 plays, and a test already stops at a failed assertion, a panic, an
 overflow and an index out of bounds on it. What Kani's result has that
 the test's has not is that the same game was played on the proofs'
-build too, with the stand-ins that build has. Whether a row's test on
-the shipped build, recorded with the fingerprint a Kani result is
-recorded with, is to count as the row's run, and Kani kept for the
-proofs that do leave something to the solver, changes what "proved"
-means on the scoreboard. It is asked of the goals' owner and not
-decided here; until it is, the scoreboard counts Kani's results alone.
+build too, with the stand-ins that build has. So a row's test on the
+shipped build, recorded with the fingerprint a Kani result is recorded
+with, counts as the row's run, and Kani is kept for the proofs that do
+leave something to the solver (decided 2026-12-23 by the goals' owner,
+who was asked). The scoreboard still counts Kani's results alone, and
+says nothing of the rows' tests until it is changed to.
 
 ### What a recorded result is a result of
 
