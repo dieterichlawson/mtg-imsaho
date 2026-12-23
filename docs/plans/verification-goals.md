@@ -417,20 +417,21 @@ rule the rows lean on is not the rule as it now stands:
   queued for the creature with the event it is applied to. A test of
   an older bug had been written on the two-counter behaviour and was
   moved to a board that still asks what it asked.
-- Open: the engine asks the attacking player, as blockers are
-  declared, for the order damage is assigned among two or more
-  creatures blocking one attacker, and has each assigned lethal damage
-  before the next is assigned any. The Comprehensive Rules effective
-  2026-11-06 list "Damage Assignment Order" as obsolete: the
-  attacker's controller divides the damage among the blockers as they
-  choose as it is dealt (510.1c), and 509.2 is the active player's
-  priority. So a 4/4 blocked by two 3/3s may assign 2 and 2 by the
-  rules and not by the engine, and the choice is made before the
-  players may respond where the rules make it after. The rows of two
-  blockers (`a_double_block`, Terror of Kruin Pass) hold the engine to
-  what it does, not to 510.1c. Changing it changes a question every
-  seat is asked (the terminal, the LLM prompt and schema, the random
-  seat, the page), and is not done yet.
+- The engine asked the attacking player, as blockers were declared, for
+  the order damage is assigned among two or more creatures blocking one
+  attacker, and had each assigned lethal damage before the next was
+  assigned any. The Comprehensive Rules effective 2026-11-06 list
+  "Damage Assignment Order" as obsolete: the attacker's controller
+  divides the damage among the blockers as they choose as it is dealt
+  (510.1c), and 509.2 is the active player's priority. So a 4/4 blocked
+  by two 3/3s may assign 2 and 2 by the rules and could not by the
+  engine, and the choice was made before the players could respond where
+  the rules make it after (#982). The order is gone from the engine,
+  the kernel's contract and every seat, and what is asked is one
+  blocker's amount at a time, any amount, with lethal damage to every
+  blocker needed only for what tramples over (702.19b). Held by the
+  rows of two blockers (`a_double_block`, `two_double_blocks`), the
+  kernel's proof of `divide`, and the reference model's double blocks.
 - Open: Ghost Quarter's "Its controller may search their library for
   a basic land card, put it onto the battlefield, then shuffle." is
   asked as one question, a basic land card or none, and none is taken

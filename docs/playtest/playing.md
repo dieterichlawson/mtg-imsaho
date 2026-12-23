@@ -82,7 +82,7 @@ anything confusing or wrong along the way: misleading prompts, missing
 options, log lines that misdescribe what happened, results that
 contradict the CR.
 
-- C1 aggro mirror: race, combat tricks, damage ordering
+- C1 aggro mirror: race, combat tricks, damage divided among two blockers
 - C2 control mirror: counterspells, instant-speed battles, priority holds
 - C3 attrition: removal-heavy, graveyard value, flashback
 - C4 tribal synergy: humans/vampires/zombies/spirits deck vs another tribe
@@ -135,8 +135,8 @@ contradict the CR.
 - C19 [tried 2026-10-31 → #982, #983; every damage-split claim held under the
   old order rule] multi-block combat math: force double and triple blocks every
   combat; verify P/T after anthems, damage marked, who dies, life lost,
-  and that the attacking player gets the ordering and assignment choices
-  the CR gives them (CR 509.2, 510.1a-d)
+  and that the attacking player gets the assignment choices the CR gives
+  them (CR 510.1a-d): any amounts among two or more blockers, no order
 - C20 hand attack / discard-based control: win by stripping the hand.
   Targeted vs random vs "you choose" discard, discard from an empty hand,
   cleanup discard-to-hand-size; verify hand-size accounting is exact and
@@ -1431,10 +1431,11 @@ illegal or dubious resolutions do.
   power exceeds the blockers' total lethal. Hotseat a big non-trampler into a
   double or triple block of small creatures and pick a non-lethal split (3-1,
   4-0); then with trample, an already-damaged blocker, and a blocker that left
-  combat. Check the prompt's range, that no blocker past the first short of
-  lethal is asked, the log line, and the page's and LLM prompt's range for the
-  same board. The engine keeps the damage-assignment order (CR 509.2) of the
-  rules it was written to; that is deliberate, not a finding
+  combat. Check the prompt's range (none to all that is left, but from lethal
+  for a trampler's last blocker), that the last blocker is asked about only
+  from a trampler with every other assigned lethal, the log line, and the
+  page's and LLM prompt's range for the same board. There is no damage
+  assignment order (CR 510.1c), and nothing is asked before damage
 - L63 [proposed 2026-10-26, from 1e8cd5a, 029c3c0 and 34f2e0d; tried
   2026-10-26 → held: with Plains, Plains, Island tapped (White:2 Blue:1
   floating) and Unruly Mob {1}{W} plus Doomed Traveler {W} in hand, the Mob

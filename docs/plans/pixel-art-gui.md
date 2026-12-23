@@ -126,10 +126,11 @@ shape and is why it is 9,900 lines. Five widget shapes cover all of them:
 | Board mark: toggle N..M highlighted things, Confirm | `ChooseTargetSet`, `ChooseObjectSet`, `ChooseExileFromGraveyard`, `SetPrompt` (bottom, discard), `DividePermanentsIntoPiles`, declare attackers |
 | Pair: pick a thing, then what it goes on | declare blockers, planeswalker attacks, `TwoTargets` casts |
 | List: a small menu of labelled rows | priority menu verbs on a clicked card, `ChooseCardType`, `ChooseDamageEffect`, `ChoosePile`, `ChooseCardName` (with a filter box past eight names), `YesNo`, `PayOrNot`, mulligan keep/mull |
-| Order: drag rows, Confirm | `ChooseTriggerOrder`, `ChooseDamageAssignmentOrder` |
+| Order: drag rows, Confirm | `ChooseTriggerOrder` |
 
 Plus one number field for `ChooseXFunding`, defaulting to the auto-tap
-plan the CLI already computes.
+plan the CLI already computes, and for `AssignCombatDamage`, one blocker's
+share of an attacker's damage, defaulting to lethal.
 
 **Recommendation: build exactly these and nothing per card.** Anything a
 card needs that these cannot express is an engine prompt-shape problem
@@ -171,8 +172,7 @@ in a narrower frame that clips the sides) and then scroll. A row never
 draws outside its band, which is the "everything printed fits" rule.
 
 **Combat.** Attackers slide toward the center band; a blocker is drawn
-under the attacker it blocks; damage assignment order is the order they
-sit in. Menace and other `min_blockers` are shown as a badge on the
+under the attacker it blocks. Menace and other `min_blockers` are shown as a badge on the
 attacker so an under-minimum block is refused on the page before the
 engine refuses it.
 

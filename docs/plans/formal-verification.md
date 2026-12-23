@@ -254,7 +254,7 @@ values. Each gets a spec written from the CR, proved for every input.
 | target | spec (CR) | status |
 |---|---|---|
 | paying a cost from the pool: `can_pay`, `auto_pay`, `auto_pay_reserving` | 107.4, 601.2h | **proved**, three defects fixed |
-| combat damage division, `divide_combat_damage` | 510.1c-d, 702.19b, with 509.2's order | **proved** sound and complete, one defect fixed |
+| combat damage division, `divide_combat_damage` | 510.1c, 702.19b | **proved** sound and complete, one defect fixed |
 | X funding from floating mana, `allocate_for_x`'s pool step | 107.3, and the reserve property of payment | **proved** by reuse of `pay_around`, one defect fixed |
 | X funding: which X can be paid, and the taps that pay it (`fundable_x_values`, `allocate_for_x`) | 107.3, 601.2f-h | **proved** for every board and every X |
 | autotap planner soundness: a plan it returns pays the cost | 601.2g-h, 605.3 | **proved for every board**: every plan returned has been run and found to pay, each step of that run is proved to be what the engine's activation does for each kind of source in the pool, and a plan whose side effects change what later steps can do is rehearsed (see [the autotap planner](#the-autotap-planner-every-small-board)); two defects fixed. Also checked exhaustively on every board of up to three sources (29.6 million) |
@@ -423,15 +423,16 @@ costs of up to four symbols: every printed cost).
 ### Combat damage division
 
 `mtg-kernel/src/combat.rs`, called by `divide_combat_damage`. The spec,
-`legal_division`, from CR 510.1c-d and 702.19b with the damage assignment
-order of CR 509.2: every point of damage is assigned (none at all with no
-blocker left and no trample); a blocker gets damage only once every blocker
-before it in the order has lethal; only a trampler sends any past its
-blockers, and only once all of them have lethal. Proved for every power,
-every number of blockers and every lethal amount:
+`legal_division`, from CR 510.1c and 702.19b: every point of damage is
+assigned (none at all with no blocker left and no trample), divided among
+the blockers in any amounts; only a trampler sends any past its blockers,
+and only once all of them have lethal. Proved for every power, every number
+of blockers and every lethal amount:
 
 - **sound**: whatever the attacking player answers, the division is legal;
 - **no empty questions**: every open blocker offers at least two amounts;
+- **no illegal offers**: every amount offered is one some legal division
+  gives that blocker, beside what the blockers before it were assigned;
 - **complete, question by question**: for any legal division, while the
   answers given agree with it, either nothing is left to ask and the result
   is that division, or the next question is about the first blocker still
@@ -439,13 +440,13 @@ every number of blockers and every lethal amount:
   already matches. So every legal division can be reached by answering, and
   no answer already given is ever overridden.
 
-A rules-version note for whoever owns the spec. The engine follows damage
-assignment order, which is the rule of Innistrad's time. The current rules
-dropped it in the Foundations update (November 2024): the attacking player
-now divides damage among blockers freely, and lethal matters only for what
-tramples over. The proof is stated against the rule the engine implements;
-moving to the current rule would change `legal_division` and the prompt
-together.
+The spec was first written to the damage assignment order of Innistrad's
+time, where each blocker needed lethal damage before the next was assigned
+any. The rules in force have no order: the attacking player divides the
+damage among the blockers freely, and lethal matters only for what tramples
+over. `legal_division`, the engine and the question were moved to them
+together (#982); the last blocker is never asked about unless it is a
+trampler's, all the others with lethal, for it takes what is left.
 
 ### X funding
 
@@ -801,7 +802,7 @@ else.
   spell's controller who may pay (118.12); the destroyed land's
   controller who may search; Liliana's controller who divides and the
   target player who picks the pile. A combat's damage is the attacking
-  player's to order and assign (509.2, 510.1), triggers that trigger
+  player's to assign (510.1), triggers that trigger
   together are ordered by their controller, the active player's first
   (101.4, 603.3b), and which of two replacements applies to damage is
   the affected player's (616.1), wherever they are asked; and what each
@@ -877,14 +878,12 @@ else.
   creatures at once: every two of a vanilla creature, one with first
   strike, deathtouch, flying and reach, Ashmouth Hound and Abattoir
   Ghoul, each also with a second of its name; and Creepy Doll beside
-  the Ghoul. The reference announces each damage assignment order the
-  attacking player may (CR 509.2) and divides the damage every way it
-  may under it: all of it assigned, each blocker lethal before the next
-  is assigned any, a trampler's excess to the player only once both have
-  lethal, 1 lethal from deathtouch (510.1c-d, 702.19b-c, 702.2c); both
-  blockers deal theirs, a first striker among them before the rest, and
-  the order stands for the second step, so a blocker gone after the
-  first leaves the other to take it all (510.4); a creature blocked by
+  the Ghoul. The reference divides the damage every way the attacking
+  player may: all of it assigned, in any amounts, a trampler's excess to
+  the player only once both have lethal, 1 lethal from deathtouch
+  (510.1c, 702.19b, 702.2c); both blockers deal theirs, a first striker
+  among them before the rest, and a blocker gone after the first step
+  leaves the other to take it all in the second (510.4); a creature blocked by
   two has each of its block triggers once for each. 1,092 double blocks
   agree, and 1,622 more with each Equipment and Aura on the attacker or
   on one of its blockers wherever it changes the fight (8,320 with every
@@ -902,7 +901,7 @@ else.
   loyalty, unblocked and against each probe as a lone blocker (1,110
   combats). The engine must offer it as what may be attacked (CR 508.1a);
   combat damage to it removes loyalty (120.3c), a trampler's excess over
-  its blocker reaches it (702.19c), nothing it is dealt counts as damage
+  its blocker reaches it (702.19b), nothing it is dealt counts as damage
   to its controller, a planeswalker left with none goes to the graveyard
   (704.5i), Garruk transforms at two or fewer (603.8), and a token that
   enters attacking attacks the player or the planeswalker, as its
@@ -2102,8 +2101,8 @@ for both players and boards as its doc comment states):
 | flashback granted until end of turn (`graveyard_cast_costs`, 702.34a), as Snapcaster Mage and Past in Flames add it: a card in its owner's graveyard may be cast from there at each cost an effect on it gives, each once however many give it, and an effect on another card gives it nothing; which of the turn's effects are on a card (`granted_flashback_costs`), each the effect's own cost in the order granted, its own proof | proved, 19 to 64 s each |
 | state-based actions (`check_state_based_actions`, 704.3): checked pass after pass until one does nothing or stops for a state trigger or a legend-rule question, and not at all in the middle of a resolution but for the choice of what a permanent enters as a copy of (614.12b); a pass (`one_pass`) takes each action once, in order, the creatures removed exactly those decided | proved, 11 and 19 s |
 | the actions of a pass, each its own proof: players losing for their life or their draws (704.5a-b); which creatures die (704.5f-h: the kernel's rule asked of each, of a toughness from the layers or the object's own) and what is done to them (to the graveyard for toughness, which nothing stops; left if indestructible as the pass began; regenerated with a shield; destroyed otherwise); an attachment's legality (704.5m-n, 301.5, 303.4, 702.5d, 702.16c-d, each enchant) and an illegal Equipment coming off what it is on, an illegal Aura to the graveyard; +1/+1 and -1/-1 counters annihilating (704.5q); the first state trigger whose condition holds (603.8); a planeswalker with no loyalty to the graveyard (704.5i); the legend rule's question (704.5j) and its answer (the rest to the graveyard, each death captured); a token elsewhere ceasing to exist (704.5d), and an object ceasing to exist gone from the board and every library; the game ending with one player left or none (104.2a); and control effects ending with their condition (611.2b, 613.7a) | proved, 17 to 188 s each: the control effects' once the engine read the effects that end where they lie, and the legend rule's question (alone at 7 GB) once its groups were read so too |
-| declaring blockers (509.1-2): which of the blocks submitted stand (the board read into the kernel's terms, each pair allowed exactly when the attacker attacks, the blocker is the defending player's and `can_block_attacker` lets it, each attacker's fewest blockers `minimum_blockers`; exactly what the kernel accepts recorded, in order); the blocks recorded (each attacker's blockers in order, blocked for the combat, a creature a blocking creature exactly when declared on an attacker attacking (509.1g, #983), the one event listing them); the damage assignment order announced (509.2: one blocker left placed without asking, the first attacker with two or more asked of, nothing after it placed); and the declaration as a whole (judged, the prompt answered, then the order announced) | proved: which blocks stand, 38 to 138 s each, and their recording; the order's announcement, six harnesses, 33 to 78 s each. The standing of no blocks and the six announcements ran out of memory even at 12 GB until two traps in their own boards were found: a declaration handed over as an array of no length (a slice of an object of no size, which CBMC follows as a pointer to anything; now an array of room, `cards::in_room`), and attackers made in a loop over an array of slices by value, whose slices, read back out of the iterator, the solver could not follow, so each object made after might have replaced another (now made one by one) |
-| a creature removed from combat (`remove_from_combat`, 506.4): out of every part of the combat, and every other creature where it was, so an attacker it blocked stays blocked (509.2) and a creature that blocked it stays a blocking creature, blocking nothing (510.1d, #983); a harness per combat and creature removed (with either open the combat's sets were built or shifted every way, out of 5 GB) | proved, eight harnesses, 29 to 78 s each |
+| declaring blockers (509.1-2): which of the blocks submitted stand (the board read into the kernel's terms, each pair allowed exactly when the attacker attacks, the blocker is the defending player's and `can_block_attacker` lets it, each attacker's fewest blockers `minimum_blockers`; exactly what the kernel accepts recorded, in order); the blocks recorded (each attacker's blockers in order, blocked for the combat, a creature a blocking creature exactly when declared on an attacker attacking (509.1g, #983), the one event listing them); and the declaration as a whole (judged, the prompt answered, nothing more asked: 509.2 gives the active player priority) | proved: which blocks stand, 38 to 138 s each, and their recording; the declaration as a whole is rewritten to the rules in force, which have no damage assignment order to announce (#982), and not run since. The standing of no blocks, and six harnesses of that announcement now gone with it, ran out of memory even at 12 GB until two traps in their own boards were found: a declaration handed over as an array of no length (a slice of an object of no size, which CBMC follows as a pointer to anything; now an array of room, `cards::in_room`), and attackers made in a loop over an array of slices by value, whose slices, read back out of the iterator, the solver could not follow, so each object made after might have replaced another (now made one by one) |
+| a creature removed from combat (`remove_from_combat`, 506.4): out of every part of the combat, and every other creature where it was, so an attacker it blocked stays blocked (509.1h) and a creature that blocked it stays a blocking creature, blocking nothing (510.1d, #983); a harness per combat and creature removed (with either open the combat's sets were built or shifted every way, out of 5 GB) | proved, eight harnesses, 29 to 78 s each |
 | the turn-based actions of each step (502-514): the untap step's untapping, summoning sickness and land play; the draw; the declarations asked; a combat damage step's first-strike and regular halves (510.4-5); the end of combat step leaving the creatures in combat (511.3); priority in the steps with none of their own; the cleanup's discard first (514.1), and the rest of it after (514.2-3a); the discard that answers it; and stepping on as the turn kernel says, with combat ending as the end of combat step ends | proved, 20 to 203 s each |
 | one combat damage step's damage (510.1-510.5, 702.4, 702.7, 702.19b-c): which creatures deal damage in the step, to whom and how much, the division stood in by any division the kernel is proved to give; and the division question the step asks first (510.1c-d) | proved, 17 to 317 s each: the blocked attackers' once a damage step read its blockers where they lie and the recorder wrote each slot by its index; three of a first-strike step's, run alone at 7 GB, stopped by Kani, not by any assertion, on a copy into a list allocated on one path and not another (`memcpy destination region writeable`) |
 | what a player with priority is offered: the timing a card may be cast at, from a hand or a graveyard (117.1a, 307.1, 702.8a), every set of types; their loyalty abilities and land plays (606.3-4, 305.1-3); what restricts an activated ability beyond its mana (602.5b, 601.2h, 302.6) | proved, 4 to 644 s each, the loyalty abilities a harness for each player |
@@ -2113,7 +2112,7 @@ for both players and boards as its doc comment states):
 | a spell's resolution's end (608.2n, 608.3, 306.5b, 702.34a, 701.5a): a card with no resolution of its own onto the battlefield if a permanent, legendary as printed, a planeswalker with its loyalty or X in counters; a spell done with into exile if cast with flashback, the graveyard otherwise, resolved or countered; moved off the stack unless its resolution put it somewhere, left resolving while a question it asked waits | proved, 14 to 34 s each |
 | who has priority after each action the game loop plays (`hand_on_priority`, 117.3-117.4): a pass hands it on, ends the step, or resolves the top of the stack and gives it to the active player, as the turn kernel says; a declaration gives it to the active player; an answer to the caster if part of a cast, the active player otherwise; anything else leaves it | proved, 13 to 21 s each |
 | the answers to questions asked mid-resolution or mid-cast (`resolve_choice`), each reply its own harness: the creatures a cost taps (601.2h), a set of objects for an effect (Curse of Oblivion's), a library search's card (701.19a-b, defect 21), a yes or no and a card type handed to the card that asked, which damage effect applies first (616.1), an X funded for an ability or a spell (601.2b, 601.2f-h, 107.3), a cast's exile cost and its "up to N" targets (601.2b-c); each accepted exactly as the rules allow, and anything else refused with the question standing (or, at cast time, the cast cancelled with nothing paid) | the yes or no, the card type, the library search, the damage effect, the X of an ability and of a spell (the cast's log line stood in for), the tap replies, the set of objects (alone at 7 GB) and four of the "up to N" targets (at 12) proved, 34 to 193 s each; the two "up to N" answers that accept a target failed on their list of targets growing, and are run again since it is made with room for them (43f4fe1); the exile cost's six, 78 to 101 s each, once the check for a card named twice compared each with those before it rather than sorting a copy (out of time at 1800 s each before) |
-| combat's two answers: a blocker's place in the damage assignment order, one at a time or the whole order (509.2), and the damage one blocker is assigned (510.1c-d) | proved: a blocker's place one at a time and the damage assigned, 65 to 84 s each; the whole order's four, 79 to 96 s each, once the log line of the order completed (`log_completed_order`, its names joined, which a blocker placed alone never reaches) was stood in for; out of memory even at 12 GB before |
+| combat's answer: the damage one blocker is assigned (510.1c), any amount offered and none past it | proved, 65 to 84 s each, and not run since the question says what is lethal (#982) |
 | abilities that triggered together going on the stack (`process_pending_trigger_pushes`, 603.3b, 101.4): the active player's first, each player's own in the order they choose, asked when two can be told apart and are not yet ordered; and the answer, a whole order or one trigger to put on now | the five of the queue proved, 42 to 51 s each, once each case's queue was built by a plain loop and not through `flatten` over a table (655 thousand steps and out of memory at 3 GB, 226 thousand so); the seven answers out of memory in symbolic execution at 3.5 GB, the whole order's after 940 to 990 s. The whole order is put back in place by swaps now, where lifting the triggers into `Option`s ran a crate of that shape alone out of memory; the answers by index share none of that code, so what is left is in what every answer of the question shares, and the seven are run alone at 7 and 12 GB. At 7 GB all seven still run out of memory (the whole order's after 900 to 1,020 s and 1.37 million steps, those by index in symbolic execution after 215 s). What they share is not the dispatch: an answer of the wrong kind to the same question, through the same `resolve_choice`, proves in 69 s (284 thousand steps). Nor is it the log lines: `std::fmt::format` stubbed out, the whole order still takes 1.37 million steps, and reading the prompt's positions by a plain loop does not save the answer by index either. It is in the two arms' own work on the queue |
 | a spell's additional costs paid as named (601.2b, 601.2h, 118.3): a sacrifice made once, the creature cards named for an exile exiled in order, and an exile of X exiling the cards named, or as many as there are for an X past them, and counting them | proved, 57 to 89 s each |
 | a permanent entering as a copy (614.1c, 707.9): asked among the creatures there, those it may copy pruned to those still there, and the choice recorded finishing the entry under its owner or the controller held for it | proved, 30 to 63 s each |
@@ -2175,8 +2174,8 @@ alone at 12 GB (`reports/kani-card-ledger.md`, card by card). Of the
 map and set types proofs keep the board in (`vec_map`, `kind_map`) and
 of mana payment, all do. The 40 left are named in the rows above: the
 costs an ability's activation pays, the damage assignment order's
-announcement, a blocker order given whole, the order of triggers and the
-exile cost's answers, a modal requirement's check and a dying trigger's
+announcement and a blocker order given whole (both gone since, #982), the
+order of triggers and the exile cost's answers, a modal requirement's check and a dying trigger's
 resolution, out of memory even at 12 GB or out of time in symbolic
 execution; three blocked attackers' first-strike steps, stopped by Kani
 on a copy into a list allocated on one path and not another; and the two
