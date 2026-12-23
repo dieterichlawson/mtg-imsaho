@@ -42,11 +42,6 @@ impl CardBehavior for EvilTwin {
     /// do not have.
     fn chooses_copy_as_it_enters(&self) -> bool { true }
 
-    // "except it has '{U}{B}, {T}: Destroy target creature with the same
-    // name as this creature'" — the copy carries an Evil Twin-granted
-    // ability, so the collectors must consult this behavior for it.
-    fn grants_abilities_to_copies(&self) -> bool { true }
-
     fn replace_event(
         &self,
         state: &mut GameState,
@@ -54,7 +49,7 @@ impl CardBehavior for EvilTwin {
         event: &crate::replacement::ReplaceableEvent,
         _registry: &CardRegistry,
     ) -> Option<crate::replacement::Replacement> {
-        use crate::replacement::{ReplaceableEvent, Replacement};
+        use crate::replacement::{EntersAsCopy, ReplaceableEvent, Replacement};
         let ReplaceableEvent::EntersBattlefield(e) = event else { return None };
         // Only its own arrival, and only if a copy effect has not already
         // decided what it enters as (CR 616.1 — an Essence of the Wild the
@@ -69,8 +64,12 @@ impl CardBehavior for EvilTwin {
             // Declined, or nothing to copy: it enters as its printed 0/0.
             return None;
         };
+        // "Except it has '{U}{B}, {T}: Destroy target creature with the same
+        // name as this creature'": whatever it copies, a printed Evil Twin
+        // among them.
+        let except = state.get_object(self_id).map(|o| o.card_id);
         let mut e = e.clone();
-        e.copy_of = Some(source);
+        e.copy_of = Some(EntersAsCopy { of: source, except });
         Some(Replacement::Modified(ReplaceableEvent::EntersBattlefield(e)))
     }
 
@@ -79,12 +78,10 @@ impl CardBehavior for EvilTwin {
             Some(o) if o.zone == Zone::Battlefield => o,
             _ => return vec![],
         };
-        // The granted ability exists only on a permanent that actually entered
-        // as a copy (CR 706.2 "except it has ..."). An Evil Twin whose copy
-        // choice was declined is a plain 0/0 with no ability. The engine
-        // consults this behavior for a copy whose `copy_grantor` is this card,
-        // so the presence of a grantor is the whole test.
-        if obj.copy_grantor.is_none() {
+        // The ability is one the copy effect gives (CR 707.9a), so only what
+        // that effect made a copy, or a copy of such a copy, has it. An Evil
+        // Twin whose copy choice was declined is a plain 0/0 with none.
+        if obj.copied_ability.is_none() {
             return vec![];
         }
 

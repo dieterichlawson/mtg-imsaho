@@ -550,9 +550,9 @@ fn a_control_effect_outlives_neither_its_source_nor_its_object() {
 ///
 /// A permanent that copied a TOKEN carries the token's characteristics on the
 /// object and `CardId(0)` where a printed card would be, remembering the real
-/// card in `copy_grantor` for the zone-change revert. Both halves of that
+/// card in `printed_as` for the zone-change revert. Both halves of that
 /// shape are the exemption: `CardId(0)` alone is a corrupt object, and a
-/// `copy_grantor` alone does not excuse a card id nobody has heard of.
+/// `printed_as` alone does not excuse a card id nobody has heard of.
 #[test]
 fn an_unregistered_card_id_is_excused_only_by_a_copied_token() {
     let (mut state, reg) = base();
@@ -564,7 +564,7 @@ fn an_unregistered_card_id_is_excused_only_by_a_copied_token() {
     {
         let o = s.get_object_mut(twin).unwrap();
         o.card_id = CardId(0);
-        o.copy_grantor = Some(printed);
+        o.printed_as = Some(printed);
         o.name = "Wolf".into();
     }
     assert_eq!(check_core(&s, &reg), Vec::<String>::new(),
@@ -580,7 +580,7 @@ fn an_unregistered_card_id_is_excused_only_by_a_copied_token() {
     {
         let o = s.get_object_mut(twin).unwrap();
         o.card_id = CardId(424_242);
-        o.copy_grantor = Some(printed);
+        o.printed_as = Some(printed);
     }
     flags(&s, &reg, "is not in the registry");
 }
@@ -633,7 +633,7 @@ fn only_a_card_off_the_battlefield_has_to_be_its_printed_self() {
         "a granted keyword on the battlefield is not a violation: {v:?}");
 }
 
-/// CR 707.2: `copy_grantor` remembers the card a copy is a copy of, and for a
+/// CR 707.2: `printed_as` remembers the card a copy is a copy of, and for a
 /// non-token that card is a real one. A TOKEN copy is the exception — its
 /// grantor is the printed card of whatever it was made from, and a token made
 /// by an effect rather than a card has none to name.
@@ -647,7 +647,7 @@ fn the_copy_and_flashback_marks_name_the_kinds_of_card_that_can_carry_them() {
     let bear = named_permanent(&mut state, &reg, "Grizzly Bears", P0);
 
     let mut s = state.clone();
-    s.get_object_mut(bear).unwrap().copy_grantor = Some(CardId(424_242));
+    s.get_object_mut(bear).unwrap().printed_as = Some(CardId(424_242));
     flags(&s, &reg, "is not in the registry");
 
     // A token's grantor is not looked up: it has no printed card of its own.
@@ -655,10 +655,10 @@ fn the_copy_and_flashback_marks_name_the_kinds_of_card_that_can_carry_them() {
     {
         let o = s.get_object_mut(bear).unwrap();
         o.is_token = true;
-        o.copy_grantor = Some(CardId(424_242));
+        o.printed_as = Some(CardId(424_242));
     }
     let v = check_core(&s, &reg);
-    assert!(!v.iter().any(|m| m.contains("copy_grantor")),
+    assert!(!v.iter().any(|m| m.contains("printed_as")),
         "a token copy names no printed card: {v:?}");
 
     // Flashback: an instant is fine, a creature is not.

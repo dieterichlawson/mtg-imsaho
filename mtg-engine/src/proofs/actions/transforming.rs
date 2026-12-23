@@ -59,7 +59,7 @@ fn transforming_turns_over_exactly_a_double_faced_permanent() {
     o.transforms = transforms;
     o.zone_change_count = changes;
     if copy {
-        o.copy_grantor = Some(blank);
+        o.printed_as = Some(blank);
     }
     if since || new {
         state.resolving_ability = Some(StackEntry::Ability {

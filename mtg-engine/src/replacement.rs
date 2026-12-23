@@ -33,13 +33,28 @@ pub struct EnteringPermanent {
     pub controller: PlayerId,
     pub tapped: bool,
     pub counters: Vec<(CounterType, u32)>,
-    /// The permanent it enters as a copy of (CR 706.9), if any.
-    ///
-    /// A permanent rather than a card: CR 706.2 copies the *copiable values*
-    /// of the chosen object, which for an object that is itself a copy are
-    /// the copied ones, and for a token are the token's own. Naming the card
-    /// lost both.
-    pub copy_of: Option<ObjectId>,
+    pub copy_of: Option<EntersAsCopy>,
+}
+
+/// What a permanent enters as a copy of (CR 707.5), and with what besides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EntersAsCopy {
+    /// The permanent copied. A permanent rather than a card: CR 707.2 copies
+    /// the *copiable values* of the chosen object, which for an object that
+    /// is itself a copy are the copied ones, and for a token are the
+    /// token's own. Naming the card lost both.
+    pub of: ObjectId,
+    /// The card whose effect has it "enter as a copy ..., except it has"
+    /// an ability of that card's saying (CR 707.9a), if this one does.
+    pub except: Option<CardId>,
+}
+
+impl EntersAsCopy {
+    /// "Enter as a copy of" that permanent, and no more.
+    #[must_use]
+    pub fn of(of: ObjectId) -> Self {
+        Self { of, except: None }
+    }
 }
 
 /// An event a replacement effect may act on before it happens.
@@ -159,132 +174,137 @@ pub fn for_entering(
 #[must_use]
 pub fn enters_with_subtype(state: &GameState, e: &EnteringPermanent, subtype: &str, registry: &CardRegistry) -> bool {
     match e.copy_of {
-        Some(source) => state.printed_subtypes_of(source, registry).iter().any(|s| s == subtype),
+        Some(copy) => state.printed_subtypes_of(copy.of, registry).iter().any(|s| s == subtype),
         None => state.has_subtype(e.object, subtype, registry),
     }
 }
 
 /// Ask for the enters-as-a-copy choices that deferred entries are waiting on
-/// (CR 614.12b), one at a time.
+/// (CR 614.12a), one at a time.
 ///
-/// `move_object` queues an object here rather than putting it onto the
-/// battlefield with the choice unanswered. The engine calls this before any
-/// player receives priority; each answer records itself through
-/// `record_entry_choice`, which completes that object's entry and comes back
-/// here for the next one. A queue rather than a single prompt because one
-/// effect can bring several such cards in at once (Grimoire of the Dead
-/// returns every creature card in every graveyard).
+/// `move_object` queues a card here rather than putting it onto the
+/// battlefield with the choice unanswered, and `create_token_copy` and the
+/// rest a token (#1068). The engine calls this before any player receives
+/// priority; each answer records itself through `record_entry_choice`,
+/// which completes that object's entry and comes back here for the next
+/// one. A queue rather than a single prompt because one effect can bring
+/// several such permanents in at once (Grimoire of the Dead returns every
+/// creature card in every graveyard).
 pub fn process_pending_entry_choices(state: &mut GameState, registry: &CardRegistry) {
     while state.awaiting_action.is_none() {
-        let Some(&object) = state.pending_entry_choices.first() else {
-            process_pending_token_copies(state, registry);
-            return;
-        };
-        // The choice is the controller's — the player the permanent enters
-        // under (CR 109.5, 614.12b). For a card returned "under your control"
-        // that is not the owner who still controls it in the graveyard: p0's
-        // Grimoire of the Dead returning p1's Evil Twin asked p1 what p0's
-        // permanent would be, and p1 could decline it into a 0/0 (#1066).
-        let Some(controller) = state.get_object(object).map(|o|
-            state.pending_entry_controllers.get(&object).copied().unwrap_or(o.controller))
-        else {
-            state.pending_entry_choices.remove(0);
+        let Some(&object) = state.pending_entry_choices.first() else { return };
+        let Some((controller, question)) = state.waiting_entry(object, registry) else {
             state.pending_entry_controllers.remove(&object);
+            state.pending_entry_choices.remove(0);
             // A batch it belonged to is waiting on one fewer answer.
             if let Some(Some(batch)) = state.take_ready_entry_batch(object) {
                 state.enter_batch(batch, registry);
             }
             continue;
         };
-        let options = copy_options(state, registry);
+        let name = state.entering_name(object);
+        let (options, optional, words) = match question {
+            // What was to be asked when it was queued no longer is: an entry
+            // before it in the queue has changed what applies to it.
+            None => {
+                finish_entry(state, object, registry);
+                continue;
+            }
+            Some(crate::state::CopyQuestion::WhichAppliesLast(of)) =>
+                (of.into_iter().map(crate::actions::Target::Object).collect(), false,
+                    format!("{name}: choose which of these it enters as a copy of")),
+            Some(crate::state::CopyQuestion::MayCopyACreature) =>
+                (copy_options(state, object, registry), true,
+                    format!("{name}: you may have it enter as a copy of a creature on the battlefield")),
+        };
         if options.is_empty() {
             // Nothing to copy: the choice cannot be made, so the permanent
             // enters as its printed self.
             record_entry_choice(state, object, crate::state::EnterAsCopyChoice::Declined, registry);
             continue;
         }
-        let name = state.obj_name(object);
-        crate::cards::helpers::present_optional_target_choice(
+        crate::cards::helpers::present_target_choice(
             state,
             object,
             controller,
             options,
             crate::state::PendingEffect::EnterAsCopy { object },
-            &format!("{name}: you may have it enter as a copy of a creature on the battlefield"),
-            registry,
-        );
-    }
-}
-
-/// The same questions for token copies not yet created (#1068): the creator
-/// is asked, from the creatures on the battlefield, and the answer creates
-/// the token.
-fn process_pending_token_copies(state: &mut GameState, registry: &CardRegistry) {
-    while state.awaiting_action.is_none() {
-        let Some(&crate::state::PendingTokenCopy { of, owner }) = state.pending_token_copies.first()
-        else { return };
-        let options = copy_options(state, registry);
-        if options.is_empty() {
-            record_token_copy_choice(state, of, crate::state::EnterAsCopyChoice::Declined, registry);
-            continue;
-        }
-        let name = state.name_of(of, registry);
-        crate::cards::helpers::present_optional_target_choice(
-            state,
-            of,
-            owner,
-            options,
-            crate::state::PendingEffect::EnterAsCopyToken { of },
-            &format!("{name} token: you may have it enter as a copy of a creature on the battlefield"),
+            &words,
+            optional,
             registry,
         );
     }
 }
 
 /// "A copy of any creature on the battlefield" is a choice, not a target
-/// (CR 115.1, 614.12b), so hexproof and protection do not narrow it.
-fn copy_options(state: &GameState, registry: &CardRegistry) -> Vec<crate::actions::Target> {
+/// (CR 115.1, 614.12a), so hexproof and protection do not narrow it.
+///
+/// Asked a second time, because the creature chosen was a printed Evil Twin
+/// and the ability copied from it asks again (CR 707.5), one that chooses
+/// as it does is left out: it is that already, and choosing it would only
+/// have the same question asked once more.
+fn copy_options(state: &GameState, entering: ObjectId, registry: &CardRegistry) -> Vec<crate::actions::Target> {
+    let again = state.entering_object(entering)
+        .is_some_and(|o| matches!(o.entering_copy_choice, crate::state::EnterAsCopyChoice::Copy(_)));
     state
         .all_objects_in_zone(Zone::Battlefield)
         .iter()
-        .filter(|o| state.is_creature(o.id, registry))
+        .filter(|o| state.is_creature(o.id, registry) && !(again && chooses_what_to_copy(o.card_id, registry)))
         .map(|o| crate::actions::Target::Object(o.id))
         .collect()
 }
 
-/// Record the answer for the first token copy of `of` waiting on one, and
-/// create it with that answer.
-pub fn record_token_copy_choice(
-    state: &mut GameState,
-    of: ObjectId,
-    choice: crate::state::EnterAsCopyChoice,
-    registry: &CardRegistry,
-) {
-    let Some(i) = state.pending_token_copies.iter().position(|t| t.of == of) else { return };
-    let crate::state::PendingTokenCopy { owner, .. } = state.pending_token_copies.remove(i);
-    // `create_tokens_inner` logs the token that entered, at the size and
-    // name it entered as.
-    state.create_token_copy_entering(of, owner, choice, registry);
+fn chooses_what_to_copy(card: CardId, registry: &CardRegistry) -> bool {
+    registry.get(card).is_some_and(crate::cards::CardBehavior::chooses_copy_as_it_enters)
 }
 
-/// Record the answer to an enters-as-a-copy choice and finish that object's
+/// Record the answer to what a permanent enters as a copy of, and finish its
 /// entry.
 ///
-/// The entry was deferred (see `GameState::move_object`), so this is where it
-/// actually happens — with the answer already on the object, the card's own
-/// replacement effect can turn it into `copy_of` as it enters.
+/// The entry was deferred (see `GameState::move_object` and
+/// `tokens_arrive`), so this is where it actually happens — with the answer
+/// already on the object, the card's own replacement effect can turn it into
+/// `copy_of` as it enters.
+///
+/// Unless the answer is a printed Evil Twin, and there is something else to
+/// copy: "if the text that's being copied includes any abilities that
+/// replace the enters-the-battlefield event ..., those abilities will take
+/// effect" (CR 707.5), so the same is asked again, and declined the second
+/// time it is a copy of the Twin.
 pub fn record_entry_choice(
     state: &mut GameState,
     object: ObjectId,
     choice: crate::state::EnterAsCopyChoice,
     registry: &CardRegistry,
 ) {
-    if let Some(obj) = state.get_object_mut(object) {
-        obj.entering_copy_choice = choice;
+    use crate::state::EnterAsCopyChoice::{Copy, Declined, Unasked};
+    let mut first = false;
+    if let Some(obj) = state.entering_object_mut(object) {
+        first = obj.entering_copy_choice == Unasked;
+        if first || choice != Declined {
+            obj.entering_copy_choice = choice;
+        }
     }
+    let copies_a_chooser = matches!(choice, Copy(of)
+        if state.get_object(of).is_some_and(|o| chooses_what_to_copy(o.card_id, registry)));
+    if first && copies_a_chooser && !copy_options(state, object, registry).is_empty() {
+        return;
+    }
+    finish_entry(state, object, registry);
+}
+
+/// Put a permanent whose entry waited onto the battlefield, with whatever
+/// enters beside it, unless some of that is still to be answered for.
+fn finish_entry(state: &mut GameState, object: ObjectId, registry: &CardRegistry) {
     state.pending_entry_choices.retain(|&id| id != object);
-    // A member of a simultaneous entry waits for the rest of its batch, and
-    // the last answer puts every member in at once (#1064, #1065).
+    // A member of a simultaneous entry waits for the rest of it, and the last
+    // answer puts every member in at once (#1064, #1065).
+    if let Some(ready) = state.take_ready_tokens(object) {
+        if let Some(tokens) = ready {
+            state.enter_tokens(tokens, registry);
+        }
+        return;
+    }
     if let Some(ready) = state.take_ready_entry_batch(object) {
         if let Some(batch) = ready {
             state.enter_batch(batch, registry);
@@ -339,12 +359,22 @@ fn run_entering_pass(
     // not a Grimgrin. `copy_of` names the permanent, so its card is what
     // those abilities are read from.
     let own = match (pass, entering.copy_of) {
-        (Pass::EverythingElse, Some(copied)) => state.get_object(copied).map(|o| o.card_id),
+        (Pass::EverythingElse, Some(copied)) => state.get_object(copied.of).map(|o| o.card_id),
         _ => state.get_object(entering.object).map(|o| o.card_id),
     };
     if let Some(card_id) = own {
         candidates.retain(|(id, _)| *id != entering.object);
         candidates.insert(0, (entering.object, card_id));
+    }
+    // CR 616.1c, f: of several effects that each have it enter as a copy of
+    // something, the one its controller chose to apply last.
+    if let Some(crate::state::EnterAsCopyChoice::Copy(last)) =
+        state.get_object(entering.object).map(|o| o.entering_copy_choice)
+    {
+        if let Some(i) = candidates.iter().position(|(id, _)| *id == last) {
+            let last = candidates.remove(i);
+            candidates.push(last);
+        }
     }
 
     let mut current = EnteringPermanent { ..entering };

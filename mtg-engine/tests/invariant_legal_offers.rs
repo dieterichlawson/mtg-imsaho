@@ -501,7 +501,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
     add_mana(&mut copies, P0, &[(ManaType::Blue, 1), (ManaType::Black, 1)]);
     copies.priority_player = Some(P0);
     let evil_twin_card = reg.get_id_by_name("Evil Twin").unwrap();
-    assert_eq!(copies.get_object(twin).unwrap().copy_grantor, Some(evil_twin_card),
+    assert_eq!(copies.get_object(twin).unwrap().printed_as, Some(evil_twin_card),
         "precondition: the copy remembers what printed it");
     let through = |cid: mtg_engine::ids::CardId| {
         let mut l = wrong_legal(&copies, &reg);
@@ -524,7 +524,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
     let shaped = enters_as_copy_of(&mut wild, &reg, "Grizzly Bears", P0, Some(essence));
     wild.get_object_mut(shaped).unwrap().zone = Zone::Battlefield;
     wild.priority_player = Some(P0);
-    let printed = wild.get_object(shaped).unwrap().copy_grantor.expect("printed as a Bears");
+    let printed = wild.get_object(shaped).unwrap().printed_as.expect("printed as a Bears");
     let mut l = wrong_legal(&wild, &reg);
     l.actions.insert(1, Action::ActivateAbility {
         object_id: shaped, ability_index: 0, targets: vec![], tap_plan: vec![],

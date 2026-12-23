@@ -368,9 +368,9 @@ fn a_token_copy_of_an_evil_twin_card_is_asked_what_to_copy() {
         .filter(|o| o.is_token).map(|o| o.id).collect();
     assert_eq!(tokens.len(), 1, "the answer creates the token");
     assert_eq!(state.name_of(tokens[0], &reg), "Grizzly Bears");
-    assert!(mtg_engine::cards::ability_granting_grantor(&state, tokens[0], &reg).is_some(),
+    assert!(state.get_object(tokens[0]).unwrap().copied_ability.is_some(),
         "with the Twin's \"except it has\" ability (CR 706.9a)");
-    assert!(state.pending_token_copies.is_empty());
+    assert!(state.arriving_tokens.is_empty());
 }
 
 /// Declined, it is the printed 0/0 the rules give, and SBAs have it.
@@ -405,7 +405,7 @@ fn a_token_copy_of_a_twin_clone_is_not_asked() {
     let token = state.create_token_copy(twin, P0, &reg);
 
     assert_eq!(state.name_of(token, &reg), "Grizzly Bears");
-    assert!(state.pending_token_copies.is_empty());
+    assert!(state.arriving_tokens.is_empty());
 }
 
 /// Moldgraf Monstrosity returns two creature cards in one event, the same

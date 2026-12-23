@@ -90,7 +90,7 @@ fn a_copy_choice_whose_creature_is_gone_copies_nothing() {
     let o = state.get_object(twin).unwrap();
     assert_eq!(o.zone, Zone::Battlefield, "it still enters");
     assert_eq!(o.card_id, twin_card, "as an Evil Twin, having copied nothing");
-    assert!(o.copy_grantor.is_none());
+    assert!(o.printed_as.is_none());
     assert_eq!(state.name_of(twin, &reg), "Evil Twin");
 }
 
@@ -145,7 +145,7 @@ fn an_evil_twin_copying_a_transformed_permanent_shows_the_back_face_and_cannot_t
 
     state.move_object(twin, Zone::Graveyard, &reg);
     let o = state.get_object(twin).unwrap();
-    assert!(!o.is_transformed && o.copy_grantor.is_none());
+    assert!(!o.is_transformed && o.printed_as.is_none());
     assert_eq!(state.name_of(twin, &reg), "Evil Twin", "CR 400.7: the printed card again");
 }
 

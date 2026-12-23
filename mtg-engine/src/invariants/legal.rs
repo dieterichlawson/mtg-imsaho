@@ -503,7 +503,7 @@ fn activate(state: &GameState, acting: PlayerId, id: ObjectId, index: usize, tar
     let def_card = match source_card {
         None => obj.card_id,
         Some(cid) => {
-            let via_copy = crate::cards::ability_granting_grantor(state, id, registry) == Some(cid);
+            let via_copy = crate::cards::ability_copied_from(state, id) == Some(cid);
             // An ability an Aura or Equipment grants is the creature's (CR
             // 113.3b, 702.5): its controller activates it, whoever controls
             // what is attached to it, which the check above already holds the

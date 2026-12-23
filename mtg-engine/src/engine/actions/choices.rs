@@ -103,16 +103,10 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         // with `Declined` — unseen while the answer entered
                         // the permanent at once, but a Twin waiting on the
                         // rest of its batch entered as a printed 0/0 (#1064
-                        // repro), and a second waiting token copy of the
-                        // same card would have been created by it.
-                        match effect {
-                            crate::state::PendingEffect::EnterAsCopy { object } =>
-                                crate::replacement::record_entry_choice(
-                                    &mut *state, *object, crate::state::EnterAsCopyChoice::Declined, registry),
-                            crate::state::PendingEffect::EnterAsCopyToken { of } =>
-                                crate::replacement::record_token_copy_choice(
-                                    &mut *state, *of, crate::state::EnterAsCopyChoice::Declined, registry),
-                            _ => {}
+                        // repro).
+                        if let crate::state::PendingEffect::EnterAsCopy { object } = effect {
+                            crate::replacement::record_entry_choice(
+                                &mut *state, *object, crate::state::EnterAsCopyChoice::Declined, registry);
                         }
                     }
                 }

@@ -32,7 +32,7 @@ fn a_copy_reverts_to_its_printed_card_on_leaving_the_battlefield() {
         "in the graveyard it is an Evil Twin again, not the creature it copied");
     assert_eq!(state.get_object(twin).unwrap().name, "Evil Twin",
         "the display name reverts too");
-    assert!(state.get_object(twin).unwrap().copy_grantor.is_none(),
+    assert!(state.get_object(twin).unwrap().printed_as.is_none(),
         "it is no longer a copy of anything");
 }
 

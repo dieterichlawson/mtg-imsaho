@@ -757,11 +757,14 @@ fn a_state_trigger_on_the_stack_does_not_retrigger() {
     state.get_object_mut(garruk).unwrap()
         .counters.insert(mtg_engine::types::CounterType::Loyalty, 2);
 
-    check_state_based_actions(&mut state, &registry);
-    assert_eq!(state.pending_triggers.len(), 1, "the transform trigger fires once");
+    // Triggered, and noted to go on the stack or not yet.
+    let waiting = |s: &mtg_engine::state::GameState| s.pending_triggers.len() + s.pending_trigger_pushes_ap.len();
 
     check_state_based_actions(&mut state, &registry);
-    assert_eq!(state.pending_triggers.len(), 1,
+    assert_eq!(waiting(&state), 1, "the transform trigger fires once");
+
+    check_state_based_actions(&mut state, &registry);
+    assert_eq!(waiting(&state), 1,
         "and does not fire again while it is pending (CR 603.8)");
 }
 

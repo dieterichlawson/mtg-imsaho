@@ -281,7 +281,7 @@ fn evil_twin_is_not_marked_as_a_copy_until_the_choice_is_made() {
         "with a creature on the battlefield, the copy choice must be offered");
     assert_eq!(state.get_object(twin).unwrap().zone, Zone::Hand,
         "and the permanent does not enter until it is answered (CR 614.12b)");
-    assert!(state.get_object(twin).is_some_and(|o| o.copy_grantor.is_none()),
+    assert!(state.get_object(twin).is_some_and(|o| o.printed_as.is_none()),
         "so nothing has been copied, and the 'except it has' ability is not \
          granted yet");
 }
@@ -317,7 +317,7 @@ fn evil_twin_keeps_its_granted_ability_after_copying() {
 ///
 /// Offering the ability and dispatching it are two lookups. The permanent's
 /// `card_id` is the COPIED card now, so the ability has to be dispatched to
-/// the card whose copy effect granted it (CR 706.2) — `copy_grantor`, which
+/// the card whose copy effect granted it (CR 706.2) — `printed_as`, which
 /// for a plain enters-as-a-copy is just the printed card remembered for the
 /// zone-change revert, and only for a card that grants abilities to its
 /// copies is it the dispatch target. Sending the activation to the copied
@@ -586,7 +586,7 @@ fn a_token_copy_of_a_legendary_card_keeps_its_face_and_its_legend_flag() {
 /// ability sets, read identically (issue #501).
 ///
 /// The guard in the other direction is issue #93's: a plain enters-as-copy
-/// remembers its printed card in `copy_grantor` too, and reading abilities
+/// remembers its printed card in `printed_as` too, and reading abilities
 /// off it handed an Essence of the Wild copy its printed card's own
 /// abilities back.
 #[test]
@@ -612,7 +612,7 @@ fn the_view_carries_an_ability_the_copy_effect_granted() {
         "the creature it copied has no such ability");
 }
 
-/// Issue #93's half: `copy_grantor` alone is not the question. For a plain
+/// Issue #93's half: `printed_as` alone is not the question. For a plain
 /// enters-as-copy it only remembers what the permanent is printed as, so
 /// reading abilities off it would hand the copy its printed card's own back.
 #[test]
@@ -623,7 +623,7 @@ fn a_plain_enters_as_copy_is_granted_nothing_by_its_printed_card() {
     let mut state = cast_and_resolve(&state, &reg, essence, vec![]);
 
     // Daybreak Ranger has a printed activated ability, and enters as an
-    // Essence copy — so its own card is what `copy_grantor` remembers.
+    // Essence copy — so its own card is what `printed_as` remembers.
     let ranger = castable_spell(&mut state, &reg, "Daybreak Ranger", P0);
     let state = cast_and_resolve(&state, &reg, ranger, vec![]);
     assert_eq!(state.get_object(ranger).unwrap().name, "Essence of the Wild",
@@ -634,6 +634,6 @@ fn a_plain_enters_as_copy_is_granted_nothing_by_its_printed_card() {
         .find(|p| p.object_id == ranger).expect("on the battlefield");
 
     assert!(copy.granted_abilities.is_empty(),
-        "no copy effect granted it anything — `copy_grantor` here only \
+        "no copy effect granted it anything — `printed_as` here only \
          remembers what it is printed as: {:?}", copy.granted_abilities);
 }

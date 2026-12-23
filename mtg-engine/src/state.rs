@@ -488,10 +488,12 @@ pub struct GameState {
     #[serde(default)]
     pub pending_entry_batches: Vec<EntryBatch>,
 
-    /// Token copies waiting on their copied card's enters-as-a-copy choice
-    /// before they are created (`create_token_copy`, #1068).
+    /// Tokens made and not yet on the battlefield, because what one of them
+    /// enters as is still to be chosen (#1068). Each still to be answered
+    /// for is in `pending_entry_choices`; those one effect made enter
+    /// together, once the last of them is (`tokens_arrive`).
     #[serde(default)]
-    pub pending_token_copies: Vec<PendingTokenCopy>,
+    pub arriving_tokens: Vec<ArrivingTokens>,
 
     /// Monotonic timestamp handed to each control-changing effect as it is
     /// created (CR 613.7a). Layer 2 applies them in timestamp order, so when
@@ -915,7 +917,7 @@ impl GameState {
             pending_entry_choices: Vec::new(),
             pending_entry_controllers: IdMap::new(),
             pending_entry_batches: Vec::new(),
-            pending_token_copies: Vec::new(),
+            arriving_tokens: Vec::new(),
             next_effect_timestamp: 0,
             set_pt_effects: Vec::new(),
             pending_trigger_pushes_ap: Vec::new(),
@@ -980,7 +982,8 @@ impl GameState {
             attached_to_player: None,
             last_attached_to_player: None,
             zone_change_count: 0,
-            copy_grantor: None,
+            printed_as: None,
+            copied_ability: None,
             is_token: false,
             is_legendary: false,
             cast_with_flashback: false,
@@ -1086,7 +1089,30 @@ impl GameState {
         registry: &crate::cards::CardRegistry,
     ) -> Vec<ObjectId> {
         self.create_tokens_inner(count, name, owner, power, toughness,
-            colors, card_types, keywords, subtypes, None, None, registry)
+            colors, card_types, keywords, subtypes, None, None, TokensEnter::AsTheyAre, registry)
+    }
+
+    /// The same, for tokens the effect creates "tapped" or "tapped and
+    /// attacking". Said here and not done to what comes back, because the
+    /// tokens may not be there yet when this returns: one that enters as a
+    /// copy of its controller's choice waits for the choice.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_tokens_entering(
+        &mut self,
+        enter: TokensEnter,
+        count: u32,
+        name: &str,
+        owner: PlayerId,
+        power: i32,
+        toughness: i32,
+        colors: Vec<crate::types::Color>,
+        card_types: Vec<crate::types::CardType>,
+        keywords: Vec<crate::types::Keyword>,
+        subtypes: Vec<String>,
+        registry: &crate::cards::CardRegistry,
+    ) -> Vec<ObjectId> {
+        self.create_tokens_inner(count, name, owner, power, toughness,
+            colors, card_types, keywords, subtypes, None, None, enter, registry)
     }
 
     /// Create a token whose own ability defines its power and toughness
@@ -1115,7 +1141,7 @@ impl GameState {
         registry: &crate::cards::CardRegistry,
     ) -> Vec<ObjectId> {
         self.create_tokens_inner(1, name, owner, 0, 0,
-            colors, card_types, keywords, subtypes, None, Some(defined_by), registry)
+            colors, card_types, keywords, subtypes, None, Some(defined_by), TokensEnter::AsTheyAre, registry)
     }
 
     /// The permanent whose ability defines this token's power and toughness
@@ -1154,6 +1180,7 @@ impl GameState {
         subtypes: Vec<String>,
         face: Option<TokenCopyFace>,
         pt_defined_by: Option<ObjectId>,
+        enter: TokensEnter,
         registry: &crate::cards::CardRegistry,
     ) -> Vec<ObjectId> {
         if count == 0 {
@@ -1200,63 +1227,144 @@ impl GameState {
             _ => return Vec::new(),
         };
 
-        let mut all_ids = Vec::new();
-
-        // Create extra doubled copies first (cloning inputs).
+        let mut tokens = Vec::with_capacity(extra_copies as usize + 1);
         for _ in 0..extra_copies {
-            let id = self.create_token_internal(name, owner, power, toughness,
+            tokens.push(self.make_token(name, owner, power, toughness,
                 colors.clone(), card_types.clone(), keywords.clone(), subtypes.clone(),
-                face, pt_defined_by, registry);
-            all_ids.push(id);
+                face, pt_defined_by));
         }
-        // Create the final token, consuming the inputs.
-        let id = self.create_token_internal(name, owner, power, toughness,
-            colors, card_types, keywords, subtypes, face, pt_defined_by, registry);
-        all_ids.push(id);
-
-        // The size a player reads is the size that entered, derived from the
-        // token rather than claimed by the caller — the same fix #329 made to
-        // the count in this line. A token whose own ability defines its P/T
-        // (CR 604.3) is handed 0/0 as a placeholder standing in for "ask the
-        // ability", and the line printed the placeholder: Gutter Grime's Ooze
-        // was announced as a "0/0 Ooze token" when the slime counter was
-        // already on, so it was a 1/1 from the instant it existed and never a
-        // 0/0 at any point a player or a rule could observe (issue #505).
-        //
-        // The same holds for counters a replacement put on it as it entered
-        // (CR 614.1c): Back from the Brink's copy of a morbid Festerhide Boar
-        // was announced as a "3/3 Festerhide Boar token" one line after it
-        // "enters with 2 +1/+1 counters", a 5/5 from the instant it existed
-        // (issue #1021). So the line reads the size the board shows, every
-        // layer and counter applied, and the printed size only when the
-        // token has none to show.
-        let (power, toughness) = self.effective_power(id, registry)
-            .zip(self.effective_toughness(id, registry))
-            .unwrap_or((power, toughness));
-        // The name the same object has, so size and name are of one thing:
-        // a token made a copy of something else as it entered would read
-        // with its own size beside the name it was asked for (#1021's review).
-        // "2 1/1 Spirit tokens", not "Spirit Token tokens".
-        let entered_name = self.get_object(id).map_or_else(|| name.to_string(), |o| o.name.clone());
-        let described = format!("{power}/{toughness} {}", entered_name.strip_suffix(" Token").unwrap_or(&entered_name));
-
-        // The count a player reads is the count that entered, and it is
-        // counted here rather than claimed by each caller. Seventeen cards
-        // logged the number printed on them — "Army of the Damned created 13
-        // tapped Zombie tokens" while 26 entered under Parallel Lives (CR
-        // 614.1b) — and #92 fixed two of them by hand, which is why the other
-        // fifteen were still wrong (issue #329). A doubler cannot desynchronise
-        // a line derived from `all_ids`.
-        self.log(LogLevel::Event, format!(
-            "p{} created {} {described} token{}",
-            owner.0, all_ids.len(), if all_ids.len() == 1 { "" } else { "s" }));
-
-        all_ids
+        // The last, consuming the inputs.
+        tokens.push(self.make_token(name, owner, power, toughness,
+            colors, card_types, keywords, subtypes, face, pt_defined_by));
+        self.tokens_arrive(ArrivingTokens { tokens, owner, enter }, registry)
     }
 
-    /// Internal token creation without Parallel Lives doubling.
+    /// Tokens made, to be put onto the battlefield: now, or, if any of them
+    /// is one whose controller chooses what it enters as a copy of, once
+    /// each of those has been answered (CR 614.12a: the choice "is made
+    /// before the permanent enters the battlefield"; 707.6: each token has
+    /// its own). None of them is anywhere until then
+    /// (`GameState::arriving_tokens`), and what comes back is none.
+    fn tokens_arrive(&mut self, mut arriving: ArrivingTokens, registry: &crate::cards::CardRegistry) -> Vec<ObjectId> {
+        // Those one effect makes are all alike, so what is asked about the
+        // last is asked about each.
+        let Some(token) = arriving.tokens.pop() else { return Vec::new() };
+        let owner = arriving.owner;
+        let (token, question) = self.asked_as_it_enters(token, owner, registry);
+        arriving.tokens.push(token);
+        if question.is_none() {
+            return self.enter_tokens(arriving, registry);
+        }
+        for token in &arriving.tokens {
+            self.log(LogLevel::Event, format!("p{}'s {} token is choosing what to enter as", owner.0, token.name));
+            self.pending_entry_choices.push(token.id);
+        }
+        self.arriving_tokens.push(arriving);
+        Vec::new()
+    }
+
+    /// [`Self::copy_question`] of a token not on the battlefield, looked at
+    /// as it would be there (CR 614.12).
+    fn asked_as_it_enters(&mut self, token: GameObject, owner: PlayerId, registry: &crate::cards::CardRegistry) -> (GameObject, Option<CopyQuestion>) {
+        let id = token.id;
+        self.objects.insert(id, token);
+        let question = self.copy_question(id, owner, registry);
+        (self.objects.remove(&id).expect("just put there"), question)
+    }
+
+    /// What the permanent `id`, whose entry waits, is to be asked now, and
+    /// whom: the player it enters under (CR 109.5). `None` when it is no
+    /// longer anywhere.
+    pub(crate) fn waiting_entry(&mut self, id: ObjectId, registry: &crate::cards::CardRegistry) -> Option<(PlayerId, Option<CopyQuestion>)> {
+        if let Some(obj) = self.get_object(id) {
+            // For a card returned "under your control" that is not the owner
+            // who still controls it in the graveyard: p0's Grimoire of the
+            // Dead returning p1's Evil Twin asked p1 what p0's permanent
+            // would be, and p1 could decline it into a 0/0 (#1066).
+            let controller = self.pending_entry_controllers.get(&id).copied().unwrap_or(obj.controller);
+            return Some((controller, self.copy_question(id, controller, registry)));
+        }
+        let token = self.entering_object(id)?.clone();
+        let owner = token.owner;
+        Some((owner, self.asked_as_it_enters(token, owner, registry).1))
+    }
+
+    /// The tokens `token` was made with, if they are waiting to enter, taken
+    /// out once none of them is still to be answered for.
+    pub(crate) fn take_ready_tokens(&mut self, token: ObjectId) -> Option<Option<ArrivingTokens>> {
+        let i = self.arriving_tokens.iter().position(|a| a.tokens.iter().any(|t| t.id == token))?;
+        let waiting = self.arriving_tokens[i].tokens.iter()
+            .any(|t| self.pending_entry_choices.contains(&t.id));
+        Some((!waiting).then(|| self.arriving_tokens.remove(i)))
+    }
+
+    /// A permanent about to enter: a card wherever it is entering from, or a
+    /// token made and not there yet.
+    #[must_use]
+    pub fn entering_object(&self, id: ObjectId) -> Option<&GameObject> {
+        self.objects.get(&id)
+            .or_else(|| self.arriving_tokens.iter().flat_map(|a| &a.tokens).find(|t| t.id == id))
+    }
+
+    /// What to call it in the question: a card by its name and id, a token
+    /// by its name.
+    pub(crate) fn entering_name(&self, id: ObjectId) -> String {
+        match self.entering_object(id) {
+            Some(o) if o.is_token => format!("{} token", o.name.strip_suffix(" Token").unwrap_or(&o.name)),
+            _ => self.obj_name(id),
+        }
+    }
+
+    pub(crate) fn entering_object_mut(&mut self, id: ObjectId) -> Option<&mut GameObject> {
+        if self.objects.contains_key(&id) {
+            return self.objects.get_mut(&id);
+        }
+        self.arriving_tokens.iter_mut().flat_map(|a| &mut a.tokens).find(|t| t.id == id)
+    }
+
+    /// What `id`, about to enter under `controller`, has to be asked first:
+    /// which permanent it enters as a copy of (CR 614.12a, 616.1c). `None`
+    /// when nothing about that is its controller's to choose.
+    ///
+    /// Where other permanents' effects have it enter as a copy of them
+    /// ("creatures you control enter as a copy of this creature"), it is a
+    /// copy of the one applied last, whatever its own ability made of it
+    /// first (Essence of the Wild's ruling), so its own is not asked, and
+    /// which is applied last is asked if they would make different things
+    /// of it.
+    pub(crate) fn copy_question(&self, id: ObjectId, controller: PlayerId, registry: &crate::cards::CardRegistry) -> Option<CopyQuestion> {
+        let obj = self.get_object(id)?;
+        let mut others: Vec<ObjectId> = Vec::new();
+        let mut any = false;
+        for o in self.objects.values() {
+            if o.id != id && o.zone == Zone::Battlefield && registry.get(o.card_id)
+                .is_some_and(|b| b.has_enter_as_a_copy_of_it(self, o.id, id, controller, registry))
+            {
+                any = true;
+                if !others.iter().any(|&p| self.same_copiable_values(p, o.id)) {
+                    others.push(o.id);
+                }
+            }
+        }
+        if any {
+            return (others.len() > 1).then_some(CopyQuestion::WhichAppliesLast(others));
+        }
+        registry.get(obj.card_id).is_some_and(super::cards::CardBehavior::chooses_copy_as_it_enters)
+            .then_some(CopyQuestion::MayCopyACreature)
+    }
+
+    /// Whether a copy of the one permanent would be the same as a copy of
+    /// the other (CR 707.2).
+    fn same_copiable_values(&self, a: ObjectId, b: ObjectId) -> bool {
+        let (Some(a), Some(b)) = (self.get_object(a), self.get_object(b)) else { return false };
+        let defined_by = |o: &GameObject| o.card_state.get(crate::cards::PT_DEFINED_BY).copied();
+        a.card_id == b.card_id && a.is_transformed == b.is_transformed && a.copied_ability == b.copied_ability
+            && (a.card_id != CardId(0) || (a.token_face == b.token_face && defined_by(a) == defined_by(b)))
+    }
+
+    /// One token, made but not on the battlefield yet.
     #[allow(clippy::too_many_arguments)]
-    fn create_token_internal(
+    fn make_token(
         &mut self,
         name: &str,
         owner: PlayerId,
@@ -1268,14 +1376,13 @@ impl GameState {
         subtypes: Vec<String>,
         face: Option<TokenCopyFace>,
         pt_defined_by: Option<ObjectId>,
-        registry: &crate::cards::CardRegistry,
-    ) -> ObjectId {
+    ) -> GameObject {
         let id = self.next_id();
         let colors_printed = colors.clone();
         let keywords_printed = keywords.clone();
         let card_types_printed = card_types.clone();
         let subtypes_printed = subtypes.clone();
-        let obj = GameObject {
+        GameObject {
             id,
             // A token of no card is `CardId(0)`; a token copy carries the
             // copied card from the moment it is built, so the abilities,
@@ -1303,9 +1410,8 @@ impl GameState {
             attached_to_player: None,
             last_attached_to_player: None,
             zone_change_count: 0,
-            // A token has no printed card to give back, so this field is
-            // only ever the copy-granted ability's source here (CR 707.2).
-            copy_grantor: face.and_then(|f| f.copy_grantor),
+            printed_as: face.and_then(|f| f.printed_as),
+            copied_ability: face.and_then(|f| f.copied_ability),
             is_token: true,
             is_legendary: face.is_some_and(|f| f.is_legendary),
             cast_with_flashback: false,
@@ -1334,10 +1440,7 @@ impl GameState {
             x_value: None,
             abilities_activated_this_turn: IndexSet::new(),
             chosen_mode: None,
-            // A token copy of a card that chooses what to enter as was asked
-            // before it was created (`create_token_copy`), and enters with the
-            // answer for that card's replacement to read (#1068).
-            entering_copy_choice: face.map_or(EnterAsCopyChoice::Unasked, |f| f.entering),
+            entering_copy_choice: EnterAsCopyChoice::Unasked,
             state_trigger_on_stack: false,
             attacked_on_turn: None,
             last_controller: None,
@@ -1355,62 +1458,126 @@ impl GameState {
                 card_types: card_types_printed,
                 subtypes: subtypes_printed,
             }),
-        };
-        self.objects.insert(id, obj);
-        // A token enters the battlefield like anything else, so the same
-        // replacement effects apply (CR 614.1c/d).
-        let entering = self.plan_entering(id, None, registry);
-        self.apply_entering(&entering, registry);
+        }
+    }
 
-        let controller = self.get_object(id).map_or(owner, |o| o.controller);
-        self.events.push(crate::events::GameEvent::EnteredBattlefield {
-            object: id,
-            controller,
-        });
-        id
+    /// Tokens one effect creates put onto the battlefield, all at once, each
+    /// as what replaces its entering says (CR 614.12, 616.1), and what the
+    /// effect has them enter as (`enter`). Their ids, in order.
+    ///
+    /// Every token's entering is worked out on the board as it is before
+    /// any of them is on it, the token itself aside (what applies to it is
+    /// what would, were it there). Created one after the other, the second
+    /// of two Unbreathing Hordes counted the first.
+    pub(crate) fn enter_tokens(&mut self, arriving: ArrivingTokens, registry: &crate::cards::CardRegistry) -> Vec<ObjectId> {
+        let ArrivingTokens { tokens, owner, enter } = arriving;
+        let n = tokens.len();
+        let mut ids = Vec::with_capacity(n);
+        let mut plans = Vec::with_capacity(n);
+        let mut planned = Vec::with_capacity(n);
+        for token in tokens {
+            let id = token.id;
+            ids.push(id);
+            self.objects.insert(id, token);
+            plans.push(self.plan_entering(id, None, registry));
+            // The last has none after it to be kept from seeing it.
+            if ids.len() < n {
+                planned.extend(self.objects.remove(&id));
+            }
+        }
+        for token in planned {
+            self.objects.insert(token.id, token);
+        }
+        for plan in &plans {
+            self.apply_entering(plan, registry);
+        }
+        for &id in &ids {
+            let controller = self.get_object(id).map_or(owner, |o| o.controller);
+            self.events.push(crate::events::GameEvent::EnteredBattlefield { object: id, controller });
+        }
+
+        // The count a player reads is the count that entered, and it is
+        // counted here rather than claimed by each caller. Seventeen cards
+        // logged the number printed on them — "Army of the Damned created 13
+        // tapped Zombie tokens" while 26 entered under Parallel Lives (CR
+        // 614.1b) — and #92 fixed two of them by hand, which is why the other
+        // fifteen were still wrong (issue #329). A doubler cannot desynchronise
+        // a line derived from `ids`. Tokens that entered as copies of
+        // different things have a line for each.
+        let mut at = 0;
+        while at < n {
+            let same = plans[at..].iter().take_while(|p| p.copy_of == plans[at].copy_of).count();
+            let described = self.token_as_entered(ids[at], registry);
+            self.log(LogLevel::Event, format!(
+                "p{} created {same} {described} token{}", owner.0, if same == 1 { "" } else { "s" }));
+            at += same;
+        }
+
+        match enter {
+            TokensEnter::AsTheyAre => {}
+            // They arrive tapped; nothing tapped them.
+            TokensEnter::Tapped => {
+                for &id in &ids {
+                    self.arrives_tapped(id);
+                }
+            }
+            TokensEnter::Attacking { source, exiled } => {
+                if let Some((source_card_id, description)) = exiled {
+                    // A delayed triggered ability (CR 603.7), put onto the
+                    // stack as the end of combat step begins.
+                    for &target_id in &ids {
+                        self.end_of_combat_exiles.push(EndOfCombatExileEntry {
+                            target_id, source_id: source, source_card_id,
+                            controller: owner, description: description.clone(),
+                        });
+                    }
+                }
+                crate::cards::helpers::tokens_enter_combat_attacking(self, source, owner, &ids, registry);
+            }
+        }
+        ids
+    }
+
+    /// A token as the line that says it was created names it: "1/1 Spirit".
+    ///
+    /// The size a player reads is the size that entered, derived from the
+    /// token rather than claimed by the caller. A token whose own ability
+    /// defines its P/T (CR 604.3) is made 0/0, a placeholder standing in for
+    /// "ask the ability", and the line printed the placeholder: Gutter
+    /// Grime's Ooze was announced as a "0/0 Ooze token" when the slime
+    /// counter was already on, so it was a 1/1 from the instant it existed
+    /// (issue #505). The same holds for counters a replacement put on it as
+    /// it entered (CR 614.1c): Back from the Brink's copy of a morbid
+    /// Festerhide Boar was announced as a "3/3 Festerhide Boar token", a 5/5
+    /// from the instant it existed (issue #1021). The name is the same
+    /// object's, so that a token made a copy of something else as it entered
+    /// has the size and the name of one thing.
+    fn token_as_entered(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> String {
+        let name = self.get_object(id).map_or("", |o| o.name.as_str());
+        // "2 1/1 Spirit tokens", not "Spirit Token tokens".
+        let name = name.strip_suffix(" Token").unwrap_or(name);
+        match self.effective_power(id, registry).zip(self.effective_toughness(id, registry)) {
+            Some((power, toughness)) => format!("{power}/{toughness} {name}"),
+            None => name.to_string(),
+        }
     }
 
     /// Create a token that copies all characteristics of a source permanent.
     /// Used by Cackling Counterpart, Evil Twin, etc.
     ///
-    /// Returns `ObjectId(0)` when no token exists yet: the source is gone,
-    /// or the token waits on an enters-as-a-copy choice. A copy of an Evil
-    /// Twin *card* (Back from the Brink exiling one, CR 707.2) has the
-    /// Twin's "you may have this enter as a copy" among its copiable values,
-    /// and that replacement applies as the token is created (CR 111.1,
-    /// 614.12b). It used to be skipped — the token entered as a printed 0/0
-    /// and died, with the cost paid for nothing (#1068). So the creation is
-    /// queued in `pending_token_copies`, the creator is asked before anyone
-    /// receives priority (`replacement::process_pending_entry_choices`), and
-    /// the answer creates the token (`replacement::record_token_copy_choice`).
-    /// A copy of a Twin that already copied something copies what it copied
-    /// (its `card_id` is that card's), so it is not asked.
+    /// Returns `ObjectId(0)` when no token is there yet: the source is gone,
+    /// or the token waits on an enters-as-a-copy choice (`tokens_arrive`). A
+    /// copy of an Evil Twin *card* (Back from the Brink exiling one, CR
+    /// 707.2) has the Twin's "you may have this enter as a copy" among its
+    /// copiable values, and that replacement applies as the token is created
+    /// (CR 111.1, 614.12). It used to be skipped — the token entered as a
+    /// printed 0/0 and died, with the cost paid for nothing (#1068). A copy
+    /// of a Twin that already copied something copies what it copied (its
+    /// `card_id` is that card's), so it is not asked.
     pub fn create_token_copy(
         &mut self,
         source_id: ObjectId,
         owner: PlayerId,
-        registry: &crate::cards::CardRegistry,
-    ) -> ObjectId {
-        let Some(source) = self.get_object(source_id) else { return ObjectId(0) };
-        if registry.get(source.card_id)
-            .is_some_and(super::cards::CardBehavior::chooses_copy_as_it_enters)
-        {
-            let name = self.name_of(source_id, registry);
-            self.log(LogLevel::Event, format!(
-                "p{}'s {name} token is choosing what to enter as", owner.0));
-            self.pending_token_copies.push(PendingTokenCopy { of: source_id, owner });
-            return ObjectId(0);
-        }
-        self.create_token_copy_entering(source_id, owner, EnterAsCopyChoice::Unasked, registry)
-    }
-
-    /// [`create_token_copy`], the token entering with `entering` as its
-    /// answer to an enters-as-a-copy choice.
-    pub(crate) fn create_token_copy_entering(
-        &mut self,
-        source_id: ObjectId,
-        owner: PlayerId,
-        entering: EnterAsCopyChoice,
         registry: &crate::cards::CardRegistry,
     ) -> ObjectId {
         let Some(source) = self.get_object(source_id) else { return ObjectId(0) };
@@ -1436,16 +1603,18 @@ impl GameState {
         // from itself.
         // CR 707.2: "as modified by other copy effects" — a source that is
         // itself a copy with an "except it has ..." clause has that clause in
-        // its copiable values, so the token gets it too. Evil Twin's own
-        // ruling says this in as many words: a creature that becomes a copy
-        // of an Evil Twin clone also gets the activated ability.
-        //
-        // `ability_granting_grantor` and not `copy_grantor` itself, because
-        // the field does two jobs on a card — "the card I am printed as, to
-        // be given back on the way out of the battlefield" and "the card
-        // whose copy effect granted me an ability". Only the second is a
-        // copiable value, and a token has no printed self to give back.
-        let copy_grantor = crate::cards::ability_granting_grantor(self, source_id, registry);
+        // its copiable values, so the token gets it too (707.9a). Evil
+        // Twin's own ruling says this in as many words: "a copiable value
+        // that other effects may copy".
+        let copied_ability = source.copied_ability;
+        // An ability the effect that created a token gave it, defining its
+        // power and toughness, is the token's text (CR 111.3), and what
+        // copies the token copies it: a copy of Gutter Grime's Ooze is as
+        // large as the Ooze. It was the 0/0 the ability stands over.
+        let pt_defined_by = source.card_state.get(crate::cards::PT_DEFINED_BY).copied();
+        // CR 707.8a: double-faced if what it copies is.
+        let printed_as = source.printed_as
+            .filter(|&p| registry.has_back_face(card_id) && !registry.has_back_face(p));
 
         let name = self.name_of(source_id, registry);
         // `obj.power` on anything with a card face is the FRONT face's, and
@@ -1502,10 +1671,10 @@ impl GameState {
             keywords,
             subtypes.clone(),
             Some(TokenCopyFace {
-                card_id, is_legendary, is_transformed: source_transformed, copy_grantor,
-                entering,
+                card_id, is_legendary, is_transformed: source_transformed, printed_as, copied_ability,
             }),
-            None,
+            pt_defined_by,
+            TokensEnter::AsTheyAre,
             registry,
         );
         all_ids.into_iter().next().unwrap_or(ObjectId(0))
@@ -1606,14 +1775,14 @@ impl GameState {
         self.move_object_inner(id, to, None, None, registry)
     }
 
-    /// Whether putting this object onto the battlefield has to wait for its
-    /// controller to choose what it enters as (CR 614.12b): it is not there
-    /// yet, it has not been asked, and its card makes the choice.
-    fn entry_waits_on_copy_choice(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> bool {
+    /// Whether putting this card onto the battlefield, under `under` or its
+    /// controller, has to wait for that player to choose what it enters as
+    /// (CR 614.12a): it is not there yet, has not been asked, and there is
+    /// something to ask.
+    fn entry_waits_on_copy_choice(&self, id: ObjectId, under: Option<PlayerId>, registry: &crate::cards::CardRegistry) -> bool {
         self.objects.get(&id).is_some_and(|o| o.zone != Zone::Battlefield
             && o.entering_copy_choice == EnterAsCopyChoice::Unasked
-            && registry.get(o.card_id)
-                .is_some_and(super::cards::CardBehavior::chooses_copy_as_it_enters))
+            && self.copy_question(id, under.unwrap_or(o.controller), registry).is_some())
     }
 
     /// Put several cards onto the battlefield as one event — "put all
@@ -1651,7 +1820,7 @@ impl GameState {
             summary: summary.map(str::to_string),
         };
         let choosers: Vec<ObjectId> = batch.objects.iter().copied()
-            .filter(|&id| self.entry_waits_on_copy_choice(id, registry))
+            .filter(|&id| self.entry_waits_on_copy_choice(id, controller, registry))
             .collect();
         if choosers.is_empty() {
             self.enter_batch(batch, registry);
@@ -1704,7 +1873,7 @@ impl GameState {
         let mut plans: Vec<Option<crate::replacement::EnteringPermanent>> = Vec::with_capacity(objects.len());
         for &id in &objects {
             let from = self.objects.get(&id).map(|o| o.zone);
-            if from.is_none_or(|z| z == Zone::Battlefield) || self.entry_waits_on_copy_choice(id, registry) {
+            if from.is_none_or(|z| z == Zone::Battlefield) || self.entry_waits_on_copy_choice(id, controller, registry) {
                 plans.push(None);
                 continue;
             }
@@ -1767,7 +1936,7 @@ impl GameState {
         // its controller before anyone receives priority, and the answer
         // re-runs this move. Nothing ever sees the permanent on the
         // battlefield as its printed self with the choice outstanding.
-        if to == Zone::Battlefield && self.entry_waits_on_copy_choice(id, registry) {
+        if to == Zone::Battlefield && self.entry_waits_on_copy_choice(id, under, registry) {
             if !self.pending_entry_choices.contains(&id) {
                 self.pending_entry_choices.push(id);
             }
@@ -1891,7 +2060,7 @@ impl GameState {
         // object printed as its front face. Its name and base P/T have to come
         // back from the registry, and that lookup needs `&self`, so it happens
         // before the mutable borrow below. For a copy, "printed" means the card
-        // it was before the copy effect — which `copy_grantor` remembers.
+        // it was before the copy effect — which `printed_as` remembers.
         //
         // `leaving`, not `to != Zone::Battlefield`: the only place this value
         // is read is inside the block guarded by "left the battlefield", so
@@ -1905,7 +2074,7 @@ impl GameState {
         let printed_reset: Option<(String, Option<i32>, Option<i32>)> =
             if leaving && self.get_object(id).is_some_and(|o| !o.is_token) {
                 self.get_object(id).and_then(|o| {
-                    let printed_card = o.copy_grantor.unwrap_or(o.card_id);
+                    let printed_card = o.printed_as.unwrap_or(o.card_id);
                     let name = registry.printed_name(printed_card, false)?;
                     let (power, toughness) = registry.printed_pt(printed_card, false)?;
                     Some((name.to_string(), power, toughness))
@@ -1917,9 +2086,17 @@ impl GameState {
         // CR 400.7: what enters is a new object, which has dealt no damage.
         // An Abattoir Ghoul that died and came back gained life for a
         // creature its earlier self had damaged.
+        //
+        // Nor is it the Gutter Grime that created an Ooze: "if Gutter Grime
+        // leaves the battlefield, the power and toughness of each Ooze token
+        // it created will become 0", and the Grime recast later, whose
+        // counters are other Oozes', does not make them larger again.
         if is_entering {
             for other in self.objects.values_mut() {
                 other.damaged_by.retain(|&source| source != id);
+                if other.card_state.get(crate::cards::PT_DEFINED_BY) == Some(&id) {
+                    other.card_state.remove(crate::cards::PT_DEFINED_BY);
+                }
             }
         }
 
@@ -2006,17 +2183,16 @@ impl GameState {
                 // handler instead of its own — it came back as a permanent
                 // copy that could never offer its own choice again.
                 //
-                // A token has no printed self to go back to (CR 111.1): its
-                // `copy_grantor` is only ever the card whose copy effect
-                // granted it an ability (CR 707.2, #554), and handing that
-                // card's id to a token on its way out makes it claim to be
+                // A token has no printed self to go back to (CR 111.1), and
+                // handing it a card's id on its way out makes it claim to be
                 // that card for as long as it exists -- which is until the
                 // next state-based action pass (CR 111.7), but the death
                 // line and the LTB triggers read it in that window.
                 if !obj.is_token {
-                    if let Some(printed) = obj.copy_grantor.take() {
+                    if let Some(printed) = obj.printed_as.take() {
                         obj.card_id = printed;
                     }
+                    obj.copied_ability = None;
                 }
                 // CR 712.8a: a DFC off the battlefield has only its front
                 // face. Clearing `is_transformed` does most of it — every
@@ -2211,8 +2387,8 @@ impl GameState {
         registry: &crate::cards::CardRegistry,
     ) {
         let id = entering.object;
-        if let Some(source) = entering.copy_of {
-            self.become_copy_of(id, source, registry);
+        if let Some(copy) = entering.copy_of {
+            self.become_copy_of(id, copy, registry);
         }
         // CR 614.1c: the counters are there the instant the permanent enters,
         // and the count is the whole card for Mikaeus ("enters with X +1/+1
@@ -2258,13 +2434,21 @@ impl GameState {
     /// Taking the *permanent* rather than a `CardId` is what makes a copy of
     /// a copy right: an object that is itself a copy carries the copied
     /// card's id, so its copiable values are read straight off it.
+    ///
+    /// An ability a copy effect gave the source is among those values, and
+    /// one this effect gives ("except it has ...") is among the copy's (CR
+    /// 707.9a); so is one the effect that created a token gave it to define
+    /// its power and toughness (111.3).
     pub(crate) fn become_copy_of(
         &mut self,
         dest: ObjectId,
-        source: ObjectId,
+        copy: crate::replacement::EntersAsCopy,
         registry: &crate::cards::CardRegistry,
     ) {
+        let source = copy.of;
         let Some(src) = self.get_object(source) else { return };
+        let copied_ability = copy.except.or(src.copied_ability);
+        let pt_defined_by = src.card_state.get(crate::cards::PT_DEFINED_BY).copied();
         let source_card = src.card_id;
         // CR 707.8: copying a transformed permanent copies the face that is
         // up, and the copy shows that face.
@@ -2285,14 +2469,18 @@ impl GameState {
         if let Some(obj) = self.get_object_mut(dest) {
             // CR 706.2: `card_id` is what every ability, trigger and
             // replacement lookup reads, so it is what makes this object a
-            // copy. The card it is printed as goes into `copy_grantor`: it is
-            // where `move_object` looks to give the printed card back on the
-            // way out, and where a copy effect with an "except it has ..."
-            // clause (Evil Twin) is found.
+            // copy. The card it is printed as goes into `printed_as`, which
+            // is where `move_object` looks to give the printed card back on
+            // the way out.
             if obj.card_id != source_card {
-                obj.copy_grantor = Some(obj.card_id);
+                obj.printed_as = Some(obj.card_id);
                 obj.card_id = source_card;
             }
+            obj.copied_ability = copied_ability;
+            match pt_defined_by {
+                Some(by) => obj.card_state.insert(crate::cards::PT_DEFINED_BY.to_string(), by),
+                None => obj.card_state.remove(crate::cards::PT_DEFINED_BY),
+            };
             obj.name.clone_from(&name);
             obj.power = power;
             obj.toughness = toughness;
@@ -4966,14 +5154,32 @@ pub struct GameObject {
     // Tracks zone changes for staleness detection (XMage pattern).
     pub zone_change_count: u32,
 
-    /// CR 706.2: when a copy effect says "except it has <ability>", the copy's
-    /// `card_id` becomes the copied card and the granting card's identity would
-    /// otherwise be lost. This records the card whose copy effect produced this
-    /// object, so the engine can ask THAT card's behavior for the abilities it
-    /// added — without knowing which card it is. `None` for anything that is
-    /// not such a copy.
+    /// The card this one is printed as, while a copy effect has made
+    /// `card_id` another (CR 707.2): what it is again when it leaves the
+    /// battlefield (400.7), and what says whether it has another face to
+    /// turn up (701.27d). `None` for anything whose `card_id` is its own.
+    ///
+    /// On a token copy it is set only where the token shows a double-faced
+    /// card's face and is not double-faced itself, because what it copies
+    /// was not (an Evil Twin showing a Werewolf): 707.8a makes a token of a
+    /// double-faced permanent double-faced, and of no other.
     #[serde(default)]
-    pub copy_grantor: Option<CardId>,
+    pub printed_as: Option<CardId>,
+
+    /// The card whose copy effect gave this an ability: "enter as a copy
+    /// ... except it has '...'" (CR 707.9a). That ability "becomes part of
+    /// the copiable values for the copy", so whatever copies this has it
+    /// too, whatever effect does the copying, and it goes when another copy
+    /// effect without one writes over this. What the ability is, the card's
+    /// `activated_abilities` says of an object that has this.
+    ///
+    /// Not `printed_as`, which this once shared a field with: the Grizzly
+    /// Bears under Essence of the Wild that enters as a copy of the other
+    /// player's Evil Twin copying an Essence is printed as Bears and has
+    /// the Twin's ability, and an Evil Twin that copies a printed Evil Twin
+    /// has the ability and is printed as what it is.
+    #[serde(default)]
+    pub copied_ability: Option<CardId>,
 
     /// Whether this object is a token (tokens cease to exist when not on the battlefield).
     pub is_token: bool,
@@ -5106,26 +5312,52 @@ pub(crate) struct TokenCopyFace {
     pub card_id: CardId,
     pub is_legendary: bool,
     pub is_transformed: bool,
+    /// As on the object: set where the token is not double-faced though the
+    /// card it copies is.
+    pub printed_as: Option<CardId>,
     /// CR 707.2: the copiable values are the printed text *as modified by
     /// other copy effects*, so an "except it has ..." clause the source
     /// picked up when it became a copy (Evil Twin) is copied along with
-    /// everything else. This is the card that clause came from — the same
-    /// thing `copy_grantor` means on the object, and the field the ability
-    /// lookup reads.
-    pub copy_grantor: Option<CardId>,
-    /// The token's answer to its copied card's enters-as-a-copy choice, if
-    /// it was asked (#1068).
-    pub entering: EnterAsCopyChoice,
+    /// everything else.
+    pub copied_ability: Option<CardId>,
 }
 
-/// A token copy waiting to be created until its creator answers the copied
-/// card's enters-as-a-copy choice (`GameState::create_token_copy`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PendingTokenCopy {
-    /// What the token is a copy of (the Evil Twin card).
-    pub of: ObjectId,
-    /// Who creates it, and so controls it and is asked.
+/// The tokens one effect makes, on their way onto the battlefield
+/// (`GameState::enter_tokens`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArrivingTokens {
+    pub tokens: Vec<GameObject>,
+    /// Who creates them, and so owns and controls them and is asked what
+    /// they enter as.
     pub owner: PlayerId,
+    pub enter: TokensEnter,
+}
+
+/// What the effect that creates tokens says of how they enter.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TokensEnter {
+    #[default]
+    AsTheyAre,
+    /// "... that are tapped" (Army of the Damned).
+    Tapped,
+    /// "... that's tapped and attacking" (CR 508.4): `source` is what the
+    /// question of which player or planeswalker is asked for. `exiled` is
+    /// the card and the words of "Exile that token at end of combat"
+    /// (Geist of Saint Traft).
+    Attacking { source: ObjectId, exiled: Option<(CardId, String)> },
+}
+
+/// What a permanent's controller is asked before it enters
+/// (`GameState::copy_question`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CopyQuestion {
+    /// "You may have this creature enter as a copy of any creature on the
+    /// battlefield" (Evil Twin).
+    MayCopyACreature,
+    /// Several permanents' effects each have it enter as a copy of them, and
+    /// not of the same thing: one of each kind, the one chosen being the
+    /// one applied last (CR 616.1c, f).
+    WhichAppliesLast(Vec<ObjectId>),
 }
 
 /// Whether a permanent that chooses what to enter as has been asked yet, and
@@ -5939,16 +6171,14 @@ pub enum PendingEffect {
 
     /// Sacrifice the chosen creature (generic sacrifice, e.g. Liliana -2).
     SacrificeCreature { source_name: String },
-    /// The answer to "you may have this permanent enter as a copy of any
-    /// creature on the battlefield" (CR 614.12b — Evil Twin). `object` is
-    /// the permanent that is *about to* enter: it is still on the stack (or
-    /// wherever it is coming from), and recording the answer is what releases
-    /// its deferred entry.
+    /// The answer to what a permanent enters as a copy of: "you may have
+    /// this creature enter as a copy of any creature on the battlefield"
+    /// (Evil Twin), or which of several effects that make it a copy applies
+    /// last (CR 614.12a, 616.1c). `object` is the permanent that is *about
+    /// to* enter: a card still on the stack (or wherever it is coming from)
+    /// or a token not on the battlefield yet, and recording the answer is
+    /// what releases its deferred entry.
     EnterAsCopy { object: ObjectId },
-    /// The same question for a token copy of such a card, asked before the
-    /// token exists (`GameState::create_token_copy`, #1068). `of` is what
-    /// the token copies; the answer creates it.
-    EnterAsCopyToken { of: ObjectId },
 
 
 

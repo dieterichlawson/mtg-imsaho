@@ -46,7 +46,15 @@ impl CardBehavior for KessigCagebreakers {
         if creature_count == 0 {
             return;
         }
-        let all_tokens = state.create_tokens_with_subtypes(
+        // "a 2/2 green Wolf creature token that's tapped and attacking" —
+        // CR 508.4b, and this card's 2011-09-22 ruling: "You declare which
+        // player or planeswalker each token is attacking as you put it onto
+        // the battlefield. It doesn't have to be the same player or
+        // planeswalker Kessig Cagebreakers is attacking." The shared helper
+        // asks once per token when there is a real choice and sends every Wolf
+        // at the only opponent silently when there is not.
+        state.create_tokens_entering(
+            crate::state::TokensEnter::Attacking { source: self_id, exiled: None },
             u32::try_from(creature_count).unwrap_or(u32::MAX),
             "", controller, 2, 2,
             vec![Color::Green],
@@ -55,16 +63,6 @@ impl CardBehavior for KessigCagebreakers {
             vec!["Wolf".into()],
             registry,
         );
-
-        // "a 2/2 green Wolf creature token that's tapped and attacking" —
-        // CR 508.4b, and this card's 2011-09-22 ruling: "You declare which
-        // player or planeswalker each token is attacking as you put it onto
-        // the battlefield. It doesn't have to be the same player or
-        // planeswalker Kessig Cagebreakers is attacking." The shared helper
-        // asks once per token when there is a real choice and sends every Wolf
-        // at the only opponent silently when there is not.
-        crate::cards::helpers::tokens_enter_combat_attacking(
-            state, self_id, controller, &all_tokens, registry);
         // The Wolves themselves are counted by the helper that made them
         // (issue #329); what only this card knows is that they arrive in
         // combat.

@@ -671,7 +671,7 @@ fn evil_twin_has_its_ability((copy, gone): (bool, bool)) {
     let mut b = permanent_at(Box::new(isd::evil_twin::EvilTwin), &ANY_CREATURE, gone, PlayerId(u8::from(kani::any::<bool>())));
     if copy {
         let card = b.card();
-        b.state.get_object_mut(b.me).expect("on the board").copy_grantor = Some(card);
+        b.state.get_object_mut(b.me).expect("on the board").copied_ability = Some(card);
     }
     let card = b.card();
     let twin = b.registry.get(card).expect("registered");

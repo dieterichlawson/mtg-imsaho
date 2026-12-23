@@ -2039,7 +2039,7 @@ fn evil_twin_enters_as_a_copy_of_a_chosen_creature() {
     assert_eq!(state.get_object(twin).unwrap().power, Some(2));
     assert_eq!(state.get_object(twin).unwrap().toughness, Some(2));
     // Should still have the Evil Twin marker.
-    assert!(state.get_object(twin).unwrap().copy_grantor.is_some(),
+    assert!(state.get_object(twin).unwrap().printed_as.is_some(),
         "a permanent that entered as a copy records the card whose copy \
          effect made it, so the granted ability can be found (CR 706.2)");
 }
@@ -2649,7 +2649,7 @@ fn essence_overrides_entering_creatures() {
 /// Issue #93 / CR 706.2: a creature that entered as an Essence of the Wild
 /// copy has Essence's abilities and ONLY those — its own printed activated
 /// ability must not be offered. (Triggered abilities were already dropped
-/// correctly; the activated-ability collector consulted `copy_grantor`
+/// correctly; the activated-ability collector consulted `printed_as`
 /// unconditionally and handed the printed card's abilities back.)
 #[test]
 fn an_essence_copy_does_not_keep_its_printed_activated_ability() {

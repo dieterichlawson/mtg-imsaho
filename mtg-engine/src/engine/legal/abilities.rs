@@ -320,11 +320,9 @@ pub(crate) fn activated_abilities_of(
             abilities.push((obj_card_id, ab));
         }
     }
-    // CR 706.2: a copy effect may say "except it has <ability>". The copy's
-    // `card_id` is the copied card, so the granting card's abilities have to
-    // be collected from the grantor — see `ability_granting_grantor` for
-    // why `copy_grantor` alone is not that question.
-    if let Some(grantor_id) = crate::cards::ability_granting_grantor(state, obj_id, registry) {
+    // CR 707.9a: a copy effect may say "except it has <ability>", which is
+    // the card's to say whose effect it was.
+    if let Some(grantor_id) = crate::cards::ability_copied_from(state, obj_id) {
         if let Some(behavior) = registry.get(grantor_id) {
             for ab in behavior.activated_abilities(state, obj_id, registry) {
                 abilities.push((grantor_id, ab));

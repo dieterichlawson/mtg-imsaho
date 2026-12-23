@@ -202,8 +202,9 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
             crate::destruction::sacrifice_by(state, *id, &format!("to {source_name}"), registry);
         }
         (Target::Object(target_id), PendingEffect::EnterAsCopy { object }) => {
-            // CR 614.12b: the answer to "you may have this enter as a copy
-            // of any creature on the battlefield". The permanent is not on
+            // CR 614.12a: the answer to "you may have this enter as a copy
+            // of any creature on the battlefield", or to which of several
+            // effects like it applies last. The permanent is not on
             // the battlefield yet — recording the answer is what lets it
             // finish entering, and its own replacement effect turns the
             // answer into `copy_of` on the way in. Everything the copy is
@@ -221,18 +222,6 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
                 crate::state::EnterAsCopyChoice::Declined
             };
             crate::replacement::record_entry_choice(state, *object, choice, registry);
-        }
-        (Target::Object(target_id), PendingEffect::EnterAsCopyToken { of }) => {
-            // The same answer for a token copy not yet created (#1068): it
-            // is created now, entering as the chosen creature.
-            let choice = if state.get_object(*target_id)
-                .is_some_and(|o| o.zone == crate::types::Zone::Battlefield)
-            {
-                crate::state::EnterAsCopyChoice::Copy(*target_id)
-            } else {
-                crate::state::EnterAsCopyChoice::Declined
-            };
-            crate::replacement::record_token_copy_choice(state, *of, choice, registry);
         }
         (Target::Object(keep_id), PendingEffect::LegendRuleKeep { legend_name, .. }) => {
             // The state-based check that asked goes on with the answer, the

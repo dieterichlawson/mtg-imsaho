@@ -15,7 +15,7 @@ use crate::events::GameEvent;
 use crate::ids::{CardId, ObjectId, PlayerId};
 use crate::proofs::cards::{blank_board, Snapshot};
 use crate::replacement::ReplaceableEvent;
-use crate::state::{GameState, TokenFace};
+use crate::state::{EnterAsCopyChoice, GameState, TokenFace};
 use crate::types::{CardType, Color, Keyword, Zone};
 
 /// What creating tokens asked the replacement layer, and its answer.
@@ -255,29 +255,24 @@ impl crate::cards::CardBehavior for Twin {
     fn chooses_copy_as_it_enters(&self) -> bool { true }
 }
 
-#[kani::proof]
-#[kani::unwind(7)]
-#[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
-#[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-#[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
-#[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
-#[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-#[kani::stub(crate::replacement::apply, the_answer)]
 /// "Create a token that's a copy of that card", of a card that chooses
 /// what it enters as (Back from the Brink exiling an Evil Twin card; CR
-/// 614.12b, 707.2; #1068): no token is made yet, and none comes back; the
-/// creation is queued once, of that card and for the player making it,
-/// for them to be asked (`replacement::process_pending_entry_choices`),
-/// and the answer makes the token (`record_token_copy_choice`, played by
-/// `tests/enters_as_copy.rs`, not proved here). The replacement layer is
-/// not asked how many until then, and nothing else changes. For either
-/// player's card, made for either player.
-fn a_token_copy_of_a_card_that_chooses_what_it_enters_as_waits_for_the_choice() {
+/// 614.12a, 707.2, 707.6; #1068): the replacement layer is asked how many,
+/// about one, and none is on the battlefield yet, and none comes back; as
+/// many as it answers are made and held together, each a token copy of
+/// that card, under the player making it, which has not been asked and
+/// waits to be, in order (`replacement::process_pending_entry_choices`).
+/// Nothing else changes, and nothing is held if none are made. For either
+/// player's card, made for either player. (The tokens entering with the
+/// answers is played by `tests/enters_as_copy.rs` and
+/// `tests/rules_in_force.rs`, not proved here.)
+fn waiting_for_the_choice() {
     let mut registry = CardRegistry::new();
     let twin = registry.register(Box::new(Twin));
     let mut state = crate::proofs::cards::new_game();
     let from = state.create_object(twin, PlayerId(u8::from(kani::any::<bool>())), Zone::Graveyard, Some(0), Some(0));
-    state.pending_token_copies.reserve(1);
+    state.arriving_tokens.reserve(1);
+    state.pending_entry_choices.reserve(2);
     let owner = PlayerId(u8::from(kani::any::<bool>()));
     let before = Snapshot::of(&state);
 
@@ -285,10 +280,21 @@ fn a_token_copy_of_a_card_that_chooses_what_it_enters_as_waits_for_the_choice() 
 
     assert!(made == ObjectId(0));
     // SAFETY: as in `the_answer`.
-    assert!(unsafe { (*std::ptr::addr_of!(ASKED.value)).is_none() });
-    assert!(state.pending_token_copies.len() == 1);
-    assert!(state.pending_token_copies[0].of == from && state.pending_token_copies[0].owner == owner);
-    assert!(state.pending_entry_choices.is_empty());
+    let Some((controller, 1, answer)) = (unsafe { *std::ptr::addr_of!(ASKED.value) }) else { panic!("asked about one token") };
+    assert!(controller == owner);
+    let made = answer.unwrap_or(0) as usize;
+    let ids: [ObjectId; 2] = [ObjectId(from.0 + 1), ObjectId(from.0 + 2)];
+    assert!(state.pending_entry_choices.as_slice() == &ids[..made]);
+    assert!(state.arriving_tokens.len() == usize::from(made > 0));
+    if made > 0 {
+        let held = &state.arriving_tokens[0];
+        assert!(held.owner == owner && held.enter == crate::state::TokensEnter::AsTheyAre && held.tokens.len() == made);
+        for (token, id) in held.tokens.iter().zip(ids) {
+            assert!(token.id == id && token.is_token && token.card_id == twin && token.controller == owner && token.owner == owner);
+            assert!(token.name == "Twin" && token.power == Some(0) && token.toughness == Some(0));
+            assert!(token.entering_copy_choice == EnterAsCopyChoice::Unasked);
+        }
+    }
     assert!(Snapshot::of(&state) == before);
     std::mem::forget((registry, state));
 }
@@ -355,4 +361,5 @@ each_answer! {
     a_token_copy_of_a_card_has_the_copiable_values_and_nothing_else: copying(false);
     a_token_copy_of_a_token_has_its_face_and_nothing_else: copying(true);
     a_token_whose_ability_defines_its_size_knows_whose_it_is: defining_its_size();
+    token_copies_of_a_card_that_chooses_what_it_enters_as_wait_for_the_choice: waiting_for_the_choice();
 }

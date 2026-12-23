@@ -724,22 +724,22 @@ pub fn transform_quietly(
         // values of the same face of what it copied. Whether that is a
         // double-faced card is the printed-card test below, the same one an
         // Evil Twin answers — a token copy of an Evil Twin copying a
-        // werewolf carries the Twin as its `copy_grantor` and is refused
+        // werewolf carries the Twin as its `printed_as` and is refused
         // there (CR 701.28c), because the Twin is single-faced (#1060).
         // CR 400.7: the ability's own source back on the battlefield since
         // it went on the stack is a new object, not the permanent it names.
         Some(o) if o.zone == Zone::Battlefield && !state.is_new_object(object_id) =>
-            (o.card_id, o.is_transformed, o.copy_grantor),
+            (o.card_id, o.is_transformed, o.printed_as),
         _ => return TransformResult::NotAPermanent,
     };
-    let (card_id, was_transformed, copy_grantor) = (card_id.0, card_id.1, card_id.2);
+    let (card_id, was_transformed, printed_as) = (card_id.0, card_id.1, card_id.2);
     if registry.get(card_id).is_none() { return TransformResult::SingleFaced; }
 
     // CR 701.28c: it is the *card* that has to be double-faced. A single-faced
     // clone (Evil Twin) copying a werewolf shows the werewolf's face, but the
     // card under it has no other face — nothing happens when it would
     // transform.
-    let printed = copy_grantor.unwrap_or(card_id);
+    let printed = printed_as.unwrap_or(card_id);
     if !registry.has_back_face(printed) {
         return TransformResult::SingleFaced;
     }

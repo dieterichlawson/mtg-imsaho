@@ -216,10 +216,9 @@ pub(crate) fn activate_ability(state: &mut GameState, object_id: ObjectId, abili
             // one card can contribute the ability: native first.
             (card_id, Some(native))
         } else {
-            // CR 706.2: an ability the copy effect added — dispatch to the
-            // card whose copy effect granted it, which is not every card
-            // `copy_grantor` names (see `ability_granting_grantor`).
-            let granted = crate::cards::ability_granting_grantor(&state, object_id, registry)
+            // CR 707.9a: an ability the copy effect added — dispatch to the
+            // card whose copy effect gave it.
+            let granted = crate::cards::ability_copied_from(&state, object_id)
                 .and_then(|g| contributed(g, &state).map(|ab| (g, Some(ab))));
             granted.unwrap_or_else(|| from_attached(&state))
         };

@@ -1,4 +1,4 @@
-use crate::ids::ObjectId;
+use crate::ids::{ObjectId, PlayerId};
 use crate::state::GameState;
 use crate::cards::{CardRegistry, CardBehavior, CardData};
 use crate::types::{ManaCost, ManaSymbol, Color, CardType};
@@ -30,6 +30,14 @@ impl CardBehavior for EssenceOfTheWild {
         }
     }
 
+    /// Another creature, entering under this one's controller.
+    fn has_enter_as_a_copy_of_it(
+        &self, state: &GameState, self_id: ObjectId, entering: ObjectId, controller: PlayerId, registry: &CardRegistry,
+    ) -> bool {
+        entering != self_id && state.get_object(self_id).is_some_and(|o| o.controller == controller)
+            && state.is_creature(entering, registry)
+    }
+
     fn replace_event(
         &self,
         state: &mut GameState,
@@ -37,27 +45,24 @@ impl CardBehavior for EssenceOfTheWild {
         event: &crate::replacement::ReplaceableEvent,
         registry: &CardRegistry,
     ) -> Option<crate::replacement::Replacement> {
-        use crate::replacement::{ReplaceableEvent, Replacement};
+        use crate::replacement::{EntersAsCopy, ReplaceableEvent, Replacement};
         let ReplaceableEvent::EntersBattlefield(e) = event else { return None };
-        // Not itself, only creatures, and only ours. A creature that would
+        // A creature that would
         // enter as a copy of something else by its own effect (Evil Twin)
         // is a copy of this all the same (ruling 2011-09-22: "No matter
         // what order these effects are applied, the creature will be a copy
         // of Essence of the Wild when it enters"), so a copy already decided
         // is replaced, not kept. Of two Essences, the one applied last (CR
-        // 616.1; the engine applies them in object order).
-        let controller = match state.get_object(self_id) {
-            Some(o) => o.controller,
-            None => return None,
-        };
-        let is_creature = state.is_creature(e.object, registry);
-        if e.object == self_id || !is_creature || e.controller != controller || e.copy_of == Some(self_id) {
+        // 616.1f), which its controller chose if it makes a difference
+        // (`GameState::copy_question`).
+        let copy = EntersAsCopy::of(self_id);
+        if !self.has_enter_as_a_copy_of_it(state, self_id, e.object, e.controller, registry) || e.copy_of == Some(copy) {
             return None;
         }
         let mut e = e.clone();
         // CR 706.2: a copy of this permanent, so that an Essence which is
         // itself a copy of something passes on what it copied.
-        e.copy_of = Some(self_id);
+        e.copy_of = Some(copy);
         Some(Replacement::Modified(ReplaceableEvent::EntersBattlefield(e)))
     }
 }

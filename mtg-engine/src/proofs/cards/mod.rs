@@ -438,6 +438,35 @@ pub fn record_tokens(
     new_ids(state, n)
 }
 
+/// Stands in for `GameState::create_tokens_entering`: the tokens, and then
+/// what the effect says of how they enter, as the engine does it to them
+/// (`GameState::enter_tokens`).
+#[allow(dead_code, clippy::too_many_arguments)] // named only by `kani::stub`
+pub fn record_tokens_entering(
+    state: &mut GameState, enter: crate::state::TokensEnter, n: u32, name: &str, controller: PlayerId, power: i32, toughness: i32,
+    colors: Vec<Color>, types: Vec<CardType>, keywords: Vec<Keyword>, subtypes: Vec<String>, registry: &CardRegistry,
+) -> Vec<ObjectId> {
+    let ids = record_tokens(state, n, name, controller, power, toughness, colors, types, keywords, subtypes, registry);
+    match enter {
+        crate::state::TokensEnter::AsTheyAre => {}
+        crate::state::TokensEnter::Tapped => {
+            for &id in &ids {
+                record_arrives_tapped(state, id);
+            }
+        }
+        crate::state::TokensEnter::Attacking { source, exiled } => {
+            if let Some((source_card_id, description)) = exiled {
+                assert!(ids.len() == 1, "one token exiled at end of combat");
+                state.end_of_combat_exiles.push(crate::state::EndOfCombatExileEntry {
+                    target_id: ids[0], source_id: source, source_card_id, controller, description,
+                });
+            }
+            record_enter_attacking(state, source, controller, &ids, registry);
+        }
+    }
+    ids
+}
+
 /// The most tokens one action here makes: Army of the Damned's thirteen,
 /// and some to spare.
 const MAX_TOKENS: usize = 16;
@@ -1096,6 +1125,7 @@ macro_rules! card_proof {
         #[kani::stub($crate::engine::draw_cards, $crate::proofs::cards::record_draw)]
         #[kani::stub($crate::engine::mill_cards, $crate::proofs::cards::record_mill)]
         #[kani::stub($crate::state::GameState::create_tokens_with_subtypes, $crate::proofs::cards::record_tokens)]
+        #[kani::stub($crate::state::GameState::create_tokens_entering, $crate::proofs::cards::record_tokens_entering)]
         #[kani::stub($crate::cards::helpers::counter_spell, $crate::proofs::cards::record_counter)]
         #[kani::stub($crate::cards::helpers::counter_spell_exiling, $crate::proofs::cards::record_counter_exiling)]
         #[kani::stub($crate::state::GameState::add_counters, $crate::proofs::cards::record_counters)]

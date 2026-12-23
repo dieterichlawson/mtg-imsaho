@@ -36,7 +36,8 @@ impl CardBehavior for ArmyOfTheDamned {
         {
             // "Create thirteen ... tokens" is one event (CR 614.1b), so it
             // meets a doubler once and is reported once.
-            let token_ids = state.create_tokens_with_subtypes(
+            state.create_tokens_entering(
+                crate::state::TokensEnter::Tapped,
                 13, "", controller, 2, 2,
                 vec![Color::Black],
                 vec![CardType::Creature],
@@ -44,10 +45,6 @@ impl CardBehavior for ArmyOfTheDamned {
                 vec!["Zombie".into()],
                 registry,
             );
-            // "that are tapped" — they arrive tapped; nothing tapped them.
-            for token_id in token_ids {
-                state.arrives_tapped(token_id);
-            }
             // How many entered is the helper's line to write (issue #329):
             // this card printed "13" while 26 entered under Parallel Lives.
             state.log(crate::state::LogLevel::Event,

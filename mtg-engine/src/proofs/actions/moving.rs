@@ -366,7 +366,7 @@ fn entering_with_nothing_to_replace_it_is_unchanged() {
         controller: PlayerId(u8::from(kani::any::<bool>())),
         tapped: kani::any(),
         counters,
-        copy_of: kani::any::<bool>().then_some(crate::ids::ObjectId(id.0 + 1)),
+        copy_of: kani::any::<bool>().then_some(crate::replacement::EntersAsCopy::of(crate::ids::ObjectId(id.0 + 1))),
     };
     let asked = entering.clone();
 

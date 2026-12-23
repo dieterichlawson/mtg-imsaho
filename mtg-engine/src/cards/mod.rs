@@ -684,17 +684,19 @@ pub trait CardBehavior: Send + Sync {
     /// papered over with an SBA exemption flag.
     fn chooses_copy_as_it_enters(&self) -> bool { false }
 
-    /// Whether this card's copy effect grants abilities to the copy
-    /// (CR 706.2 "except it has <ability>" — Evil Twin). `copy_grantor`
-    /// serves two roles: for Evil Twin it names the card whose "except"
-    /// clause adds an ability; for a plain enters-as-copy (Essence of the
-    /// Wild) it only remembers what the permanent is printed as, so it can
-    /// revert on leaving the battlefield. The ability collectors must
-    /// consult the grantor's behavior ONLY in the first case — consulting
-    /// it unconditionally gave an Essence copy its printed card's own
-    /// activated abilities back (issue #93: a copied Daybreak Ranger kept
-    /// "{T}: deal 2 damage to target creature with flying").
-    fn grants_abilities_to_copies(&self) -> bool { false }
+    /// Whether this permanent, `self_id`, has `entering` enter as a copy of
+    /// it, under `controller` ("creatures you control enter as a copy of
+    /// this creature", Essence of the Wild).
+    ///
+    /// Its `replace_event` is what has it do so; this is asked before the
+    /// entry begins, because where several do, and of different things, the
+    /// controller of what is entering chooses which applies last (CR
+    /// 616.1c) — and that is chosen before it is on the battlefield.
+    fn has_enter_as_a_copy_of_it(
+        &self, _state: &GameState, _self_id: ObjectId, _entering: ObjectId, _controller: PlayerId, _registry: &CardRegistry,
+    ) -> bool {
+        false
+    }
 
     /// Zones this card's replacement effects apply from.
     ///
@@ -1913,33 +1915,14 @@ impl CardRegistry {
     }
 }
 
-/// The card whose copy effect granted `object_id` abilities that its own
-/// card does not print — CR 706.2's "except it has ...".
-///
-/// `copy_grantor` alone is not the test, and that is the whole subtlety:
-/// for a plain enters-as-copy it only remembers what the permanent is
-/// printed as, so reading abilities off it handed an Essence of the Wild
-/// copy its printed card's own abilities back (issue #93). Two things have
-/// to hold — the grantor is a different card from the one being copied, and
-/// its copy effect grants abilities at all
-/// ([`CardBehavior::grants_abilities_to_copies`]).
-///
-/// Three places asked this in three spellings before it was one function:
-/// the legal-action collector, the activation dispatcher, and the invariant
-/// that checks one against the other. The display had a fourth question to
-/// ask — what a permanent's ability set *is*, as against what its face
-/// prints (issue #501) — which is what made a fourth copy worth not
-/// writing.
+/// The card whose copy effect gave `object_id` an ability (CR 707.9a), when
+/// that is another card than the one it is a copy of: whose behavior the
+/// ability has to be asked of besides its own. An Evil Twin that copies a
+/// printed Evil Twin has the ability of its own card's behavior, once.
 #[must_use]
-pub fn ability_granting_grantor(
-    state: &GameState,
-    object_id: ObjectId,
-    registry: &CardRegistry,
-) -> Option<CardId> {
+pub fn ability_copied_from(state: &GameState, object_id: ObjectId) -> Option<CardId> {
     let obj = state.get_object(object_id)?;
-    obj.copy_grantor
-        .filter(|&g| g != obj.card_id)
-        .filter(|&g| registry.get(g).is_some_and(|b| b.grants_abilities_to_copies()))
+    obj.copied_ability.filter(|&card| card != obj.card_id)
 }
 
 /// `NameList`, the proofs' name map, against the `HashMap` every other

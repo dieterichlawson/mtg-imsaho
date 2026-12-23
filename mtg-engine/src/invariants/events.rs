@@ -604,7 +604,7 @@ fn zone_changes(state: &GameState, registry: &CardRegistry, events: &[GameEvent]
                     v.push(format!("creature #{} ({}) entered this action but is not summoning sick (CR 302.6)", object.0, o.name));
                 }
                 // CR 306.5b: a planeswalker enters with its printed loyalty.
-                let printed = o.copy_grantor.unwrap_or(o.card_id);
+                let printed = o.printed_as.unwrap_or(o.card_id);
                 let Some(d) = registry.card_data(printed) else { continue };
                 if !d.card_types.contains(&CardType::Planeswalker) {
                     continue;

@@ -106,7 +106,7 @@ fn object_zone_and_identity_rules_are_checked() {
 
     let mut s = state.clone();
     s.move_object(bear, Zone::Graveyard, &reg);
-    s.get_object_mut(bear).unwrap().copy_grantor = Some(s.get_object(bear).unwrap().card_id);
+    s.get_object_mut(bear).unwrap().printed_as = Some(s.get_object(bear).unwrap().card_id);
     flags_core(&s, &reg, "is still a copy (CR 400.7)");
 
     let mut s = state.clone();
@@ -1588,7 +1588,7 @@ fn identity_and_monotone_edges_are_checked_one_at_a_time() {
     {
         let o = s.get_object_mut(bear).unwrap();
         o.card_id = geist_card;
-        o.copy_grantor = Some(bear_card);
+        o.printed_as = Some(bear_card);
     }
     clean_transition(&prev, None, &s, &reg);
     // The same copy off the battlefield is not a copy any more.
@@ -1599,7 +1599,7 @@ fn identity_and_monotone_edges_are_checked_one_at_a_time() {
     flags_transition(&prev, None, &s2, &reg, "without a copy or a zone change");
     // A copy in the previous state loses the copied card by changing zones.
     let mut p = prev.clone();
-    p.get_object_mut(bear).unwrap().copy_grantor = Some(bear_card);
+    p.get_object_mut(bear).unwrap().printed_as = Some(bear_card);
     let mut s = next(&p);
     {
         let o = s.get_object_mut(bear).unwrap();
@@ -1620,7 +1620,7 @@ fn identity_and_monotone_edges_are_checked_one_at_a_time() {
     {
         let o = s.get_object_mut(bear).unwrap();
         o.card_id = geist_card;
-        o.copy_grantor = None;
+        o.printed_as = None;
     }
     flags_transition(&p, None, &s, &reg, "without a copy or a zone change");
     // And with no copy anywhere in the picture at all.
@@ -2703,7 +2703,7 @@ fn a_cast_that_neither_resolved_nor_was_cleanly_refused_is_flagged() {
         mtg_engine::triggers::TriggerSource {
             target_zone_changes: Vec::new(),
             id: bear, card_id: p.get_object(bear).unwrap().card_id, controller: P0,
-            description: "a trigger".into(), chosen_targets: vec![], from_back_face: false, source_transforms: None, source_zone_changes: None,
+            description: "a trigger".into(), chosen_targets: vec![], from_back_face: false, source_transforms: None, source_zone_changes: None, named_zone_changes: None,
         },
         mtg_engine::triggers::TriggerEvent::Upkeep,
     )));
@@ -4079,7 +4079,7 @@ fn an_objects_identity_survives_every_transition() {
     // CR 707.2: the printed card underneath a copy is fixed.
     let other = reg.get_id_by_name("Forest").unwrap();
     let mut s = cur.clone();
-    s.get_object_mut(bear).unwrap().copy_grantor = Some(other);
+    s.get_object_mut(bear).unwrap().printed_as = Some(other);
     flags_transition(&prev, None, &s, &reg, "(CR 707.2)");
 
     // A rename with no copy and no transform behind it.

@@ -15,7 +15,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         let id = obj.id;
         let tag = format!("{} ({})", id.0, obj.name);
         let on_bf = obj.zone == Zone::Battlefield;
-        let printed = obj.copy_grantor.unwrap_or(obj.card_id);
+        let printed = obj.printed_as.unwrap_or(obj.card_id);
 
         // CR 102.1: every player id stored on an object names a real player.
         for (what, p) in [
@@ -44,9 +44,9 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         // points at the card it copies; everything has at least one type.
         // (A card that is a copy of a token has no face either: Evil Twin
         // copying a Wolf token carries the token's characteristics on the
-        // object, with `copy_grantor` remembering the printed card.)
+        // object, with `printed_as` remembering the printed card.)
         if !obj.is_token && registry.get(obj.card_id).is_none()
-            && !(obj.card_id == CardId(0) && obj.copy_grantor.is_some())
+            && !(obj.card_id == CardId(0) && obj.printed_as.is_some())
         {
             v.push(format!("{tag}: card {} is not in the registry", obj.card_id.0));
         }
@@ -94,12 +94,18 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         }
 
         // CR 707.2/400.7: copy identity is battlefield-only and names real cards.
-        if let Some(grantor) = obj.copy_grantor {
-            if !on_bf {
-                v.push(format!("{tag} in {:?} is still a copy (CR 400.7)", obj.zone));
+        if !on_bf && !obj.is_token && (obj.printed_as.is_some() || obj.copied_ability.is_some()) {
+            v.push(format!("{tag} in {:?} is still a copy (CR 400.7)", obj.zone));
+        }
+        if let Some(card) = obj.printed_as {
+            if !obj.is_token && registry.get(card).is_none() {
+                v.push(format!("{tag}: printed_as {} is not in the registry", card.0));
             }
-            if !obj.is_token && registry.get(grantor).is_none() {
-                v.push(format!("{tag}: copy_grantor {} is not in the registry", grantor.0));
+        }
+        // CR 707.9a: an ability a copy effect gave is one a card's does.
+        if let Some(card) = obj.copied_ability {
+            if registry.get(card).is_none_or(|b| b.activated_abilities(state, id, registry).is_empty()) {
+                v.push(format!("{tag} has an ability from card {}'s copy effect, which gives it none", card.0));
             }
         }
 
@@ -269,7 +275,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         // The name cache agrees with the face that is up. A card's name comes
         // from the decklist, which may use the "Front // Back" form.
         let face_name = state.name_of(id, registry);
-        if obj.is_token || obj.copy_grantor.is_some() {
+        if obj.is_token || obj.printed_as.is_some() {
             if obj.name != face_name {
                 v.push(format!("{tag}: name cache says {:?} but the face is {:?} (CR 707.8)", obj.name, face_name));
             }
@@ -333,11 +339,23 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
 /// What every card hook leaves behind on an object — the contract card code
 /// is held to whichever card wrote the field.
 fn contract(state: &GameState, registry: &CardRegistry, v: &mut Violations) {
-    // A token copy waiting on its copy choice copies something that exists
-    // (#1068: the answer reads its copiable values from it).
-    for t in &state.pending_token_copies {
-        if state.get_object(t.of).is_none() {
-            v.push(format!("a token copy waits on #{}, which does not exist", t.of.0));
+    // Tokens held wait on an answer about one of them, are tokens the
+    // allocator handed an id, and are not in the game yet (CR 614.12a: the
+    // choice "is made before the permanent enters the battlefield").
+    for held in &state.arriving_tokens {
+        if !held.tokens.iter().any(|t| state.pending_entry_choices.contains(&t.id)) {
+            v.push(format!("p{}'s new tokens are held with no enters-as-copy choice outstanding", held.owner.0));
+        }
+        for t in &held.tokens {
+            if !t.is_token || t.id.0 >= state.next_object_id || state.get_object(t.id).is_some() {
+                v.push(format!("#{} ({}) is held as a token yet to enter and is not one", t.id.0, t.name));
+            }
+        }
+    }
+    // What waits to enter is something that can.
+    for id in &state.pending_entry_choices {
+        if state.entering_object(*id).is_none() {
+            v.push(format!("an entry waits on #{}, which does not exist", id.0));
         }
     }
     // A held batch waits on at least one answer; one with none outstanding

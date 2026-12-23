@@ -41,7 +41,7 @@ use super::{acted, blank_board, card_proof};
 use crate::cards::{CardBehavior, CardRegistry};
 use crate::events::DamageTarget;
 use crate::ids::{ObjectId, PlayerId};
-use crate::replacement::{EnteringPermanent, ReplaceableEvent as Ev, Replacement};
+use crate::replacement::{EnteringPermanent, EntersAsCopy, ReplaceableEvent as Ev, Replacement};
 use crate::state::{EnterAsCopyChoice, GameState};
 use crate::types::{CardType, CounterType, Zone};
 
@@ -94,7 +94,9 @@ fn any_event(me: ObjectId, other: ObjectId) -> Ev {
                 controller: any_player(),
                 tapped: kani::any(),
                 counters,
-                copy_of: if kani::any() { None } else if kani::any() { Some(me) } else { Some(other) },
+                copy_of: if kani::any() { None } else {
+                    Some(EntersAsCopy { of: if kani::any() { me } else { other }, except: kani::any::<bool>().then_some(crate::ids::CardId(1)) })
+                },
             })
         }
         1 => {
@@ -223,23 +225,24 @@ card_proof! {
     /// Evil Twin: its controller is asked as it enters what to enter as
     /// (CR 614.12, the engine asking, as the card says it does); entering
     /// with the answer a creature to copy, it enters as a copy of that
-    /// creature (CR 706.2), its copy carrying the card's ability (CR
-    /// 706.9a: an exception the copy effect makes, the card says it does);
+    /// creature (CR 707.2), with the card's ability besides (CR 707.9a:
+    /// "except it has ...");
     /// declined, or not yet asked, as itself; and a copy effect already
     /// applied to its entering (Essence of the Wild's, CR 616.1) is left as
     /// it is. Every other event as it is.
     fn evil_twin_enters_as_a_copy_of_the_chosen_creature() {
         let twin = isd::evil_twin::EvilTwin;
-        assert!(twin.chooses_copy_as_it_enters() && twin.grants_abilities_to_copies());
+        assert!(twin.chooses_copy_as_it_enters());
         let mut o = offer(Box::new(twin));
         let choice = match kani::any::<u8>() % 3 {
             0 => EnterAsCopyChoice::Unasked,
             1 => EnterAsCopyChoice::Declined,
             _ => EnterAsCopyChoice::Copy(o.other),
         };
+        let twin_card = o.state.get_object(o.me).expect("on the board").card_id;
         o.state.get_object_mut(o.me).expect("on the board").entering_copy_choice = choice;
         let expected = o.own_entering().and_then(|e| match choice {
-            EnterAsCopyChoice::Copy(source) if e.copy_of.is_none() => Some(EnteringPermanent { copy_of: Some(source), ..e }),
+            EnterAsCopyChoice::Copy(of) if e.copy_of.is_none() => Some(EnteringPermanent { copy_of: Some(EntersAsCopy { of, except: Some(twin_card) }), ..e }),
             _ => None,
         });
         let replaced = o.replace();
@@ -277,15 +280,15 @@ card_proof! {
     /// even one already entering as a copy of something else, another copy
     /// effect having been applied first (its ruling: "No matter what order
     /// these effects are applied, the creature will be a copy of Essence of
-    /// the Wild when it enters"); itself, a noncreature, a creature under
-    /// the other player, one already a copy of this, and every other event,
-    /// as it is.
+    /// the Wild when it enters") and with nothing that effect gave besides;
+    /// itself, a noncreature, a creature under the other player, one
+    /// already a copy of this and no more, and every other event, as it is.
     fn essence_of_the_wild_makes_your_creatures_enter_as_copies_of_it() {
         let mut o = offer(Box::new(isd::essence_of_the_wild::EssenceOfTheWild));
         let other_is_creature = o.state.get_object(o.other).expect("on the board").card_types.contains(&CardType::Creature);
         let expected = match &o.event {
-            Ev::EntersBattlefield(e) if e.object == o.other && other_is_creature && e.controller == o.you && e.copy_of != Some(o.me) => {
-                Some(Replacement::Modified(Ev::EntersBattlefield(EnteringPermanent { copy_of: Some(o.me), ..e.clone() })))
+            Ev::EntersBattlefield(e) if e.object == o.other && other_is_creature && e.controller == o.you && e.copy_of != Some(EntersAsCopy::of(o.me)) => {
+                Some(Replacement::Modified(Ev::EntersBattlefield(EnteringPermanent { copy_of: Some(EntersAsCopy::of(o.me)), ..e.clone() })))
             }
             _ => None,
         };

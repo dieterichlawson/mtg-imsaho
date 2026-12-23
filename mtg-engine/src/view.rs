@@ -620,15 +620,17 @@ impl GameView {
                             .and_then(|src| registry.get(src.card_id))
                             .and_then(super::cards::CardBehavior::token_pt_text))
                         .unwrap_or_default(),
-                    // A card that is a copy remembers what it is printed as;
-                    // a token copy is built from a card and an ordinary
-                    // token is built from nothing (`CardId(0)`).
+                    // A card that is a copy remembers what it is printed as,
+                    // or has the ability the copy effect gave it (an Evil
+                    // Twin that copies a printed Evil Twin); a token copy is
+                    // built from a card and an ordinary token is built from
+                    // nothing (`CardId(0)`).
                     is_copy: if obj.is_token {
-                        obj.card_id != crate::ids::CardId(0)
+                        obj.card_id != crate::ids::CardId(0) || obj.copied_ability.is_some()
                     } else {
-                        obj.copy_grantor.is_some()
+                        obj.printed_as.is_some() || obj.copied_ability.is_some()
                     },
-                    granted_abilities: super::cards::ability_granting_grantor(state, obj.id, registry)
+                    granted_abilities: obj.copied_ability
                         .and_then(|g| registry.get(g))
                         .map(|b| b.activated_abilities(state, obj.id, registry).into_iter()
                             .map(|ab| ab.description)

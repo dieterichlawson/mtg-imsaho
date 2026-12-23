@@ -6,7 +6,7 @@
 //! 1. **By name.** `engine.rs` called `registry.get_id_by_name("Evil Twin")`
 //!    to re-find a copy's granted ability; `sba.rs` looked up
 //!    "Garruk Relentless" to run his state-triggered ability, threshold and
-//!    all. Both are now generic mechanisms (`GameObject::copy_grantor`,
+//!    all. Both are now generic mechanisms (`GameObject::printed_as`,
 //!    `CardBehavior::state_trigger_condition`).
 //!
 //! 2. **By enum variant.** `PendingEffect` is a closed engine enum, so a card

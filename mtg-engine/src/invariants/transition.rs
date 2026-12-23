@@ -52,7 +52,7 @@ pub fn check_transition(prev: &GameState, action: Option<&Action>, cur: &GameSta
 }
 
 fn printed(o: &GameObject) -> crate::ids::CardId {
-    o.copy_grantor.unwrap_or(o.card_id)
+    o.printed_as.unwrap_or(o.card_id)
 }
 
 /// CR 108.3, 400.7, 111.7: owners never change, cards never vanish, new
@@ -75,14 +75,14 @@ fn identity(prev: &GameState, cur: &GameState, v: &mut Violations) {
                 if printed(b) != printed(a) {
                     v.push(format!("#{} ({}) changed printed card {} -> {} (CR 707.2)", a.id.0, a.name, printed(a).0, printed(b).0));
                 }
-                if !a.is_token && a.zone_change_count == b.zone_change_count && a.copy_grantor.is_none()
-                    && b.copy_grantor.is_none() && a.is_transformed == b.is_transformed && a.name != b.name
+                if !a.is_token && a.zone_change_count == b.zone_change_count && a.printed_as.is_none()
+                    && b.printed_as.is_none() && a.is_transformed == b.is_transformed && a.name != b.name
                 {
                     v.push(format!("#{} was renamed {:?} -> {:?} without a copy or transform", a.id.0, a.name, b.name));
                 }
                 if b.card_id != a.card_id
-                    && !((b.copy_grantor.is_some() && b.zone == Zone::Battlefield)
-                        || (a.copy_grantor.is_some() && b.zone_change_count > a.zone_change_count))
+                    && !((b.printed_as.is_some() && b.zone == Zone::Battlefield)
+                        || (a.printed_as.is_some() && b.zone_change_count > a.zone_change_count))
                 {
                     v.push(format!("#{} ({}) changed card {} -> {} without a copy or a zone change", a.id.0, a.name, a.card_id.0, b.card_id.0));
                 }
@@ -1161,7 +1161,7 @@ fn triggers_witnessed(prev: &GameState, cur: &GameState, events: &[GameEvent], v
         let src = t.source.id;
         let has = |f: &dyn Fn(&GameEvent) -> bool| events.iter().any(f);
         let witnessed = match &t.event {
-            TriggerEvent::SelfEntered => cur.get_object(src).is_some_and(|o| o.copy_grantor.is_some())
+            TriggerEvent::SelfEntered => cur.get_object(src).is_some_and(|o| o.printed_as.is_some())
                 || has(&|e| matches!(e, GameEvent::EnteredBattlefield { object, .. } if *object == src)),
             TriggerEvent::SelfDies => has(&|e| matches!(e, GameEvent::CreatureDied { object, .. } if *object == src)),
             TriggerEvent::CreatureDied { dead } => has(&|e| matches!(e, GameEvent::CreatureDied { object, .. } if *object == dead.id)),
