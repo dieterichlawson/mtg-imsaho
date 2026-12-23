@@ -1,50 +1,50 @@
 #!/usr/bin/env python3
-"""verification-scoreboard.py [--check FILE]: the numbers of
+"""verification-scoreboard.py [--check FILE]: the numbers of the goal in
 `docs/plans/verification-goals.md`, counted from the sources and from the
-results recorded in `scripts/kani/times.txt`, as Markdown.
+results recorded under `scripts/kani/`, as Markdown.
 
-A goal there is done when its number here says so. A proof counts as
-proved only where its recorded result is of the sources as they stand:
-each result is recorded with a fingerprint of the sources it ran on
-(`scripts/kani-fingerprint.py`), and a SUCCESSFUL of other sources, or of
-sources unknown, is counted apart, as a proof to be run again. With `--check FILE`
-(the scoreboard as last committed), exits 1 if a number has gone the wrong
-way since: fewer cards proved through the stack, more stand-ins, more
-proofs open. A proof that was waiting to be run and has now been run and
-did not finish is not one gone the wrong way: the open proofs may grow by
-as many as the proofs not yet run have shrunk.
+The goal has seven items, and the page a table for each. An item is met
+when every line of its table says so; a line says so only where what was
+recorded is of the sources as they stand (`scripts/kani-fingerprint.py`).
+With `--check FILE` (the scoreboard as last committed), exits 1 if a number
+has gone the wrong way since: fewer printed lines claimed, more hook
+harnesses, more stand-ins, more proofs open, fewer rulings accounted for. A
+proof that was waiting to be run and has now been run and did not finish is
+not one gone the wrong way: the open proofs may grow by as many as the
+proofs not yet run have shrunk.
 
 What is counted:
 
-- goal 1: for each card of `mtg-engine/src/cards`, its harnesses in
-  `proofs::through_the_stack` (a harness is a card's when its name starts
-  with the card's module name, as in `kani-card-ledger.py`), and how many
-  of them last ended SUCCESSFUL; and the harnesses of
-  `proofs::engine_under_card`, which call a card's hook directly and are
-  to go;
-- layer A: the lines the Oracle prints on the cards, a face's frame and
-  each line of its text, and how many of them a proof through the game
-  claims (`scripts/kani-claims.py`, `scripts/kani/claims.tsv`);
-- layer B: the rules of `scripts/kani-claims.py`'s list, and how many
-  have rows in `proofs::through_the_stack::rules` and every one proved;
-- layer F: the lines of the engine's source, outside the proofs and
-  outside comments, that name `kani` in a `cfg`: where the program proved is
-  not the program shipped; and how many of them something accounts for
-  (`scripts/kani-differences.py`, `scripts/kani/differences.tsv`);
-- goal 4: the engine functions a proof stands in for with `kani::stub`,
-  other than the five outside the rules (`format!`, an object's name for
-  the log, the log, the allocator's growing and freeing);
-- goal 6: the harnesses whose last recorded result is neither SUCCESSFUL
-  nor NOT_RUN (written, and not yet run to a result); and beside them
-  the harnesses last proved of other sources than stand.
+- 1, the rules: the ledger of every rule of the Comprehensive Rules
+  (`scripts/kani-rules.py`, `scripts/kani/rules.tsv`): those read, those
+  that can matter to these cards, those of them with a proof that plays
+  them, and those the engine is known to deviate from; and the official
+  rulings of the pool's cards that a proof accounts for
+  (`scripts/kani-rulings.py`, `scripts/kani/rulings.tsv`);
+- 2, single games: the rows of `proofs::through_the_stack` that passed as
+  tests of the engine as it ships (`scripts/native-rows.py`), and the lines
+  the Oracle prints on the cards that such a row claims
+  (`scripts/kani-claims.py`, `scripts/kani/claims.tsv`);
+- 3, ranges: the rules of the ledger with a proof over a stated range, the
+  cards with one (`scripts/kani/sweeps.tsv`, a line for each card), and the
+  proofs of the engine's own functions, whose values are left open to the
+  prover (`scripts/kani/times.txt`);
+- 4, pairs: the pairs of the pool's cards played beside one another
+  against the independent reader of card text (`scripts/kani/sweeps.tsv`);
+- 5, realism: the harnesses of `proofs::engine_under_card`, which call a
+  card's hook directly; the engine functions a proof stands in for with
+  `kani::stub`, other than the five outside the rules (`format!`, an
+  object's name for the log, the log, the allocator's growing and freeing);
+  and the lines of the engine's source, outside the proofs and outside
+  comments, that name `kani` in a `cfg`, with how many something accounts
+  for (`scripts/kani-differences.py`, `scripts/kani/differences.tsv`);
+- 6, teeth: the changes `scripts/mutants.py` makes to the cards and the
+  engine, those a proof catches, and those listed with the reason no game
+  can see them (`scripts/kani/mutants.tsv`);
+- 7, the claim: `reports/verification-claim.md`.
 
-- goal 5: the official rulings in the Oracle cache, and how many of
-  those of the pool's cards a proof accounts for
-  (`scripts/kani-rulings.py`, `scripts/kani/rulings.tsv`).
-
-Goals 2, 3 and 7 are counted from ledgers that do not exist yet
-(`reports/card-mutants.tsv`); each is said to be uncounted until its
-ledger is there.
+A ledger that is not there yet is said to be uncounted, and its item is not
+met.
 """
 import collections, glob, importlib.util, os, re, sys
 
@@ -122,48 +122,103 @@ def numbers():
     return per, unplaced, sorted(stand_ins()), open_proofs, not_run, stale, current, len(last)
 
 
+def ledger_lines(name):
+    """The lines of a ledger under `scripts/kani`, split at the tabs, or
+    None where it is not there yet."""
+    path = f'{ROOT}/scripts/kani/{name}'
+    if not os.path.exists(path):
+        return None
+    return [line.rstrip('\n').split('\t') for line in open(path) if line.strip() and not line.startswith('#')]
+
+
 def render():
     per, unplaced, stubs, open_proofs, not_run, stale, current, recorded = numbers()
     claims = load('kani-claims')
     lines, claimed, lines_proved = claims.numbers()
-    rules, rules_with_rows, rules_proved, rule_rows = claims.rule_numbers()
+    last = claims.results()
+    ledger = load('kani-rules')
+    proofs = ledger.Proofs(last)
+    rules = ledger.numbers(None, proofs)
     differs = proof_only()
     differ_lines, differ_accounted, differ_good = load('kani-differences').numbers()
     assert differ_lines == sum(differs.values()), 'scripts/kani-differences.py and this script count the lines that differ alike'
     rulings = load('kani-rulings')
-    in_cache, not_ours, ours, accounted, rulings_proved = rulings.numbers(claims)
-    through = sum(1 for c in per.values() if c['through'] and c['proved'] == c['through'])
-    partly = sum(1 for c in per.values() if c['through'] and c['proved'] != c['through'])
+    in_cache, not_ours, ours, accounted, rulings_proved = rulings.numbers(claims, None, proofs)
+    native = load('native-rows')
+    rows = native.rows()
+    passed = sum(1 for ok in native.current(rows).values() if ok)
+    # The proofs of the engine's functions: the harnesses that are no row
+    # and call no card's hook.
+    of_functions = [h for h in last if not h.startswith((THROUGH, HOOK))]
+    functions_proved = sum(1 for h in of_functions if last[h] == 'SUCCESSFUL')
     hooks = sum(c['hook'] for c in per.values()) + unplaced['hook']
-    cases = sum(c['through'] for c in per.values())
-    proved = sum(c['proved'] for c in per.values())
+    items = []
+
+    def item(name, *lines):
+        """An item's table: what is counted, where it stands, where it is
+        done, and whether it is there."""
+        items.append((name, lines))
+
+    item('1. Rules',
+         ('rules of the Comprehensive Rules read, to say whether they can matter to these cards', f'{rules["read"]}', f'{rules["rules"]}',
+          rules['read'] == rules['rules']),
+         ('those that can matter with a proof that plays them, passed on the code as it stands',
+          f'{rules["proved"]} ({rules["named"]} with one written)', f'{rules["matter"]}',
+          rules['read'] == rules['rules'] and rules['proved'] == rules['matter']),
+         ('known deviations from them', f'{rules["deviate"]}', '0', rules['read'] == rules['rules'] and not rules['deviate']),
+         (f'official rulings of the pool\'s cards that a proof plays, passed on the code as it stands, or that say nothing of these games (the Oracle cache has {in_cache + rulings.twice()}, '
+          f'{not_ours} of them of cards not in the pool and {rulings.twice()} twice)', f'{rulings_proved} ({accounted} accounted for)', f'{ours}',
+          rulings_proved == ours))
+    item('2. Single games',
+         ('lines the cards print (each face\'s frame and each line of its text) claimed by a game through the engine\'s own loop',
+          f'{claimed}', f'{lines}', claimed == lines),
+         ('those lines with every such game passed on the build that ships, as the code stands', f'{lines_proved}', f'{lines}', lines_proved == lines),
+         ('the games: passed of written', f'{passed}', f'{len(rows)}', passed == len(rows)))
+    sweeps = ledger_lines('sweeps.tsv')
+    cards = len(per)
+    if sweeps is None:
+        ranged_cards, pairs = ('not counted yet', False), ('not counted yet', False)
+    else:
+        ranged_cards, pairs = load('sweeps').numbers()
+    item('3. Ranges',
+         ('rules of the ledger with a proof over a stated range, passed on the code as it stands',
+          f'{rules["ranges_proved"]} ({rules["ranged"]} with one written)', f'{rules["matter"]}',
+          rules['read'] == rules['rules'] and rules['ranges_proved'] == rules['matter']),
+         ('cards with a proof over a stated range', ranged_cards[0], f'{cards}', ranged_cards[1]),
+         ('proofs of the engine\'s functions, their values left open to the prover: proved, of the sources as they stand',
+          f'{functions_proved}', f'{len(of_functions)}', functions_proved == len(of_functions)))
+    item('4. Pairs',
+         ('pairs of the pool\'s cards played on small boards against the independent reader of card text', pairs[0],
+          f'{cards * (cards + 1) // 2}', pairs[1]))
+    item('5. Realism',
+         ('harnesses that call a card\'s hook directly', f'{hooks}', '0', not hooks),
+         ('engine functions stood in for unchecked', f'{len(stubs)}', '0', not stubs),
+         ('lines of the engine\'s source that are another under `cfg(kani)`, and neither removed nor shown to change nothing',
+          f'{differ_lines - differ_good} of {differ_lines}', '0', differ_lines == differ_good))
+    mutants = ledger_lines('mutants.tsv')
+    if mutants is None:
+        item('6. Teeth', ('changes to the cards and the engine that a proof catches, or that are listed with the reason no game can see them',
+                          'not counted yet', 'every one', False))
+    else:
+        made, caught, listed, fresh = load('mutants').numbers()
+        item('6. Teeth', ('changes to the cards and the engine that a proof catches', f'{caught}', f'{made - listed}', fresh and caught == made - listed),
+             ('changes listed with the reason no game can see them', f'{listed}', '-', fresh))
+    claim = os.path.exists(f'{ROOT}/reports/verification-claim.md')
+    item('7. Claim', ('`reports/verification-claim.md` says what is proved, within which limits, what it rests on and what is not proved',
+                      'written' if claim else 'not written', 'written', claim))
+    met = sum(1 for _, ls in items if all(done for *_, done in ls))
     out = ['# Verification scoreboard', '',
-           'Counted by `scripts/verification-scoreboard.py`; the goals are in',
+           'Counted by `scripts/verification-scoreboard.py`; the goal is in',
            '`docs/plans/verification-goals.md`.', '',
-           '| Goal | Now | Done at |', '|---|---|---|',
-           f'| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | {current} of {recorded} '
-           f'({len(stale)} more were proved of other sources, and are to be run again) | {recorded} |',
-           f'| 1. cards with every proof written for them through the engine\'s cast, stack and resolution proved | {through} of {len(per)}'
-           f'{f" (and {partly} with some not yet proved)" if partly else ""} | {len(per)} |',
-           f'| 1. those proofs: proved of written | {proved} of {cases} | all |',
-           f'| 1. harnesses that call a card\'s hook directly | {hooks} | 0 |',
-           f'| A. lines the cards print (each face\'s frame and each line of its text) that a proof through the game claims '
-           f'| {claimed} of {lines} ({lines_proved} with every such proof proved) | {lines}, proved |',
-           f'| B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved '
-           f'| {rules_proved} of {rules} ({rules_with_rows} with rows, {rule_rows} rows) | {rules} |',
-           '| 2. cards whose proofs cover every case that applies | not counted yet | all |',
-           '| 3. changes to a card\'s code its proofs catch | not counted yet | every one |',
-           f'| 4. engine functions a proof stands in for, unchecked | {len(stubs)} | 0 |',
-           f'| F. lines of the engine\'s source that are another under `cfg(kani)`, the build the proofs are of '
-           f'| {sum(differs.values())} in {len(differs)} files; {differ_accounted} accounted for, {differ_good} of them by proofs that are '
-           f'proved and tests that are there | 0, or each shown to change nothing |',
-           f'| 5. official rulings of the pool\'s cards that a proof through the game accounts for | {accounted} of {ours} ({rulings_proved} proved); '
-           f'the Oracle cache has {in_cache + rulings.twice()}, {not_ours} of them of cards not in the pool and {rulings.twice()} twice | {ours}, proved |',
-           f'| 6. proofs that do not finish | {len(open_proofs)} (and {len(not_run)} written and not yet run, '
-           f'{len(stale)} proved of other sources than stand) | 0 |',
-           '| 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |',
-           '', '## Cards through the stack', '',
-           '| card | through the stack, proved of written | by its hook alone | declared |', '|---|---|---|---|']
+           f'{met} of {len(items)} items are met.', '',
+           '| Goal | Now | Done at | Met |', '|---|---|---|---|']
+    for name, ls in items:
+        out += [f'| **{name}** | | | {"yes" if all(done for *_, done in ls) else "no"} |']
+        out += [f'| {what} | {now} | {at} | {"yes" if done else "no"} |' for what, now, at, done in ls]
+    out += ['', f'Of the {recorded} proofs written, {current} are recorded as passed on the sources as they stand, {len(stale)} passed on',
+            f'other sources and are to be run again, {len(not_run)} are written and not yet run, and {len(open_proofs)} do not finish.', '',
+            '## Cards through the game loop', '',
+            '| card | games, passed of written | by its hook alone | declared |', '|---|---|---|---|']
     for m in sorted(per):
         c = per[m]
         mark = f'{c["proved"]} of {c["through"]}' if c['through'] else '-'
@@ -171,29 +226,23 @@ def render():
     out += ['', '## Engine functions stood in for', '', ', '.join(f'`{s}`' for s in stubs), '']
     out += ['## Where the engine proved is not the engine shipped', '',
             'Lines of the engine\'s source, outside the proofs, that are another under `cfg(kani)`',
-            '(`scripts/kani/differences.tsv` has each, and what shows it changes nothing):', '']
+            f'(`scripts/kani/differences.tsv` has each, and what shows it changes nothing; {differ_accounted} of {differ_lines} accounted for):', '']
     out += [f'- `{f}`: {n}' for f, n in sorted(differs.items())] + ['']
-    return '\n'.join(out), (through, -hooks, -len(stubs), -len(open_proofs), claimed, accounted), len(not_run)
+    return '\n'.join(out), (-hooks, -len(stubs), -len(open_proofs), claimed, accounted), len(not_run)
 
 
 def main():
     text, now, waiting = render()
     if len(sys.argv) == 3 and sys.argv[1] == '--check':
         was = open(sys.argv[2]).read()
-        m = (re.search(r'resolution proved \| (\d+) of', was), re.search(r'hook directly \| (\d+)', was),
-             re.search(r'unchecked \| (\d+)', was), re.search(r'do not finish \| (\d+)', was))
-        # Counted since 2026-11-28; a scoreboard from before has no such row.
-        lines_were = re.search(r'game claims \| (\d+) of', was)
+        m = (re.search(r'hook directly \| (\d+)', was), re.search(r'stood in for unchecked \| (\d+)', was),
+             re.search(r'and (\d+) do not finish', was), re.search(r'own loop \| (\d+)', was), re.search(r'\((\d+) accounted for\)', was))
         if all(m):
-            # Proofs that were waiting and have since been run to a result.
-            # Said on the first of these rows until 2026-11-28, of the
-            # cards' rows, though it counted every proof waiting.
-            waited = re.search(r'\(and (\d+) written and not yet run', was) or re.search(r'\((\d+) not yet run\)', was)
+            waited = re.search(r'(\d+) are written and not yet run', was)
             run_since = max(0, int(waited.group(1)) - waiting) if waited else 0
-            rulings_were = re.search(r'accounts for \| (\d+) of', was)
-            before = (int(m[0].group(1)), -int(m[1].group(1)), -int(m[2].group(1)), -int(m[3].group(1)) - run_since,
-                      int(lines_were.group(1)) if lines_were else 0, int(rulings_were.group(1)) if rulings_were else 0)
-            worse = [name for name, a, b in zip(('cards through the stack', 'hook harnesses', 'stand-ins', 'open proofs', 'printed lines claimed',
+            h, s, o, c, r = (int(x.group(1)) for x in m)
+            before = (-h, -s, -o - run_since, c, r)
+            worse = [name for name, a, b in zip(('hook harnesses', 'stand-ins', 'open proofs', 'printed lines claimed',
                                                  'rulings accounted for'), before, now) if b < a]
             if worse:
                 sys.exit(f'the scoreboard went the wrong way: {", ".join(worse)} (was {before}, now {now})')

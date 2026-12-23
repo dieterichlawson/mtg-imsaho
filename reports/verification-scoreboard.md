@@ -1,27 +1,42 @@
 # Verification scoreboard
 
-Counted by `scripts/verification-scoreboard.py`; the goals are in
+Counted by `scripts/verification-scoreboard.py`; the goal is in
 `docs/plans/verification-goals.md`.
 
-| Goal | Now | Done at |
-|---|---|---|
-| 0. proofs whose recorded result is SUCCESSFUL, of the sources as they stand | 0 of 4786 (1990 more were proved of other sources, and are to be run again) | 4786 |
-| 1. cards with every proof written for them through the engine's cast, stack and resolution proved | 0 of 270 (and 262 with some not yet proved) | 270 |
-| 1. those proofs: proved of written | 0 of 2736 | all |
-| 1. harnesses that call a card's hook directly | 604 | 0 |
-| A. lines the cards print (each face's frame and each line of its text) that a proof through the game claims | 915 of 998 (0 with every such proof proved) | 998, proved |
-| B. rules the cards lean on (the keywords, combat, the turn, summoning sickness) with every row written for them through the game proved | 0 of 17 (17 with rows, 48 rows) | 17 |
-| 2. cards whose proofs cover every case that applies | not counted yet | all |
-| 3. changes to a card's code its proofs catch | not counted yet | every one |
-| 4. engine functions a proof stands in for, unchecked | 165 | 0 |
-| F. lines of the engine's source that are another under `cfg(kani)`, the build the proofs are of | 28 in 4 files; 28 accounted for, 13 of them by proofs that are proved and tests that are there | 0, or each shown to change nothing |
-| 5. official rulings of the pool's cards that a proof through the game accounts for | 0 of 448 (0 proved); the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice | 448, proved |
-| 6. proofs that do not finish | 12 (and 2784 written and not yet run, 1990 proved of other sources than stand) | 0 |
-| 7. permanents that can be pieces of the small boards | 129 of 199 (counted by hand, 2026-11-27) | 199 |
+0 of 7 items are met.
 
-## Cards through the stack
+| Goal | Now | Done at | Met |
+|---|---|---|---|
+| **1. Rules** | | | no |
+| rules of the Comprehensive Rules read, to say whether they can matter to these cards | 1492 | 3182 | no |
+| those that can matter with a proof that plays them, passed on the code as it stands | 0 (0 with one written) | 0 | no |
+| known deviations from them | 0 | 0 | no |
+| official rulings of the pool's cards that a proof plays, passed on the code as it stands, or that say nothing of these games (the Oracle cache has 578, 128 of them of cards not in the pool and 2 twice) | 0 (0 accounted for) | 448 | no |
+| **2. Single games** | | | no |
+| lines the cards print (each face's frame and each line of its text) claimed by a game through the engine's own loop | 967 | 998 | no |
+| those lines with every such game passed on the build that ships, as the code stands | 0 | 998 | no |
+| the games: passed of written | 0 | 3382 | no |
+| **3. Ranges** | | | no |
+| rules of the ledger with a proof over a stated range, passed on the code as it stands | 0 (0 with one written) | 0 | no |
+| cards with a proof over a stated range | not counted yet | 270 | no |
+| proofs of the engine's functions, their values left open to the prover: proved, of the sources as they stand | 0 | 1381 | no |
+| **4. Pairs** | | | no |
+| pairs of the pool's cards played on small boards against the independent reader of card text | not counted yet | 36585 | no |
+| **5. Realism** | | | no |
+| harnesses that call a card's hook directly | 600 | 0 | no |
+| engine functions stood in for unchecked | 168 | 0 | no |
+| lines of the engine's source that are another under `cfg(kani)`, and neither removed nor shown to change nothing | 15 of 28 | 0 | no |
+| **6. Teeth** | | | no |
+| changes to the cards and the engine that a proof catches, or that are listed with the reason no game can see them | not counted yet | every one | no |
+| **7. Claim** | | | no |
+| `reports/verification-claim.md` says what is proved, within which limits, what it rests on and what is not proved | not written | written | no |
 
-| card | through the stack, proved of written | by its hook alone | declared |
+Of the 4785 proofs written, 0 are recorded as passed on the sources as they stand, 1973 passed on
+other sources and are to be run again, 2800 are written and not yet run, and 12 do not finish.
+
+## Cards through the game loop
+
+| card | games, passed of written | by its hook alone | declared |
 |---|---|---|---|
 | abattoir_ghoul | 0 of 11 | 2 | 0 |
 | abbey_griffin | 0 of 5 | 1 | 0 |
@@ -43,7 +58,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | blazing_torch | 0 of 27 | 3 | 1 |
 | bloodcrazed_neonate | 0 of 13 | 2 | 0 |
 | bloodgift_demon | 0 of 10 | 4 | 0 |
-| bloodline_keeper | 0 of 5 | 2 | 8 |
+| bloodline_keeper | 0 of 60 | 2 | 8 |
 | bonds_of_faith | 0 of 12 | 2 | 1 |
 | boneyard_wurm | 0 of 13 | 2 | 1 |
 | brain_weevil | 0 of 15 | 4 | 1 |
@@ -52,7 +67,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | bump_in_the_night | 0 of 12 | 1 | 0 |
 | burning_vengeance | 0 of 5 | 3 | 0 |
 | butchers_cleaver | 0 of 16 | 2 | 2 |
-| cackling_counterpart | - | 2 | 0 |
+| cackling_counterpart | 0 of 50 | 2 | 0 |
 | caravan_vigil | 0 of 14 | 4 | 0 |
 | cellar_door | 0 of 16 | 5 | 0 |
 | champion_of_the_parish | 0 of 8 | 2 | 0 |
@@ -64,7 +79,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | cloistered_youth | 0 of 13 | 6 | 1 |
 | cobbled_wings | 0 of 10 | 2 | 2 |
 | coral_merfolk | 0 of 5 | 1 | 0 |
-| corpse_lunge | - | 3 | 0 |
+| corpse_lunge | 0 of 24 | 3 | 0 |
 | counterspell | 0 of 7 | 2 | 1 |
 | creeping_renaissance | 0 of 15 | 2 | 1 |
 | creepy_doll | 0 of 10 | 1 | 0 |
@@ -82,9 +97,9 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | dearly_departed | 0 of 9 | 3 | 1 |
 | delver_of_secrets | 0 of 12 | 5 | 0 |
 | demonmail_hauberk | 0 of 16 | 1 | 2 |
-| deranged_assistant | 0 of 5 | 3 | 0 |
+| deranged_assistant | 0 of 18 | 0 | 0 |
 | desperate_ravings | 0 of 17 | 2 | 0 |
-| devils_play | - | 9 | 1 |
+| devils_play | 0 of 47 | 9 | 1 |
 | diregraf_ghoul | 0 of 5 | 1 | 1 |
 | disciple_of_griselbrand | 0 of 13 | 1 | 1 |
 | dissipate | 0 of 5 | 2 | 1 |
@@ -108,19 +123,19 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | forbidden_alchemy | 0 of 17 | 3 | 0 |
 | forest | 0 of 8 | 1 | 1 |
 | fortress_crab | 0 of 5 | 1 | 0 |
-| frightful_delusion | - | 3 | 2 |
+| frightful_delusion | 0 of 32 | 3 | 2 |
 | full_moons_rise | 0 of 13 | 1 | 2 |
 | furor_of_the_bitten | 0 of 11 | 1 | 1 |
 | gallows_warden | 0 of 7 | 1 | 1 |
 | galvanic_juggernaut | 0 of 16 | 2 | 0 |
-| garruk_relentless | 0 of 5 | 8 | 2 |
+| garruk_relentless | 0 of 102 | 8 | 2 |
 | gatstaf_shepherd | 0 of 11 | 2 | 0 |
 | gavony_township | 0 of 16 | 1 | 2 |
 | geist_honored_monk | 0 of 10 | 1 | 0 |
 | geist_of_saint_traft | 0 of 7 | 1 | 0 |
 | geistcatchers_rig | 0 of 8 | 1 | 1 |
 | geistflame | 0 of 18 | 3 | 1 |
-| ghost_quarter | 0 of 20 | 2 | 2 |
+| ghost_quarter | 0 of 23 | 0 | 2 |
 | ghostly_possession | 0 of 13 | 1 | 1 |
 | ghoulcallers_bell | 0 of 13 | 3 | 1 |
 | ghoulcallers_chant | 0 of 16 | 2 | 0 |
@@ -140,7 +155,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | gutter_grime | 0 of 10 | 2 | 0 |
 | hamlet_captain | 0 of 9 | 4 | 18 |
 | hanweir_watchkeep | 0 of 15 | 4 | 0 |
-| harvest_pyre | - | 2 | 0 |
+| harvest_pyre | 0 of 21 | 2 | 0 |
 | heartless_summoning | 0 of 7 | 5 | 1 |
 | heretics_punishment | 0 of 5 | 1 | 1 |
 | hinterland_harbor | 0 of 13 | 3 | 2 |
@@ -165,9 +180,9 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | lantern_spirit | 0 of 17 | 2 | 1 |
 | lava_axe | 0 of 11 | 2 | 1 |
 | lightning_bolt | 0 of 15 | 3 | 1 |
-| liliana_of_the_veil | 0 of 5 | 7 | 16 |
+| liliana_of_the_veil | 0 of 77 | 7 | 16 |
 | lost_in_the_mist | 0 of 3 | 1 | 0 |
-| ludevics_test_subject | 0 of 5 | 3 | 3 |
+| ludevics_test_subject | 0 of 39 | 3 | 3 |
 | lumberknot | 0 of 10 | 3 | 0 |
 | make_a_wish | 0 of 10 | 4 | 0 |
 | makeshift_mauler | 0 of 7 | 1 | 0 |
@@ -181,9 +196,9 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | memorys_journey | 0 of 19 | 1 | 0 |
 | mentor_of_the_meek | 0 of 10 | 4 | 3 |
 | midnight_haunting | 0 of 5 | 1 | 0 |
-| mikaeus_the_lunarch | - | 2 | 2 |
+| mikaeus_the_lunarch | 0 of 54 | 2 | 2 |
 | mindshrieker | 0 of 5 | 1 | 1 |
-| mirror_mad_phantasm | 0 of 5 | 2 | 1 |
+| mirror_mad_phantasm | 0 of 5 | 3 | 1 |
 | moan_of_the_unhallowed | 0 of 9 | 1 | 0 |
 | moldgraf_monstrosity | 0 of 10 | 3 | 0 |
 | moment_of_heroism | 0 of 8 | 1 | 0 |
@@ -206,7 +221,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | pacifism | 0 of 12 | 1 | 1 |
 | parallel_lives | 0 of 5 | 2 | 1 |
 | paraselene | 0 of 6 | 2 | 0 |
-| past_in_flames | - | 1 | 16 |
+| past_in_flames | 0 of 39 | 1 | 16 |
 | pitchburn_devils | 0 of 11 | 3 | 0 |
 | plains | 0 of 8 | 1 | 1 |
 | prey_upon | 0 of 9 | 1 | 0 |
@@ -243,7 +258,7 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 | skirsdag_high_priest | 0 of 5 | 1 | 2 |
 | slayer_of_the_wicked | 0 of 8 | 1 | 1 |
 | smite_the_monstrous | 0 of 9 | 1 | 1 |
-| snapcaster_mage | - | 1 | 2 |
+| snapcaster_mage | 0 of 41 | 1 | 2 |
 | sol_ring | 0 of 8 | 1 | 1 |
 | somberwald_spider | 0 of 6 | 2 | 1 |
 | spare_from_evil | 0 of 5 | 1 | 1 |
@@ -296,12 +311,12 @@ Counted by `scripts/verification-scoreboard.py`; the goals are in
 
 ## Engine functions stood in for
 
-`attachment::illegality`, `cards::clear_ids`, `cards::helpers::apply_transform`, `cards::helpers::counter_spell`, `cards::helpers::counter_spell_exiling`, `cards::helpers::finish_library_search`, `cards::helpers::format_tap_plan_names`, `cards::helpers::present_optional_target_choice`, `cards::helpers::present_target_choice`, `cards::helpers::search_library`, `cards::helpers::shuffle_library`, `cards::helpers::sorted`, `cards::helpers::token_attack_options`, `cards::helpers::tokens_enter_combat_attacking`, `cards::helpers::transform_quietly`, `cards::load_ids`, `cards::store_ids`, `combat::announce_damage_assignment_order`, `combat::any_first_strike_in_combat`, `combat::can_block_at_all`, `combat::can_block_attacker`, `combat::combat_damage_step`, `combat::deals_in_step`, `combat::declare_attackers`, `combat::declare_blockers`, `combat::declare_blockers_with_registry`, `combat::divide_combat_damage`, `combat::eligible_attackers`, `combat::end_combat`, `combat::fight`, `combat::log_completed_order`, `combat::mark_dealt_first_strike`, `combat::minimum_blockers`, `damage::applicable_effects`, `damage::apply_chosen_effect`, `damage::deal_damage`, `damage::perform`, `damage::process_pending_damage`, `damage::queue_damage`, `destruction::death_event`, `destruction::destroy_sba`, `destruction::regenerate_sba`, `destruction::sacrifice_by`, `destruction::try_destroy`, `destruction::try_destroy_all`, `destruction::try_destroy_all_by`, `destruction::try_destroy_by`, `destruction::try_destroy_no_regen`, `engine::actions::abilities::finish_activation`, `engine::actions::abilities::pay_activation_costs`, `engine::actions::abilities::put_ability_on_stack`, `engine::actions::abilities::tap_cost_candidates`, `engine::actions::abilities::tapped_for_cost_line`, `engine::actions::combat::who_attacks`, `engine::activate_mana_source_reserving`, `engine::advance_mulligan_phase`, `engine::advance_step`, `engine::apply_pending_effect`, `engine::can_be_targeted_by`, `engine::can_target_player`, `engine::costs::pay_additional_cost`, `engine::demand_reserve`, `engine::discard_cards`, `engine::draw_cards`, `engine::effects::cast_log_line`, `engine::empty_mana_pools`, `engine::end_until_end_of_turn_effects`, `engine::finish_cleanup`, `engine::granted_flashback_costs`, `engine::matches_target_filter`, `engine::mill_cards`, `engine::mill_one`, `engine::pay_cost_with_sources`, `engine::payment_plan_with_sources`, `engine::perform_turn_based_actions`, `engine::submit_action_inner`, `engine::targeting::can_be_targeted_by`, `engine::targeting::legal_under_mode`, `engine::targeting::matches_target_filter`, `engine::targeting::targets_are_legal`, `engine::targeting::valid_targets_for_req`, `engine::valid_targets_for_req`, `funding::apply`, `funding::validate`, `replacement::apply`, `replacement::for_entering`, `replacement::process_pending_entry_choices`, `replacement::record_entry_choice`, `sba::annihilate_counters`, `sba::apply_legend_rule`, `sba::check_state_based_actions`, `sba::creature_fates`, `sba::one_pass`, `sba::players_lose`, `sba::raise_state_trigger`, `sba::remove_creatures`, `sba::remove_illegal_attachments`, `sba::remove_planeswalkers_without_loyalty`, `sba::remove_tokens_elsewhere`, `stack::is_target_legal`, `stack::resolve_spell_as`, `stack::resolve_top_of_stack`, `state::GameState::add_counters`, `state::GameState::add_counters_quiet`, `state::GameState::add_mana`, `state::GameState::add_regeneration_shield`, `state::GameState::arrives_tapped`, `state::GameState::attach`, `state::GameState::become_copy_of`, `state::GameState::can_attack`, `state::GameState::can_block`, `state::GameState::cant_be_blocked`, `state::GameState::cease_to_exist`, `state::GameState::change_control`, `state::GameState::change_life`, `state::GameState::change_life_for`, `state::GameState::choose_at_random`, `state::GameState::colors_of`, `state::GameState::create_token_copy`, `state::GameState::create_token_with_defined_pt`, `state::GameState::create_tokens_with_subtypes`, `state::GameState::discard_card`, `state::GameState::discard_card_for`, `state::GameState::effective_power`, `state::GameState::effective_toughness`, `state::GameState::end_game`, `state::GameState::end_game_if_decided`, `state::GameState::expire_control_effects`, `state::GameState::flip_coin`, `state::GameState::gain_control_while_source_controlled`, `state::GameState::has_card_type`, `state::GameState::has_keyword`, `state::GameState::has_protection_from`, `state::GameState::has_subtype`, `state::GameState::has_summoning_sickness`, `state::GameState::is_creature`, `state::GameState::is_equipment`, `state::GameState::is_legendary`, `state::GameState::matches_filter`, `state::GameState::move_object`, `state::GameState::move_object_under_control`, `state::GameState::move_spell_after_resolve`, `state::GameState::must_attack`, `state::GameState::name_of`, `state::GameState::objects_in_zone`, `state::GameState::player_can_be_enchanted_by`, `state::GameState::player_loses`, `state::GameState::put_into_library`, `state::GameState::random_below`, `state::GameState::remove_counters`, `state::GameState::set_base_pt`, `state::GameState::tap`, `state::GameState::tap_for`, `state::GameState::unattach`, `state::GameState::unattach_from_player`, `state::GameState::untap`, `state::GameState::untap_for`, `state::GameState::untaps_normally`, `state::Protections::covers`, `triggers::PendingTrigger::log_name`, `triggers::collect_triggers`, `triggers::order_question_words`, `triggers::process_pending_trigger_pushes`, `triggers::push_one_pending_trigger`, `triggers::target_requirement`
+`attachment::illegality`, `cards::clear_ids`, `cards::helpers::apply_transform`, `cards::helpers::counter_spell`, `cards::helpers::counter_spell_exiling`, `cards::helpers::format_tap_plan_names`, `cards::helpers::present_optional_target_choice`, `cards::helpers::present_target_choice`, `cards::helpers::search_library`, `cards::helpers::shuffle_library`, `cards::helpers::sorted`, `cards::helpers::token_attack_options`, `cards::helpers::tokens_enter_combat_attacking`, `cards::helpers::transform_quietly`, `cards::load_ids`, `cards::store_ids`, `combat::any_first_strike_in_combat`, `combat::can_block_at_all`, `combat::can_block_attacker`, `combat::combat_damage_step`, `combat::deals_in_step`, `combat::declare_attackers`, `combat::declare_blockers`, `combat::declare_blockers_with_registry`, `combat::divide_combat_damage`, `combat::division_question`, `combat::eligible_attackers`, `combat::end_combat`, `combat::fight`, `combat::mark_dealt_first_strike`, `combat::minimum_blockers`, `damage::applicable_effects`, `damage::apply_chosen_effect`, `damage::deal_damage`, `damage::perform`, `damage::process_pending_damage`, `damage::queue_damage`, `destruction::death_event`, `destruction::destroy_sba`, `destruction::regenerate_sba`, `destruction::sacrifice_by`, `destruction::try_destroy`, `destruction::try_destroy_all`, `destruction::try_destroy_all_by`, `destruction::try_destroy_by`, `destruction::try_destroy_no_regen`, `engine::actions::abilities::finish_activation`, `engine::actions::abilities::pay_activation_costs`, `engine::actions::abilities::put_ability_on_stack`, `engine::actions::abilities::tap_cost_candidates`, `engine::actions::abilities::tapped_for_cost_line`, `engine::actions::combat::who_attacks`, `engine::actions::mulligan::take_mulligan`, `engine::activate_mana_source_reserving`, `engine::advance_mulligan_phase`, `engine::advance_step`, `engine::apply_pending_effect`, `engine::can_be_targeted_by`, `engine::can_target_player`, `engine::costs::pay_additional_cost`, `engine::demand_reserve`, `engine::discard_cards`, `engine::draw_cards`, `engine::effects::cast_log_line`, `engine::empty_mana_pools`, `engine::end_until_end_of_turn_effects`, `engine::finish_cleanup`, `engine::granted_flashback_costs`, `engine::matches_target_filter`, `engine::mill_cards`, `engine::mill_one`, `engine::pay_cost_with_sources`, `engine::payment_plan_with_sources`, `engine::perform_turn_based_actions`, `engine::submit_action_inner`, `engine::targeting::can_be_targeted_by`, `engine::targeting::legal_under_mode`, `engine::targeting::matches_target_filter`, `engine::targeting::targets_are_legal`, `engine::targeting::valid_targets_for_req`, `engine::valid_targets_for_req`, `funding::FundingResponse::mana_total`, `funding::apply`, `funding::validate`, `replacement::apply`, `replacement::for_entering`, `replacement::process_pending_entry_choices`, `replacement::record_entry_choice`, `sba::annihilate_counters`, `sba::apply_legend_rule`, `sba::check_state_based_actions`, `sba::creature_fates`, `sba::forget_deathtouch`, `sba::legends_not_kept`, `sba::one_pass`, `sba::players_lose`, `sba::raise_state_trigger`, `sba::remove_creatures`, `sba::remove_illegal_attachments`, `sba::remove_planeswalkers_without_loyalty`, `sba::remove_tokens_elsewhere`, `stack::is_target_legal`, `stack::resolve_spell_as`, `stack::resolve_top_of_stack`, `state::GameState::add_counters`, `state::GameState::add_counters_quiet`, `state::GameState::add_mana`, `state::GameState::add_regeneration_shield`, `state::GameState::arrives_tapped`, `state::GameState::attach`, `state::GameState::become_copy_of`, `state::GameState::can_attack`, `state::GameState::can_block`, `state::GameState::cant_be_blocked`, `state::GameState::cease_to_exist`, `state::GameState::change_control`, `state::GameState::change_life`, `state::GameState::change_life_for`, `state::GameState::choose_at_random`, `state::GameState::colors_of`, `state::GameState::create_token_copy`, `state::GameState::create_token_with_defined_pt`, `state::GameState::create_tokens_entering`, `state::GameState::create_tokens_with_subtypes`, `state::GameState::discard_card`, `state::GameState::discard_card_for`, `state::GameState::effective_power`, `state::GameState::effective_toughness`, `state::GameState::end_game`, `state::GameState::end_game_if_decided`, `state::GameState::expire_control_effects`, `state::GameState::flip_coin`, `state::GameState::gain_control_while_source_controlled`, `state::GameState::has_card_type`, `state::GameState::has_keyword`, `state::GameState::has_protection_from`, `state::GameState::has_subtype`, `state::GameState::has_summoning_sickness`, `state::GameState::is_creature`, `state::GameState::is_equipment`, `state::GameState::is_legendary`, `state::GameState::matches_filter`, `state::GameState::move_object`, `state::GameState::move_object_under_control`, `state::GameState::move_spell_after_resolve`, `state::GameState::must_attack`, `state::GameState::name_of`, `state::GameState::objects_in_zone`, `state::GameState::player_can_be_enchanted_by`, `state::GameState::player_loses`, `state::GameState::put_into_library`, `state::GameState::random_below`, `state::GameState::remove_counters`, `state::GameState::set_base_pt`, `state::GameState::tap`, `state::GameState::tap_for`, `state::GameState::unattach`, `state::GameState::unattach_from_player`, `state::GameState::untap`, `state::GameState::untap_for`, `state::GameState::untaps_normally`, `state::Protections::covers`, `triggers::PendingTrigger::log_name`, `triggers::collect_triggers`, `triggers::order_question_words`, `triggers::process_pending_trigger_pushes`, `triggers::push_one_pending_trigger`, `triggers::target_requirement`
 
 ## Where the engine proved is not the engine shipped
 
 Lines of the engine's source, outside the proofs, that are another under `cfg(kani)`
-(`scripts/kani/differences.tsv` has each, and what shows it changes nothing):
+(`scripts/kani/differences.tsv` has each, and what shows it changes nothing; 28 of 28 accounted for):
 
 - `mtg-engine/src/cards/mod.rs`: 9
 - `mtg-engine/src/lib.rs`: 5
