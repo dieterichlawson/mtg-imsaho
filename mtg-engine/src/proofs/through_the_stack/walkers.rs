@@ -63,6 +63,10 @@ const A_HERMIT: Plain = Plain { name: "Plain Hermit", keywords: &[Keyword::Hexpr
 /// A 2/2 creature card with lifelink that prints nothing else.
 const A_HEALER: Plain = Plain { name: "Plain Healer", keywords: &[Keyword::Lifelink], ..A_CREATURE };
 
+/// A 2/2 artifact creature card that prints nothing else: a creature card,
+/// and a creature, like any other.
+const AN_AUTOMATON: Plain = Plain { name: "Plain Automaton", types: &[CardType::Artifact, CardType::Creature], ..A_CREATURE };
+
 /// The planeswalker card `card` on the battlefield under the player
 /// `whose` names, there since before this turn, with `loyalty` loyalty
 /// counters on it.
@@ -510,18 +514,19 @@ through_the_stack! {
 
 /// Garruk Relentless under the player `whose` names, in their main phase,
 /// beside a permanent of each kind of each player's or the other's. His
-/// first ability is offered at each creature, whoever controls it, unless
-/// it is the other player's and has hexproof (CR 702.11b), and at nothing
-/// else, and his second once, with no target ([`only_these_are_offered`]);
-/// and the first, played all the same at that creature, an artifact, an
-/// enchantment, a land, a planeswalker, Garruk himself, a player or no
-/// target, is not activated ([`is_not_used`]; CR 115.1, 602.2b, 601.2c).
+/// first ability is offered at each creature, whoever controls it and an
+/// artifact creature among them, unless it is the other player's and has
+/// hexproof (CR 702.11b), and at nothing else, and his second once, with no
+/// target ([`only_these_are_offered`]); and the first, played all the same
+/// at that creature, an artifact, an enchantment, a land, a planeswalker,
+/// Garruk himself, a player or no target, is not activated
+/// ([`is_not_used`]; CR 115.1, 602.2b, 601.2c).
 fn garruk_fights_only_a_creature(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
     let other = 1 - whose;
     let garruk = a_walker(&mut state, &registry, card, whose, 3);
     let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
-    let theirs = a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, other);
+    let theirs = a_creature_of(&mut state, &mut registry, AN_AUTOMATON, other);
     let hermit = a_creature_of(&mut state, &mut registry, A_HERMIT, whose);
     let hidden = a_creature_of(&mut state, &mut registry, A_HERMIT, other);
     let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (other, other));
@@ -867,13 +872,13 @@ fn is_named_to_all(state: &GameState, card: ObjectId) -> bool {
 const AN_IDOL: Plain = Plain { name: "Plain Idol", keywords: &[Keyword::Indestructible], ..A_CREATURE };
 
 /// Garruk, the Veil-Cursed, "−1: Sacrifice a creature. If you do, search
-/// your library for a creature card, reveal it, put it into your hand,
-/// then shuffle.", with two loyalty counters, or one, under the player
-/// `whose` names. They have a creature or two or none, and an artifact;
-/// the other player has a creature that is this player's card. Their
-/// library is two creature cards, a sorcery card and an instant card, or
-/// has no creature card, or no card. The game's random stream stands at
-/// `seed`.
+/// your library for a creature card, reveal it, put it into your hand, then
+/// shuffle.", with two loyalty counters, or one, under the player `whose`
+/// names. They have a creature or two or none, and an artifact; the other
+/// player has a creature that is this player's card. Their library is two
+/// creature cards, the second an artifact creature card, a sorcery card and
+/// an instant card, or has no creature card, or no card. The game's random
+/// stream stands at `seed`.
 ///
 /// One counter is removed from him as the cost, and nothing is sacrificed
 /// yet; he may be gone, by that or by a spell cast in response, and the
@@ -922,7 +927,7 @@ fn garruk_hunts((how, seed, whose): (Hunt, u64, u8)) {
     let kinds: &[Plain] = match how {
         Hunt::HasNoLibrary => &[],
         Hunt::HasNoCreatureCard => &[A_SORCERY_CARD, AN_INSTANT_CARD, A_SORCERY_CARD],
-        _ => &[A_SORCERY_CARD, A_HUMAN, AN_INSTANT_CARD, A_STOUT_CREATURE],
+        _ => &[A_SORCERY_CARD, A_HUMAN, AN_INSTANT_CARD, AN_AUTOMATON],
     };
     let mut library = [garruk; 4];
     for (slot, kind) in library.iter_mut().zip(kinds) {
@@ -1124,8 +1129,8 @@ fn garruk_overruns((how, cards, loyalty, whose): (Overrun, usize, u32, u8)) {
     let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
     let away = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
     state.get_object_mut(away).expect("just created").owner = PlayerId(whose);
-    for _ in 0..cards {
-        in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
+    for i in 0..cards {
+        in_the_graveyard(&mut state, &mut registry, if i == 0 { AN_AUTOMATON } else { A_CREATURE }, whose);
     }
     in_the_graveyard(&mut state, &mut registry, A_SORCERY_CARD, whose);
     in_the_graveyard(&mut state, &mut registry, A_CREATURE, other);
@@ -1699,9 +1704,9 @@ enum Victim {
 
 /// Liliana of the Veil, "−2: Target player sacrifices a creature.", with
 /// three loyalty counters, or two, under the player `whose` names,
-/// activated at the player `at` names. That player has a creature or two
-/// or none, and an artifact; the other of the two players has a creature
-/// that is that player's card.
+/// activated at the player `at` names. That player has a creature or two or
+/// none, the second an artifact creature, and an artifact; the other of the
+/// two players has a creature that is that player's card.
 ///
 /// Two counters are removed from her as the cost, and nothing is
 /// sacrificed yet; with none left she is in the graveyard and the ability
@@ -1722,8 +1727,13 @@ fn a_player_sacrifices((how, at, whose): (Victim, u8, u8)) {
         Victim::TheFirst | Victim::TheSecond | Victim::WithHerLastLoyalty => 2,
         _ => 1,
     };
-    for slot in theirs.iter_mut().take(creatures) {
-        *slot = a_creature_of(&mut state, &mut registry, if how == Victim::NotDestroyed { AN_IDOL } else { A_CREATURE }, at);
+    for (i, slot) in theirs.iter_mut().enumerate().take(creatures) {
+        let creature = match how {
+            Victim::NotDestroyed => AN_IDOL,
+            _ if i == 1 => AN_AUTOMATON,
+            _ => A_CREATURE,
+        };
+        *slot = a_creature_of(&mut state, &mut registry, creature, at);
     }
     match how {
         Victim::OwnedByTheOther => state.get_object_mut(theirs[0]).expect("just created").owner = PlayerId(1 - at),
