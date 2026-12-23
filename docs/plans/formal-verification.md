@@ -891,11 +891,11 @@ else.
   two kinds of fighter, about 100,000, which is how the reference was
   found missing Abattoir Ghoul's gain when Creepy Doll's coin destroys a
   creature the Ghoul damaged (its "dies" is any death, not only one to
-  damage). Caught on purpose: the reference with the lethal-first rule
-  dropped (204 of 587 disagree) or one order only (320), the engine
-  placing the blockers in the order declared rather than the order
-  chosen (320), and the reference without the Ghoul's gain on a
-  destruction (9 of 1,092).
+  damage). Caught on purpose: the reference keeping the old rule, lethal
+  damage to each blocker before the next is assigned any (654 of 1,092
+  disagree), with every blocker assigned some damage (785), or trampling
+  past a blocker short of lethal damage (100), and the reference without
+  the Ghoul's gain on a destruction (9).
 - **Attacks on a planeswalker**: every kind of fighter attacks each
   planeswalker face in the pool instead of its controller, at its printed
   loyalty, unblocked and against each probe as a lone blocker (1,110

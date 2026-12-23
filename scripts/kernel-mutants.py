@@ -53,7 +53,7 @@ M = [
  ("C03","mtg-kernel/src/combat.rs","        let least = if !last { 0 } else if !trample || short { remaining } else { default };","        let least = if !last { 0 } else if trample || short { remaining } else { default };","only a trampler's last blocker takes the rest"),
  ("C04","mtg-kernel/src/combat.rs","        let amount = if least == remaining {","        let amount = if least == remaining || i == 0 {","the first blocker is never asked about"),
  ("C05","mtg-kernel/src/combat.rs","            c.clamp(least, remaining)","            c.min(remaining)","an answer below the least is taken"),
- ("C06","mtg-kernel/src/combat.rs","            c.clamp(least, remaining)","            default","the player's answer is ignored"),
+ ("C06","mtg-kernel/src/combat.rs","            c.clamp(least, remaining)","            c.clamp(default, default)","the player's answer is ignored"),
  ("C07","mtg-kernel/src/combat.rs","            if open.is_none() {","            if open.is_none() || i > 0 {","a later blocker's question replaces the first"),
  ("C08","mtg-kernel/src/combat.rs","                open = Some((i, least, remaining));","                open = Some((i, least, remaining - 1));","the range stops one short of everything left"),
  ("C09","mtg-kernel/src/combat.rs","    let overflow = if trample { remaining } else { 0 };","    let overflow = remaining;","a leftover goes past the blockers without trample"),

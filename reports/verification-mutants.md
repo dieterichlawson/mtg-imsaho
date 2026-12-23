@@ -591,6 +591,54 @@ puts the Doll beside the Ghoul so that it is seen without the sweep. The
 sweep also turned up a legendary creature paired with itself, which the
 legend rule leaves alone (CR 704.5j); such pairs are not fought.
 
+## Combat damage without an assignment order — 2026-12-23
+
+The rules in force have no damage assignment order (CR 510.1c), and the
+kernel's `divide`, the engine's question, the seats and the reference were
+rewritten to them (#982). The combat mutants above are of code that is
+gone; `scripts/kernel-mutants.py` lists these instead, C01 to C15, each
+run against Verus and against `combat_damage_division`, `combat_rules`,
+`planeswalker_combat` and `invariant_prompt_shapes`. Verus rejects all
+fifteen. The tests fail with every one, with C05 only since a test of a
+recorded amount outside the range was written for it: the engine refuses
+an answer it did not offer, so no game reaches the clamp.
+
+| id | mutant | tests failing |
+|---|---|---|
+| C01 | the default ignores how much is left | 9 |
+| C02 | a trampler's last blocker takes everything | 9 |
+| C03 | only a trampler's last blocker takes the rest | 15 |
+| C04 | the first blocker is never asked about | 21 |
+| C05 | an answer below the least is taken | 1 |
+| C06 | the player's answer is ignored | 11 |
+| C07 | a later blocker's question replaces the first | 6 |
+| C08 | the range stops one short of everything left | 15 |
+| C09 | a leftover goes past the blockers without trample | 3 |
+| C10 | trample loses a point | 6 |
+| C11 | lethal damage to each blocker before the next is assigned any, the old rule | 13, and 19 rows |
+| C12 | a trampler sends damage past a blocker short of lethal | 2, and 1 row |
+| C13 | only the blocker just before counts as short of lethal | 1 |
+| C14 | exactly lethal counts as short of it | 3 |
+| C15 | a trampler's last blocker may be assigned less than lethal | 7 |
+
+In the engine: deathtouch left out of what is lethal (1 test, 3 rows),
+damage marked already left out (4, 5), a trampler attacking the player once
+its planeswalker is gone (4, 1), the default taken as the least offered (1
+of the engine's tests, 3 of the seats'), and the question worded for the
+first blocker whichever is asked about (3). In the seats, each caught by
+the test of its own: the random seat answering with the least, Enter at
+the terminal and on the page assigning the least, a refused LLM answer
+assigning the least, and a division answered not counted as progress. The
+terminal's was missed until its reader took what is lethal itself; what
+Enter assigned had been worked out beside it, where no test looked. A save
+at the retired question whose priority is left where it was is caught by
+the test of one.
+
+The double blocks of the reference, 1,092 of them, disagree with the
+engine when the reference keeps the old rule (654), has every blocker
+assigned some damage (785), or tramples past a blocker short of lethal
+damage (100).
+
 ## The cards: planeswalkers — 2026-11-09
 
 The reference had read no planeswalker; it reads Garruk Relentless, both
