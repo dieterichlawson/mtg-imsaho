@@ -1,3 +1,56 @@
+## The rows through the game's loop: spells and sacrifices, 2026-12-23
+
+Each row of `proofs::through_the_stack` is one game played through the
+engine's own actions and run as a test as well as a Kani harness. A
+mutant here is one change to a card's code or the engine's, and all the
+rows are run with it as tests. The number of rows that will fail is
+written down before the run, so a mutant that fails more or fewer than
+that is a hole in what was thought to be covered even when it is caught.
+
+| cards | commit | card mutants | rows failing, each mutant | not as predicted |
+|---|---|---|---|---|
+| Selfless Cathar, Silverchase Fox, Traveler's Amulet, Full Moon's Rise, Brain Weevil | 3a2fa443 | 20 | 7 6 5 6 5; 8 2 6 5 2; 8 5 7 6 7; 1 1 1 1 2 (four runs, a mutant of each card in each) | none |
+| Disciple of Griselbrand, Grimgrin | 88eac4ae | 8 | 3 7 5 5; 2 5 4 5 | none |
+| Skirsdag Cultist, Stitcher's Apprentice | 4156c2dc | 8 | 7 10 2 5; 5 7 5 5 | the 7 of the Apprentice was predicted 6 |
+| Ghost Quarter, Blazing Torch thrown | 0d65e6ed | 8 | 8 9 1 1; 7 9 1 7 | the 9 of the Torch was predicted 8 |
+| Mulch, Make a Wish | cc96d7a0, 878d841b | 7 | 4 4 4; 3 4 5, and 3 for the two oldest cards | none |
+| Night Terrors, Tribute to Hunger | 4d37f3b9 | 8 | 6 3 4 1; 6 1 5 1 | none |
+| Desperate Ravings, Forbidden Alchemy | 7962c4ef | 7 | 15 7 15 15; 11 1 1 | none |
+| Army of the Damned, Caravan Vigil | 2aa1f84f | 8 | 3 3 3 3; 9 4 4 11 | none |
+| Memory's Journey, Divine Reckoning | 6c752720 | 9 | 16 13 12 0; 6 3 10 11 10 | none |
+| Creeping Renaissance, Ghoulcaller's Chant | 1ca78e7f | 9 | 9 5 1 5 1; 11 7 3 0 | none |
+
+The two mutants that fail no row are the same one: a card named as a
+target that has left the graveyard is moved all the same. The engine
+marks a spell's target that changed zones as no target before the card
+looks (CR 608.2b, `resolve_spell_as` in `stack.rs`), so the card's own
+check is never the one that decides.
+
+Mutants of the engine, against the rows:
+
+| mutant | rows failing |
+|---|---|
+| `shuffle_library` leaves the library as it was | 29, as predicted: Bitterheart Witch 5, Traveler's Amulet 6, Ghost Quarter 7, Caravan Vigil 11 |
+| Forbidden Alchemy's cards not kept stay in the library | 12, as predicted |
+| `add_counters_quiet` puts a counter on what is not on the battlefield | none: the new object is refused before it. With both checks gone, 1 |
+| `resolve_spell_as` does not mark a target that changed zones | **none** of 2,751. With Memory's Journey's own check gone too, 1 |
+
+Two holes were found by these and closed:
+
+- Until 422a10f0 the rows held a shuffled library to its cards in any
+  order, so an engine that did not shuffle passed. They hold it now to
+  the engine's own shuffle of the order before, from the game's own
+  random stream.
+- Until 878d841b Make a Wish's rows took any two of three cards as "at
+  random", and the two oldest every time passed all 2,782 rows. They
+  name now the two each seed gives.
+
+One is open: the last engine mutant above. No row has a target of a
+spell leave its zone and come back as a new object before the spell
+resolves (CR 400.7), where only the engine's mark tells the two apart.
+It is to be a row of Grimoire of the Dead, which can return a creature
+in response.
+
 ## The cards: who answers — 2026-11-09
 
 Each loyalty ability is tried with its planeswalker the other player's
