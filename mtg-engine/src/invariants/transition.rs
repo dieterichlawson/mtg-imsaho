@@ -675,12 +675,13 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
                 if let (Some(who), Some(card)) = (p, prev.get_object(*object_id).map(|o| o.card_id)) {
                     // What the engine charges, not what the card prints: a
                     // reduction (Ghoultree and friends) is folded in here the
-                    // same way the offer side folds it in.
-                    let method = match alternative_cost {
-                        Some(alt) => crate::engine::CastMethod::Alternative(alt.clone()),
-                        None => crate::engine::CastMethod::Normal,
-                    };
-                    let cost = Some(crate::engine::cost_to_cast(prev, registry, card, who, &method).mana);
+                    // same way the offer side folds it in. A cast that names
+                    // an alternative cost names the determined total, every
+                    // reduction already off it.
+                    let cost = Some(match alternative_cost {
+                        Some(alt) => alt.clone(),
+                        None => crate::engine::cost_to_cast(prev, registry, card, who, &crate::engine::CastMethod::Normal).mana,
+                    });
                     if let Some(cost) = cost {
                         // CR 601.2h: all of it, not just the colored part. X
                         // is announced and funded through its own prompt, so

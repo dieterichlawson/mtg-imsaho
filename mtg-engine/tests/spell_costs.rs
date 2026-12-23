@@ -2,7 +2,7 @@
 //!
 //! A spell's cost used to be adjusted in five unrelated ways, each read at
 //! whichever call site remembered it: a `ReduceCost` continuous effect, an
-//! `AlternativeCost` one, `CardBehavior::modified_cost`,
+//! `AlternativeCost` one, the card's own reduction,
 //! `CardData::flashback_cost`, and `CardData::additional_cost`. Cost
 //! reductions reached spells cast from hand and nowhere else.
 
@@ -143,6 +143,45 @@ fn a_graveyard_cast_is_offered_at_the_reduced_cost() {
         .find(|o| o.name == "Heartless Summoning").map(|o| o.id).unwrap();
     state.move_object(summoning, Zone::Graveyard, &reg);
     assert!(!offered(&state));
+}
+
+/// CR 118.9d: "If an alternative cost is being paid to cast a spell, any
+/// additional costs, cost increases, and cost reductions that affect that
+/// spell are applied to that alternative cost." Blasphemous Act's "This spell
+/// costs {1} less to cast for each creature on the battlefield" is a cost
+/// reduction, so Past in Flames' granted flashback cost of {8}{R} is reduced
+/// by it like the mana cost is (ruling of 2021-03-19: "start with the mana
+/// cost or alternative cost (such as a flashback cost) you're paying, add any
+/// cost increases, then apply any cost reductions"). The card's own reduction
+/// used to replace the printed mana cost and nothing else, so the flashback
+/// was charged in full.
+#[test]
+fn a_spells_own_reduction_applies_to_a_flashback_cost() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let act = named_card_in_graveyard(&mut state, &reg, "Blasphemous Act", P0);
+    for owner in [P0, P0, P1, P1, P1] {
+        ready_creature(&mut state, owner, 2, 2);
+    }
+    let pif = castable_spell(&mut state, &reg, "Past in Flames", P0);
+    let mut state = cast_and_resolve(&state, &reg, pif, vec![]);
+
+    // Five creatures: {8}{R} less {5} is {3}{R}.
+    add_mana(&mut state, P0, &[(ManaType::Red, 1), (ManaType::Colorless, 2)]);
+    assert!(!can_cast(&state, &reg, act), "three mana is one short of {{3}}{{R}}");
+    add_mana(&mut state, P0, &[(ManaType::Colorless, 1)]);
+    let offered: Vec<_> = mtg_engine::engine::legal_actions(&state, &reg).castable_spells.into_iter()
+        .filter(|c| c.object_id == act).collect();
+    assert_eq!(offered.len(), 1, "the one flashback cost it has");
+    assert_eq!(offered[0].alternative_cost.as_ref().map(ToString::to_string), Some("{3}{R}".to_string()),
+        "reduced by one for each of the five creatures");
+
+    let cast = mtg_engine::engine::legal_actions(&state, &reg).actions.into_iter()
+        .find(|a| matches!(a, mtg_engine::actions::Action::CastSpell { object_id, .. } if *object_id == act))
+        .expect("offered");
+    let state = mtg_engine::engine::submit_action(&state, &cast, &reg);
+    assert_eq!(state.get_object(act).unwrap().zone, Zone::Stack);
+    assert_eq!(state.get_player(P0).mana_pool.total(), 0, "and it is paid once: all four mana, no more");
 }
 
 // ---------------------------------------------------------------------------

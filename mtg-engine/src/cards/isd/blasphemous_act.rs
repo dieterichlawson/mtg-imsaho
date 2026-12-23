@@ -23,16 +23,11 @@ impl CardBehavior for BlasphemousAct {
         }
     }
 
-    fn modified_cost(&self, state: &GameState, registry: &CardRegistry) -> Option<ManaCost> {
-        let creature_count = state.all_objects_in_zone(Zone::Battlefield).into_iter()
+    fn own_cost_reduction(&self, state: &GameState, registry: &CardRegistry) -> u32 {
+        let creatures = state.all_objects_in_zone(Zone::Battlefield).into_iter()
             .filter(|o| state.is_creature(o.id, registry))
             .count();
-        let reduction = creature_count.min(8); // can't reduce below {R}
-        let generic = 8u32.saturating_sub(u32::try_from(reduction).unwrap_or(u32::MAX));
-        if generic == 8 {
-            return None; // no reduction, use normal cost
-        }
-        Some(ManaCost::new(vec![ManaSymbol::Generic(generic), ManaSymbol::Colored(Color::Red)]))
+        u32::try_from(creatures).unwrap_or(u32::MAX)
     }
 
     fn on_resolve(&self, state: &mut GameState, object_id: ObjectId, _targets: &[Target], registry: &CardRegistry) {

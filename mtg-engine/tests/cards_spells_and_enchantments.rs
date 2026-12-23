@@ -816,7 +816,7 @@ fn blasphemous_act_deals_13_damage_to_all_creatures() {
 
 /// "This spell costs {1} less to cast for each creature on the battlefield",
 /// asked the way the rest of the engine asks — through `cost_to_cast`, not by
-/// calling the card's `modified_cost` hook directly. A hook that returns the
+/// calling the card's `own_cost_reduction` hook directly. A hook that returns the
 /// right number is worth nothing if the cost pipeline never consults it.
 #[test]
 fn blasphemous_act_cost_reduction() {

@@ -983,9 +983,12 @@ pub trait CardBehavior: Send + Sync {
     fn on_any_creature_attacks(&self, _state: &mut GameState, _self_id: ObjectId, _attacker_id: ObjectId, _attacker_controller: PlayerId, _registry: &CardRegistry) {}
 
 
-    /// Return a modified mana cost for this spell, or None to use the normal cost.
-    /// Used for cost reduction (e.g., Blasphemous Act costs {1} less per creature).
-    fn modified_cost(&self, _state: &GameState, _registry: &CardRegistry) -> Option<ManaCost> { None }
+    /// How much less generic mana this spell's own text makes it cost to cast
+    /// (Blasphemous Act: "This spell costs {1} less to cast for each creature
+    /// on the battlefield"). It comes off the generic mana of whatever cost
+    /// is being paid, the mana cost or an alternative one such as a flashback
+    /// cost (CR 118.9d, 601.2f), and never off its coloured mana.
+    fn own_cost_reduction(&self, _state: &GameState, _registry: &CardRegistry) -> u32 { 0 }
 
     /// For double-faced cards: return the back face data if this card has one.
     fn back_face_data(&self) -> Option<CardData> { None }

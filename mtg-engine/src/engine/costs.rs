@@ -1,7 +1,7 @@
 //! What a spell costs to cast (CR 601.2b and 601.2f).
 //!
 //! A spell's cost used to be adjusted in five unrelated ways — a `ReduceCost`
-//! continuous effect, an `AlternativeCost` one, `CardBehavior::modified_cost`,
+//! continuous effect, an `AlternativeCost` one, the card's own reduction,
 //! `CardData::flashback_cost`, and `CardData::additional_cost` — each read at
 //! whichever call site happened to remember it. Cost reductions reached spells
 //! cast from hand and nothing else: not a flashback cost, not an alternative
@@ -18,7 +18,7 @@ use crate::types::{CardType, ContinuousEffect, ManaCost, ManaSymbol, SpellFilter
 /// How a spell is being cast, which decides what its cost starts from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CastMethod {
-    /// The printed mana cost, as the card's own behavior may modify it.
+    /// The printed mana cost.
     Normal,
     /// An alternative cost replaces the mana cost (CR 601.2f): a printed or
     /// granted flashback cost, or Rooftop Storm's `{0}` for Zombies. Cost
@@ -47,9 +47,12 @@ pub struct SpellCost {
 /// Determine what casting `card_id` costs `player` right now (CR 601.2f).
 ///
 /// Order: the base cost — an alternative cost if one is replacing it,
-/// otherwise the printed cost as the card's own behavior modifies it — and
-/// then reductions. There are no cost increases in this card pool; a
-/// `ContinuousEffect::IncreaseCost` would be applied between the two.
+/// otherwise the printed cost — and then reductions, the card's own among
+/// them: CR 118.9d, "If an alternative cost is being paid to cast a spell,
+/// any additional costs, cost increases, and cost reductions that affect
+/// that spell are applied to that alternative cost." There are no cost
+/// increases in this card pool; a `ContinuousEffect::IncreaseCost` would be
+/// applied between the two.
 #[must_use]
 pub fn cost_to_cast(
     state: &GameState,
@@ -61,10 +64,7 @@ pub fn cost_to_cast(
     let data = registry.card_data(card_id);
     let base = match method {
         CastMethod::Alternative(cost) => cost.clone(),
-        CastMethod::Normal => registry
-            .get(card_id)
-            .and_then(|b| b.modified_cost(state, registry))
-            .or_else(|| data.as_ref().and_then(|d| d.cost.clone()))
+        CastMethod::Normal => data.as_ref().and_then(|d| d.cost.clone())
             .unwrap_or_else(|| ManaCost::new(vec![])),
     };
     let (mana, unabsorbed) = reduce(&base, total_reduction(state, registry, card_id, player));
@@ -110,14 +110,15 @@ pub fn alternative_costs(
     costs
 }
 
-/// How much generic mana every applicable `ReduceCost` effect takes off.
+/// How much generic mana comes off: what the card's own text takes off it,
+/// and every applicable `ReduceCost` effect.
 fn total_reduction(
     state: &GameState,
     registry: &CardRegistry,
     card_id: CardId,
     caster: PlayerId,
 ) -> u32 {
-    let mut total = 0;
+    let mut total = registry.get(card_id).map_or(0, |b| b.own_cost_reduction(state, registry));
     state.visit_effects_controlled_by(caster, registry, &mut |e| {
         if let ContinuousEffect::ReduceCost { reduction, filter } = e {
             if spell_matches(registry, card_id, filter) {
