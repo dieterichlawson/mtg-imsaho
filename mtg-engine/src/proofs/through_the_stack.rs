@@ -408,7 +408,11 @@ fn mana_to_cast(state: &mut GameState, player: PlayerId, card: CardId, cost: &[M
 /// `card` in `player`'s hand, and the mana its printed cost asks for in
 /// their pool: the cost the Oracle prints for it ([`oracle::cost`]), not
 /// the one the engine's data gives it. A cast then goes through, and
-/// leaves the pool empty, only if the two are the same cost.
+/// leaves the pool empty, only if the engine's cost is as much mana and
+/// asks for no colour the Oracle's does not. That it asks for each colour
+/// the Oracle's does is not seen here: generic mana "can be paid with any
+/// type of mana" (CR 107.4b), so {2}{U} is paid with the mana of {1}{U}{U}
+/// ([`is_not_cast_with_colourless_mana_for_a_coloured`]).
 fn holds(state: &mut GameState, registry: &CardRegistry, card: CardId, player: PlayerId) -> ObjectId {
     let spell = state.create_card(card, player, Zone::Hand, registry);
     let name = registry.get(card).expect("registered").card_data().name;
@@ -5809,6 +5813,43 @@ fn is_not_flashed_back_by_the_other_player((card, name, creature): (Box<dyn Card
     std::mem::forget((registry, state));
 }
 
+/// A card with one target, in the hand of the second player, who has as
+/// much mana as the Oracle's cost of it is and one of its coloured mana
+/// too few, colourless in its place: "Colored mana in costs can be paid
+/// only with the appropriate color of mana." (CR 107.4a). The engine
+/// offers them no cast of it, and refuses this one. With that one mana of
+/// its colour, and nothing else changed, the card is cast. Its target is a
+/// spell of the first player's, or a creature of its caster's.
+fn is_not_cast_with_colourless_mana_for_a_coloured((card, name, at_a_spell): (Box<dyn CardBehavior>, &'static str, bool)) {
+    let (mut registry, mut state, card) = board(card);
+    let sorcery = registry.register(Box::new(Divination));
+    let caster = PlayerId(1);
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Creature, (1, 1));
+    let first = a_spell(&mut state, &registry, sorcery, FIRST);
+    casts(&mut state, &registry, first, Vec::new());
+    play(&mut state, &registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(caster));
+    let spell = holds(&mut state, &registry, card, caster);
+    let coloured = oracle::cost(name).iter().find_map(|symbol| match symbol {
+        ManaSymbol::Colored(c) => Some(ManaType::from(*c)),
+        _ => None,
+    });
+    let coloured = coloured.expect("a cost with coloured mana in it");
+    let target = Target::Object(if at_a_spell { first } else { theirs });
+
+    let pool = &mut state.players[1].mana_pool;
+    pool.sub(coloured, 1);
+    pool.add(ManaType::Colorless, 1);
+    is_offered_at_exactly(&mut state, &registry, spell, &[]);
+    cast_is_refused(&mut state, &registry, spell, vec![target.clone()]);
+
+    let pool = &mut state.players[1].mana_pool;
+    pool.sub(ManaType::Colorless, 1);
+    pool.add(coloured, 1);
+    casts(&mut state, &registry, spell, vec![target]);
+    std::mem::forget((registry, state));
+}
+
 through_the_stack! {
     devils_play_for_three_takes_three_life_from_the_other_player: devils_play(((3, 3), Struck::ThePlayer(1), FIRST));
     devils_play_cast_by_the_second_player_takes_three_life_from_the_first: devils_play(((3, 3), Struck::ThePlayer(0), SECOND));
@@ -6298,6 +6339,7 @@ through_the_stack! {
     frightful_delusion_does_nothing_once_it_is_countered: frightful_delusion_answered(false);
     frightful_delusion_is_offered_at_each_spell_on_the_stack_and_at_no_ability: frightful_delusion_is_aimed(true);
     frightful_delusion_is_not_cast_with_no_spell_on_the_stack: frightful_delusion_is_aimed(false);
+    frightful_delusion_is_not_cast_with_colourless_mana_for_its_blue: is_not_cast_with_colourless_mana_for_a_coloured((Box::new(FrightfulDelusion), "Frightful Delusion", true));
     frightful_delusion_is_not_cast_at_a_creature: is_not_cast_at((Box::new(FrightfulDelusion), Permanent::Creature, FIRST, 1));
     frightful_delusion_is_not_cast_at_a_card_in_a_graveyard: is_not_cast_at_the_card((Box::new(FrightfulDelusion), Zone::Graveyard, false, FIRST, 1));
 }
@@ -7102,6 +7144,7 @@ through_the_stack! {
     cackling_counterpart_flashed_back_is_offered_at_the_same_targets_and_no_others: cackling_counterpart_is_aimed(FLASHBACK);
     cackling_counterpart_cast_from_the_hand_is_flashed_back_as_soon_as_it_has_resolved: cackling_counterpart_twice(0);
     cackling_counterpart_is_not_flashed_back_by_the_other_player: is_not_flashed_back_by_the_other_player((Box::new(CacklingCounterpart), "Cackling Counterpart", true));
+    cackling_counterpart_is_not_cast_with_colourless_mana_for_a_blue: is_not_cast_with_colourless_mana_for_a_coloured((Box::new(CacklingCounterpart), "Cackling Counterpart", false));
     cackling_counterpart_is_not_cast_at_the_other_players_creature: is_not_cast_at((Box::new(CacklingCounterpart), Permanent::Creature, FIRST, 1));
     cackling_counterpart_cast_by_the_second_player_is_not_cast_at_the_first_players_creature: is_not_cast_at((Box::new(CacklingCounterpart), Permanent::Creature, SECOND, 0));
     cackling_counterpart_is_not_cast_at_your_artifact: is_not_cast_at((Box::new(CacklingCounterpart), Permanent::Artifact, FIRST, 0));
