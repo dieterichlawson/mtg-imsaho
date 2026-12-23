@@ -428,6 +428,15 @@ through_the_stack! {
     kessig_wolf_of_the_second_player_has_no_first_strike_in_the_next_turn: pumps_itself((KESSIG_WOLF, Pump::UntilEndOfTurn, 1));
 }
 
+a_colour_short! { Red
+    feral_ridgewolf_is_not_given_power_with_colourless_for_its_red: pumps_itself((FERAL_RIDGEWOLF, Pump::NotForOneManaLess, 0));
+    kessig_wolf_does_not_gain_first_strike_with_colourless_for_its_red: pumps_itself((KESSIG_WOLF, Pump::NotForOneManaLess, 0));
+}
+
+a_colour_short! { Green
+    darkthicket_wolf_is_not_given_power_and_toughness_with_colourless_for_its_green: pumps_itself((DARKTHICKET_WOLF, Pump::NotForOneManaLess, 0));
+}
+
 /// Feral Ridgewolf, a 1/2 with trample and "{1}{R}: This creature gets
 /// +2/+0 until end of turn.", attacks for the player `whose` names, and
 /// the other player's 1/1 blocks it.
@@ -887,6 +896,10 @@ through_the_stack! {
     skeletal_grimace_has_the_creature_regenerate_blocking_a_seven_seven: regenerates((Regenerator::SkeletalGrimace, Regenerate::ShieldedBlocksAGiant, 0));
     skeletal_grimace_has_the_creature_that_regenerates_from_first_strike_damage_deal_none: regenerates((Regenerator::SkeletalGrimace, Regenerate::ShieldedBlocksAFirstStriker, 0));
     skeletal_grimace_leaves_no_shield_in_the_next_turn: regenerates((Regenerator::SkeletalGrimace, Regenerate::UntilEndOfTurn, 0));
+}
+
+a_colour_short! { Black
+    manor_skeleton_is_not_shielded_with_colourless_for_its_black: regenerates((Regenerator::ManorSkeleton, Regenerate::NotForOneManaLess, 0));
 }
 
 /// Ulvenwald Primordials under the player `whose` names, in the second
@@ -1490,6 +1503,14 @@ through_the_stack! {
     stensia_bloodhall_of_the_second_player_is_aimed_only_at_a_player_or_a_planeswalker: the_bloodhall_is_aimed_only_at_a_player_or_planeswalker(1);
 }
 
+a_colour_short! { Black
+    stensia_bloodhall_deals_no_damage_with_colourless_for_its_black: stensia_bloodhall((At::TheOtherPlayer, Use::NotForOneManaLess, 0));
+}
+
+a_colour_short! { Red
+    stensia_bloodhall_deals_no_damage_with_colourless_for_its_red: stensia_bloodhall((At::TheOtherPlayer, Use::NotForOneManaLess, 0));
+}
+
 /// Nephalia Drownyard, "{1}{U}{B}, {T}: Target player mills three
 /// cards.", under the player `whose` names, a plain creature of each
 /// player's beside it; the player it is aimed at, its controller
@@ -1558,6 +1579,14 @@ through_the_stack! {
     nephalia_drownyard_of_the_second_player_is_aimed_only_at_a_player: the_drownyard_is_aimed_only_at_a_player(1);
 }
 
+a_colour_short! { Blue
+    nephalia_drownyard_mills_no_card_with_colourless_for_its_blue: nephalia_drownyard((false, 4, Use::NotForOneManaLess, 0));
+}
+
+a_colour_short! { Black
+    nephalia_drownyard_mills_no_card_with_colourless_for_its_black: nephalia_drownyard((false, 4, Use::NotForOneManaLess, 0));
+}
+
 /// Gavony Township, "{2}{G}{W}, {T}: Put a +1/+1 counter on each
 /// creature you control.", under the player `whose` names, a plain
 /// creature of the other player's beside it; and, if `creatures`, two
@@ -1603,6 +1632,14 @@ through_the_stack! {
     gavony_township_puts_no_counter_for_one_mana_less: gavony_township((Use::NotForOneManaLess, true, 0));
     gavony_township_puts_no_counter_for_mana_of_no_colour: gavony_township((Use::NotForManaOfNoColour, true, 0));
     gavony_township_tapped_puts_no_counter: gavony_township((Use::NotWhenTapped, true, 0));
+}
+
+a_colour_short! { White
+    gavony_township_puts_no_counter_with_colourless_for_its_white: gavony_township((Use::NotForOneManaLess, true, 0));
+}
+
+a_colour_short! { Green
+    gavony_township_puts_no_counter_with_colourless_for_its_green: gavony_township((Use::NotForOneManaLess, true, 0));
 }
 
 /// How a row of [`graveyard_shovel`] goes.

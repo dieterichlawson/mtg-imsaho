@@ -462,6 +462,10 @@ through_the_stack! {
     snapcaster_mage_is_refused_for_mana_of_another_colour: snapcaster_mage_flashes((Flashes::NotForManaOfAnotherColour, 0));
 }
 
+a_colour_short! { Blue
+    snapcaster_mage_is_refused_with_colourless_for_its_blue: snapcaster_mage_flashes((Flashes::NotForOneManaLess, 0));
+}
+
 /// How Snapcaster Mage comes to the battlefield where no one casts it.
 #[derive(Clone, Copy, PartialEq)]
 enum PutThere {

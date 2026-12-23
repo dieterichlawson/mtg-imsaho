@@ -131,6 +131,8 @@ fn a_row(row: impl FnOnce()) {
     // next to fail.
     let _held = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     ONE_MANA_SHORT.store(false, Relaxed);
+    A_COLOUR_SHORT.store(0, Relaxed);
+    COLOUR_LEFT_OUT.store(false, Relaxed);
     TO_BE_REFUSED.store(false, Relaxed);
     AT_ANOTHER_TIME.store(0, Relaxed);
     THE_CARD.store(u32::MAX, Relaxed);
@@ -140,6 +142,7 @@ fn a_row(row: impl FnOnce()) {
             std::panic::resume_unwind(why);
         }
     }
+    assert!(A_COLOUR_SHORT.load(Relaxed) == 0 || COLOUR_LEFT_OUT.load(Relaxed), "the row was never short of its colour");
 }
 
 /// [`play`], of every row: the body of the engine's game loop for one
@@ -223,6 +226,15 @@ fn to_the_next_decision(state: &mut GameState, registry: &CardRegistry) {
 /// Oracle's cost for the card ([`mana_to_cast`]), and what it asks is
 /// that the engine refuses that cast and does nothing ([`play`]).
 static ONE_MANA_SHORT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// The colour the row's cost is short of ([`a_colour_short`]), counted
+/// from one in the order of the colour pie, or 0: [`mana_for_one_less`]
+/// then gives all the mana the cost asks for, one mana of that colour as
+/// colourless.
+static A_COLOUR_SHORT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// Whether the row has been given a mana of that colour as colourless.
+static COLOUR_LEFT_OUT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Whether the row is of a cast of its card the engine is to refuse
 /// ([`one_mana_short`], [`a_sorcery_at`]): [`play`] then holds that cast
@@ -375,10 +387,27 @@ fn mana_for_symbols(state: &mut GameState, player: PlayerId, symbols: &[ManaSymb
     }
 }
 
+/// The same, one mana of the colour the row is short of
+/// ([`A_COLOUR_SHORT`]) as colourless: as much mana as the cost asks for,
+/// and it is not paid with it (CR 107.4a).
+fn mana_for_a_colour_less(state: &mut GameState, player: PlayerId, symbols: &[ManaSymbol]) {
+    use crate::types::Color;
+    use core::sync::atomic::Ordering::Relaxed;
+    let colour = [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green][usize::from(A_COLOUR_SHORT.load(Relaxed) - 1)];
+    let left_out = symbols.iter().position(|s| *s == ManaSymbol::Colored(colour)).expect("a pip of the colour the row is short of");
+    mana_for_symbols(state, player, &symbols[..left_out]);
+    state.players[usize::from(player.0)].mana_pool.add(ManaType::Colorless, 1);
+    mana_for_symbols(state, player, &symbols[left_out + 1..]);
+    COLOUR_LEFT_OUT.store(true, Relaxed);
+}
+
 /// The same less one mana: one of the first generic symbol's, or, of a
 /// cost with no generic mana in it but what is for {X}, the first coloured
-/// symbol's.
+/// symbol's. In a row that is a colour short, that ([`mana_for_a_colour_less`]).
 fn mana_for_one_less(state: &mut GameState, player: PlayerId, symbols: &[ManaSymbol]) {
+    if A_COLOUR_SHORT.load(core::sync::atomic::Ordering::Relaxed) != 0 {
+        return mana_for_a_colour_less(state, player, symbols);
+    }
     let generic = symbols.iter().position(|s| matches!(s, ManaSymbol::Generic(_)));
     let coloured = symbols.iter().position(|s| matches!(s, ManaSymbol::Colored(_)));
     let pool = &mut state.players[usize::from(player.0)].mana_pool;
@@ -419,8 +448,8 @@ fn mana_to_cast(state: &mut GameState, player: PlayerId, card: CardId, cost: &[M
 /// leaves the pool empty, only if the engine's cost is as much mana and
 /// asks for no colour the Oracle's does not. That it asks for each colour
 /// the Oracle's does is not seen here: generic mana "can be paid with any
-/// type of mana" (CR 107.4b), so {2}{U} is paid with the mana of {1}{U}{U}
-/// ([`is_not_cast_with_colourless_mana_for_a_coloured`]).
+/// type of mana" (CR 107.4b), so {2}{U} is paid with the mana of {1}{U}{U}.
+/// The rows a colour short are of that ([`a_colour_short`]).
 fn holds(state: &mut GameState, registry: &CardRegistry, card: CardId, player: PlayerId) -> ObjectId {
     let spell = state.create_card(card, player, Zone::Hand, registry);
     let name = registry.get(card).expect("registered").card_data().name;
@@ -964,6 +993,52 @@ macro_rules! one_mana_short {
         #[cfg_attr(not(kani), test)]
         fn $name() {
             a_row(|| {
+                ONE_MANA_SHORT.store(true, core::sync::atomic::Ordering::Relaxed);
+                TO_BE_REFUSED.store(true, core::sync::atomic::Ordering::Relaxed);
+                $proof($open);
+            });
+        }
+    )*};
+}
+
+/// A row of a cost paid with one mana less, with all of its mana and one
+/// mana of the colour named as colourless instead ([`A_COLOUR_SHORT`]): it
+/// is refused as that is, and no more is done. The rows of the cards' own
+/// costs are written by `scripts/kani-printed-rows.py`, one for each
+/// colour of each cost (`through_the_stack/colours.rs`): with the row of
+/// one mana less, the engine's cost asks for what the Oracle's asks for.
+/// `a_colour_short_of_the_card!` is of the rows of `one_mana_short!`.
+macro_rules! a_colour_short {
+    ($colour:ident $($name:ident: $proof:ident($open:expr);)*) => {$(
+        #[cfg_attr(kani, kani::proof)]
+        #[cfg_attr(kani, kani::unwind(26))]
+        #[cfg_attr(kani, kani::stub(std::fmt::format, crate::proofs::cards::no_format))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log))]
+        #[cfg_attr(not(kani), test)]
+        fn $name() {
+            a_row(|| {
+                A_COLOUR_SHORT.store(1 + crate::types::Color::$colour as u8, core::sync::atomic::Ordering::Relaxed);
+                $proof($open);
+            });
+        }
+    )*};
+}
+macro_rules! a_colour_short_of_the_card {
+    ($colour:ident $($name:ident: $proof:ident($open:expr);)*) => {$(
+        #[cfg_attr(kani, kani::proof)]
+        #[cfg_attr(kani, kani::unwind(26))]
+        #[cfg_attr(kani, kani::stub(std::fmt::format, crate::proofs::cards::no_format))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::growing))]
+        #[cfg_attr(kani, kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing))]
+        #[cfg_attr(kani, kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log))]
+        #[cfg_attr(not(kani), test)]
+        fn $name() {
+            a_row(|| {
+                A_COLOUR_SHORT.store(1 + crate::types::Color::$colour as u8, core::sync::atomic::Ordering::Relaxed);
                 ONE_MANA_SHORT.store(true, core::sync::atomic::Ordering::Relaxed);
                 TO_BE_REFUSED.store(true, core::sync::atomic::Ordering::Relaxed);
                 $proof($open);
@@ -4122,6 +4197,14 @@ through_the_stack! {
     evil_twin_as_a_copy_is_not_activated_at_a_creature_of_another_name: evil_twin(Twin::NotACreatureOfAnotherName);
     evil_twin_as_a_copy_is_not_activated_for_one_mana_of_its_two: evil_twin(Twin::NotForOneManaOfItsTwo);
     evil_twin_as_a_copy_without_haste_is_not_activated_the_turn_it_enters: evil_twin(Twin::NotTheTurnItEnters);
+}
+
+a_colour_short! { Blue
+    evil_twin_is_not_cast_with_colourless_for_its_blue: evil_twin(Twin::NotForOneManaLess);
+}
+
+a_colour_short! { Black
+    evil_twin_is_not_cast_with_colourless_for_its_black: evil_twin(Twin::NotForOneManaLess);
 }
 
 use crate::cards::isd::{make_a_wish::MakeAWish, mulch::Mulch, night_terrors::NightTerrors, tribute_to_hunger::TributeToHunger};
@@ -8451,6 +8534,7 @@ through_the_stack! {
 }
 
 mod abilities;
+mod colours;
 mod combat;
 mod counts;
 mod dies;

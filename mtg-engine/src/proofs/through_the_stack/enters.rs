@@ -778,6 +778,10 @@ through_the_stack! {
     village_bell_ringer_is_not_cast_for_one_mana_less: village_bell_ringer((Rings::NotForOneManaLess, 0));
 }
 
+a_colour_short! { White
+    village_bell_ringer_is_not_cast_with_colourless_for_its_white: village_bell_ringer((Rings::NotForOneManaLess, 0));
+}
+
 use crate::cards::isd::{
     champion_of_the_parish::ChampionOfTheParish, clifftop_retreat::ClifftopRetreat, dearly_departed::DearlyDeparted,
     grimgrin_corpse_born::GrimgrinCorpseBorn, hinterland_harbor::HinterlandHarbor, isolated_chapel::IsolatedChapel,

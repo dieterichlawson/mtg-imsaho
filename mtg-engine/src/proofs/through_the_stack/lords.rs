@@ -1796,6 +1796,10 @@ through_the_stack! {
     ludevics_test_subject_gets_no_counter_for_mana_of_no_colour: ludevics_test_subject((4, 0, Egg::ForManaOfNoColour, 0));
 }
 
+a_colour_short! { Blue
+    ludevics_test_subject_gets_no_counter_with_colourless_for_its_blue: ludevics_test_subject((4, 0, Egg::ForOneManaLess, 0));
+}
+
 /// Ludevic's Test Subject with `hatchlings` hatchling counters, under
 /// the player `whose` names, who activates its ability once for each of
 /// `after`: each once the one before has resolved, or, if `held`, all of

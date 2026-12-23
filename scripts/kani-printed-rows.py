@@ -118,6 +118,7 @@ OUT = f'{ROOT}/mtg-engine/src/proofs/through_the_stack/printed.rs'
 COSTS = f'{ROOT}/mtg-engine/src/proofs/through_the_stack/oracle.rs'
 SHORT = f'{ROOT}/mtg-engine/src/proofs/through_the_stack/short.rs'
 TIMES = f'{ROOT}/mtg-engine/src/proofs/through_the_stack/times.rs'
+COLOURS = f'{ROOT}/mtg-engine/src/proofs/through_the_stack/colours.rs'
 # The families whose rows are of a cast in the other player's turn as written.
 ALREADY_AT_ANOTHER_TIME = {'counterspell': 'cast in response to the other player\'s spell, in their turn',
                            'dissipate': 'cast in response to the other player\'s spell, in their turn',
@@ -690,8 +691,46 @@ def short():
         f'// {len(rows)} rows for {len(first)} cards, {len(flashed)} of them with a flashback row.']) + '\n'
 
 
+def colours(*written):
+    """`colours.rs`: each row those files have of a card not cast for one
+    mana less, once for each colour of the cost it is of, a colour short."""
+    oracle = json.load(open(f'{ROOT}/data/oracle_cache.json'))['cards']
+    names = {module: name for module, _, name, _ in pool()}
+    modules = sorted(names, key=len, reverse=True)
+    tables = {(kind, colour): [] for kind in ('a_colour_short', 'a_colour_short_of_the_card') for colour in COLORS.values()}
+    no_colour = []
+    for text in written:
+        for macro, body in re.findall(r'(?ms)^(\w+)! \{\n(.*?)^\}', text):
+            for name, call in re.findall(r'(?m)^    (\w+_for_one_mana_less): (.*);$', body):
+                if '_is_not_equipped_' in name:
+                    continue
+                module = next(m for m in modules if name.startswith(m + '_'))
+                card = oracle[names[module]]
+                mana = card['mana_cost']
+                if '_flashed_back_' in name:
+                    mana = re.search(r'(?m)^Flashback ((?:\{[^}]*\})+)', card['oracle_text']).group(1)
+                pips = [c for c in COLORS if '{%s}' % c in mana]
+                if not pips:
+                    no_colour.append(name[:-len('_for_one_mana_less')])
+                for c in pips:
+                    kind = 'a_colour_short_of_the_card' if macro == 'one_mana_short' else 'a_colour_short'
+                    tables[kind, COLORS[c]].append(f'    {name[:-len("_for_one_mana_less")]}_with_colourless_for_its_{COLORS[c].lower()}: {call};')
+    out = ['//! Written by `scripts/kani-printed-rows.py` from the rows of',
+           '//! `printed.rs` and `short.rs`; not to be edited by hand. Each row there',
+           '//! of a card not cast for one mana less, once more for each colour of its',
+           '//! cost: all the mana the cost asks for, one mana of that colour as',
+           '//! colourless instead (`a_colour_short!`).', '',
+           'use super::*;', 'use crate::types::Color;']
+    for (kind, colour), rows in tables.items():
+        if rows:
+            out += ['', f'{kind}! {{ {colour}'] + rows + ['}']
+    out += ['', f'// {sum(len(rows) for rows in tables.values())} rows. With no colour in its cost, and none here: {", ".join(no_colour)}.']
+    return '\n'.join(out) + '\n'
+
+
 def main():
     files = {OUT: render(), COSTS: costs(), SHORT: short(), TIMES: times()}
+    files[COLOURS] = colours(files[OUT], files[SHORT])
     if sys.argv[1:] == ['--check']:
         for path, text in files.items():
             if not os.path.exists(path) or open(path).read() != text:
@@ -704,7 +743,8 @@ def main():
     print(f'{len(re.findall(r"(?m)^    [a-z0-9_]+: ", files[OUT]))} rows written to {os.path.relpath(OUT, ROOT)}, '
           f'{files[COSTS].count(" => &[")} costs to {os.path.relpath(COSTS, ROOT)}, '
           f'{len(re.findall(r"(?m)^    [a-z0-9_]+: ", files[SHORT]))} rows to {os.path.relpath(SHORT, ROOT)}, '
-          f'{len(re.findall(r"(?m)^    [a-z0-9_]+: ", files[TIMES]))} rows to {os.path.relpath(TIMES, ROOT)}')
+          f'{len(re.findall(r"(?m)^    [a-z0-9_]+: ", files[TIMES]))} rows to {os.path.relpath(TIMES, ROOT)}, '
+          f'{len(re.findall(r"(?m)^    [a-z0-9_]+: ", files[COLOURS]))} rows to {os.path.relpath(COLOURS, ROOT)}')
 
 
 if __name__ == '__main__':

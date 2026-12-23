@@ -115,6 +115,10 @@ FLASHED_BACK = ('_is_not_flashed_back_for_one_mana_less',
 NOT_EXILED = ('_is_not_cast_with_a_creature_card_too_few_to_exile', '_is_not_cast_exiling_a_card_that_is_no_creature_card')
 WRITTEN = (ENTERS + TIMES + SHORT + FLASHED_BACK + LAND + ATTACHED + NOT_ENCHANTED + EQUIPPED + NOT_EQUIPPED + TAPPED
            + TO_BACK + STAYS_FRONT + TO_FRONT + STAYS_BACK + NOT_EXILED)
+# A row of a cost paid with one mana less has one beside it for each colour of
+# the cost, that colour paid with colourless mana: a claim of the one is a claim
+# of the others.
+A_MANA_LESS, A_COLOUR_LESS = '_for_one_mana_less', re.compile(r'_with_colourless_for_its_(white|blue|black|red|green)$')
 # The rules the rows of proofs::through_the_stack::rules are of, each the
 # beginning of its rows' names: the keywords, and what is no keyword's.
 RULES = ('combat', 'turn', 'summoning_sickness', 'flying', 'reach', 'intimidate', 'first_strike', 'double_strike', 'deathtouch',
@@ -295,13 +299,17 @@ def render(of=None):
         else:
             written = []
         by_hand = [c for c in old.get(key, []) if c not in ('-', 'reminder') and c not in written
-                   and not c.startswith('rule:') and not c.endswith(WRITTEN)]
+                   and not c.startswith('rule:') and not c.endswith(WRITTEN) and not A_COLOUR_LESS.search(c)]
         if by_hand and not written:
             # A keyword's line whose card enters by rows written by hand:
             # that it has the keyword is theirs, and what the keyword
             # does is its rule's, as for any card.
             by_hand += of_the_rules
-        rows.append((module, face, line, written + by_hand or ['-']))
+        claims = written + by_hand
+        for c in [c for c in claims if c.endswith(A_MANA_LESS)]:
+            claims[claims.index(c) + 1:claims.index(c) + 1] = [
+                n for n in of.get(module, {}) if A_COLOUR_LESS.sub(A_MANA_LESS, n) == c and n != c]
+        rows.append((module, face, line, claims or ['-']))
     return HEAD + ''.join(f'{m}\t{f}\t{l}\t{" ".join(c)}\n' for m, f, l, c in rows), rows
 
 

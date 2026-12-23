@@ -171,6 +171,10 @@ through_the_stack! {
     selfless_cathar_is_not_sacrificed_for_mana_of_no_colour: selfless_cathar((Cathar::NotForManaOfNoColour, 0));
 }
 
+a_colour_short! { White
+    selfless_cathar_is_not_sacrificed_with_colourless_for_its_white: selfless_cathar((Cathar::NotForOneManaLess, 0));
+}
+
 /// How a row of [`silverchase_fox`] goes.
 #[derive(Clone, Copy, PartialEq)]
 enum Fox {
@@ -268,6 +272,10 @@ through_the_stack! {
     silverchase_fox_of_the_second_player_is_aimed_only_at_an_enchantment: silverchase_fox((Fox::IsAimedOnlyAtEnchantments, 1));
     silverchase_fox_is_not_sacrificed_for_one_mana_less: silverchase_fox((Fox::NotForOneManaLess, 0));
     silverchase_fox_is_not_sacrificed_for_mana_of_no_colour: silverchase_fox((Fox::NotForManaOfNoColour, 0));
+}
+
+a_colour_short! { White
+    silverchase_fox_is_not_sacrificed_with_colourless_for_its_white: silverchase_fox((Fox::NotForOneManaLess, 0));
 }
 
 /// What a card in a row's library is.
@@ -1241,6 +1249,10 @@ through_the_stack! {
     stitchers_apprentice_makes_nothing_for_mana_that_is_not_blue: stitchers_apprentice((Apprentice::NotForManaOfNoColour, 0));
     stitchers_apprentice_makes_nothing_tapped: stitchers_apprentice((Apprentice::NotTapped, 0));
     stitchers_apprentice_makes_nothing_the_turn_it_arrives: stitchers_apprentice((Apprentice::NotTheTurnItArrives, 0));
+}
+
+a_colour_short! { Blue
+    stitchers_apprentice_makes_nothing_with_colourless_for_its_blue: stitchers_apprentice((Apprentice::NotForOneManaLess, 0));
 }
 
 /// How a row of [`ghost_quarter`] goes.
