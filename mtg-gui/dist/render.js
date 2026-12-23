@@ -1265,7 +1265,9 @@ export function inspectorFacts(state, e) {
         out.push(`Equipped/enchanted with: ${attachments.join(", ")}`);
     if (o.attached_to_player !== undefined && o.attached_to_player !== null)
         out.push(`Enchants ${playerLabel(state, o.attached_to_player)}`);
-    if (o.attacking)
+    if (o.attacking === "Nothing")
+        out.push("Attacking nothing, its planeswalker gone: no combat damage unblocked");
+    else if (o.attacking)
         out.push("Attacking " + ("Player" in o.attacking ? playerLabel(state, o.attacking.Player) : nameOf(state, o.attacking.Planeswalker)));
     if (o.blocking && o.blocking.length)
         out.push("Blocking " + o.blocking.map(id => nameOf(state, id)).join(", "));

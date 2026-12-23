@@ -64,7 +64,8 @@ export interface CardView {
   flashback_costs: ManaCost[];
 }
 
-export type AttackTarget = { Player: PlayerId } | { Planeswalker: ObjectId };
+/** "Nothing": the planeswalker it was sent at has left combat (CR 506.4c). */
+export type AttackTarget = { Player: PlayerId } | { Planeswalker: ObjectId } | "Nothing";
 
 export interface PermanentView {
   object_id: ObjectId;

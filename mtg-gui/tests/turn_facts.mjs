@@ -24,7 +24,8 @@ const brute = creature(34, "Homicidal Brute", { attacked_this_turn: true });
 const attacking = creature(35, "Homicidal Brute", { attacked_this_turn: true, attacking: { Player: 1 } });
 const wolf = creature(36, "Darkthicket Wolf", { once_per_turn_used: true });
 const idle = creature(37, "Village Ironsmith", {});
-const view = { you: 0, opponents: [{ id: 1 }], battlefield: [brute, attacking, wolf, idle], your_hand: [], stack: [], exile: [],
+const atNothing = creature(38, "Terror of Kruin Pass", { attacking: "Nothing" });
+const view = { you: 0, opponents: [{ id: 1 }], battlefield: [brute, attacking, wolf, idle, atNothing], your_hand: [], stack: [], exile: [],
   graveyards: [], your_library_cards: [], revealed_names: {},
   turn_effects: ["Moonmist: combat damage that would be dealt this turn by creatures other than Wolves or Werewolves is prevented"] };
 const state = { view, index: P.indexView(view), overlay: null };
@@ -34,6 +35,8 @@ if (!facts(34).includes("Attacked this turn")) fail(`an attack made this turn is
 if (facts(35).includes("Attacked this turn")) fail(`not beside "Attacking": ${JSON.stringify(facts(35))}`);
 if (!facts(36).includes("Once-per-turn ability used this turn")) fail(`a spent pump is said: ${JSON.stringify(facts(36))}`);
 if (facts(37).some(f => f.startsWith("Attacked") || f.startsWith("Once-per-turn"))) fail(`nothing else: ${JSON.stringify(facts(37))}`);
+// CR 506.4c: its planeswalker gone, it attacks nothing.
+if (!facts(38).some(f => f.startsWith("Attacking nothing"))) fail(`an attacker of nothing: ${JSON.stringify(facts(38))}`);
 
 const band = R.bandTurnEffects(view);
 if (JSON.stringify(band) !== JSON.stringify(["Moonmist"])) fail(`the band names the effect's source: ${JSON.stringify(band)}`);

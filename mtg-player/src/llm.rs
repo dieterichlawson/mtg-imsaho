@@ -3715,6 +3715,8 @@ impl LlmPlayer {
                     flag_parts.push(if *p == view_you { "attacking you".into() } else { "attacking Opp".into() }),
                 Some(mtg_engine::view::AttackTarget::Planeswalker(pw)) =>
                     flag_parts.push(format!("attacking {}", named(*pw))),
+                Some(mtg_engine::view::AttackTarget::Nothing) =>
+                    flag_parts.push("attacking nothing, its planeswalker gone: no damage unblocked".into()),
                 None => {}
             }
             if !c.blocking.is_empty() {
@@ -9709,13 +9711,17 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
         attacking.attacking = Some(AttackTarget::Player(opp));
         let mut wolf = perm(36, "Darkthicket Wolf", 2, 2, you);
         wolf.once_per_turn_used = true;
-        let owned = vec![brute, attacking, wolf];
+        let mut at_nothing = perm(37, "Grizzly Bears", 2, 2, you);
+        at_nothing.attacking = Some(AttackTarget::Nothing);
+        let owned = vec![brute, attacking, wolf, at_nothing];
         let all: Vec<&PermanentView> = owned.iter().collect();
         let board = LlmPlayer::format_perms_compact(&all, &all, you);
         let line = |id: u32| board.lines().find(|l| l.contains(&format!("(#{id})"))).unwrap_or_default().to_string();
         assert!(line(34).ends_with("[attacked this turn]"), "{board}");
         assert!(!line(35).contains("attacked this turn"), "{board}");
         assert!(line(36).ends_with("[once-per-turn ability used]"), "{board}");
+        // CR 506.4c: the planeswalker it was sent at has left combat.
+        assert!(line(37).contains("attacking nothing"), "{board}");
     }
 
     /// Issue #835: two of Rakish Heir's triggers, one for the Heir and one

@@ -4238,6 +4238,11 @@ impl CliPlayer {
                     });
                 tail.push_str(&format!(" -> {name}"));
             }
+            // CR 506.4c: it may still be blocked, and deals no combat damage
+            // if it is not.
+            if p.attacking == Some(mtg_engine::view::AttackTarget::Nothing) {
+                tail.push_str(" -> nothing");
+            }
         }
         // Two entries that still read the same are told apart by object id,
         // the way the target pickers already do it (#136).
@@ -5976,6 +5981,9 @@ impl CliPlayer {
             }
             Some(mtg_engine::view::AttackTarget::Planeswalker(w)) => {
                 d.push((None, format!("  Attacking: {}", named(*w))));
+            }
+            Some(mtg_engine::view::AttackTarget::Nothing) => {
+                d.push((None, "  Attacking: nothing, its planeswalker has left combat; it deals no combat damage unblocked".to_string()));
             }
             None => {}
         }
@@ -13722,12 +13730,16 @@ Wolves or Werewolves is prevented".into()];
         at_walker.attacking = Some(mtg_engine::view::AttackTarget::Planeswalker(ObjectId(51)));
         let mut at_player = creature(19, "Terror of Kruin Pass", 1);
         at_player.attacking = Some(mtg_engine::view::AttackTarget::Player(PlayerId(0)));
+        let mut at_nothing = creature(20, "Terror of Kruin Pass", 1);
+        at_nothing.attacking = Some(mtg_engine::view::AttackTarget::Nothing);
         let mut v = view(Step::DeclareBlockers, 25, false);
-        v.battlefield = vec![walker, at_walker, at_player];
-        let ids = vec![ObjectId(18), ObjectId(19)];
+        v.battlefield = vec![walker, at_walker, at_player, at_nothing];
+        let ids = vec![ObjectId(18), ObjectId(19), ObjectId(20)];
 
         let on_walker = CliPlayer::combat_entry(&v, ObjectId(18), &ids);
         let on_player = CliPlayer::combat_entry(&v, ObjectId(19), &ids);
+        // CR 506.4c: the planeswalker it was sent at has left combat.
+        assert!(CliPlayer::combat_entry(&v, ObjectId(20), &ids).contains(" -> nothing"));
         assert!(on_walker.contains("Liliana of the Veil [4 loyalty]"), "got {on_walker}");
         assert!(!on_player.contains("Liliana"), "got {on_player}");
     }

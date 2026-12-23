@@ -1172,7 +1172,8 @@ export function inspectorFacts(state: LiveState, e: IndexEntry): string[] {
   const attachments = state.view.battlefield.filter(p => p.attached_to === o.object_id).map(p => p.name);
   if (attachments.length) out.push(`Equipped/enchanted with: ${attachments.join(", ")}`);
   if (o.attached_to_player !== undefined && o.attached_to_player !== null) out.push(`Enchants ${playerLabel(state, o.attached_to_player)}`);
-  if (o.attacking) out.push("Attacking " + ("Player" in o.attacking ? playerLabel(state, o.attacking.Player) : nameOf(state, o.attacking.Planeswalker)));
+  if (o.attacking === "Nothing") out.push("Attacking nothing, its planeswalker gone: no combat damage unblocked");
+  else if (o.attacking) out.push("Attacking " + ("Player" in o.attacking ? playerLabel(state, o.attacking.Player) : nameOf(state, o.attacking.Planeswalker)));
   if (o.blocking && o.blocking.length) out.push("Blocking " + o.blocking.map(id => nameOf(state, id)).join(", "));
   else if (o.is_blocking) out.push("Blocking nothing: its attacker left combat, so it deals no combat damage");
   if (o.blocked_by && o.blocked_by.length) out.push("Blocked by " + o.blocked_by.map(id => nameOf(state, id)).join(", "));

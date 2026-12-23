@@ -470,7 +470,7 @@ pub(crate) fn mark_dealt_first_strike(state: &mut GameState, id: ObjectId) {
 /// None for one sent at a planeswalker no longer on the battlefield under
 /// the defending player: it is attacking nothing (CR 506.4c), and none of
 /// its damage falls through to that player (CR 702.19f).
-fn attacked_by(state: &GameState, combat: &CombatState, attacker: ObjectId, defending_player: PlayerId) -> Option<DamageTarget> {
+pub(crate) fn attacked_by(state: &GameState, combat: &CombatState, attacker: ObjectId, defending_player: PlayerId) -> Option<DamageTarget> {
     match combat.planeswalker_defenders.get(&attacker) {
         Some(&walker) => state.get_object(walker)
             .is_some_and(|o| o.zone == Zone::Battlefield && o.controller == defending_player)

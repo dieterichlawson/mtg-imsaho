@@ -165,6 +165,11 @@ pub struct CardView {
 pub enum AttackTarget {
     Player(PlayerId),
     Planeswalker(ObjectId),
+    /// The planeswalker it was sent at is no longer in combat: "It continues
+    /// to be an attacking creature, although it is not attacking any player,
+    /// planeswalker, or battle. It may be blocked. If it is unblocked, it
+    /// will deal no combat damage." (CR 506.4c)
+    Nothing,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -590,8 +595,11 @@ impl GameView {
                     is_token: obj.is_token,
                     attacking: state.combat.as_ref().and_then(|c| {
                         c.attackers.get(&obj.id).map(|defender| {
-                            c.planeswalker_defenders.get(&obj.id)
-                                .map_or(AttackTarget::Player(*defender), |w| AttackTarget::Planeswalker(*w))
+                            match crate::combat::attacked_by(state, c, obj.id, *defender) {
+                                Some(crate::events::DamageTarget::Player(p)) => AttackTarget::Player(p),
+                                Some(crate::events::DamageTarget::Object(w)) => AttackTarget::Planeswalker(w),
+                                None => AttackTarget::Nothing,
+                            }
                         })
                     }),
                     blocking: state.combat.as_ref().map_or_else(Vec::new, |c| {
