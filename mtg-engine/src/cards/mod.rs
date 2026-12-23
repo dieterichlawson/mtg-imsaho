@@ -1230,6 +1230,10 @@ impl NameList {
     fn iter(&self) -> impl Iterator<Item = (&String, &CardId)> {
         self.0.iter().map(|(n, id)| (n, id))
     }
+
+    fn len(&self) -> usize {
+        self.0.len()
+    }
 }
 
 /// Registry mapping `CardIds` to their behavior implementations.
@@ -1567,11 +1571,17 @@ impl CardRegistry {
         self.name_to_id.keys().map(String::as_str).collect()
     }
 
-    /// Every registered card's name with its id, in the order `all_names`
-    /// gives the names: what `all_names` and `get_id_by_name` say together,
-    /// without looking each name up again.
-    pub fn names_and_ids(&self) -> impl Iterator<Item = (&str, CardId)> {
-        self.name_to_id.iter().map(|(name, id)| (name.as_str(), *id))
+    /// Every name printed on a registered card, front faces and then back
+    /// ones, with the card's id and whether it is the back face's.
+    pub fn faces(&self) -> impl Iterator<Item = (&str, CardId, bool)> {
+        self.name_to_id.iter().map(|(name, id)| (name.as_str(), *id, false))
+            .chain(self.back_name_to_id.iter().map(|(name, id)| (name.as_str(), *id, true)))
+    }
+
+    /// How many names [`Self::faces`] gives.
+    #[must_use]
+    pub fn face_count(&self) -> usize {
+        self.name_to_id.len() + self.back_name_to_id.len()
     }
 
     /// How many cards are registered.

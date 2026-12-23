@@ -5373,11 +5373,12 @@ fn screeching_bat_asks_nothing(gone: bool) {
 
 /// Nevermore ("As this enchantment enters, choose a nonland card name.
 /// Spells with the chosen name can't be cast.") entering under either
-/// player, the registry holding it, the blank card and a land (Forest):
-/// its controller is asked for a card name, on its behalf, and the
-/// names offered are those of the two cards that are not lands, in
-/// order, the land's not among them. What the answer does is the
-/// engine's (`proofs::actions`).
+/// player, the registry holding it, the blank card, a land (Forest) and a
+/// double-faced card (Delver of Secrets): its controller is asked for a
+/// card name, on its behalf, and the names offered are those of the faces
+/// that are not lands, the back face's among them (CR 201.4d), in order,
+/// the land's not. What the answer does is the engine's
+/// (`proofs::actions`).
 fn nevermore(_: ()) {
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::nevermore::Nevermore));
@@ -5389,11 +5390,14 @@ fn nevermore(_: ()) {
 
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseCardName { options, source_id, .. } }) => {
-            assert!(*player == you && *source == nevermore && *source_id == nevermore && options.len() == 2);
+            assert!(*player == you && *source == nevermore && *source_id == nevermore && options.len() == 4);
             assert!(options[0] == registry.printed_name(blank, false).expect("its face"));
-            assert!(options[1] == registry.printed_name(card, false).expect("its face"));
+            assert!(options[1] == registry.printed_name(delver, false).expect("its face"));
+            assert!(options[2] == registry.printed_name(delver, true).expect("its back face"));
+            assert!(options[3] == registry.printed_name(card, false).expect("its face"));
         }
         _ => panic!("its controller is asked for a card name"),
+    let delver = registry.register(Box::new(crate::cards::isd::delver_of_secrets::DelverOfSecrets));
     }
     std::mem::forget((registry, state));
 }

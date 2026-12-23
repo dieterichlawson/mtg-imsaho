@@ -12492,9 +12492,14 @@ fn every_name_ban_is_what_its_text_says() {
     let (cards, _) = readable(&registry, &cache);
     let mut failures = Vec::new();
     let mut checked = 0;
+    // "If a player wants to choose the name of the back face of a
+    // double-faced card, the player may do so", by that face's own types
+    // (CR 201.4d).
     let mut want_names: Vec<String> = registry.all_names().into_iter()
-        .filter(|n| cache.get(*n).is_some_and(|c| !c.has_type("Land")))
-        .map(str::to_string)
+        .filter_map(|n| cache.get(n))
+        .flat_map(|c| std::iter::once(c).chain(c.back.as_deref()))
+        .filter(|face| !face.has_type("Land"))
+        .map(|face| face.name.clone())
         .collect();
     want_names.sort();
     for (card, _) in cards.iter().filter(|(_, s)| s.bans_a_chosen_name) {
