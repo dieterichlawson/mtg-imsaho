@@ -319,6 +319,17 @@ async function main() {
         await page.keyboard.press("Enter");
         await expectSent("assign-damage-enter", a => { const c = a.ResolveChoice && a.ResolveChoice.choice.ChosenIndex; return c && c[0] === 2; });
       }
+      // A trampler's last blocker, from what is lethal to it (CR 702.19b):
+      // the option's place in the list is not the amount.
+      const last = legal({ actions: [], resolution_prompt: { AssignCombatDamage: {
+        description: "Combat damage from Boar (5 power, CR 510.1c): how much of the 5 left goes to Bear? At least 2 (lethal), at most 5; the rest goes on to p1",
+        attacker: ids.mine[0], blocker: ids.theirs[0] || ids.mine[1], min: 2, max: 5, lethal: 2,
+        options: ["2 to Bear (lethal), 3 on to p1", "3 to Bear (lethal), 2 on to p1", "4 to Bear (lethal), 1 on to p1", "5 to Bear (lethal), 0 on to p1"], first_strike_only: false } } });
+      if (await stage("assign-damage-last", last, null, "number")) {
+        await page.keyboard.type("4");
+        await page.keyboard.press("Enter");
+        await expectSent("assign-damage-last", a => { const c = a.ResolveChoice && a.ResolveChoice.choice.ChosenIndex; return c && c[0] === 2 && c[1] === "4 to Bear (lethal), 1 on to p1"; });
+      }
       if (await stage("assign-damage-refused", amount(), null, "number")) {
         const before = await page.evaluate(() => window.mtgDebug.sent.length);
         await page.keyboard.type("9");

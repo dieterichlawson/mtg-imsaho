@@ -8291,13 +8291,7 @@ impl CliPlayer {
             draw(shown.as_deref());
             let input = Self::read_line_redrawing(&hint, &|| draw(unheld(shown.as_deref())));
             match Self::parse_amount_input(&input, min, max, lethal) {
-                AmountInput::Amount(a) => {
-                    let index = (a - min) as usize;
-                    return Action::ResolveChoice {
-                        choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(
-                            index, options.get(index).cloned().unwrap_or_default()),
-                    };
-                }
+                AmountInput::Amount(a) => return Self::amount_choice(a, min, options),
                 AmountInput::Pane(c) => match c {
                     's' => Self::show_stack(view),
                     'i' => Self::show_battlefield_inspector(view),
@@ -8308,6 +8302,16 @@ impl CliPlayer {
                 },
                 AmountInput::Invalid(why) => notice = Some(why),
             }
+        }
+    }
+
+    /// An amount as the engine's answer: the options are one per amount
+    /// from `min`, so the amount `a` is the option `a - min`.
+    fn amount_choice(a: u32, min: u32, options: &[String]) -> Action {
+        let index = (a - min) as usize;
+        Action::ResolveChoice {
+            choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(
+                index, options.get(index).cloned().unwrap_or_default()),
         }
     }
 
@@ -11234,6 +11238,21 @@ Wolves or Werewolves is prevented".into()];
             match CliPlayer::parse_amount_input(input, 2, 5, 2) {
                 AmountInput::Invalid(msg) => assert!(msg.contains(why), "{input:?}: {msg}"),
                 other => panic!("{input:?} was accepted as {other:?}"),
+            }
+        }
+    }
+
+    /// The amount typed is not the option's place in the list: a trampler's
+    /// last blocker is asked about from what is lethal to it (CR 702.19b),
+    /// so the first option there is that many.
+    #[test]
+    fn an_amount_is_the_option_that_many_past_the_least() {
+        let options: Vec<String> = (2..=5).map(|a| format!("{a} to Bear")).collect();
+        for (amount, index) in [(2, 0), (4, 2), (5, 3)] {
+            match CliPlayer::amount_choice(amount, 2, &options) {
+                Action::ResolveChoice { choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, label) } =>
+                    assert_eq!((i, label), (index, format!("{amount} to Bear"))),
+                other => panic!("{amount}: {other:?}"),
             }
         }
     }

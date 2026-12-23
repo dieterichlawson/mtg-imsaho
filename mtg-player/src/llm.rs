@@ -7936,8 +7936,8 @@ pub(crate) mod tests {
     fn a_combat_damage_division_is_answered_as_the_amount() {
         let (state, registry) = view_for_contract_test();
         let view = GameView::for_player(&state, mtg_engine::ids::PlayerId(0), &registry);
-        let legal = |lethal: u32| {
-            let options: Vec<String> = (0..=5).map(|a| format!("{a} to Bear")).collect();
+        let legal = |lethal: u32, min: u32| {
+            let options: Vec<String> = (min..=5).map(|a| format!("{a} to Bear")).collect();
             mtg_engine::engine::LegalActions {
                 actions: options.iter().enumerate().map(|(i, o)| Action::ResolveChoice {
                     choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, o.clone()) }).collect(),
@@ -7947,9 +7947,9 @@ pub(crate) mod tests {
                 context: Some("Combat damage from Boar".to_string()),
                 resolution_prompt: Some(mtg_engine::state::ResolutionChoiceKind::AssignCombatDamage {
                     description: format!("Combat damage from Boar (5 power, CR 510.1c), divided among its blockers as you choose: \
-                        how much of the 5 left goes to Bear? Any amount from 0 to 5, {lethal} or more is lethal; \
+                        how much of the 5 left goes to Bear? Any amount from {min} to 5, {lethal} or more is lethal; \
                         the rest goes on to Cub (lethal: 3)"),
-                    attacker: ObjectId(1), blocker: ObjectId(2), min: 0, max: 5, lethal,
+                    attacker: ObjectId(1), blocker: ObjectId(2), min, max: 5, lethal,
                     options, first_strike_only: false,
                 }),
                 set_prompt: None,
@@ -7959,7 +7959,7 @@ pub(crate) mod tests {
 
         for amount in [4, 0] {
             let (mut player, prompts) = scripted_player(vec![serde_json::json!({"amount": amount})]);
-            match player.choose_action(&view, &legal(2)) {
+            match player.choose_action(&view, &legal(2, 0)) {
                 Action::ResolveChoice { choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, label) } => {
                     assert_eq!((i, label), (amount, format!("{amount} to Bear")));
                 }
@@ -7972,12 +7972,23 @@ pub(crate) mod tests {
             assert!(!asked[0].contains("before the next"), "no blocker comes before another (CR 510.1c): {}", asked[0]);
         }
 
-        for (lethal, want) in [(2, 2), (7, 5)] {
+        // A trampler's last blocker is asked about from what is lethal to it
+        // (CR 702.19b): the amount is not the option's place in the list.
+        for (amount, index) in [(2, 0), (4, 2)] {
+            let (mut player, prompts) = scripted_player(vec![serde_json::json!({"amount": amount})]);
+            let answer = player.choose_action(&view, &legal(2, 2));
+            assert!(matches!(&answer, Action::ResolveChoice {
+                choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, label) }
+                if *i == index && *label == format!("{amount} to Bear")), "{amount} of 2 to 5: {answer:?}");
+            assert!(prompts.borrow()[0].contains("an integer from 2 to 5"), "{}", prompts.borrow()[0]);
+        }
+
+        for (lethal, min, want) in [(2, 0, 2), (7, 0, 5), (2, 2, 2)] {
             let (mut player, _) = scripted_player(vec![serde_json::json!({"amount": 9})]);
-            let answer = player.choose_action(&view, &legal(lethal));
+            let answer = player.choose_action(&view, &legal(lethal, min));
             assert!(matches!(answer, Action::ResolveChoice {
-                choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, _) } if i == want),
-                "an out-of-range amount assigns {want} where {lethal} is lethal, not {answer:?}");
+                choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, _) } if i == want - min as usize),
+                "an out-of-range amount assigns {want} of {min} to 5 where {lethal} is lethal, not {answer:?}");
         }
     }
 

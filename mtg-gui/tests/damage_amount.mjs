@@ -44,6 +44,18 @@ for (const [typed, says] of [[BIG, `'${BIG}' is more than is left`], ["9", "9 is
   if (/e\+/.test(st.notice || "")) fail(`${typed}: no number the player never typed: ${st.notice}`);
 }
 
+// What is sent is the option's place in the list, which is not the amount
+// where the least is above none: a trampler's last blocker, asked about from
+// what is lethal to it (CR 702.19b).
+for (const [typed, index] of [["", 0], ["2", 0], ["4", 2], ["5", 3]]) {
+  const sent = [];
+  const u = { mode: "menu", title: "", hint: "", buttons: [], marked: [] };
+  P.beginDamageAmount({ ...state, notice: null }, u, rp, desc, a => sent.push(a));
+  u.value = typed; u.submit();
+  const got = sent[0]?.ResolveChoice?.choice?.ChosenIndex;
+  if (!got || got[0] !== index || got[1] !== rp.options[index]) fail(`from 2, "${typed}" sends ${JSON.stringify(sent)}, want the option ${index}`);
+}
+
 // A blocker with another after it: any amount, none of it included, and
 // Enter is lethal, or all that is left where lethal is more than that.
 const two = "Combat damage from Kessig Wolf Run Boar (#40) (5 power, CR 510.1c), divided among its blockers as you choose: how much of the 5 left goes to Grizzly Bears (#62)? Any amount from 0 to 5, 2 or more is lethal; the rest goes on to Elite Vanguard (#63) (lethal: 1), then p1 by trample, only if every blocker is assigned lethal damage (CR 702.19b)";
