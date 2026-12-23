@@ -935,3 +935,54 @@ fn the_combat_steps_ask_for_blockers_and_then_end_combat() {
     assert!(state.combat.as_ref().is_none_or(|c| c.attackers.is_empty()),
         "no attacker is still attacking after end of combat: {:?}", state.combat);
 }
+
+/// The same rule for a cost that asks what it is paid with: which card
+/// Grimoire of the Dead's "Discard a card" is, and which creature card
+/// Moorland Haunt exiles from a graveyard. The non-active player activates it
+/// and answers, and the first priority pass after is theirs: the engine took
+/// the question for one asked by something resolving, and gave priority to the
+/// active player.
+#[test]
+fn the_activator_keeps_priority_after_choosing_what_a_cost_is_paid_with_on_the_opponents_turn() {
+    use mtg_engine::actions::Action;
+
+    for source in ["Grimoire of the Dead", "Moorland Haunt"] {
+        let reg = registry();
+        let mut state = game_at_step(Step::PrecombatMain, P0);
+        let permanent = named_permanent(&mut state, &reg, source, P1);
+        named_permanent(&mut state, &reg, "Plains", P1);
+        named_permanent(&mut state, &reg, "Island", P1);
+        for name in ["Grizzly Bears", "Savannah Lions"] {
+            let zone = if source == "Moorland Haunt" { Zone::Graveyard } else { Zone::Hand };
+            let card = reg.get_id_by_name(name).expect("a card of the pool");
+            state.create_card(card, P1, zone, &reg);
+        }
+        state.priority_player = Some(P0);
+
+        let (mut calls, mut asked) = (0, false);
+        engine::run_game_loop(&mut state, &reg, |state, acting, legal| {
+            calls += 1;
+            if state.awaiting_action.is_some() {
+                asked = true;
+                return legal.actions.iter().find(|a| matches!(a, Action::ResolveChoice { .. })).expect("an answer").clone();
+            }
+            if acting == P1 && !asked {
+                if let Some(a) = legal.actions.iter().find(|a|
+                    matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == permanent))
+                {
+                    return a.clone();
+                }
+            }
+            if calls > 4 { Action::Concede } else { Action::PassPriority }
+        });
+
+        let log: Vec<&str> = state.game_log.iter().map(|l| l.message.as_str()).collect();
+        assert!(asked, "{source}'s cost asks which card:\n{}", log.join("\n"));
+        let activated = log.iter().position(|m| m.contains("activated ability"))
+            .unwrap_or_else(|| panic!("never activated:\n{}", log.join("\n")));
+        let first_pass = log[activated..].iter().find(|m| m.contains("passes priority"))
+            .unwrap_or_else(|| panic!("nobody passed after it:\n{}", log.join("\n")));
+        assert_eq!(*first_pass, "p1 passes priority",
+            "whoever activated {source} has priority after (CR 117.3c):\n{}", log[activated..].join("\n"));
+    }
+}
