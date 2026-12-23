@@ -2192,6 +2192,9 @@ impl GameState {
                 if !obj.is_token {
                     if let Some(printed) = obj.printed_as.take() {
                         obj.card_id = printed;
+                        // Nor does it keep a size it copied from an Ooze of
+                        // Gutter Grime's.
+                        obj.card_state.remove(crate::cards::PT_DEFINED_BY);
                     }
                     obj.copied_ability = None;
                 }
@@ -2449,6 +2452,8 @@ impl GameState {
         let source = copy.of;
         let Some(src) = self.get_object(source) else { return };
         let copied_ability = copy.except.or(src.copied_ability);
+        // The ability that defines a token's size, if it has one, is copied
+        // too (CR 201.5a), as `create_token_copy` has it.
         let pt_defined_by = src.card_state.get(crate::cards::PT_DEFINED_BY).copied();
         let source_card = src.card_id;
         // CR 707.8: copying a transformed permanent copies the face that is
@@ -2478,6 +2483,9 @@ impl GameState {
                 obj.card_id = source_card;
             }
             obj.copied_ability = copied_ability;
+            // It has the size-defining ability of what it copies and not its
+            // own: an Ooze that enters as a copy of Essence of the Wild is a
+            // 6/6 and counts no slime.
             match pt_defined_by {
                 Some(by) => obj.card_state.insert(crate::cards::PT_DEFINED_BY.to_string(), by),
                 None => obj.card_state.remove(crate::cards::PT_DEFINED_BY),

@@ -233,3 +233,81 @@ fn a_token_copy_leaving_the_battlefield_is_still_what_it_was() {
     assert_eq!(after.card_id, before.card_id,
         "and the card it is a copy of, which is not the card that granted it an ability");
 }
+
+/// p0's Gutter Grime with three slime counters, and an Ooze token it made.
+fn a_grime_and_its_ooze(state: &mut mtg_engine::state::GameState, reg: &mtg_engine::cards::CardRegistry)
+    -> (mtg_engine::ids::ObjectId, mtg_engine::ids::ObjectId)
+{
+    let grime = named_permanent(state, reg, "Gutter Grime", P0);
+    state.add_counters(grime, CounterType::Slime, 3);
+    let ooze = state.create_token_with_defined_pt(grime, "", P0, vec![Color::Green],
+        vec![CardType::Creature], vec![], vec!["Ooze".into()], reg)[0];
+    (grime, ooze)
+}
+
+fn size(state: &mtg_engine::state::GameState, reg: &mtg_engine::cards::CardRegistry, id: mtg_engine::ids::ObjectId)
+    -> (Option<i32>, Option<i32>)
+{
+    (state.effective_power(id, reg), state.effective_toughness(id, reg))
+}
+
+/// CR 201.5a: "This token's power and toughness are each equal to the number
+/// of slime counters on Gutter Grime" is an ability the Grime's effect grants
+/// the Ooze, the name in it is that one Grime, and "this is also true if the
+/// second ability is copied onto a new object". A token copy of the Ooze was
+/// made as the 0/0 the Ooze is without the ability, and died at once.
+#[test]
+fn a_token_copy_of_a_gutter_grime_ooze_counts_that_grimes_slime() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let (grime, ooze) = a_grime_and_its_ooze(&mut state, &reg);
+
+    let token = state.create_token_copy(ooze, P0, &reg);
+    assert_eq!(size(&state, &reg, token), (Some(3), Some(3)));
+
+    state.add_counters(grime, CounterType::Slime, 1);
+    assert_eq!(size(&state, &reg, token), (Some(4), Some(4)), "it goes on counting");
+    let copy_of_the_copy = state.create_token_copy(token, P0, &reg);
+    assert_eq!(size(&state, &reg, copy_of_the_copy), (Some(4), Some(4)));
+
+    mtg_engine::sba::check_state_based_actions(&mut state, &reg);
+    assert!(state.get_object(token).is_some(), "and lives");
+    state.move_object(grime, Zone::Graveyard, &reg);
+    assert_eq!(size(&state, &reg, token), (Some(0), Some(0)),
+        "with the Grime gone there are no slime counters on it (ruling of 2011-09-22)");
+}
+
+/// The same of a card that enters as a copy of the Ooze. It is the Ooze while
+/// it is on the battlefield, and a printed 0/0 again once it has left it (CR
+/// 400.7), whatever the Grime has on it.
+#[test]
+fn an_evil_twin_of_a_gutter_grime_ooze_counts_that_grimes_slime() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let (_, ooze) = a_grime_and_its_ooze(&mut state, &reg);
+
+    let twin = enters_as_copy_of(&mut state, &reg, "Evil Twin", P1, Some(ooze));
+    assert_eq!(state.name_of(twin, &reg), "Ooze Token");
+    assert_eq!(size(&state, &reg, twin), (Some(3), Some(3)));
+
+    let token = state.create_token_copy(twin, P1, &reg);
+    assert_eq!(size(&state, &reg, token), (Some(3), Some(3)), "and a token copy of the Twin");
+
+    state.move_object(twin, Zone::Graveyard, &reg);
+    assert_eq!(state.name_of(twin, &reg), "Evil Twin");
+    assert_eq!(size(&state, &reg, twin), (Some(0), Some(0)));
+}
+
+/// Essence of the Wild, "Creatures you control enter as a copy of this
+/// creature.": the Ooze Gutter Grime makes then is no Ooze, has not its
+/// ability, and is a 6/6. It was a 6/6 that counted slime.
+#[test]
+fn an_ooze_that_enters_as_a_copy_of_something_else_does_not_count_slime() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    named_permanent(&mut state, &reg, "Essence of the Wild", P0);
+    let (_, ooze) = a_grime_and_its_ooze(&mut state, &reg);
+
+    assert_eq!(state.name_of(ooze, &reg), "Essence of the Wild");
+    assert_eq!(size(&state, &reg, ooze), (Some(6), Some(6)));
+}
