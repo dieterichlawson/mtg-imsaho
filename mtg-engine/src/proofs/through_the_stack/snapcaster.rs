@@ -83,6 +83,7 @@ through_the_stack! {
     snapcaster_mage_the_sorcery_is_not_cast_again_for_a_mana_less_than_its_cost: snapcaster_mage((Regained::TheSorceryNotForOneManaLess, 0));
     snapcaster_mage_the_sorcery_is_not_cast_again_with_a_spell_on_the_stack: snapcaster_mage((Regained::TheSorceryNotWithASpellOnTheStack, 0));
     snapcaster_mage_the_instant_cast_again_is_exiled_when_it_is_countered: snapcaster_mage((Regained::TheInstantCountered, 0));
+    snapcaster_mage_the_instant_cast_again_is_exiled_when_its_target_is_gone: snapcaster_mage((Regained::TheInstantItsTargetGone, 0));
     snapcaster_mage_the_instant_is_cast_again_in_the_end_step: snapcaster_mage((Regained::TheInstantInTheEndStep, 0));
     snapcaster_mage_the_sorcery_is_not_cast_again_in_the_end_step: snapcaster_mage((Regained::TheSorceryNotInTheEndStep, 0));
     snapcaster_mage_the_instant_is_not_cast_again_in_the_next_turn: snapcaster_mage((Regained::TheInstantNotInTheNextTurn, 0));
@@ -91,6 +92,7 @@ through_the_stack! {
     snapcaster_mage_think_twice_returned_to_hand_has_no_more_the_flashback_it_gained: snapcaster_mage((Regained::ThinkTwiceNotOnceMore, 0));
     snapcaster_mage_devils_play_is_cast_again_for_the_x_its_caster_chooses: snapcaster_mage((Regained::DevilsPlay, 0));
     snapcaster_mage_corpse_lunge_cast_again_exiles_a_creature_card: snapcaster_mage((Regained::CorpseLunge, 0));
+    snapcaster_mage_corpse_lunge_has_flashback_still_once_its_cast_is_undone: snapcaster_mage((Regained::CorpseLungeOnceUndone, 0));
     snapcaster_mage_harvest_pyre_cast_again_exiles_other_cards_and_not_itself: snapcaster_mage((Regained::HarvestPyre, 0));
     snapcaster_mage_altars_reap_cast_again_sacrifices_the_creature_named: snapcaster_mage((Regained::AltarsReap, 0));
     snapcaster_mage_blasphemous_act_cast_again_costs_less_for_each_creature: snapcaster_mage((Regained::BlasphemousAct, 0));
@@ -103,6 +105,10 @@ through_the_stack! {
 enum Aimed {
     /// The sorcery card of the instant card and the sorcery card offered.
     AtTheOneNamed,
+    /// One of two Lightning Bolts offered.
+    AtOneOfTwoAlike,
+    /// A Think Twice, of that and the instant card offered.
+    AtThinkTwice,
     /// The graveyard holds one card it may be aimed at.
     AtTheOnlyOne,
     /// The graveyard holds none.
@@ -134,7 +140,13 @@ enum Aimed {
 /// and no card gains anything. Nor does it resolve when the target has
 /// left the graveyard and come back: it is a new object (400.7), and has
 /// no flashback. Snapcaster Mage destroyed in response, the ability
-/// resolves all the same (113.7a). A second one may be aimed at a card
+/// resolves all the same (113.7a).
+///
+/// It is the one target that gains flashback: of two Lightning Bolts the
+/// one named may be cast for {R}, and for nothing else, and the other not
+/// at all. "The flashback cost is equal to its mana cost.": a Think Twice
+/// may be cast for {1}{U} and for the {2}{U} it prints, and for nothing
+/// else ([`may_be_cast_for`]). A second one may be aimed at a card
 /// that has gained flashback, and the card is cast for its mana cost once:
 /// it is in exile then, and has neither.
 fn snapcaster_mage_aims((how, by): (Aimed, u8)) {
@@ -149,7 +161,15 @@ fn snapcaster_mage_aims((how, by): (Aimed, u8)) {
     in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by);
     in_the_graveyard(&mut state, &mut registry, Permanent::Land.card(), by);
     let instant = if how == Aimed::AtNone { None } else { Some(a_buried_card(&mut state, &registry, bolt, by)) };
-    let sorcery = if how == Aimed::AtTheOneNamed { Some(a_buried_card(&mut state, &registry, divination, by)) } else { None };
+    let sorcery = match how {
+        Aimed::AtTheOneNamed => Some(a_buried_card(&mut state, &registry, divination, by)),
+        Aimed::AtOneOfTwoAlike => Some(a_buried_card(&mut state, &registry, bolt, by)),
+        Aimed::AtThinkTwice => {
+            let twice = registry.register(Box::new(crate::cards::isd::think_twice::ThinkTwice));
+            Some(a_buried_card(&mut state, &registry, twice, by))
+        }
+        _ => None,
+    };
     a_buried_card(&mut state, &registry, bolt, 1 - by);
     let mage = state.create_card(card, caster, Zone::Hand, &registry);
     // What is held for the response, or a second Snapcaster Mage.
@@ -192,6 +212,15 @@ fn snapcaster_mage_aims((how, by): (Aimed, u8)) {
             resolves_and_is_exiled(&mut state, &registry, &mut expected, sorcery, by);
             expected.takes_the_top_card(by, Zone::Hand);
             expected.takes_the_top_card(by, Zone::Hand);
+        }
+        Aimed::AtOneOfTwoAlike | Aimed::AtThinkTwice => {
+            const BLUE: ManaSymbol = ManaSymbol::Colored(crate::types::Color::Blue);
+            let named = sorcery.expect("made");
+            its_trigger_is_aimed(&mut state, &registry, mage, &[instant, named], &[], Target::Object(named));
+            gives_flashback(&mut state, &registry, &mut expected, mage, named, 1);
+            let costs: &[&[ManaSymbol]] = if how == Aimed::AtOneOfTwoAlike { &[RED] } else { &[&[ManaSymbol::Generic(1), BLUE], &[ManaSymbol::Generic(2), BLUE]] };
+            may_be_cast_for(&mut state, &registry, named, by, costs);
+            may_be_cast_for(&mut state, &registry, instant, by, &[]);
         }
         Aimed::AtTheOnlyOne => {
             gives_flashback(&mut state, &registry, &mut expected, mage, instant, 1);
@@ -282,6 +311,8 @@ const FLASHBACK_BY: [Cast; 2] = [FLASHBACK, Cast { by: 1, flashback: true }];
 through_the_stack! {
     snapcaster_mage_is_offered_each_instant_and_sorcery_card_of_its_casters_graveyard_and_the_one_named_gains_flashback: snapcaster_mage_aims((Aimed::AtTheOneNamed, 0));
     snapcaster_mage_cast_by_the_second_player_is_offered_the_cards_of_their_graveyard: snapcaster_mage_aims((Aimed::AtTheOneNamed, 1));
+    snapcaster_mage_aimed_at_one_of_two_cards_alike_gives_the_other_no_flashback: snapcaster_mage_aims((Aimed::AtOneOfTwoAlike, 0));
+    snapcaster_mage_gives_think_twice_flashback_for_its_mana_cost_and_for_no_other: snapcaster_mage_aims((Aimed::AtThinkTwice, 0));
     snapcaster_mage_is_aimed_at_the_only_instant_card: snapcaster_mage_aims((Aimed::AtTheOnlyOne, 0));
     snapcaster_mage_with_no_instant_or_sorcery_card_in_its_casters_graveyard_is_aimed_at_none: snapcaster_mage_aims((Aimed::AtNone, 0));
     snapcaster_mage_its_target_exiled_in_response_gains_nothing: snapcaster_mage_aims((Aimed::ItsTargetExiledInResponse, 0));
@@ -300,6 +331,9 @@ enum Flashes {
     InItsCastersUpkeep,
     /// In the other player's turn, in response to a sorcery of theirs.
     InResponse,
+    /// In the other player's end step, and what gained flashback asked for
+    /// in its caster's own turn, the next.
+    InTheOtherPlayersEndStep,
     NotForOneManaLess,
     /// With two mana, neither of them blue.
     NotForManaOfAnotherColour,
@@ -321,6 +355,10 @@ enum Flashes {
 ///
 /// Cast in response, Snapcaster Mage, its trigger and the Bolt each
 /// resolve before the sorcery under them (405.5), which then does.
+///
+/// Cast in the other player's end step, what it gives lasts "until end of
+/// turn", which is that turn and not its caster's next (514.2): in the
+/// upkeep of their own turn after it the Bolt has no flashback.
 fn snapcaster_mage_flashes((when, by): (Flashes, u8)) {
     let (caster, other) = (PlayerId(by), PlayerId(1 - by));
     let (mut registry, mut state, card) = board(Box::new(SnapcasterMage));
@@ -331,6 +369,11 @@ fn snapcaster_mage_flashes((when, by): (Flashes, u8)) {
     match when {
         Flashes::InTheOtherPlayersTurn | Flashes::InTheOtherPlayersTurnForASorcery | Flashes::InResponse => state.active_player = other,
         Flashes::InItsCastersUpkeep => state.step = Step::Upkeep,
+        Flashes::InTheOtherPlayersEndStep => {
+            state.active_player = other;
+            state.step = Step::EndStep;
+            state.is_first_turn = false;
+        }
         Flashes::NotForOneManaLess | Flashes::NotForManaOfAnotherColour => {
             if when == Flashes::NotForOneManaLess {
                 mana_for_one_less(&mut state, caster, oracle::cost("Snapcaster Mage"));
@@ -374,6 +417,15 @@ fn snapcaster_mage_flashes((when, by): (Flashes, u8)) {
     expected.effects_until_end_of_turn = 1;
     assert!(the_same(&everything(&state, &registry), &expected));
 
+    if when == Flashes::InTheOtherPlayersEndStep {
+        steps::the_upkeep_begins(&mut state, &registry, &mut expected, by);
+        expected.effects_until_end_of_turn = 0;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        may_be_cast_for(&mut state, &registry, buried, by, &[]);
+        is_not_cast_from_the_graveyard(&mut state, &registry, buried, vec![Target::Player(other)], by, RED);
+        std::mem::forget((registry, state));
+        return;
+    }
     if when != Flashes::InItsCastersUpkeep {
         play(&mut state, &registry, &Action::PassPriority);
         expected.priority = Some(caster);
@@ -405,6 +457,97 @@ through_the_stack! {
     snapcaster_mage_cast_in_the_other_players_turn_has_no_sorcery_cast_again_there: snapcaster_mage_flashes((Flashes::InTheOtherPlayersTurnForASorcery, 0));
     snapcaster_mage_cast_in_its_casters_upkeep_has_an_instant_cast_again_there: snapcaster_mage_flashes((Flashes::InItsCastersUpkeep, 0));
     snapcaster_mage_cast_in_response_to_a_spell_has_an_instant_cast_again_before_it_resolves: snapcaster_mage_flashes((Flashes::InResponse, 0));
+    snapcaster_mage_cast_in_the_other_players_end_step_gives_flashback_that_is_gone_in_its_casters_turn: snapcaster_mage_flashes((Flashes::InTheOtherPlayersEndStep, 0));
     snapcaster_mage_is_refused_for_one_mana_less: snapcaster_mage_flashes((Flashes::NotForOneManaLess, 0));
     snapcaster_mage_is_refused_for_mana_of_another_colour: snapcaster_mage_flashes((Flashes::NotForManaOfAnotherColour, 0));
+}
+
+/// How Snapcaster Mage comes to the battlefield where no one casts it.
+#[derive(Clone, Copy, PartialEq)]
+enum PutThere {
+    /// By its owner, from their graveyard (Unburial Rites).
+    ByItsOwner,
+    /// By the other player, from its owner's graveyard, under their own
+    /// control (Grimoire of the Dead).
+    ByTheOtherPlayer,
+}
+
+/// Snapcaster Mage put onto the battlefield from the graveyard of the
+/// player who owns it, by the first player in their main phase. "When this
+/// creature enters": it has entered however it came there (CR 603.6a), and
+/// the ability triggers with no one having cast it.
+///
+/// "target instant or sorcery card in your graveyard": "you" is the player
+/// who controls Snapcaster Mage as it triggers (109.5, 603.3a), whoever
+/// owns it. The second player's, put there by the first with Grimoire of
+/// the Dead ("Put all creature cards from all graveyards onto the
+/// battlefield under your control."), is aimed at a card of the first
+/// player's graveyard: they are asked, and offered the two instant cards of
+/// their own and not the Lightning Bolt of its owner's. Put there by its
+/// owner with Unburial Rites it is offered their Lightning Bolt and the
+/// Unburial Rites itself, by then in that graveyard (608.2n, 603.3).
+///
+/// The Lightning Bolt named gains flashback, and the first player casts it
+/// for {R}. The other player's Bolt has none.
+fn snapcaster_mage_is_put_there(how: PutThere) {
+    let (mut registry, mut state, card) = board(Box::new(SnapcasterMage));
+    let printed = oracle::printed("Snapcaster Mage");
+    let owner = u8::from(how == PutThere::ByTheOtherPlayer);
+    let (you, other) = (PlayerId(0), PlayerId(1));
+    let bolt = registry.register(Box::new(LightningBolt));
+    let mage = a_buried_card(&mut state, &registry, card, owner);
+    let instant = a_buried_card(&mut state, &registry, bolt, 0);
+    let theirs = a_buried_card(&mut state, &registry, bolt, 1);
+    in_the_main_phase_of(&mut state, 0);
+
+    let mut expected;
+    let another;
+    if how == PutThere::ByItsOwner {
+        let rites = registry.register(Box::new(crate::cards::isd::unburial_rites::UnburialRites));
+        let rites = state.create_card(rites, you, Zone::Hand, &registry);
+        expected = everything(&state, &registry);
+        has_the_mana(&mut state, &mut expected, 0, oracle::cost("Unburial Rites"));
+        casts(&mut state, &registry, rites, vec![Target::Object(mage)]);
+        is_on_the_stack(&state, &registry, &expected, rites, 0);
+        expected.leaves_the_graveyard(mage, owner);
+        expected.has_resolved(rites, Cast { by: 0, flashback: false }, you);
+        another = rites;
+    } else {
+        another = in_the_graveyard(&mut state, &mut registry, AN_INSTANT_CARD, 0);
+        let grimoire = registry.register(Box::new(crate::cards::isd::grimoire_of_the_dead::GrimoireOfTheDead));
+        let grimoire = steps::on_the_battlefield(&mut state, &registry, grimoire, 0);
+        state.get_object_mut(grimoire).expect("just created").counters.insert(crate::types::CounterType::Study, 3);
+        expected = everything(&state, &registry);
+        let ability = abilities::the_ability(&state, &registry, grimoire, None).expect("the engine offers the ability");
+        play(&mut state, &registry, &ability);
+        std::mem::forget(ability);
+        // {T}, three study counters and itself are what it costs.
+        expected.is_buried(grimoire, 0);
+        expected.stack = 1;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        expected.stack = 0;
+        expected.leaves_the_graveyard(mage, owner);
+    }
+    play(&mut state, &registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(other));
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    *expected.of(mage) = printed.on_the_battlefield(*expected.of(mage), 0);
+    expected.of(mage).controller = you;
+
+    its_trigger_is_aimed(&mut state, &registry, mage, &[instant, another], &[], Target::Object(instant));
+    gives_flashback(&mut state, &registry, &mut expected, mage, instant, 1);
+
+    is_not_cast_from_the_graveyard(&mut state, &registry, theirs, vec![Target::Player(other)], 0, RED);
+    state.players[0].mana_pool.empty();
+    is_cast_from_the_graveyard(&mut state, &registry, &mut expected, instant, vec![Target::Player(other)], 0, RED);
+    resolves_and_is_exiled(&mut state, &registry, &mut expected, instant, 0);
+    expected.players[1].life -= 3;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    snapcaster_mage_put_onto_the_battlefield_by_its_owner_gives_an_instant_card_flashback: snapcaster_mage_is_put_there(PutThere::ByItsOwner);
+    snapcaster_mage_put_onto_the_battlefield_by_the_other_player_gives_a_card_of_their_graveyard_flashback: snapcaster_mage_is_put_there(PutThere::ByTheOtherPlayer);
 }
