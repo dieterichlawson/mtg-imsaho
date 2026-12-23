@@ -100,12 +100,14 @@ fn one_daybreak_rangers_transform_state_does_not_leak_into_anothers_targeting() 
     }
 }
 
-/// "When Garruk Relentless has two or fewer loyalty counters on him, transform
-/// him" is a state-triggered ability (CR 603.8). Damage that takes him from 3
-/// to 0 makes the condition true on the way past, so the transform preempts the
-/// zero-loyalty state-based action that would otherwise bury him (CR 704.5i).
+/// "When Garruk has two or fewer loyalty counters on him, transform him." is
+/// a state-triggered ability (CR 603.8), and does not keep him alive: dealt
+/// the last of his counters he is put into the graveyard as a state-based
+/// action (704.5i) before the ability is put on the stack (704.3), and it
+/// has no Garruk to transform when it resolves. He is a card in the
+/// graveyard, front face up.
 #[test]
-fn garruk_transforms_rather_than_dying_when_loyalty_drops_straight_to_zero() {
+fn garruk_dies_at_no_loyalty_and_his_trigger_does_not_transform_him() {
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
@@ -113,16 +115,16 @@ fn garruk_transforms_rather_than_dying_when_loyalty_drops_straight_to_zero() {
     assert_eq!(counters_of(&state, garruk, CounterType::Loyalty), 3, "test setup");
 
     set_loyalty(&mut state, garruk, 0);
-    mtg_engine::sba::check_state_based_actions(&mut state, &reg);
+    while mtg_engine::sba::check_state_based_actions(&mut state, &reg) {}
 
-    assert_eq!(state.get_object(garruk).map(|o| o.zone), Some(Zone::Battlefield),
-        "the state-triggered transform is queued before the zero-loyalty SBA \
-         could bury him, so he is still here");
+    assert_eq!(state.get_object(garruk).map(|o| o.zone), Some(Zone::Graveyard),
+        "the checks repeat until none applies, and a planeswalker with no loyalty dies");
+    assert_eq!(state.pending_triggers.len(), 1, "his ability has triggered all the same");
 
-    // The trigger then goes on the stack and resolves like any other.
     mtg_engine::triggers::process_triggers(&mut state, &reg);
-    assert!(state.get_object(garruk).unwrap().is_transformed,
-        "and he is Garruk, the Veil-Cursed now");
+    assert!(state.pending_triggers.is_empty() && state.stack.is_empty());
+    assert_eq!(state.get_object(garruk).map(|o| (o.zone, o.is_transformed)), Some((Zone::Graveyard, false)),
+        "and there is no Garruk on the battlefield for it to transform");
 }
 
 /// "At the beginning of your upkeep, look at the top card of your library. You

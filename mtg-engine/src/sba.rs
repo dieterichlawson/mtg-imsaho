@@ -227,13 +227,13 @@ pub(crate) fn annihilate_counters(state: &mut GameState) -> bool {
     took_action
 }
 
-/// State-triggered abilities (CR 603.8): checked during SBA processing,
-/// BEFORE zero-loyalty destruction. Per CR 603.8, state triggers fire as
-/// soon as their condition is true — Garruk Relentless's "transform when
-/// ≤2 loyalty" must trigger before the zero-loyalty SBA destroys him.
-/// Whether one triggered; the pass then stops, so the state trigger goes
-/// on the stack before any further SBA processing (e.g. zero-loyalty
-/// death).
+/// State-triggered abilities (CR 603.8): noticed as the state-based
+/// actions are checked, before a planeswalker with no loyalty is buried,
+/// so that Garruk Relentless dealt his last counter has triggered while he
+/// is still here to. That does not save him: the check goes round again
+/// (CR 704.3) and he is in the graveyard (704.5i) by the time the trigger
+/// is put on the stack, where it finds no Garruk to transform.
+/// Whether one triggered; this pass stops there.
 pub(crate) fn raise_state_trigger(state: &mut GameState, registry: &CardRegistry) -> bool {
     let candidates: Vec<(ObjectId, crate::ids::CardId, crate::ids::PlayerId)> = state.objects_in_id_order().into_iter()
         .filter(|o| o.zone == Zone::Battlefield && !o.state_trigger_on_stack)
