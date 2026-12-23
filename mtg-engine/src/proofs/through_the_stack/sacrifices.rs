@@ -536,7 +536,7 @@ enum Weevil {
 /// else; the whole game is otherwise as `expected`. They answer `card`,
 /// which is in their graveyard, and the engine comes to its next
 /// decision.
-fn discards(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, weevil: ObjectId, who: PlayerId, (cards, left): (&[ObjectId], usize), card: ObjectId) {
+pub(super) fn discards(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, weevil: ObjectId, who: PlayerId, (cards, left): (&[ObjectId], usize), card: ObjectId) {
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseCardFromHand { player: of, cards: offered, discard_immediately, remaining, .. } }) => {
             assert!(*player == who && *of == who && *source == weevil);

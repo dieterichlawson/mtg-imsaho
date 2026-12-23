@@ -9,21 +9,29 @@
 //! the engine's to do. `scripts/kani/claims.tsv` has each row against the
 //! lines it is of.
 
-use super::abilities::{comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_tapped_for, the_ability};
+use super::abilities::{
+    abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_not_activated, is_tapped_for, the_ability,
+    the_top_resolves, Refused,
+};
+use super::combat::{are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker};
 use super::dies::are_new_tokens;
-use super::enters::{in_the_graveyard, its_trigger_is_aimed_over_the_stack, A_CREATURE};
+use super::enters::{in_the_graveyard, its_trigger_is_aimed, its_trigger_is_aimed_over_the_stack, its_trigger_resolves, A_CREATURE};
 use super::lords::{an_answer, is_answered_with};
-use super::sacrifices::is_dealt_two;
-use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
+use super::rules::the_step_ends;
+use super::sacrifices::{discards, is_dealt_two};
+use super::steps::{before_the_turn_of, in_the_second_main_phase_of, its_trigger_waits, nothing_has_triggered, on_the_battlefield, the_end_step_begins, the_upkeep_begins};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
-    bump_in_the_night::BumpInTheNight, burning_vengeance::BurningVengeance, charmbreaker_devils::CharmbreakerDevils, geistflame::Geistflame,
-    grimoire_of_the_dead::GrimoireOfTheDead, moorland_haunt::MoorlandHaunt, naturalize::Naturalize, past_in_flames::PastInFlames,
-    skaab_ruinator::SkaabRuinator, think_twice::ThinkTwice,
+    bloodgift_demon::BloodgiftDemon, bump_in_the_night::BumpInTheNight, burning_vengeance::BurningVengeance,
+    cackling_counterpart::CacklingCounterpart, charmbreaker_devils::CharmbreakerDevils, civilized_scholar::CivilizedScholar, dream_twist::DreamTwist,
+    evil_twin::EvilTwin, geistflame::Geistflame, grimoire_of_the_dead::GrimoireOfTheDead, laboratory_maniac::LaboratoryManiac, moonmist::Moonmist,
+    moorland_haunt::MoorlandHaunt, naturalize::Naturalize, past_in_flames::PastInFlames, skaab_ruinator::SkaabRuinator, think_twice::ThinkTwice,
+    villagers_of_estwald::VillagersOfEstwald,
 };
 use crate::cards::{counterspell::Counterspell, divination::Divination, doom_blade::DoomBlade};
-use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
+use crate::events::LossReason;
+use crate::state::{AwaitingAction, GameResult, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, CounterType};
 
 /// A 2/2 creature card with hexproof that prints nothing else.
@@ -983,4 +991,886 @@ fn charmbreaker_devils_until_end_of_turn(whose: u8) {
 through_the_stack! {
     charmbreaker_devils_have_the_four_power_until_the_turn_ends: charmbreaker_devils_until_end_of_turn(0);
     charmbreaker_devils_of_the_second_player_have_the_four_power_until_the_turn_ends: charmbreaker_devils_until_end_of_turn(1);
+}
+
+/// A 3/3 artifact creature card that prints no text.
+const A_GOLEM: Plain = Plain { name: "Plain Golem", types: &[CardType::Artifact, CardType::Creature], power: Some(3), toughness: Some(3), ..A_CREATURE };
+
+/// A double-faced card with an enchantment on its front face and a 1/1
+/// creature on its back, neither with any text. No card of the pool has a
+/// creature on its back face alone.
+struct AnOmen;
+
+impl CardBehavior for AnOmen {
+    fn card_data(&self) -> crate::cards::CardData {
+        crate::cards::CardData { name: "Plain Omen".into(), card_types: vec![CardType::Enchantment], ..crate::cards::CardData::default() }
+    }
+
+    fn back_face_data(&self) -> Option<crate::cards::CardData> {
+        Some(crate::cards::CardData { name: "Plain Omen Come True".into(), card_types: vec![CardType::Creature], power: Some(1), toughness: Some(1), ..crate::cards::CardData::default() })
+    }
+}
+
+/// A card in the hand or the library of a player whose Civilized Scholar
+/// has them draw and discard.
+#[derive(Clone, Copy, PartialEq)]
+enum Held {
+    ACreature,
+    /// An artifact creature card.
+    AnArtifactCreature,
+    /// Villagers of Estwald, a creature on each of its two faces.
+    ATwoFacedCreature,
+    /// [`AnOmen`], an enchantment card with a creature on its back face.
+    ACreatureOnItsBackOnly,
+    ASorcery,
+    ALand,
+}
+
+impl Held {
+    /// Whether it is a creature card: "While a double-faced card is
+    /// outside the game or in a zone other than the battlefield or stack,
+    /// it has only the characteristics of its front face." (CR 712.6a)
+    fn is_a_creature_card(self) -> bool {
+        matches!(self, Held::ACreature | Held::AnArtifactCreature | Held::ATwoFacedCreature)
+    }
+
+    /// One of it, of the player `whose` names, in their hand, or on the
+    /// bottom of their library.
+    fn dealt(self, state: &mut GameState, registry: &mut CardRegistry, whose: u8, zone: Zone) -> ObjectId {
+        let card = match self {
+            Held::ACreature => A_CREATURE.id_in(registry),
+            Held::AnArtifactCreature => A_GOLEM.id_in(registry),
+            Held::ATwoFacedCreature => registry.register(Box::new(VillagersOfEstwald)),
+            Held::ACreatureOnItsBackOnly => registry.register(Box::new(AnOmen)),
+            Held::ASorcery => A_SORCERY_CARD.id_in(registry),
+            Held::ALand => Permanent::Land.card().id_in(registry),
+        };
+        let id = state.create_card(card, PlayerId(whose), zone, registry);
+        if zone == Zone::Library {
+            state.players[usize::from(whose)].library_order.push(id);
+        }
+        id
+    }
+}
+
+/// The ability of the Civilized Scholar `scholar`, activated by the player
+/// `whose` names and on top of the stack, resolves once each player has
+/// passed: "Draw a card, then discard a card." `hand` is that player's
+/// hand but for the card drawn, if there is a library to draw it from.
+/// With two cards or more in it the engine asks them which one, each of
+/// that hand and nothing else, and is answered the one `discard` counts to
+/// from none, the card drawn being the last; one card is discarded with
+/// nothing asked (CR 701.9b), and of an empty hand none is. `expected` is
+/// changed to that. The card discarded.
+fn draws_then_discards(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, scholar: ObjectId, whose: u8, hand: &[ObjectId], discard: usize) -> Option<ObjectId> {
+    let (mut cards, mut n) = ([ObjectId(0); 4], 0);
+    for id in hand {
+        cards[n] = *id;
+        n += 1;
+    }
+    the_top_resolves(state, registry, expected);
+    if let Some(top) = expected.players[usize::from(whose)].library[0] {
+        cards[n] = top;
+        n += 1;
+        expected.takes_the_top_card(whose, Zone::Hand);
+    }
+    match n {
+        0 => None,
+        1 => {
+            assert!(discard == 0);
+            expected.is_buried(cards[0], whose);
+            Some(cards[0])
+        }
+        _ => {
+            // Every card stays where it is, and the Scholar as it is,
+            // until they have answered.
+            discards(state, registry, expected, scholar, PlayerId(whose), (&cards[..n], 1), cards[discard]);
+            Some(cards[discard])
+        }
+    }
+}
+
+/// `expected` with the tapped Civilized Scholar `scholar` untapped and
+/// transformed (CR 701.26b, 701.27a): Homicidal Brute, as the Oracle
+/// prints it.
+fn becomes_the_brute(state: &GameState, registry: &CardRegistry, expected: &mut Everything, scholar: ObjectId) {
+    let brute = oracle::printed("Homicidal Brute");
+    has_what_is_printed(state, registry, scholar, brute);
+    let seen = expected.of(scholar);
+    (seen.tapped, seen.transformed) = (false, true);
+    (seen.power_now, seen.toughness_now) = (brute.power, brute.toughness);
+}
+
+/// Civilized Scholar, "{T}: Draw a card, then discard a card. If a
+/// creature card is discarded this way, untap this creature, then
+/// transform it.", on the battlefield under the player `whose` names,
+/// whose hand is `hand`, up to three cards, and whose library is `top`, if
+/// it is anything, and two cards under it. They activate it for its {T} in
+/// a main phase of the player `turn` names, and discard one card of their
+/// hand once they have drawn: the one `discard` counts to from none, the
+/// one drawn being the last.
+///
+/// The ability is on the stack and the Scholar tapped. Each player passes
+/// and it resolves: the top card of their library is in their hand (CR
+/// 121.1), and they choose a card of that hand, the one drawn among them,
+/// to discard (701.9b; [`draws_then_discards`]). If it is a creature card,
+/// an artifact creature card or a double-faced card with a creature on its
+/// front face as well, the Scholar is untapped and transformed, Homicidal
+/// Brute as the Oracle prints it, which has no such ability: "You don't
+/// have priority between untapping Civilized Scholar and transforming it.
+/// You can't activate the draw-and-discard ability again, for example."
+/// (2011-09-22). If it is not, a double-faced card with a creature only
+/// on its back face among those (712.6a), the Scholar is as it was,
+/// tapped.
+///
+/// With no library they draw nothing and discard all the same: "then
+/// discard a card" is not of having drawn. They have attempted to draw
+/// from an empty library, and lose the game when its state is next
+/// checked, which is after the whole ability (121.4, 704.5b, 704.3): the
+/// Scholar has transformed by then if a creature card was discarded.
+/// Nothing else of the game has changed.
+fn civilized_scholar((hand, top, discard, whose, turn): (&[Held], Option<Held>, usize, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(CivilizedScholar));
+    let scholar = on_the_battlefield(&mut state, &registry, card, whose);
+    let mut held = [ObjectId(0); 3];
+    for (k, what) in hand.iter().enumerate() {
+        held[k] = what.dealt(&mut state, &mut registry, whose, Zone::Hand);
+    }
+    if let Some(top) = top {
+        for what in [top, Held::ALand, Held::ACreature] {
+            what.dealt(&mut state, &mut registry, whose, Zone::Library);
+        }
+    }
+    a_card_in(&mut state, &mut registry, 1 - whose, Zone::Hand, true);
+    a_library(&mut state, &mut registry, 1 - whose, 2);
+    has_what_is_printed(&state, &registry, scholar, oracle::printed("Civilized Scholar"));
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), turn);
+    let mut expected = everything(&state, &registry);
+
+    is_tapped_for(&mut state, &registry, &mut expected, scholar, ("Civilized Scholar", 0), None);
+    let discarded = draws_then_discards(&mut state, &registry, &mut expected, scholar, whose, &held[..hand.len()], discard);
+
+    let what = if discard < hand.len() { Some(hand[discard]) } else { top };
+    assert!(discarded.is_some() == what.is_some());
+    if what.is_some_and(Held::is_a_creature_card) {
+        becomes_the_brute(&state, &registry, &mut expected, scholar);
+    } else {
+        has_what_is_printed(&state, &registry, scholar, oracle::printed("Civilized Scholar"));
+    }
+    expected.players[usize::from(whose)].lost = top.is_none();
+    nothing_has_triggered(&state, &registry, &expected);
+    assert!(state.is_game_over() == top.is_none());
+    if top.is_some() {
+        comes_to_have_priority(&mut state, &registry, PlayerId(whose));
+        assert!(abilities_offered(&state, &registry, scholar) == 0);
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    civilized_scholar_draws_a_creature_card_discards_it_and_transforms: civilized_scholar((&[Held::ASorcery], Some(Held::ACreature), 1, 0, 0));
+    civilized_scholar_discards_the_creature_card_held_and_transforms: civilized_scholar((&[Held::ACreature], Some(Held::ASorcery), 0, 0, 0));
+    civilized_scholar_discards_the_sorcery_card_drawn_and_stays_tapped: civilized_scholar((&[Held::ACreature], Some(Held::ASorcery), 1, 0, 0));
+    civilized_scholar_discards_the_land_card_held_and_stays_tapped: civilized_scholar((&[Held::ALand], Some(Held::ACreature), 0, 0, 0));
+    civilized_scholar_discards_one_card_of_four_in_hand: civilized_scholar((&[Held::ASorcery, Held::ACreature, Held::ALand], Some(Held::ACreature), 1, 0, 0));
+    civilized_scholar_discards_an_artifact_creature_card_and_transforms: civilized_scholar((&[Held::AnArtifactCreature], Some(Held::ALand), 0, 0, 0));
+    civilized_scholar_discards_a_double_faced_creature_card_and_transforms: civilized_scholar((&[Held::ATwoFacedCreature], Some(Held::ALand), 0, 0, 0));
+    civilized_scholar_discards_a_card_with_a_creature_on_its_back_alone_and_stays_tapped: civilized_scholar((&[Held::ACreatureOnItsBackOnly], Some(Held::ACreature), 0, 0, 0));
+    civilized_scholar_with_no_card_in_hand_discards_the_creature_card_drawn_and_transforms: civilized_scholar((&[], Some(Held::ACreature), 0, 0, 0));
+    civilized_scholar_with_no_card_in_hand_discards_the_sorcery_card_drawn_and_stays_tapped: civilized_scholar((&[], Some(Held::ASorcery), 0, 0, 0));
+    civilized_scholar_with_no_card_in_hand_discards_the_artifact_creature_card_drawn_and_transforms: civilized_scholar((&[], Some(Held::AnArtifactCreature), 0, 0, 0));
+    civilized_scholar_with_no_card_in_hand_discards_the_double_faced_creature_card_drawn_and_transforms: civilized_scholar((&[], Some(Held::ATwoFacedCreature), 0, 0, 0));
+    civilized_scholar_with_no_card_in_hand_discards_a_card_with_a_creature_on_its_back_alone_and_stays_tapped: civilized_scholar((&[], Some(Held::ACreatureOnItsBackOnly), 0, 0, 0));
+    civilized_scholar_transforms_in_the_other_players_turn: civilized_scholar((&[Held::ACreature], Some(Held::ASorcery), 0, 0, 1));
+    civilized_scholar_of_the_second_player_discards_a_creature_card_and_transforms: civilized_scholar((&[Held::ACreature], Some(Held::ASorcery), 0, 1, 1));
+    civilized_scholar_of_the_second_player_discards_the_land_card_drawn_and_stays_tapped: civilized_scholar((&[Held::ACreature], Some(Held::ALand), 1, 1, 0));
+    civilized_scholar_with_no_library_transforms_for_the_one_card_in_hand_before_its_controller_loses: civilized_scholar((&[Held::ACreature], None, 0, 0, 0));
+    civilized_scholar_with_no_library_transforms_for_a_card_of_two_before_its_controller_loses: civilized_scholar((&[Held::ASorcery, Held::ACreature], None, 1, 0, 0));
+    civilized_scholar_with_no_library_discards_a_sorcery_card_before_its_controller_loses: civilized_scholar((&[Held::ASorcery], None, 0, 0, 0));
+    civilized_scholar_with_no_library_and_no_hand_discards_nothing_and_its_controller_loses: civilized_scholar((&[], None, 0, 1, 1));
+}
+
+/// Why Civilized Scholar's ability is not there to be activated.
+#[derive(Clone, Copy, PartialEq)]
+enum Unoffered {
+    /// It is tapped (CR 602.2b, 601.2h: its cost is {T}).
+    Tapped,
+    /// It came under its controller's control this turn (302.6, 602.5a).
+    TheTurnItArrives,
+    /// The other player has priority: only its controller may activate it
+    /// (602.2, "Only an object's controller (or its owner, if it doesn't
+    /// have a controller) can activate its activated ability").
+    ToTheOtherPlayer,
+    /// Its other face is up, Homicidal Brute, which does not print it.
+    OfTheBrute,
+    /// It is a card in its owner's graveyard (113.6).
+    InTheGraveyard,
+}
+
+/// Civilized Scholar on the battlefield under the player `whose` names,
+/// who has priority in their main phase with a creature card in hand and
+/// is offered its ability. For the reason `why` gives it is not: the
+/// engine does not offer it, and answered with it all the same plays
+/// nothing. The whole game is as it was.
+fn civilized_scholar_is_not_offered((why, whose): (Unoffered, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(CivilizedScholar));
+    let scholar = on_the_battlefield(&mut state, &registry, card, whose);
+    a_card_in(&mut state, &mut registry, whose, Zone::Hand, true);
+    a_library(&mut state, &mut registry, whose, 2);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let its = ("Civilized Scholar", 0);
+    match why {
+        Unoffered::Tapped => is_not_activated(&mut state, &registry, scholar, its, None, Refused::Tapped),
+        Unoffered::TheTurnItArrives => is_not_activated(&mut state, &registry, scholar, its, None, Refused::TheTurnItArrives),
+        Unoffered::ToTheOtherPlayer | Unoffered::OfTheBrute | Unoffered::InTheGraveyard => {
+            let ability = the_ability(&state, &registry, scholar, None).expect("the engine offers the ability");
+            match why {
+                Unoffered::ToTheOtherPlayer => comes_to_have_priority(&mut state, &registry, PlayerId(1 - whose)),
+                Unoffered::OfTheBrute => {
+                    state.get_object_mut(scholar).expect("an object").is_transformed = true;
+                }
+                _ => {
+                    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), 1 - whose);
+                    comes_to_have_priority(&mut state, &registry, PlayerId(1 - whose));
+                    mana_for_symbols(&mut state, PlayerId(1 - whose), oracle::cost("Doom Blade"));
+                    casts(&mut state, &registry, blade, vec![Target::Object(scholar)]);
+                    all_pass(&mut state, &registry);
+                    assert!(state.get_object(scholar).expect("an object").zone == Zone::Graveyard);
+                }
+            }
+            assert!(abilities_offered(&state, &registry, scholar) == 0);
+            let before = everything(&state, &registry);
+            play(&mut state, &registry, &ability);
+            assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+            assert!(the_same(&everything(&state, &registry), &before));
+            std::mem::forget(ability);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    civilized_scholar_tapped_is_not_activated: civilized_scholar_is_not_offered((Unoffered::Tapped, 0));
+    civilized_scholar_is_not_activated_the_turn_it_arrives: civilized_scholar_is_not_offered((Unoffered::TheTurnItArrives, 0));
+    civilized_scholar_is_not_activated_by_the_other_player: civilized_scholar_is_not_offered((Unoffered::ToTheOtherPlayer, 0));
+    civilized_scholar_with_its_other_face_up_has_no_draw_and_discard: civilized_scholar_is_not_offered((Unoffered::OfTheBrute, 0));
+    civilized_scholar_in_the_graveyard_is_not_activated: civilized_scholar_is_not_offered((Unoffered::InTheGraveyard, 1));
+}
+
+/// What becomes of a Civilized Scholar whose ability is on the stack.
+#[derive(Clone, Copy, PartialEq)]
+enum InTheMeantime {
+    /// The other player destroys it with Doom Blade.
+    ItIsDestroyed,
+    /// And its controller puts it back onto the battlefield with a
+    /// Grimoire of the Dead ([`comes_back_in_response`]).
+    ItIsDestroyedAndBack,
+    /// The other player casts Moonmist, "Transform all Humans.", and it is
+    /// Homicidal Brute already.
+    ItTransforms,
+}
+
+/// Civilized Scholar's ability activated by the player `whose` names, with
+/// one card in hand if `held` and with none if not, and `what` happening
+/// before it resolves.
+///
+/// The ability exists apart from its source (CR 113.7a), and its
+/// controller draws a card and discards a creature card all the same.
+/// Destroyed, the Scholar is a card in a graveyard and stays one. Put back
+/// it is a new object that the ability knows nothing of (400.7), and is
+/// neither tapped, untapped nor transformed by it. Transformed since the
+/// ability was put onto the stack it is untapped, and does not transform
+/// again (701.27g): Homicidal Brute still. Nothing else of the game has
+/// changed.
+fn civilized_scholar_answered((what, held, whose): (InTheMeantime, bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(CivilizedScholar));
+    let scholar = on_the_battlefield(&mut state, &registry, card, whose);
+    let grimoire = a_grimoire(&mut state, &mut registry, whose);
+    let mut hand = [scholar; 1];
+    if held {
+        hand[0] = Held::ACreature.dealt(&mut state, &mut registry, whose, Zone::Hand);
+    }
+    for what in [Held::AnArtifactCreature, Held::ALand] {
+        what.dealt(&mut state, &mut registry, whose, Zone::Library);
+    }
+    let answer = if what == InTheMeantime::ItTransforms { Box::new(Moonmist) as Box<dyn CardBehavior> } else { Box::new(DoomBlade) };
+    let answer = an_answer(&mut state, &mut registry, answer, 1 - whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_tapped_for(&mut state, &registry, &mut expected, scholar, ("Civilized Scholar", 0), None);
+    if what == InTheMeantime::ItTransforms {
+        comes_to_have_priority(&mut state, &registry, PlayerId(1 - whose));
+        mana_for_symbols(&mut state, PlayerId(1 - whose), oracle::cost("Moonmist"));
+        casts(&mut state, &registry, answer, Vec::new());
+        all_pass(&mut state, &registry);
+        expected.has_resolved(answer, Cast { by: 1 - whose, flashback: false }, state.active_player);
+        becomes_the_brute(&state, &registry, &mut expected, scholar);
+        // Moonmist untaps nothing; and its prevention lasts the turn.
+        expected.of(scholar).tapped = true;
+        expected.effects_until_end_of_turn += 1;
+    } else {
+        expected.is_buried(scholar, whose);
+        expected.a_creature_died = true;
+        is_answered_with(&mut state, &registry, &mut expected, (answer, "Doom Blade"), scholar);
+    }
+    if what == InTheMeantime::ItIsDestroyedAndBack {
+        comes_back_in_response(&mut state, &registry, &mut expected, grimoire, scholar, (0, 1));
+    }
+    assert!(state.stack.len() == 1 && the_same(&everything(&state, &registry), &expected));
+
+    let discarded = draws_then_discards(&mut state, &registry, &mut expected, scholar, whose, &hand[..usize::from(held)], 0);
+    assert!(discarded.is_some());
+    if what == InTheMeantime::ItTransforms {
+        becomes_the_brute(&state, &registry, &mut expected, scholar);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    civilized_scholar_destroyed_in_response_still_has_a_card_drawn_and_one_discarded: civilized_scholar_answered((InTheMeantime::ItIsDestroyed, true, 0));
+    civilized_scholar_destroyed_in_response_still_has_the_only_card_drawn_discarded: civilized_scholar_answered((InTheMeantime::ItIsDestroyed, false, 1));
+    civilized_scholar_destroyed_and_back_is_not_transformed_for_a_card_of_two_discarded: civilized_scholar_answered((InTheMeantime::ItIsDestroyedAndBack, true, 0));
+    civilized_scholar_destroyed_and_back_is_not_transformed_for_the_only_card_discarded: civilized_scholar_answered((InTheMeantime::ItIsDestroyedAndBack, false, 0));
+    civilized_scholar_transformed_in_response_untaps_and_does_not_transform_back: civilized_scholar_answered((InTheMeantime::ItTransforms, true, 0));
+    civilized_scholar_transformed_in_response_untaps_and_does_not_transform_back_for_the_only_card: civilized_scholar_answered((InTheMeantime::ItTransforms, false, 0));
+}
+
+/// Civilized Scholar owned by one player and controlled by the other, the
+/// one `whose` names, there since before this turn. Its controller
+/// activates it; and "Draw a card, then discard a card." is of the player
+/// whose ability it is (CR 109.5): they draw, and discard a creature card,
+/// and it untaps and transforms under them. Its owner's hand and library
+/// are as they were. Nothing else of the game has changed.
+fn civilized_scholar_of_the_other_players(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(CivilizedScholar));
+    let scholar = on_the_battlefield(&mut state, &registry, card, 1 - whose);
+    state.get_object_mut(scholar).expect("just created").controller = PlayerId(whose);
+    let held = Held::ACreature.dealt(&mut state, &mut registry, whose, Zone::Hand);
+    a_card_in(&mut state, &mut registry, 1 - whose, Zone::Hand, true);
+    a_library(&mut state, &mut registry, whose, 2);
+    a_library(&mut state, &mut registry, 1 - whose, 2);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_tapped_for(&mut state, &registry, &mut expected, scholar, ("Civilized Scholar", 0), None);
+    let discarded = draws_then_discards(&mut state, &registry, &mut expected, scholar, whose, &[held], 0);
+    assert!(discarded == Some(held));
+    becomes_the_brute(&state, &registry, &mut expected, scholar);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    civilized_scholar_of_the_second_players_draws_and_discards_for_the_first_who_controls_it: civilized_scholar_of_the_other_players(0);
+    civilized_scholar_of_the_first_players_draws_and_discards_for_the_second_who_controls_it: civilized_scholar_of_the_other_players(1);
+}
+
+/// The player `whose` names, in their main phase, makes a copy of their
+/// creature `original`, which is the one object the engine need ask them
+/// about: with Cackling Counterpart, "Create a token that's a copy of
+/// target creature you control.", a token; or, `token` false, by casting
+/// Evil Twin, "You may have this creature enter as a copy of any creature
+/// on the battlefield, except it has" an ability more, a card that is the
+/// copy. The copy, under their control since just now, the stack empty and
+/// priority theirs.
+fn is_copied(state: &mut GameState, registry: &mut CardRegistry, token: bool, original: ObjectId, whose: u8) -> ObjectId {
+    let you = PlayerId(whose);
+    let (copier, name) = if token { (Box::new(CacklingCounterpart) as Box<dyn CardBehavior>, "Cackling Counterpart") } else { (Box::new(EvilTwin) as Box<dyn CardBehavior>, "Evil Twin") };
+    let copier = an_answer(state, registry, copier, whose);
+    has_priority_in_a_main_phase_of(state, registry, you, whose);
+    mana_for_symbols(state, you, oracle::cost(name));
+    let before = everything(state, registry);
+    if token {
+        casts(state, registry, copier, vec![Target::Object(original)]);
+        all_pass(state, registry);
+        return the_new_object(state, &before);
+    }
+    casts(state, registry, copier, Vec::new());
+    play(state, registry, &Action::PassPriority);
+    play(state, registry, &Action::PassPriority);
+    let copied = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(original))) };
+    play(state, registry, &copied);
+    std::mem::forget(copied);
+    to_the_next_decision(state, registry);
+    copier
+}
+
+/// A copy of Civilized Scholar that the player `whose` names controls: a
+/// token, made by Cackling Counterpart, "Create a token that's a copy of
+/// target creature you control.", or a card with one face, their Evil Twin
+/// that entered as a copy of it. Each came the turn before, and has the
+/// ability that is copied (CR 707.2). They activate it and discard a
+/// creature card.
+///
+/// The copy is untapped. The token has both faces of the card (707.8a) and
+/// transforms: Homicidal Brute. The Evil Twin has one face, "nothing
+/// happens" (701.27d) and it is Civilized Scholar still. The Scholar that
+/// was copied is as it was, and nothing else of the game has changed.
+fn civilized_scholar_copied((token, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(CivilizedScholar));
+    let scholar = on_the_battlefield(&mut state, &registry, card, whose);
+    let held = Held::ACreature.dealt(&mut state, &mut registry, whose, Zone::Hand);
+    a_library(&mut state, &mut registry, whose, 2);
+    let copy = is_copied(&mut state, &mut registry, token, scholar, whose);
+    has_what_is_printed(&state, &registry, copy, oracle::printed("Civilized Scholar"));
+    // The next turn of its controller's, for a creature's {T} (CR 302.6).
+    state.get_object_mut(copy).expect("an object").summoning_sick = false;
+    let mut expected = everything(&state, &registry);
+
+    is_tapped_for(&mut state, &registry, &mut expected, copy, ("Civilized Scholar", 0), None);
+    let discarded = draws_then_discards(&mut state, &registry, &mut expected, copy, whose, &[held], 0);
+    assert!(discarded == Some(held));
+    if token {
+        becomes_the_brute(&state, &registry, &mut expected, copy);
+    } else {
+        has_what_is_printed(&state, &registry, copy, oracle::printed("Civilized Scholar"));
+        expected.of(copy).tapped = false;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    civilized_scholar_copied_by_cackling_counterpart_is_a_token_that_transforms: civilized_scholar_copied((true, 0));
+    civilized_scholar_copied_by_an_evil_twin_is_untapped_and_does_not_transform: civilized_scholar_copied((false, 0));
+    civilized_scholar_copied_by_the_second_players_evil_twin_is_untapped_and_does_not_transform: civilized_scholar_copied((false, 1));
+}
+
+/// Civilized Scholar of the player `whose` names, turned to Homicidal
+/// Brute after the combat of their turn: `attacked` or not, "At the
+/// beginning of your end step, if this creature didn't attack this turn,
+/// tap this creature, then transform it."
+///
+/// It did not attack: in the second main phase its ability is activated, a
+/// creature card discarded, and it is an untapped Homicidal Brute that has
+/// had no combat to attack in. "You'll tap and transform Homicidal Brute
+/// even if it couldn't attack." (2011-09-22): in the end step its ability
+/// triggers, and it is Civilized Scholar again, tapped.
+///
+/// It attacked, front face up, dealt its 0 damage, and its controller
+/// turned it with Moonmist in the second main phase, tapped from the
+/// attack. "If Civilized Scholar attacks, and later in the turn (but
+/// before the beginning of your end step), it transforms, Homicidal
+/// Brute's last ability won't trigger. This is because the creature
+/// attacked that turn, even if had its other face up at the time."
+/// (2011-09-22): nothing triggers. Nothing else of the game has changed.
+fn civilized_scholar_turned_after_combat((attacked, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(CivilizedScholar));
+    let scholar = on_the_battlefield(&mut state, &registry, card, whose);
+    let held = Held::ACreature.dealt(&mut state, &mut registry, whose, Zone::Hand);
+    a_library(&mut state, &mut registry, whose, 2);
+    let moonmist = an_answer(&mut state, &mut registry, Box::new(Moonmist), whose);
+    let mut expected;
+    if attacked {
+        at_the_beginning_of_combat_of(&mut state, whose);
+        expected = everything(&state, &registry);
+        is_declared_an_attacker(&mut state, &registry, &mut expected, scholar);
+        are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+        combat_damage_is_dealt(&mut state, &registry, &mut expected);
+        for step in [Step::EndCombat, Step::PostcombatMain] {
+            the_step_ends(&mut state, &registry, step);
+            to_the_next_decision(&mut state, &registry);
+        }
+        expected.step = Step::PostcombatMain;
+        nothing_has_triggered(&state, &registry, &expected);
+        mana_for_symbols(&mut state, PlayerId(whose), oracle::cost("Moonmist"));
+        casts(&mut state, &registry, moonmist, Vec::new());
+        all_pass(&mut state, &registry);
+        expected.has_resolved(moonmist, Cast { by: whose, flashback: false }, PlayerId(whose));
+        becomes_the_brute(&state, &registry, &mut expected, scholar);
+        expected.of(scholar).tapped = true;
+        expected.effects_until_end_of_turn += 1;
+    } else {
+        in_the_second_main_phase_of(&mut state, whose);
+        expected = everything(&state, &registry);
+        is_tapped_for(&mut state, &registry, &mut expected, scholar, ("Civilized Scholar", 0), None);
+        let discarded = draws_then_discards(&mut state, &registry, &mut expected, scholar, whose, &[held, moonmist], 0);
+        assert!(discarded == Some(held));
+        becomes_the_brute(&state, &registry, &mut expected, scholar);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+
+    the_end_step_begins(&mut state, &registry, &mut expected);
+    if !attacked {
+        its_trigger_waits(&state, &registry, scholar, &mut expected);
+        its_trigger_resolves(&mut state, &registry, scholar, None);
+        let front = oracle::printed("Civilized Scholar");
+        has_what_is_printed(&state, &registry, scholar, front);
+        let seen = expected.of(scholar);
+        (seen.tapped, seen.transformed) = (true, false);
+        (seen.power_now, seen.toughness_now) = (front.power, front.toughness);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    civilized_scholar_transformed_after_combat_is_tapped_and_turned_back_in_the_end_step: civilized_scholar_turned_after_combat((false, 0));
+    civilized_scholar_of_the_second_player_transformed_after_combat_is_turned_back_in_the_end_step: civilized_scholar_turned_after_combat((false, 1));
+    civilized_scholar_that_attacked_and_then_transformed_is_not_turned_back_in_the_end_step: civilized_scholar_turned_after_combat((true, 0));
+}
+
+/// Each player passes, the one with priority first, and the top of the
+/// stack resolves, or with none the step ends (CR 117.4). The game may be
+/// over by then.
+fn each_player_passes(state: &mut GameState, registry: &CardRegistry) {
+    let (first, depth) = (state.priority_player.expect("someone has priority"), state.stack.len());
+    play(state, registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(PlayerId(1 - first.0)) && state.stack.len() == depth);
+    play(state, registry, &Action::PassPriority);
+}
+
+/// The player `whose` names has won for the effect of the Laboratory
+/// Maniac `maniac`: "An effect may state that a player wins the game." (CR
+/// 104.2b). The game ended there and then, "immediately when a player
+/// wins" (104.1), in the middle of whatever was happening: it is
+/// `expected`, which is what had happened by then, with nothing after it
+/// done, nobody asked anything and the winner not on record as having
+/// drawn from an empty library: "The draw was still replaced."
+/// (2021-03-19). The engine's record has the other player lost for it, by
+/// that effect and by nothing that happened to them.
+///
+/// A finished game has nobody to receive priority, and whether the spell
+/// or ability it ended in the middle of is still an entry of the stack
+/// says nothing of the game: the record's word is taken for those two.
+fn has_won(state: &GameState, registry: &CardRegistry, expected: &mut Everything, maniac: ObjectId, whose: u8) {
+    assert!(state.is_game_over() && state.result == Some(GameResult::Winner(PlayerId(whose))));
+    assert!(state.awaiting_action.is_none());
+    let (winner, other) = (&state.players[usize::from(whose)], &state.players[usize::from(1 - whose)]);
+    assert!(!winner.lost && !winner.has_drawn_from_empty);
+    assert!(matches!(other.loss_reason, Some(LossReason::OpponentWon { source }) if source == maniac));
+    expected.players[usize::from(1 - whose)].lost = true;
+    let record = everything(state, registry);
+    (expected.priority, expected.stack) = (record.priority, record.stack);
+    assert!(the_same(&record, expected));
+}
+
+/// The player `whose` names has lost for having attempted to draw from an
+/// empty library, the first time a player would next receive priority (CR
+/// 121.4, 704.5b), and the game is over with the other player its winner
+/// (104.2a). The game is otherwise `expected`.
+fn has_lost_for_drawing(state: &GameState, registry: &CardRegistry, expected: &mut Everything, whose: u8) {
+    assert!(state.is_game_over() && state.result == Some(GameResult::Winner(PlayerId(1 - whose))));
+    assert!(matches!(state.players[usize::from(whose)].loss_reason, Some(LossReason::DrewFromEmptyLibrary)));
+    expected.players[usize::from(whose)].lost = true;
+    assert!(state.awaiting_action.is_none() && the_same(&everything(state, registry), expected));
+}
+
+/// Laboratory Maniac, "If you would draw a card while your library has no
+/// cards in it, you win the game instead.", on the battlefield under the
+/// player `whose` names, or their card in the zone `there`, their hand or
+/// graveyard. Their library has `cards` cards, up to four, and the other
+/// player's none. It is the upkeep of
+/// their turn; each player passes and the draw step begins, in which they
+/// draw a card (CR 504.1).
+///
+/// With no card in their library and the Maniac on the battlefield they
+/// win instead, the draw step just begun and nobody in it with priority.
+/// With one, they draw it: that library has a card in it as they would
+/// draw, and none after, and nothing has happened yet; nor for the other
+/// player's empty library, which is not "your library". With the Maniac in
+/// their hand or graveyard, where its ability does nothing (113.6), they
+/// have attempted to draw from an empty library and lose. Nothing else of
+/// the game has changed but the step.
+fn laboratory_maniac_in_the_draw_step((cards, there, whose): (usize, Zone, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LaboratoryManiac));
+    let maniac = is_somewhere(&mut state, &registry, card, there, whose);
+    a_library(&mut state, &mut registry, whose, cards);
+    before_the_turn_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    each_player_passes(&mut state, &registry);
+    expected.step = Step::Draw;
+    if cards > 0 {
+        to_the_next_decision(&mut state, &registry);
+        expected.takes_the_top_card(whose, Zone::Hand);
+        nothing_has_triggered(&state, &registry, &expected);
+        assert!(!state.is_game_over());
+    } else if there == Zone::Battlefield {
+        has_won(&state, &registry, &mut expected, maniac, whose);
+    } else {
+        to_the_next_decision(&mut state, &registry);
+        has_lost_for_drawing(&state, &registry, &mut expected, whose);
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    laboratory_maniac_wins_for_the_draw_step_with_no_library: laboratory_maniac_in_the_draw_step((0, Zone::Battlefield, 0));
+    laboratory_maniac_of_the_second_player_wins_for_their_draw_step_with_no_library: laboratory_maniac_in_the_draw_step((0, Zone::Battlefield, 1));
+    laboratory_maniac_does_not_win_as_the_last_card_is_drawn: laboratory_maniac_in_the_draw_step((1, Zone::Battlefield, 0));
+    laboratory_maniac_in_hand_does_not_win_and_its_owner_loses: laboratory_maniac_in_the_draw_step((0, Zone::Hand, 0));
+    laboratory_maniac_in_the_graveyard_does_not_win_and_its_owner_loses: laboratory_maniac_in_the_draw_step((0, Zone::Graveyard, 0));
+}
+
+/// Laboratory Maniac under the player `whose` names, who casts, with
+/// `cards` cards in their library, up to four, Think Twice, "Draw a
+/// card.", from the hand or with flashback, or Divination, "Draw two
+/// cards.", in a main phase of the player `turn` names: their own, or, of
+/// the instant, the other player's too. The other player's library is
+/// empty.
+///
+/// The spell draws its cards one at a time (CR 121.2). With enough in the
+/// library for it they are drawn and nothing else happens. With fewer, as
+/// many as there are, are drawn, and for the next one they win instead, in
+/// the middle of the spell's resolution: it is on the stack still, and
+/// never comes to rest (608.2n). Nothing else of the game has changed.
+fn laboratory_maniac((draws, cards, whose, turn): (Draws, usize, u8, u8)) {
+    assert!(turn == whose || draws != Draws::Two);
+    let (mut registry, mut state, card) = board(Box::new(LaboratoryManiac));
+    let maniac = on_the_battlefield(&mut state, &registry, card, whose);
+    let library = a_library(&mut state, &mut registry, whose, cards);
+    let spell = draws.held(&mut state, &mut registry, whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), turn);
+    let mut expected = everything(&state, &registry);
+
+    draws.is_cast(&mut state, &registry, &mut expected, spell, whose);
+    each_player_passes(&mut state, &registry);
+    for _ in library.iter().flatten().take(draws.cards()) {
+        expected.takes_the_top_card(whose, Zone::Hand);
+    }
+    if cards < draws.cards() {
+        has_won(&state, &registry, &mut expected, maniac, whose);
+    } else {
+        to_the_next_decision(&mut state, &registry);
+        expected.stack = 0;
+        expected.priority = Some(PlayerId(turn));
+        rests_after_a_cast(&mut expected, spell, whose, draws == Draws::OneFlashedBack);
+        nothing_has_triggered(&state, &registry, &expected);
+        assert!(!state.is_game_over());
+    }
+    std::mem::forget((registry, state));
+}
+
+/// A spell with which its caster draws.
+#[derive(Clone, Copy, PartialEq)]
+enum Draws {
+    /// Think Twice, "Draw a card.", an instant, from the hand.
+    One,
+    /// The same for "Flashback {2}{U}".
+    OneFlashedBack,
+    /// Divination, "Draw two cards.", a sorcery.
+    Two,
+}
+
+impl Draws {
+    fn cards(self) -> usize {
+        if self == Draws::Two { 2 } else { 1 }
+    }
+
+    /// Its card, in the hand or the graveyard of the player `by` names.
+    fn held(self, state: &mut GameState, registry: &mut CardRegistry, by: u8) -> ObjectId {
+        let card = if self == Draws::Two { registry.register(Box::new(Divination)) } else { registry.register(Box::new(ThinkTwice)) };
+        is_somewhere(state, registry, card, if self == Draws::OneFlashedBack { Zone::Graveyard } else { Zone::Hand }, by)
+    }
+
+    /// Cast by the player `by` names, who has priority, for its printed
+    /// cost: `expected` is changed to it on the stack.
+    fn is_cast(self, state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, spell: ObjectId, by: u8) {
+        let cost = match self {
+            Draws::One => oracle::cost("Think Twice"),
+            Draws::OneFlashedBack => oracle::flashback_cost("Think Twice"),
+            Draws::Two => oracle::cost("Divination"),
+        };
+        has_the_mana(state, expected, by, cost);
+        casts(state, registry, spell, Vec::new());
+        goes_on_the_stack(expected, spell, by);
+        assert!(the_same(&everything(state, registry), expected));
+    }
+}
+
+through_the_stack! {
+    laboratory_maniac_wins_for_a_card_drawn_with_no_library: laboratory_maniac((Draws::One, 0, 0, 0));
+    laboratory_maniac_wins_for_a_card_drawn_in_the_other_players_turn: laboratory_maniac((Draws::One, 0, 0, 1));
+    laboratory_maniac_wins_for_a_card_drawn_with_flashback: laboratory_maniac((Draws::OneFlashedBack, 0, 0, 0));
+    laboratory_maniac_does_not_win_for_the_last_card_drawn: laboratory_maniac((Draws::One, 1, 0, 0));
+    laboratory_maniac_wins_for_the_second_of_two_draws_with_one_card_left: laboratory_maniac((Draws::Two, 1, 0, 0));
+    laboratory_maniac_of_the_second_player_wins_for_the_second_of_two_draws: laboratory_maniac((Draws::Two, 1, 1, 1));
+    laboratory_maniac_wins_for_the_first_of_two_draws_with_no_library: laboratory_maniac((Draws::Two, 0, 0, 0));
+    laboratory_maniac_does_not_win_for_the_last_two_cards_drawn: laboratory_maniac((Draws::Two, 2, 0, 0));
+}
+
+/// A draw that is not one Laboratory Maniac has its controller win for, or
+/// that is besides something else.
+#[derive(Clone, Copy, PartialEq)]
+enum Maniacs {
+    /// The Maniac is the other player's: "if you would draw".
+    TheOtherPlayers,
+    /// It is the caster's and is destroyed in response to the spell.
+    DestroyedInResponse,
+    /// It is the caster's card, controlled by the other player.
+    TheirCardUnderTheOtherPlayer,
+    /// It is the other player's card, controlled by the caster.
+    TheOtherPlayersCardUnderThem,
+    /// Each player controls one.
+    OneEach,
+    /// The caster controls two.
+    Two,
+    /// The caster cast the Maniac this turn, before the draw.
+    ArrivedThisTurn,
+}
+
+/// The player `whose` names, whose library is empty, casts Divination,
+/// "Draw two cards.", in their main phase, `how` saying what Laboratory
+/// Maniac there is.
+///
+/// "If you would draw a card": it is its controller's own draw that it is
+/// about (CR 109.5), whoever owns it. With one under the caster's control
+/// as the spell resolves they win, though the other player has one of
+/// their own, or it came this turn; and with two they win once. With none,
+/// the other player's or one that was destroyed before the spell resolved
+/// (614.4: it must exist before the event), they draw nothing, the spell
+/// comes to rest, and they lose when the game's state is next checked.
+/// Nothing else of the game has changed.
+fn laboratory_maniac_and_whose_draw_it_is((how, whose): (Maniacs, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LaboratoryManiac));
+    let other = 1 - whose;
+    let maniac = match how {
+        Maniacs::TheOtherPlayers => on_the_battlefield(&mut state, &registry, card, other),
+        Maniacs::DestroyedInResponse | Maniacs::OneEach | Maniacs::Two => on_the_battlefield(&mut state, &registry, card, whose),
+        Maniacs::TheirCardUnderTheOtherPlayer | Maniacs::TheOtherPlayersCardUnderThem => {
+            let controller = if how == Maniacs::TheirCardUnderTheOtherPlayer { other } else { whose };
+            let id = on_the_battlefield(&mut state, &registry, card, 1 - controller);
+            state.get_object_mut(id).expect("just created").controller = PlayerId(controller);
+            id
+        }
+        Maniacs::ArrivedThisTurn => state.create_card(card, PlayerId(whose), Zone::Hand, &registry),
+    };
+    match how {
+        Maniacs::OneEach => {
+            on_the_battlefield(&mut state, &registry, card, other);
+        }
+        Maniacs::Two => {
+            on_the_battlefield(&mut state, &registry, card, whose);
+        }
+        _ => {}
+    }
+    a_library(&mut state, &mut registry, other, 1);
+    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
+    let spell = Draws::Two.held(&mut state, &mut registry, whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    if how == Maniacs::ArrivedThisTurn {
+        mana_for_symbols(&mut state, PlayerId(whose), oracle::cost("Laboratory Maniac"));
+        cast_and_resolve(&mut state, &registry, maniac, Vec::new());
+        assert!(state.get_object(maniac).expect("an object").summoning_sick);
+    }
+    let mut expected = everything(&state, &registry);
+
+    Draws::Two.is_cast(&mut state, &registry, &mut expected, spell, whose);
+    if how == Maniacs::DestroyedInResponse {
+        expected.is_buried(maniac, whose);
+        expected.a_creature_died = true;
+        is_answered_with(&mut state, &registry, &mut expected, (blade, "Doom Blade"), maniac);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    each_player_passes(&mut state, &registry);
+    match how {
+        Maniacs::TheOtherPlayers | Maniacs::DestroyedInResponse | Maniacs::TheirCardUnderTheOtherPlayer => {
+            to_the_next_decision(&mut state, &registry);
+            expected.stack = 0;
+            expected.is_buried(spell, whose);
+            has_lost_for_drawing(&state, &registry, &mut expected, whose);
+        }
+        Maniacs::TheOtherPlayersCardUnderThem | Maniacs::OneEach | Maniacs::Two | Maniacs::ArrivedThisTurn => {
+            has_won(&state, &registry, &mut expected, maniac, whose);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    laboratory_maniac_of_the_other_player_does_not_win_for_your_draw: laboratory_maniac_and_whose_draw_it_is((Maniacs::TheOtherPlayers, 0));
+    laboratory_maniac_of_the_first_player_does_not_win_for_the_second_players_draw: laboratory_maniac_and_whose_draw_it_is((Maniacs::TheOtherPlayers, 1));
+    laboratory_maniac_destroyed_in_response_to_the_draw_does_not_win_and_its_controller_loses: laboratory_maniac_and_whose_draw_it_is((Maniacs::DestroyedInResponse, 0));
+    laboratory_maniac_controlled_by_the_other_player_does_not_win_for_its_owners_draw: laboratory_maniac_and_whose_draw_it_is((Maniacs::TheirCardUnderTheOtherPlayer, 0));
+    laboratory_maniac_of_the_other_players_wins_for_the_player_who_controls_it: laboratory_maniac_and_whose_draw_it_is((Maniacs::TheOtherPlayersCardUnderThem, 0));
+    laboratory_maniac_under_each_player_wins_for_the_one_who_draws: laboratory_maniac_and_whose_draw_it_is((Maniacs::OneEach, 0));
+    laboratory_maniac_under_each_player_wins_for_the_second_player_who_draws: laboratory_maniac_and_whose_draw_it_is((Maniacs::OneEach, 1));
+    laboratory_maniac_twice_wins_once: laboratory_maniac_and_whose_draw_it_is((Maniacs::Two, 0));
+    laboratory_maniac_wins_the_turn_it_arrives: laboratory_maniac_and_whose_draw_it_is((Maniacs::ArrivedThisTurn, 0));
+}
+
+/// Something else that takes from an empty library, or that would go on
+/// after the draw.
+#[derive(Clone, Copy, PartialEq)]
+enum Besides {
+    /// Dream Twist, "Target player mills three cards.", at the Maniac's
+    /// controller.
+    AMill,
+    /// Civilized Scholar's "Draw a card, then discard a card.", with two
+    /// cards in hand to choose between.
+    ADrawThenADiscard,
+    /// Bloodgift Demon's "target player draws a card and loses 1 life",
+    /// at its own controller, who has the Maniac too and 1 life.
+    ADrawThenALoss,
+    /// The same of the other player's Demon.
+    TheOtherPlayersDraw,
+}
+
+/// Laboratory Maniac under the player `whose` names, with no card in
+/// their library, and `what`.
+///
+/// To mill is not to draw (CR 701.17a, 121.1): with no library no card is
+/// milled (701.17b), nobody wins and nobody loses. What draws has them win, and the game is
+/// over before the rest of the same ability: they are not asked what to
+/// discard and discard nothing; and at 1 life they lose no life, and win.
+/// It is their draw whoever's ability it is. Nothing else of the game has
+/// changed.
+fn laboratory_maniac_and_the_rest((what, whose): (Besides, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LaboratoryManiac));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let maniac = on_the_battlefield(&mut state, &registry, card, whose);
+    a_library(&mut state, &mut registry, other, 2);
+    let mut expected;
+    match what {
+        Besides::AMill => {
+            let spell = an_answer(&mut state, &mut registry, Box::new(DreamTwist), whose);
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            mana_for_symbols(&mut state, you, oracle::cost("Dream Twist"));
+            expected = everything(&state, &registry);
+            cast_and_resolve(&mut state, &registry, spell, vec![Target::Player(you)]);
+            expected.has_resolved(spell, Cast { by: whose, flashback: false }, you);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(!state.is_game_over());
+        }
+        Besides::ADrawThenADiscard => {
+            let scholars = registry.register(Box::new(CivilizedScholar));
+            let scholar = on_the_battlefield(&mut state, &registry, scholars, whose);
+            for creature in [true, false] {
+                a_card_in(&mut state, &mut registry, whose, Zone::Hand, creature);
+            }
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            expected = everything(&state, &registry);
+            is_tapped_for(&mut state, &registry, &mut expected, scholar, ("Civilized Scholar", 0), None);
+            each_player_passes(&mut state, &registry);
+            has_won(&state, &registry, &mut expected, maniac, whose);
+        }
+        Besides::ADrawThenALoss | Besides::TheOtherPlayersDraw => {
+            let demons = registry.register(Box::new(BloodgiftDemon));
+            let theirs = if what == Besides::ADrawThenALoss { whose } else { other };
+            let demon = on_the_battlefield(&mut state, &registry, demons, theirs);
+            state.players[usize::from(whose)].life = 1;
+            before_the_turn_of(&mut state, theirs);
+            expected = everything(&state, &registry);
+            the_upkeep_begins(&mut state, &registry, &mut expected, theirs);
+            its_trigger_is_aimed(&mut state, &registry, demon, &[], &[PlayerId(0), PlayerId(1)], Target::Player(you));
+            expected.stack = 1;
+            assert!(the_same(&everything(&state, &registry), &expected));
+            each_player_passes(&mut state, &registry);
+            has_won(&state, &registry, &mut expected, maniac, whose);
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    laboratory_maniac_does_not_win_for_an_empty_library_milled: laboratory_maniac_and_the_rest((Besides::AMill, 0));
+    laboratory_maniac_wins_before_the_discard_that_follows_the_draw: laboratory_maniac_and_the_rest((Besides::ADrawThenADiscard, 0));
+    laboratory_maniac_wins_before_the_life_that_follows_the_draw_is_lost: laboratory_maniac_and_the_rest((Besides::ADrawThenALoss, 0));
+    laboratory_maniac_wins_for_a_draw_the_other_player_has_its_controller_make: laboratory_maniac_and_the_rest((Besides::TheOtherPlayersDraw, 0));
+    laboratory_maniac_of_the_second_player_wins_for_a_draw_the_first_has_them_make: laboratory_maniac_and_the_rest((Besides::TheOtherPlayersDraw, 1));
 }

@@ -983,7 +983,7 @@ through_the_stack! {
 
 /// The second main phase of the player `whose` names, the stack empty
 /// and priority theirs, in a game past its first turn.
-fn in_the_second_main_phase_of(state: &mut GameState, whose: u8) {
+pub(super) fn in_the_second_main_phase_of(state: &mut GameState, whose: u8) {
     state.is_first_turn = false;
     state.active_player = PlayerId(whose);
     state.step = Step::PostcombatMain;
@@ -993,7 +993,7 @@ fn in_the_second_main_phase_of(state: &mut GameState, whose: u8) {
 /// Each player passes in that main phase and it ends; the end step
 /// begins (CR 513.1), and the game comes to the first thing the engine
 /// asks of anyone there. `expected` is changed to that step.
-fn the_end_step_begins(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
+pub(super) fn the_end_step_begins(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything) {
     the_step_ends(state, registry, Step::EndStep);
     to_the_next_decision(state, registry);
     expected.step = Step::EndStep;
