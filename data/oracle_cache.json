@@ -818,12 +818,12 @@
       "name": "Deranged Assistant",
       "mana_cost": "{1}{U}",
       "type_line": "Creature — Human Wizard",
-      "oracle_text": "{T}, Mill a card: Add {C}. (To mill a card, put the top card of your library into your graveyard.)",
+      "oracle_text": "{T}, Mill a card: Add {C}. (Activate only as an instant. To mill a card, put the top card of your library into your graveyard.)",
       "power": "1",
       "toughness": "1",
       "source": "Scryfall API",
-      "source_url": "https://scryfall.com/card/isd/52/deranged-assistant?utm_source=api",
-      "cached_at": "2026-04-01",
+      "source_url": "https://scryfall.com/card/inr/61/deranged-assistant?utm_source=api",
+      "cached_at": "2026-12-23",
       "keywords": [
         "Mill"
       ]
@@ -4657,8 +4657,8 @@
         "date": "2025-01-24",
         "text": "Once Deranged Assistant’s ability has been activated, it can’t be reversed for any reason. If you activate it while casting a spell and discover you can’t produce enough mana to pay that spell’s costs, the spell is reversed. The spell returns to whatever zone you were casting it from. You may reverse other mana abilities you activated while casting the spell, but Deranged Assistant’s ability can’t be reversed. You’ll still have any mana the ability produced, and the milled card will still be in your graveyard.",
         "source": "Scryfall API",
-        "source_url": "https://api.scryfall.com/cards/a4c03171-5ff0-4f79-bb03-16decf7d34ce/rulings",
-        "cached_at": "2026-04-01"
+        "source_url": "https://api.scryfall.com/cards/3960ed42-b3e7-4464-b345-1b9b22719efc/rulings",
+        "cached_at": "2026-12-23"
       }
     ],
     "Desperate Ravings": [

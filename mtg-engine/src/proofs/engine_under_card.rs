@@ -3133,35 +3133,6 @@ fn undead_alchemist(there: bool) {
     std::mem::forget((registry, state));
 }
 
-/// Deranged Assistant ("{T}: Add {C}. Mill a card.") its mana ability
-/// activated by the player `who` names (a harness for each: `draws` says
-/// why), their library of `cards` cards: the top card of it is in their
-/// graveyard (CR 701.17a), the rest their library in the order they
-/// were; with no card there nothing is milled, and that is not drawing
-/// from an empty library (701.17b). The mana is the engine's
-/// (`proofs::cards::mana`).
-fn deranged_assistant((cards, who): (usize, u8)) {
-    let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::deranged_assistant::DerangedAssistant));
-    let library = a_library(&mut state, blank, who, cards);
-    let assistant = a_creature_of(&mut state, card, PlayerId(who), PlayerId(who));
-
-    registry.get(card).expect("registered").on_activate_mana_ability(&mut state, assistant, 0, &registry);
-
-    let milled = cards.min(1);
-    let player = &state.players[who as usize];
-    assert!(player.library_order.len() == cards - milled && player.graveyard_order.len() == milled && !player.has_drawn_from_empty);
-    for k in 0..cards {
-        let id = library[k].expect("made");
-        let o = state.get_object(id).expect("still an object");
-        if k < milled {
-            assert!(o.zone == Zone::Graveyard && player.graveyard_order[k] == id);
-        } else {
-            assert!(o.zone == Zone::Library && player.library_order[k - milled] == id);
-        }
-    }
-    std::mem::forget((registry, state));
-}
-
 /// Cellar Door ("{3}, {T}: Target player mills a card from the bottom of
 /// their library. If it's a creature card, you create a 2/2 black Zombie
 /// creature token.") under the first player, its ability resolving at
@@ -6577,9 +6548,6 @@ engine_under_card! {
     village_bell_ringer_untaps_your_creatures: village_bell_ringer(());
     undead_alchemist_exiles_the_card_and_makes_a_zombie: undead_alchemist(true);
     undead_alchemist_makes_a_zombie_for_a_card_gone_since: undead_alchemist(false);
-    deranged_assistant_mills_nothing_from_your_empty_library: deranged_assistant((0, 0));
-    deranged_assistant_mills_the_top_of_your_two: deranged_assistant((2, 0));
-    deranged_assistant_mills_the_top_of_their_two: deranged_assistant((2, 1));
     cellar_door_mills_nothing_from_your_empty_library: cellar_door((0, 0, false));
     cellar_door_mills_the_bottom_of_your_two: cellar_door((2, 0, false));
     cellar_door_mills_the_bottom_of_their_two: cellar_door((2, 1, false));

@@ -103,24 +103,27 @@ fn haste_lets_a_mana_creature_tap_the_turn_it_arrives() {
         "haste must re-enable the {{T}} mana ability (CR 302.6)");
 }
 
-/// Deranged Assistant's "{T}: Mill a card, add {C}" has a condition of its
+/// Deranged Assistant's "{T}, Mill a card: Add {C}" has a condition of its
 /// own on top of the tap cost — there has to be a card left to mill. That
 /// part stays in the card; the tap part does not.
 #[test]
-fn a_mana_ability_keeps_its_own_conditions() {
+fn an_ability_keeps_its_own_conditions() {
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let assistant = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
 
+    let offered = |state: &GameState| mtg_engine::engine::legal_actions(state, &reg).actions.iter()
+        .filter(|a| matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == assistant)).count();
+
     state.get_player_mut(P0).library_order.clear();
-    assert!(mtg_engine::engine::available_mana_abilities(&state, assistant, &reg).is_empty(),
-        "no card left to mill means the ability can't be activated");
+    assert_eq!(offered(&state), 0, "no card left to mill means the ability can't be activated");
 
     let card = state.create_object(
         reg.get_id_by_name("Walking Corpse").unwrap(), P0, Zone::Library, None, None);
     state.get_player_mut(P0).library_order.push(card);
-    assert_eq!(mtg_engine::engine::available_mana_abilities(&state, assistant, &reg).len(), 1,
-        "with a card to mill the ability is available again");
+    assert_eq!(offered(&state), 1, "with a card to mill the ability is available again");
+    state.get_object_mut(assistant).unwrap().tapped = true;
+    assert_eq!(offered(&state), 0, "and the tap is still asked of it");
 }
 
 /// Summoning sickness is set on non-creature permanents too, but never
@@ -315,17 +318,12 @@ fn activating_a_mana_ability_re_checks_the_tap_cost() {
 
     // Summoning-sick creature: CR 302.6.
     let mut state = game_at_step(Step::PrecombatMain, P0);
-    let assistant = sick_named(&mut state, &reg, "Deranged Assistant", P0);
-    let card = state.create_object(
-        reg.get_id_by_name("Walking Corpse").unwrap(), P0, Zone::Library, None, None);
-    state.get_player_mut(P0).library_order.push(card);
+    let pilgrim = sick_named(&mut state, &reg, "Avacyn's Pilgrim", P0);
 
-    mtg_engine::engine::activate_mana_source(&mut state, assistant, 0, &reg);
+    mtg_engine::engine::activate_mana_source(&mut state, pilgrim, 0, &reg);
     assert_eq!(state.get_player(P0).mana_pool.total(), 0,
         "a summoning-sick creature produces no mana");
-    assert!(!state.get_object(assistant).unwrap().tapped, "and is not tapped");
-    assert_eq!(state.get_object(card).unwrap().zone, Zone::Library,
-        "and mills nothing");
+    assert!(!state.get_object(pilgrim).unwrap().tapped, "and is not tapped");
 
     // Already tapped.
     let mut state = game_at_step(Step::PrecombatMain, P0);

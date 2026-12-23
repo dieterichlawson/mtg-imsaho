@@ -6,8 +6,7 @@
 //! has: a basic land, a dual's second colour, Sol Ring's two mana, a
 //! utility land, Shimmering Grotto's free `{C}` and its filter paid out of
 //! the pool around the cost (issue #252), a mana creature with and without
-//! summoning sickness (CR 302.6), Deranged Assistant's mill (CR 118.3), and
-//! a source already tapped.
+//! summoning sickness (CR 302.6), and a source already tapped.
 //!
 //! What each card's abilities are is the card proofs' (`proofs::cards::mana`),
 //! and which mana a payment spends is `mana::auto_pay_reserving`'s, proved
@@ -21,7 +20,7 @@
 //! payment proofs out of memory (`proofs::actions::paying`).
 
 use crate::cards::isd::{avacyns_pilgrim::AvacynsPilgrim, clifftop_retreat::ClifftopRetreat,
-    deranged_assistant::DerangedAssistant, nephalia_drownyard::NephaliaDrownyard,
+    nephalia_drownyard::NephaliaDrownyard,
     shimmering_grotto::ShimmeringGrotto};
 use crate::cards::{plains::Plains, sol_ring::SolRing, CardBehavior};
 use crate::events::GameEvent;
@@ -185,6 +184,4 @@ each_activation_and_player! {
         => Some(&[(W, 1)]), false;
     a_summoning_sick_mana_creature_adds_nothing: AvacynsPilgrim, 0, false, true, [], [Colored(Color::White)]
         => None, false;
-    deranged_assistant_adds_colorless_and_mills: DerangedAssistant, 0, false, false, [], [Generic(1)]
-        => Some(&[(C, 1)]), true;
 }

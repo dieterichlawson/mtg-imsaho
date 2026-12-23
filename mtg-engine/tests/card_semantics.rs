@@ -720,13 +720,13 @@ struct Spec {
 }
 
 /// A mana ability: "{T}: Add {R} or {W}.", "{T}: Add {C}{C}.", "{1}, {T}:
-/// Add one mana of any color.", "{T}, Mill a card: Add {C}." (CR 605.1a).
+/// Add one mana of any color." (CR 605.1a). "{T}, Mill a card: Add {C}." is
+/// none: a mana ability's "cost and effect don't move any card to or from a
+/// library". It is an [`Activated`] like any other.
 #[derive(Debug, Clone, PartialEq)]
 struct ManaAbility {
     /// Mana paid to activate it, all generic here.
     cost: u32,
-    /// Cards its controller mills to activate it.
-    mill: usize,
     /// What one activation can make: one choice of these.
     options: Vec<Vec<(ManaType, u32)>>,
 }
@@ -737,12 +737,11 @@ impl ManaAbility {
     fn read(line: &str) -> Option<ManaAbility> {
         let (cost, add) = line.split_once(": Add ")?;
         let add = add.strip_suffix('.')?;
-        let mut ability = ManaAbility { cost: 0, mill: 0, options: Vec::new() };
+        let mut ability = ManaAbility { cost: 0, options: Vec::new() };
         let mut tap = false;
         for part in cost.split(", ") {
             match part {
                 "{T}" => tap = true,
-                "Mill a card" => ability.mill = 1,
                 _ => ability.cost = part.strip_prefix('{')?.strip_suffix('}')?.parse().ok()?,
             }
         }
@@ -1034,6 +1033,9 @@ struct Activated {
     /// "Discard a card" in the cost: any card of its controller's hand,
     /// chosen as it is activated (CR 602.2b, 701.9a).
     discard: bool,
+    /// "Mill a card" in the cost: how many, payable only with that many in
+    /// its controller's library (CR 701.17b).
+    mill: usize,
     /// "Remove three study counters from ~" in the cost: that many of that
     /// kind, payable only with them there (CR 118.3).
     remove_named: Option<(String, u32)>,
@@ -1055,7 +1057,7 @@ fn read_activated(line: &str, index: usize) -> Option<Activated> {
     let mut ability = Activated {
         index, mana: ManaCost::free(), tap: false, sacrifice_self: false, once_each_turn: false, sorcery: false,
         sacrifice: None, exile_creature_card: false, if_you_control: None, tap_others: 0, morbid: false, remove_counter: false, sacrifice_granter: false,
-        pays_the_exiled_cards_cost: false, discard: false, remove_named: None, spec: Spec::default(),
+        pays_the_exiled_cards_cost: false, discard: false, mill: 0, remove_named: None, spec: Spec::default(),
     };
     if effect == "Put all creature cards from all graveyards onto the battlefield under your control. They're black Zombies in addition to their other colors and types." {
         for part in cost.split(", ") {
@@ -1091,6 +1093,7 @@ fn read_activated(line: &str, index: usize) -> Option<Activated> {
             "Remove a +1/+1 counter from this creature" => ability.remove_counter = true,
             "Sacrifice ~" => ability.sacrifice_granter = true,
             "Discard a card" => ability.discard = true,
+            "Mill a card" => ability.mill = 1,
             _ if part.starts_with("Remove ") && part.ends_with(" counters from ~ and sacrifice it") => {
                 let (n, kind) = part.strip_prefix("Remove ")?.strip_suffix(" counters from ~ and sacrifice it")?.split_once(' ')?;
                 ability.remove_named = Some((kind.to_string(), number(n)?));
@@ -2860,7 +2863,7 @@ fn read_artifact(card: &Printed) -> Result<Spec, String> {
             spec.activated.insert(0, Activated {
                 index: 0, mana: cost, tap: false, sacrifice_self: false, once_each_turn: false, sorcery: true,
                 sacrifice, exile_creature_card: false, if_you_control: None, tap_others: 0, morbid: false, remove_counter: false, sacrifice_granter: false,
-                pays_the_exiled_cards_cost: false, discard: false, remove_named: None, spec: equip,
+                pays_the_exiled_cards_cost: false, discard: false, mill: 0, remove_named: None, spec: equip,
             });
             for (i, a) in spec.activated.iter_mut().enumerate().skip(1) {
                 a.index = i;
@@ -3078,7 +3081,7 @@ fn read_land(card: &Printed) -> Result<Spec, String> {
             "Forest" => Some(ManaType::Green),
             _ => None,
         })
-        .map(|t| ManaAbility { cost: 0, mill: 0, options: vec![vec![(t, 1)]] })
+        .map(|t| ManaAbility { cost: 0, options: vec![vec![(t, 1)]] })
         .collect();
     let mut unless = None;
     let mut activated = Vec::new();
@@ -7327,39 +7330,37 @@ fn trigger_outcomes(trigger: &Trigger, world: &World, caster: PlayerId) -> Vec<W
 /// generic last, from what the pips leave. None of them if it cannot be
 /// paid. Floating mana enough on its own is the one way.
 fn ways_to_pay(world: &World, player: PlayerId, cost: &ManaCost) -> Vec<World> {
-    // Its lands', artifacts' and creatures' mana abilities (CR 605.1a),
-    // each with the cards it mills to be activated (Deranged Assistant's
-    // "{T}, Mill a card: Add {C}"). A creature may tap for one only if it
-    // has been under its controller since the turn began (302.6): not one
-    // that arrived this turn, a Deranged Assistant returned beside the
-    // Mentor of the Meek whose trigger asks for {1}.
-    let sources: Vec<(ObjectId, usize, Vec<Vec<(ManaType, u32)>>)> = world.permanents.iter()
+    // Its lands', artifacts' and creatures' mana abilities (CR 605.1a). A
+    // creature may tap for one only if it has been under its controller
+    // since the turn began (302.6): not one that arrived this turn, an
+    // Avacyn's Pilgrim returned beside the Mentor of the Meek whose trigger
+    // asks for {1}.
+    let sources: Vec<(ObjectId, Vec<Vec<(ManaType, u32)>>)> = world.permanents.iter()
         .filter(|(_, m)| m.controller == player && !m.tapped && !(m.sick && m.is_creature()))
         .flat_map(|(id, m)| {
             let spec = m.name.as_ref().and_then(|n| cached_oracle().get(n)).and_then(read_permanent);
             spec.into_iter()
                 .flat_map(|s| s.mana)
                 .filter(|a| a.cost == 0)
-                .map(move |a| (*id, a.mill, a.options))
+                .map(move |a| (*id, a.options))
         })
         .collect();
     // Each source left alone, or tapped for one of what one of its
     // abilities makes.
-    let mut plans: Vec<Vec<(ObjectId, usize, &Vec<(ManaType, u32)>)>> = vec![Vec::new()];
-    let mut by_source: BTreeMap<ObjectId, Vec<(usize, &Vec<(ManaType, u32)>)>> = BTreeMap::new();
-    for (id, mill, options) in &sources {
-        by_source.entry(*id).or_default().extend(options.iter().map(|o| (*mill, o)));
+    let mut plans: Vec<Vec<(ObjectId, &Vec<(ManaType, u32)>)>> = vec![Vec::new()];
+    let mut by_source: BTreeMap<ObjectId, Vec<&Vec<(ManaType, u32)>>> = BTreeMap::new();
+    for (id, options) in &sources {
+        by_source.entry(*id).or_default().extend(options);
     }
     for (id, options) in &by_source {
         plans = plans.into_iter()
-            .flat_map(|plan| std::iter::once(plan.clone()).chain(options.iter().map(move |(mill, o)| [plan.clone(), vec![(*id, *mill, *o)]].concat())))
+            .flat_map(|plan| std::iter::once(plan.clone()).chain(options.iter().map(move |o| [plan.clone(), vec![(*id, *o)]].concat())))
             .collect();
     }
-    let paid = |plan: &[(ObjectId, usize, &Vec<(ManaType, u32)>)]| {
+    let paid = |plan: &[(ObjectId, &Vec<(ManaType, u32)>)]| {
         let mut w = world.clone();
-        for (id, mill, made) in plan {
+        for (id, made) in plan {
             w.permanents.get_mut(id).expect("a source").tapped = true;
-            w.mill(player.0 as usize, *mill);
             for (t, n) in made.iter() {
                 *w.pool[player.0 as usize].entry(*t).or_insert(0) += n;
             }
@@ -10437,6 +10438,7 @@ fn check_activated_on(card: &Printed, spec: &Spec, ability: &Activated, count: O
         && (!ability.remove_counter || world.permanents[&id].counters.0 > 0)
         && ability.remove_named.as_ref().is_none_or(|(k, n)| world.permanents[&id].named_counters.get(k).copied().unwrap_or(0) >= *n)
         && (!ability.discard || !world.hand[0].is_empty())
+        && world.library[0].len() >= ability.mill
         && others.len() >= ability.tap_others;
     world.refresh();
     world.source = Some(id);
@@ -10544,6 +10546,9 @@ fn check_activated_on(card: &Printed, spec: &Spec, ability: &Activated, count: O
                     w
                 }).collect::<Vec<_>>())
                 .collect();
+        }
+        for w in &mut ways {
+            w.mill(0, ability.mill);
         }
         // A discard of any card in hand, by name (CR 701.9a).
         if ability.discard {
@@ -14370,10 +14375,6 @@ fn every_readable_mana_ability_makes_what_its_text_says() {
         for ability in &spec.mana {
             let mut w = world.clone();
             w.permanents.get_mut(&id).expect("on the battlefield").tapped = true;
-            for _ in 0..ability.mill {
-                let top = w.library[0].remove(0);
-                w.graveyard[0].push(top);
-            }
             for option in &ability.options {
                 let mut pool: BTreeMap<ManaType, u32> = BTreeMap::new();
                 if costs {
@@ -14661,9 +14662,12 @@ fn the_grammar_reads_its_templates() {
     assert_eq!(run.spec.effects, vec![Effect::PumpX { slot: 0, power: 1, toughness: 0, gains: vec![Keyword::Trample] }]);
 
     let grotto = ManaAbility::read("{1}, {T}: Add one mana of any color.").unwrap();
-    assert_eq!((grotto.cost, grotto.mill, grotto.options.len()), (1, 0, 5));
+    assert_eq!((grotto.cost, grotto.options.len()), (1, 5));
     assert_eq!(ManaAbility::read("{T}: Add {C}{C}.").unwrap().options, vec![vec![(ManaType::Colorless, 2)]]);
-    assert_eq!(ManaAbility::read("{T}, Mill a card: Add {C}.").unwrap().mill, 1);
+    assert!(ManaAbility::read("{T}, Mill a card: Add {C}.").is_none(), "it moves a card from a library (CR 605.1a)");
+    let assistant = read_activated("{T}, Mill a card: Add {C}.", 0).unwrap();
+    assert!(assistant.tap && assistant.mill == 1);
+    assert_eq!(assistant.spec.effects, vec![Effect::AddMana(vec![(ManaType::Colorless, 1)])]);
     assert_eq!(ManaAbility::read("{T}: Add {R} or {W}.").unwrap().indices(), 2);
     assert!(ManaAbility::read("{2}{G}: This creature gets +2/+2 until end of turn.").is_none());
 

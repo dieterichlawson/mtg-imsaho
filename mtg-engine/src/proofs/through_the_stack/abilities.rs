@@ -18,7 +18,7 @@ use crate::actions::ResolvedChoice;
 use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::avacynian_priest::AvacynianPriest;
 use crate::cards::isd::{gavony_township::GavonyTownship, nephalia_drownyard::NephaliaDrownyard, stensia_bloodhall::StensiaBloodhall};
-use crate::cards::isd::{cellar_door::CellarDoor, graveyard_shovel::GraveyardShovel};
+use crate::cards::isd::{cellar_door::CellarDoor, deranged_assistant::DerangedAssistant, graveyard_shovel::GraveyardShovel};
 use crate::cards::isd::{ghoulcallers_bell::GhoulcallersBell, tree_of_redemption::TreeOfRedemption};
 use crate::cards::isd::{darkthicket_wolf::DarkthicketWolf, feral_ridgewolf::FeralRidgewolf, kessig_wolf::KessigWolf, lantern_spirit::LanternSpirit};
 use crate::cards::isd::{manor_skeleton::ManorSkeleton, skeletal_grimace::SkeletalGrimace, ulvenwald_mystics::UlvenwaldMystics, victim_of_night::VictimOfNight};
@@ -1976,6 +1976,186 @@ through_the_stack! {
     ghoulcallers_bell_rings_in_each_of_two_turns: ghoulcallers_bell((Bell::EachTurn, 0));
     ghoulcallers_bell_of_the_second_player_rings_in_each_of_two_turns: ghoulcallers_bell((Bell::EachTurn, 1));
     ghoulcallers_bell_tapped_does_not_ring: ghoulcallers_bell((Bell::NotWhenTapped, 0));
+}
+
+/// How a row of [`deranged_assistant`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Assistant {
+    /// From a library of two.
+    Mills,
+    FromALibraryOfOne,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// In response to the other player's Doom Blade at the Assistant.
+    InResponseToDoomBlade,
+    /// The other player's Doom Blade destroys the Assistant with its
+    /// ability on the stack.
+    DestroyedInResponse,
+    /// Two Assistants over a library of one: the second's cost cannot be
+    /// paid once the first's has been.
+    NotWithNoCardToMill,
+    NotWhenTapped,
+    NotTheTurnItArrives,
+    /// Its controller holds an instant card for {1} and has no other mana.
+    PaysForNoCastBeforeItResolves,
+}
+
+/// The controller of `assistant`, who has priority and an empty pool, is
+/// offered its ability and plays it: it is on the stack with its cost
+/// paid, the Assistant tapped and the top card of their library, and that
+/// card only, in their graveyard (CR 602.2b, 601.2h, 701.17a), and no
+/// mana made. `expected` is changed to that.
+fn is_tapped_to_mill(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, assistant: ObjectId) {
+    let you = state.priority_player.expect("someone has priority");
+    let ability = is_offered_for_its_cost(state, registry, assistant, ("Deranged Assistant", 0));
+    expected.of(assistant).tapped = true;
+    expected.takes_the_top_card(you.0, Zone::Graveyard);
+    is_activated(state, registry, expected, assistant, &ability);
+    std::mem::forget(ability);
+}
+
+/// Each player passes and the Assistant's ability resolves: `whose` has
+/// one mana more, with no colour. `expected` is changed to that.
+fn its_mana_is_made(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, whose: u8) {
+    the_top_resolves(state, registry, expected);
+    expected.players[usize::from(whose)].mana += 1;
+    assert!(state.players[usize::from(whose)].mana_pool.get(ManaType::Colorless) == expected.players[usize::from(whose)].mana);
+    assert!(the_same(&everything(state, registry), expected));
+}
+
+/// Deranged Assistant, "{T}, Mill a card: Add {C}.", on the battlefield
+/// under the player `whose` names with what the Oracle prints, a plain
+/// creature of each player's beside it and cards in each player's
+/// library.
+///
+/// It adds mana and is no mana ability: one's "cost and effect don't move
+/// any card to or from a library" (CR 605.1a). So its controller is
+/// offered it as any activated ability, with priority in either player's
+/// turn and with a spell on the stack; played, it is on the stack with
+/// its cost paid ([`is_tapped_to_mill`]), and may be responded to; each
+/// player passes, it resolves, and they have one {C}. It does so with the
+/// Assistant destroyed in response (113.7a). Nothing else of the game has
+/// changed.
+///
+/// With no card in their library the cost cannot be paid (701.17b), and
+/// tapped, or the turn it arrives (302.6), it is not offered; played all
+/// the same nothing changes. An instant card for {1} in their hand is not
+/// castable for the mana it could make, not even with the Assistant named
+/// as what is tapped for it (601.2g: mana abilities are what may be
+/// activated then), and once the ability has resolved it is, and that
+/// mana is spent on it.
+fn deranged_assistant((how, whose): (Assistant, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(DerangedAssistant));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    let assistant = on_the_battlefield(&mut state, &registry, card, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    has_what_is_printed(&state, &registry, assistant, oracle::printed("Deranged Assistant"));
+    let one = matches!(how, Assistant::FromALibraryOfOne | Assistant::NotWithNoCardToMill);
+    a_library(&mut state, &mut registry, whose, if one { 1 } else { 2 });
+    a_library(&mut state, &mut registry, 1 - whose, 2);
+
+    match how {
+        Assistant::Mills | Assistant::FromALibraryOfOne | Assistant::InTheOtherPlayersTurn => {
+            let turn = if how == Assistant::InTheOtherPlayersTurn { 1 - whose } else { whose };
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, turn);
+            let mut expected = everything(&state, &registry);
+            is_tapped_to_mill(&mut state, &registry, &mut expected, assistant);
+            its_mana_is_made(&mut state, &registry, &mut expected, whose);
+            nothing_has_triggered(&state, &registry, &expected);
+            assert!(!state.players[usize::from(whose)].has_drawn_from_empty);
+        }
+        Assistant::InResponseToDoomBlade | Assistant::DestroyedInResponse => {
+            let a_blade = registry.register(Box::new(DoomBlade));
+            let blade = holds(&mut state, &registry, a_blade, other);
+            let first = how == Assistant::DestroyedInResponse;
+            has_priority_in_a_main_phase_of(&mut state, &registry, if first { you } else { other }, if first { whose } else { 1 - whose });
+            let mut expected = everything(&state, &registry);
+            if first {
+                is_tapped_to_mill(&mut state, &registry, &mut expected, assistant);
+                play(&mut state, &registry, &Action::PassPriority);
+            }
+            casts(&mut state, &registry, blade, vec![Target::Object(assistant)]);
+            expected.of(blade).zone = Zone::Stack;
+            expected.players[usize::from(1 - whose)].mana = 0;
+            expected.stack += 1;
+            expected.priority = Some(other);
+            assert!(the_same(&everything(&state, &registry), &expected));
+            if !first {
+                comes_to_have_priority(&mut state, &registry, you);
+                is_tapped_to_mill(&mut state, &registry, &mut expected, assistant);
+                its_mana_is_made(&mut state, &registry, &mut expected, whose);
+            }
+            the_top_resolves(&mut state, &registry, &mut expected);
+            expected.is_buried(assistant, whose);
+            expected.is_buried(blade, 1 - whose);
+            expected.a_creature_died = true;
+            assert!(the_same(&everything(&state, &registry), &expected));
+            if first {
+                its_mana_is_made(&mut state, &registry, &mut expected, whose);
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Assistant::NotWithNoCardToMill => {
+            let second = on_the_battlefield(&mut state, &registry, card, whose);
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let too_late = is_offered_for_its_cost(&mut state, &registry, second, ("Deranged Assistant", 0));
+            let mut expected = everything(&state, &registry);
+            is_tapped_to_mill(&mut state, &registry, &mut expected, assistant);
+            for resolved in [false, true] {
+                if resolved {
+                    its_mana_is_made(&mut state, &registry, &mut expected, whose);
+                }
+                assert!(state.players[usize::from(whose)].library_order.is_empty());
+                assert!(abilities_offered(&state, &registry, second) == 0);
+                play(&mut state, &registry, &too_late);
+                assert!(state.awaiting_action.is_none());
+                assert!(the_same(&everything(&state, &registry), &expected));
+            }
+            nothing_has_triggered(&state, &registry, &expected);
+            std::mem::forget(too_late);
+        }
+        Assistant::NotWhenTapped | Assistant::NotTheTurnItArrives => {
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            let why = if how == Assistant::NotWhenTapped { Refused::Tapped } else { Refused::TheTurnItArrives };
+            is_not_activated(&mut state, &registry, assistant, ("Deranged Assistant", 0), None, why);
+        }
+        Assistant::PaysForNoCastBeforeItResolves => {
+            let instant = a_card_of(&mut state, &mut registry, AN_INSTANT_CARD, whose, Zone::Hand);
+            has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+            cast_is_refused(&mut state, &registry, instant, vec![]);
+            let mut tapping_it = the_cast(&state, &registry, instant, vec![]);
+            let Action::CastSpell { tap_plan, .. } = &mut tapping_it else { panic!("a cast") };
+            tap_plan.push((assistant, 0));
+            cast_is_refused_as(&mut state, &registry, tapping_it);
+
+            let mut expected = everything(&state, &registry);
+            is_tapped_to_mill(&mut state, &registry, &mut expected, assistant);
+            its_mana_is_made(&mut state, &registry, &mut expected, whose);
+            casts(&mut state, &registry, instant, vec![]);
+            expected.of(instant).zone = Zone::Stack;
+            expected.players[usize::from(whose)].mana = 0;
+            expected.stack = 1;
+            assert!(the_same(&everything(&state, &registry), &expected));
+        }
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    deranged_assistant_mills_a_card_and_adds_colorless_as_it_resolves: deranged_assistant((Assistant::Mills, 0));
+    deranged_assistant_of_the_second_player_mills_a_card_and_adds_colorless: deranged_assistant((Assistant::Mills, 1));
+    deranged_assistant_mills_the_one_card_of_a_library_of_one: deranged_assistant((Assistant::FromALibraryOfOne, 0));
+    deranged_assistant_adds_colorless_in_the_other_players_turn: deranged_assistant((Assistant::InTheOtherPlayersTurn, 0));
+    deranged_assistant_adds_colorless_in_response_to_doom_blade: deranged_assistant((Assistant::InResponseToDoomBlade, 0));
+    deranged_assistant_of_the_second_player_adds_colorless_in_response_to_doom_blade: deranged_assistant((Assistant::InResponseToDoomBlade, 1));
+    deranged_assistant_destroyed_in_response_adds_colorless_all_the_same: deranged_assistant((Assistant::DestroyedInResponse, 0));
+    deranged_assistant_of_the_second_player_destroyed_in_response_adds_colorless_all_the_same: deranged_assistant((Assistant::DestroyedInResponse, 1));
+    deranged_assistant_does_nothing_with_no_card_to_mill: deranged_assistant((Assistant::NotWithNoCardToMill, 0));
+    deranged_assistant_tapped_adds_nothing: deranged_assistant((Assistant::NotWhenTapped, 0));
+    deranged_assistant_adds_nothing_the_turn_it_arrives: deranged_assistant((Assistant::NotTheTurnItArrives, 0));
+    deranged_assistant_pays_for_no_spell_as_it_is_cast_and_for_one_after: deranged_assistant((Assistant::PaysForNoCastBeforeItResolves, 0));
+    deranged_assistant_of_the_second_player_pays_for_no_spell_as_it_is_cast_and_for_one_after: deranged_assistant((Assistant::PaysForNoCastBeforeItResolves, 1));
 }
 
 /// How a row of [`tree_of_redemption`] goes.

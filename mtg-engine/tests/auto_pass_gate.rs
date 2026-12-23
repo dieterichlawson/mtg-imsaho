@@ -79,12 +79,13 @@ fn an_equippable_equipment_is_offered_in_a_main_phase() {
         "equip is legal here and must be on offer: {:?}", legal.actions);
 }
 
-/// CR 605.1a: a mana ability is still an activation the player chooses to
-/// make, and Deranged Assistant's "{T}, Mill a card: Add {C}" mills whether or
-/// not the mana is ever spent. A seat with one and nothing else to do was
-/// never given priority for it (issue #266).
+/// Deranged Assistant's "{T}, Mill a card: Add {C}" adds mana and is no mana
+/// ability (CR 605.1a: its cost moves a card from a library). It is offered,
+/// and stops the seat, as any activated ability does: it mills whether or not
+/// the mana is ever spent. A seat with one and nothing else to do was never
+/// given priority for it (issue #266).
 #[test]
-fn a_mana_ability_with_a_side_effect_is_a_meaningful_action() {
+fn an_ability_that_mills_for_mana_is_a_meaningful_action() {
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let assistant = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
@@ -98,7 +99,7 @@ fn a_mana_ability_with_a_side_effect_is_a_meaningful_action() {
 
     let legal = mtg_engine::engine::legal_actions(&state, &reg);
     let offered = legal.actions.iter().any(|a|
-        matches!(a, Action::ActivateManaAbility { object_id, .. } if *object_id == assistant));
+        matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == assistant));
     assert!(offered, "test precondition: the ability is legal");
 
     let mut asked = false;

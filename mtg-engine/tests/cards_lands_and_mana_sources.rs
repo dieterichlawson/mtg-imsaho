@@ -240,102 +240,95 @@ fn avacyns_pilgrim_cant_tap_with_summoning_sickness() {
 // Deranged Assistant
 // ══════════════════════════════════════════════════════════════════
 
+/// "{T}, Mill a card: Add {C}." with the card in the library: activated as
+/// any ability is, its cost paid as it goes on the stack, and the mana there
+/// once it has resolved. It is no mana ability, as its cost moves a card from
+/// a library (CR 605.1a), so nothing offers it as one.
 #[test]
-fn deranged_assistant_taps_for_colorless() {
+fn deranged_assistant_mills_as_a_cost_and_adds_colorless_as_it_resolves() {
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
-
     let assistant = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
-
-    // Need at least one card in library for the mill cost.
-    let forest_id = reg.get_id_by_name("Forest").unwrap();
-    let lib_card = state.create_object(forest_id, P0, Zone::Library, None, None);
-    state.get_object_mut(lib_card).unwrap().name = "Forest".into();
-    state.players[0].library_order = vec![lib_card];
+    let forest = reg.get_id_by_name("Forest").unwrap();
+    let cards: Vec<ObjectId> = (0..2).map(|_| state.create_object(forest, P0, Zone::Library, None, None)).collect();
+    state.players[0].library_order.clone_from(&cards);
 
     let legal = engine::legal_actions(&state, &reg);
-    let mana_action = legal.actions.iter().find(|a| matches!(a, Action::ActivateManaAbility { object_id, .. } if *object_id == assistant));
-    assert!(mana_action.is_some(), "Deranged Assistant should tap for colorless");
+    assert!(!legal.actions.iter().any(|a| matches!(a, Action::ActivateManaAbility { .. })),
+        "it is no mana ability: {:?}", legal.actions);
+    let activate = legal.actions.iter()
+        .find(|a| matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == assistant))
+        .expect("offered with a card to mill").clone();
 
-    state = engine::submit_action(&state, mana_action.unwrap(), &reg);
+    let state = engine::submit_action(&state, &activate, &reg);
+    assert!(state.get_object(assistant).unwrap().tapped, "{{T}} is paid");
+    assert_eq!(state.get_object(cards[0]).unwrap().zone, Zone::Graveyard, "and the top card milled");
+    assert_eq!(state.players[0].library_order, vec![cards[1]], "it alone");
+    assert_eq!(state.stack.len(), 1, "the ability is on the stack");
+    assert!(state.get_player(P0).mana_pool.is_empty(), "and has added nothing yet");
+
+    let state = resolve_activated(state, &reg);
     assert_eq!(state.get_player(P0).mana_pool.get(ManaType::Colorless), 1);
-
-    // "{T}, **Mill a card**: Add {C}." The mill is half the cost, and the
-    // mana is worth nothing as evidence that it was paid.
-    assert_eq!(state.get_object(lib_card).unwrap().zone, Zone::Graveyard,
-        "the milled card is in the graveyard");
-    assert!(state.get_player(P0).library_order.is_empty(), "and out of the library");
-    assert!(state.get_object(assistant).unwrap().tapped, "and the Assistant is tapped");
-
-    // With nothing left to mill the cost can no longer be paid, so the
-    // ability is no longer offered (CR 701.17b).
-    let legal = engine::legal_actions(&state, &reg);
-    assert!(!legal.actions.iter().any(|a| matches!(a,
-        Action::ActivateManaAbility { object_id, .. } if *object_id == assistant)));
+    assert_eq!(state.get_player(P0).mana_pool.total(), 1);
+    assert_eq!(state.players[0].library_order, vec![cards[1]], "and mills no more as it resolves");
 }
 
 /// CR 701.17b: "the player can't pay a cost that includes milling a number of
-/// cards greater than the number of cards in their library."
-///
-/// A tap plan is worked out in full before any of it is executed. Two Deranged
-/// Assistants over a one-card library are both offered — and after the first
-/// mills that card, the second one's cost has become unpayable.
+/// cards greater than the number of cards in their library." Two Assistants
+/// over a library of one: both may be activated until one is.
 #[test]
 fn a_second_deranged_assistant_cannot_mill_an_empty_library() {
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
-
     let first = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
     let second = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
     let lib_card = state.create_object(
         reg.get_id_by_name("Forest").unwrap(), P0, Zone::Library, None, None);
     state.players[0].library_order = vec![lib_card];
 
-    // Both are available while the card is still there.
-    for id in [first, second] {
-        assert_eq!(mtg_engine::engine::available_mana_abilities(&state, id, &reg).len(), 1);
-    }
+    let activate = |id| Action::ActivateAbility {
+        object_id: id, ability_index: 0, targets: vec![], sacrifice: None, tap_plan: vec![], x_value: None, source_card_id: None,
+    };
+    let after = engine::submit_action(&state, &activate(first), &reg);
+    assert_eq!(after.stack.len(), 1);
+    assert_eq!(after.get_object(lib_card).unwrap().zone, Zone::Graveyard);
 
-    mtg_engine::engine::activate_mana_source(&mut state, first, 0, &reg);
-    assert_eq!(state.get_player(P0).mana_pool.get(ManaType::Colorless), 1);
-    assert_eq!(state.get_object(lib_card).unwrap().zone, Zone::Graveyard);
-
-    mtg_engine::engine::activate_mana_source(&mut state, second, 0, &reg);
-    assert_eq!(state.get_player(P0).mana_pool.get(ManaType::Colorless), 1,
-        "the second Assistant's cost is unpayable, so it produces no mana");
-    assert!(!state.get_object(second).unwrap().tapped, "and it is not tapped");
+    assert!(!engine::legal_actions(&after, &reg).actions.iter()
+        .any(|a| matches!(a, Action::ActivateAbility { .. })), "nothing is left to mill");
+    let refused = engine::submit_action(&after, &activate(second), &reg);
+    assert_eq!(refused.stack.len(), 1, "nor does asking for it anyway put it on the stack");
+    assert!(!refused.get_object(second).unwrap().tapped, "or tap it");
 }
 
-/// The same board, planned for: a payment that needs both Assistants'
-/// mana cannot be made (CR 701.17b, 118.3), so none is planned and none
-/// is offered, and paying it anyway is refused with nothing milled and
-/// nothing tapped. The planner counted each Assistant's ability as it is
-/// before any of the plan runs, and the payment tapped the first, milled
-/// the only card and then found the second unpayable.
+/// Mana abilities alone are activated in the middle of a cast or a payment
+/// (CR 601.2g, 605.3a), and the Assistant's is none: a spell it could have
+/// paid for before the rule is not castable off it, and nor is a payment
+/// makeable. Activated first and resolved, its mana pays.
 #[test]
-fn two_deranged_assistants_over_one_card_are_not_planned_together() {
+fn deranged_assistant_pays_for_nothing_in_the_middle_of_a_cast() {
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
-
-    let first = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
-    let second = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
+    let assistant = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
     let lib_card = state.create_object(
         reg.get_id_by_name("Forest").unwrap(), P0, Zone::Library, None, None);
     state.players[0].library_order = vec![lib_card];
+    // Blazing Torch costs {1}.
+    let torch = spell_in_hand(&mut state, &reg, "Blazing Torch", P0);
+    let castable = |state: &GameState| engine::legal_actions(state, &reg).actions.iter()
+        .any(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == torch));
 
-    let two = ManaCost::new(vec![ManaSymbol::Generic(2)]);
-    assert_eq!(engine::payment_plan_with_sources(&state, P0, &two, &reg), None);
-    assert!(!engine::can_pay_with_sources(&state, P0, &two, &reg));
-    assert!(!engine::pay_cost_with_sources(&mut state, P0, &two, &reg));
-    assert_eq!(state.get_object(lib_card).unwrap().zone, Zone::Library, "nothing milled");
-    assert!(!state.get_object(first).unwrap().tapped && !state.get_object(second).unwrap().tapped,
-        "nothing tapped");
-    assert!(state.get_player(P0).mana_pool.is_empty(), "nothing added");
-
-    // One of them still pays {1}.
     let one = ManaCost::new(vec![ManaSymbol::Generic(1)]);
-    assert!(engine::pay_cost_with_sources(&mut state, P0, &one, &reg));
-    assert_eq!(state.get_object(lib_card).unwrap().zone, Zone::Graveyard);
+    assert!(!castable(&state));
+    assert!(!engine::can_pay_with_sources(&state, P0, &one, &reg));
+    assert!(!engine::pay_cost_with_sources(&mut state, P0, &one, &reg));
+    assert_eq!(state.get_object(lib_card).unwrap().zone, Zone::Library, "nothing milled");
+    assert!(!state.get_object(assistant).unwrap().tapped, "nothing tapped");
+
+    let state = engine::submit_action(&state, &Action::ActivateAbility {
+        object_id: assistant, ability_index: 0, targets: vec![], sacrifice: None, tap_plan: vec![], x_value: None, source_card_id: None,
+    }, &reg);
+    let state = resolve_activated(state, &reg);
+    assert!(castable(&state), "its mana is in the pool now");
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -1309,76 +1302,6 @@ fn kessig_wolf_run_does_nothing_when_its_target_is_gone() {
          applied to a creature that is no longer there");
 }
 
-
-/// The Assistant is the pool's only mana source that costs you something to
-/// use, which is what `ManaAbilityDef::has_side_effects` is for: the auto-tap
-/// planner ranks it last (`ManaSourceKind::HasSideEffects`), below even a
-/// creature that merely loses the chance to attack.
-///
-/// With a Forest beside it, casting a {1} spell must not mill.
-#[test]
-fn autotap_taps_a_land_before_it_mills_you() {
-    let reg = registry();
-    let mut state = game_at_step(Step::PrecombatMain, P0);
-
-    let forest = named_permanent(&mut state, &reg, "Forest", P0);
-    let assistant = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
-    let lib_card = state.create_object(
-        reg.get_id_by_name("Forest").unwrap(), P0, Zone::Library, None, None);
-    state.players[0].library_order = vec![lib_card];
-
-    // Blazing Torch costs {1} — generic, so either source could pay it.
-    let torch = spell_in_hand(&mut state, &reg, "Blazing Torch", P0);
-    let legal = engine::legal_actions(&state, &reg);
-    let cast = legal.actions.iter()
-        .find(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == torch))
-        .expect("Blazing Torch should be castable off either source")
-        .clone();
-    let state = engine::submit_action(&state, &cast, &reg);
-
-    assert!(state.get_object(forest).unwrap().tapped, "the Forest paid for it");
-    assert!(!state.get_object(assistant).unwrap().tapped,
-        "not the Assistant, whose mana costs a card");
-    assert_eq!(state.get_object(lib_card).unwrap().zone, Zone::Library,
-        "so nothing was milled");
-}
-
-/// The side-effect tier is not just "below a land" — it is below another
-/// creature's mana too, and it outranks the colour-demand tiebreak that would
-/// otherwise spare the Pilgrim's {W} for the white card in hand.
-///
-/// This is what `has_side_effects` buys. Without it the Assistant is ranked as
-/// an ordinary `Creature` alongside Avacyn's Pilgrim, and the demand for {W}
-/// picks the Assistant — milling a card to keep a colour open.
-#[test]
-fn autotap_would_rather_lose_a_colour_than_mill_a_card() {
-    let reg = registry();
-    let mut state = game_at_step(Step::PrecombatMain, P0);
-
-    let pilgrim = named_permanent(&mut state, &reg, "Avacyn's Pilgrim", P0);
-    let assistant = named_permanent(&mut state, &reg, "Deranged Assistant", P0);
-    let lib_card = state.create_object(
-        reg.get_id_by_name("Forest").unwrap(), P0, Zone::Library, None, None);
-    state.players[0].library_order = vec![lib_card];
-
-    // A white card in hand, so the Pilgrim's {W} is the mana in demand.
-    spell_in_hand(&mut state, &reg, "Doomed Traveler", P0);
-    let torch = spell_in_hand(&mut state, &reg, "Blazing Torch", P0);
-
-    let legal = engine::legal_actions(&state, &reg);
-    let cast = legal.actions.iter()
-        .find(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == torch))
-        .expect("Blazing Torch should be castable off either creature")
-        .clone();
-    let state = engine::submit_action(&state, &cast, &reg);
-
-    assert!(state.get_object(pilgrim).unwrap().tapped,
-        "the Pilgrim pays, even though its {{W}} is wanted for the card in hand");
-    assert!(!state.get_object(assistant).unwrap().tapped,
-        "the Assistant is ranked below it — its mana costs a card");
-    assert_eq!(state.get_object(lib_card).unwrap().zone, Zone::Library,
-        "so nothing was milled");
-}
 
 /// Issue #129: every life transition is logged with the resulting total —
 /// non-combat life loss (Bump in the Night) used to change the header

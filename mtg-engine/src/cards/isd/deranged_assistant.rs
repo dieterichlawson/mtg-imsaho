@@ -1,4 +1,5 @@
-use crate::cards::{CardBehavior, CardData, CardRegistry, ManaAbilityDef};
+use crate::actions::Target;
+use crate::cards::{ActivatedAbilityDef, CardBehavior, CardData, CardRegistry, SacrificeCost};
 use crate::ids::ObjectId;
 use crate::state::GameState;
 use crate::types::{ManaCost, ManaSymbol, Color, CardType, ManaType};
@@ -23,32 +24,45 @@ impl CardBehavior for DerangedAssistant {
             subtypes: vec!["Human".into(), "Wizard".into()],
             power: Some(1),
             toughness: Some(1),
-            oracle_text: "{T}, Mill a card: Add {C}. (To mill a card, put the top card of your library into your graveyard.)".into(),
+            oracle_text: "{T}, Mill a card: Add {C}. (Activate only as an instant. To mill a card, put the top card of your library into your graveyard.)".into(),
             ..Default::default()
         }
     }
 
-    fn mana_abilities(&self, state: &GameState, object_id: ObjectId) -> Vec<ManaAbilityDef> {
-        // The zone / untapped / summoning-sickness part of the cost is the
-        // engine's to check (`available_mana_abilities`); what's particular to
-        // this ability is that milling a card needs a card left to mill.
+    /// Offered with a card left to mill: "the player can't pay a cost that
+    /// includes milling a number of cards greater than the number of cards in
+    /// their library" (CR 701.17b).
+    ///
+    /// Not a mana ability, though it adds mana: CR 605.1a wants of one that
+    /// "its cost and effect don't move any card to or from a library". So it
+    /// is activated with priority, as an instant would be cast, uses the
+    /// stack, and pays for nothing in the middle of a cast.
+    fn activated_abilities(&self, state: &GameState, object_id: ObjectId, _registry: &CardRegistry) -> Vec<ActivatedAbilityDef> {
         let Some(obj) = state.get_object(object_id) else { return vec![]; };
         if state.get_player(obj.controller).library_order.is_empty() {
             return vec![];
         }
-        vec![ManaAbilityDef {
+        vec![ActivatedAbilityDef {
             ability_index: 0,
-            description: "Mill a card, add {C}".into(),
-            produced: vec![(ManaType::Colorless, 1)],
-            requires_tap: true,
+            description: "{T}, Mill a card: Add {C}".into(),
             cost: ManaCost::free(),
-            has_side_effects: true,
+            requires_tap: true,
+            sacrifice_cost: SacrificeCost::None,
+            target_requirement: None,
+            once_per_turn: false,
+            sorcery_speed_only: false,
+            counter_cost: None,
+            tap_cost: None,
         }]
     }
 
-    fn on_activate_mana_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, registry: &CardRegistry) {
+    fn pay_activation_cost(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         let controller = crate::cards::helpers::controller_of(state, object_id);
-        // Mill a card as part of the mana ability cost.
         crate::engine::mill_cards(state, controller, 1, "Deranged Assistant", registry);
+    }
+
+    fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], _registry: &CardRegistry) {
+        let controller = crate::cards::helpers::ability_controller(state, object_id);
+        state.add_mana(controller, ManaType::Colorless, 1);
     }
 }
