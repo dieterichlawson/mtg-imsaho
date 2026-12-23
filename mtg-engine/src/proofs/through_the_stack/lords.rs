@@ -1646,9 +1646,15 @@ enum Egg {
     OfTheOtherPlayersCard,
     WhenTapped,
     TheTurnItArrives,
+    /// In its controller's end step, and it is looked at again in the
+    /// other player's upkeep.
+    InTheEndStep,
     /// The other player casts Doom Blade at it with the ability on the
     /// stack.
     DestroyedInResponse,
+    /// The other player gains control of it with the ability on the stack
+    /// ([`is_taken`]).
+    TakenInResponse,
     ForOneManaLess,
     ForManaOfNoColour,
 }
@@ -1675,7 +1681,16 @@ enum Egg {
 /// the turn it arrives. It is not offered, and played all the same
 /// nothing changes, for one mana less, nor for two mana of no colour
 /// (601.2h). Destroyed in response, its card in the graveyard is a new
-/// object that gets no counter and does not transform (400.7).
+/// object that gets no counter and does not transform (400.7). It
+/// transforms and stays so: in the turn after it is the Abomination
+/// still, with no counter.
+///
+/// Taken by the other player in response, "this creature" is that
+/// permanent still (113.7a): the counter is put, and with four on it
+/// already it transforms under its new controller. "Any effects that
+/// applied to that permanent will continue to apply to it." (701.27c):
+/// Olivia made it a Vampire to take it, and the Abomination is a Lizard,
+/// a Horror and a Vampire; and the 1 damage she dealt it is on it yet.
 fn ludevics_test_subject((hatchlings, growths, how, whose): (u32, u32, Egg, u8)) {
     let (mut registry, mut state, card) = board(Box::new(LudevicsTestSubject));
     let (you, other) = (PlayerId(whose), 1 - whose);
@@ -1687,7 +1702,11 @@ fn ludevics_test_subject((hatchlings, growths, how, whose): (u32, u32, Egg, u8))
     let o = state.get_object_mut(egg).expect("just created");
     o.tapped = how == Egg::WhenTapped;
     o.summoning_sick = how == Egg::TheTurnItArrives;
+    let olivia = (how == Egg::TakenInResponse).then(|| an_olivia(&mut state, &mut registry, other));
     has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Egg::InTheOtherPlayersTurn { other } else { whose });
+    if how == Egg::InTheEndStep {
+        before_the_turn_of(&mut state, other);
+    }
     let its_cost = oracle::ability_cost(EGG, 0);
     if how == Egg::ForOneManaLess || how == Egg::ForManaOfNoColour {
         if how == Egg::ForOneManaLess {
@@ -1708,11 +1727,34 @@ fn ludevics_test_subject((hatchlings, growths, how, whose): (u32, u32, Egg, u8))
         expected.a_creature_died = true;
         assert!(the_same(&everything(&state, &registry), &expected));
     }
+    if let Some(olivia) = olivia {
+        is_taken(&mut state, &registry, &mut expected, olivia, egg, true);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
     the_top_resolves(&mut state, &registry, &mut expected);
+    let hatched = hatchlings >= 4;
     if how == Egg::DestroyedInResponse {
         assert!(state.get_object(egg).expect("still an object").counters.is_empty());
+    } else if how == Egg::TakenInResponse {
+        is_named(&state, &registry, egg, if hatched { ABOMINATION } else { EGG }, Color::Blue);
+        let its_types = state.subtypes_of(egg, &registry);
+        assert!(its_types.len() == 3 && its_types.iter().any(|s| s == "Lizard") && its_types.iter().any(|s| s == "Vampire"));
+        assert!(its_types.iter().any(|s| s == if hatched { "Horror" } else { "Egg" }));
+        std::mem::forget(its_types);
+        for keyword in Keyword::ALL {
+            assert!(state.has_keyword(egg, keyword, &registry) == (keyword == if hatched { Keyword::Trample } else { Keyword::Defender }));
+        }
+        let counters = if hatched { 0 } else { hatchlings + 1 };
+        let o = state.get_object(egg).expect("still an object");
+        assert!(o.counters.get(&CounterType::Hatchling).copied().unwrap_or(0) == counters && o.counters.len() == usize::from(!hatched));
+        let (power, toughness) = if hatched { (13, 13) } else { (0, 3) };
+        let seen = expected.of(egg);
+        *seen = Seen { transformed: hatched, counters, power_now: Some(power), toughness_now: Some(toughness), ..*seen };
+    } else if how == Egg::InTheEndStep {
+        is_the_test_subject(&state, &registry, &mut expected, egg, (0, growths), true);
+        the_upkeep_begins(&mut state, &registry, &mut expected, other);
+        is_the_test_subject(&state, &registry, &mut expected, egg, (0, growths), true);
     } else {
-        let hatched = hatchlings >= 4;
         is_the_test_subject(&state, &registry, &mut expected, egg, (if hatched { 0 } else { hatchlings + 1 }, growths), hatched);
         comes_to_have_priority(&mut state, &registry, you);
         mana_for_symbols(&mut state, you, its_cost);
@@ -1745,6 +1787,10 @@ through_the_stack! {
     ludevics_test_subject_transforms_the_turn_it_arrives: ludevics_test_subject((4, 0, Egg::TheTurnItArrives, 0));
     ludevics_test_subject_destroyed_in_response_gets_no_counter: ludevics_test_subject((0, 0, Egg::DestroyedInResponse, 0));
     ludevics_test_subject_with_four_counters_destroyed_in_response_does_not_transform: ludevics_test_subject((4, 0, Egg::DestroyedInResponse, 0));
+    ludevics_test_subject_taken_in_response_transforms_under_its_new_controller: ludevics_test_subject((4, 0, Egg::TakenInResponse, 0));
+    ludevics_test_subject_of_the_second_player_taken_in_response_transforms_under_its_new_controller: ludevics_test_subject((4, 0, Egg::TakenInResponse, 1));
+    ludevics_test_subject_taken_in_response_gets_its_counter_under_its_new_controller: ludevics_test_subject((1, 0, Egg::TakenInResponse, 0));
+    ludevics_test_subject_transforms_in_an_end_step_and_is_the_abomination_in_the_next_turn: ludevics_test_subject((4, 0, Egg::InTheEndStep, 0));
     ludevics_test_subject_gets_no_counter_for_one_mana_less: ludevics_test_subject((4, 0, Egg::ForOneManaLess, 0));
     ludevics_test_subject_gets_no_counter_for_mana_of_no_colour: ludevics_test_subject((4, 0, Egg::ForManaOfNoColour, 0));
 }
