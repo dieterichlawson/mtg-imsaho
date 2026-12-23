@@ -88,10 +88,9 @@ static mut DIVISIONS: Held<[Option<Asked>; 2]> = Held::new([None; 2], (&raw cons
 /// Stands in for `combat::divide_combat_damage`: any division the kernel
 /// is proved to give (`mtg_kernel::combat::legal_division`): the amounts
 /// and the overflow add up to the power, or to none if no blocker is left
-/// and the attacker has no trample (CR 510.1c); a blocker is assigned
-/// anything only once each before it has lethal damage; and anything
-/// tramples over only with trample, every blocker assigned lethal damage
-/// (702.19b). Recorded.
+/// and the attacker has no trample (CR 510.1c), divided among them in any
+/// way; and anything tramples over only with trample, every blocker
+/// assigned lethal damage (702.19b). Recorded.
 #[allow(dead_code)] // named only by `kani::stub`
 fn divide(power: u32, blockers: &[(ObjectId, u32)], trample: bool, _: &[(ObjectId, u32)]) -> crate::combat::DamageDivision {
     assert!(blockers.len() <= 2, "more blockers than the board makes");
@@ -108,7 +107,6 @@ fn divide(power: u32, blockers: &[(ObjectId, u32)], trample: bool, _: &[(ObjectI
     }
     kani::assume(total == if blockers.is_empty() && !trample { 0 } else { power });
     let lethal = |k: usize| asked.amounts[k] >= blockers[k].1;
-    kani::assume(!(blockers.len() == 2 && asked.amounts[1] > 0) || lethal(0));
     kani::assume(asked.overflow == 0 || (trample && (0..blockers.len()).all(lethal)));
     // SAFETY: as in `has_keyword`, for DIVISIONS. Asked once per attacker
     // of the board, in the caller's order, which the proof follows.
@@ -175,8 +173,8 @@ fn power(state: &GameState, registry: &CardRegistry, id: u64) -> u32 {
 /// The board of [`dealing`] and [`asking`]: attackers 1 and 2 (the active
 /// player's), blockers 3 and 4 (the defending player's) and a planeswalker
 /// 5 (the defending player's), each on the battlefield or not, in a combat
-/// as `attacking`, `walker_of`, `blocks` and `order` say; and a
-/// first-strike step or not. Which creature deals damage in the step is
+/// as `attacking`, `walker_of` and `blocks` say; and a first-strike step
+/// or not. Which creature deals damage in the step is
 /// `deals_in_step`'s, any answer here: with each creature having dealt
 /// first-strike damage or not, the combat's set of them was built every
 /// way, and copied, and ran symbolic execution out of memory.
@@ -190,7 +188,7 @@ struct Board {
     combat: CombatState,
 }
 
-fn board(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], order: &[(u64, &[u64])], step: Option<bool>) -> Board {
+fn board(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], step: Option<bool>) -> Board {
     let mut registry = CardRegistry::new();
     let blank = registry.register(Box::new(Blank));
     let mut state = crate::proofs::cards::new_game();
@@ -211,14 +209,14 @@ fn board(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], or
     // Built twice, once for the game and once for the step to read, rather
     // than cloned: a copy of the combat's maps was most of what symbolic
     // execution followed.
-    state.combat = Some(combat_of(attacking, walker_of, blocks, order, defending));
-    let combat = combat_of(attacking, walker_of, blocks, order, defending);
+    state.combat = Some(combat_of(attacking, walker_of, blocks, defending));
+    let combat = combat_of(attacking, walker_of, blocks, defending);
 
     Board { registry, state, active, defending, on, first_strike_step, combat }
 }
 
 /// The combat of [`board`].
-fn combat_of(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], order: &[(u64, &[u64])], defending: PlayerId) -> CombatState {
+fn combat_of(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], defending: PlayerId) -> CombatState {
     let mut combat = CombatState::default();
     for &a in attacking {
         combat.attackers.insert(ObjectId(a), defending);
@@ -228,9 +226,6 @@ fn combat_of(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])]
             combat.blocked_attackers.insert(ObjectId(a));
         }
         combat.blocker_assignments.insert(ObjectId(a), declared);
-        if let Some(&(_, announced)) = order.iter().find(|&&(x, _)| x == a) {
-            combat.damage_assignment_order.insert(ObjectId(a), announced.iter().map(|&b| ObjectId(b)).collect());
-        }
         if walker_of == Some(a) {
             combat.planeswalker_defenders.insert(ObjectId(a), ObjectId(5));
         }
@@ -243,9 +238,8 @@ fn combat_of(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])]
 /// active player's), blockers 3 and 4 (the defending player's) and a
 /// planeswalker 5 (the defending player's); each on the battlefield or
 /// not; each in this step's combat or not, as `attacking`, `walker_of`
-/// (the attacker at the planeswalker), `blocks` (each attacker's blockers
-/// as declared) and `order` (the damage assignment order announced, empty
-/// for none) say, constants of each harness. Each creature's first strike,
+/// (the attacker at the planeswalker) and `blocks` (each attacker's
+/// blockers as declared) say, constants of each harness. Each creature's first strike,
 /// double strike, trample and power are any answer, as is whether it dealt
 /// damage in a first-strike step already, and whether this step is one
 /// (where `step` is `None`; a blocked attacker's harnesses are one each
@@ -260,16 +254,17 @@ fn combat_of(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])]
 /// planeswalker it attacks if that is still on the battlefield under the
 /// defending player, and none if it is not (510.1a-b); one blocked (even
 /// if none of its blockers is left, 509.1h, 510.1c) has each of its
-/// blockers still on the battlefield, in the damage assignment order
-/// announced, deal it damage equal to the blocker's power, and deals each
-/// of them what the division gives it, and any overflow (trample) to what
-/// it attacks as before (702.19b-c); the division is asked of exactly those
-/// blockers, in that order, with the attacker's power (none if it deals
-/// none) and whether it has trample. Nothing of no damage is queued, and
+/// blockers still on the battlefield, as they were declared, deal it
+/// damage equal to the blocker's power, and deals each of them what the
+/// division gives it, and any overflow (trample) to what it attacks as
+/// before (702.19b, 702.19f); the division is asked of exactly those
+/// blockers, as declared, with the attacker's power (none if it deals
+/// none) and whether any may trample over: it has trample, and is still
+/// attacking something (506.4c, 702.19f). Nothing of no damage is queued, and
 /// every event is combat damage. The step's chosen divisions are spent.
-fn dealing(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], order: &[(u64, &[u64])], step: Option<bool>) {
+fn dealing(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], step: Option<bool>) {
     let Board { registry, mut state, defending, on, first_strike_step, combat, .. } =
-        board(attacking, walker_of, blocks, order, step);
+        board(attacking, walker_of, blocks, step);
 
     crate::combat::queue_damage_step(&mut state, &combat, &registry, first_strike_step);
 
@@ -308,11 +303,10 @@ fn dealing(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], 
             }
             continue;
         }
-        let announced = order.iter().find(|&&(x, _)| x == a).map_or(declared, |&(_, o)| o);
         let d = divisions[divided].expect("the attacker's division asked");
         divided += 1;
         let mut live = 0;
-        for &b in announced {
+        for &b in declared {
             if !on[index(ObjectId(b))] {
                 continue;
             }
@@ -327,7 +321,8 @@ fn dealing(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], 
             push(a, DamageTarget::Object(ObjectId(b)), d.amounts[live]);
             live += 1;
         }
-        assert!(d.n == live && d.power == p && d.trample == has_keyword(&state, ObjectId(a), Keyword::Trample, &registry));
+        assert!(d.n == live && d.power == p
+            && d.trample == (at.is_some() && has_keyword(&state, ObjectId(a), Keyword::Trample, &registry)));
         if let Some(t) = at {
             push(a, t, d.overflow);
         }
@@ -345,7 +340,7 @@ fn dealing(attacking: &[u64], walker_of: Option<u64>, blocks: &[(u64, &[u64])], 
 
 /// The proofs of a combat damage step, a shape of combat each.
 macro_rules! each_combat {
-    ($($name:ident: $attacking:expr, $walker:expr, $blocks:expr, $order:expr, $step:expr;)*) => {$(
+    ($($name:ident: $attacking:expr, $walker:expr, $blocks:expr, $step:expr;)*) => {$(
         card_proof! {
             #[kani::stub(crate::state::GameState::has_keyword, has_keyword)]
             #[kani::stub(crate::state::GameState::effective_power, effective_power)]
@@ -355,38 +350,46 @@ macro_rules! each_combat {
             #[kani::stub(crate::combat::mark_dealt_first_strike, mark)]
             /// [`dealing`] for the combat of its name.
             fn $name() {
-                dealing(&$attacking, $walker, &$blocks, &$order, $step);
+                dealing(&$attacking, $walker, &$blocks, $step);
             }
         }
     )*};
 }
 
 each_combat! {
-    an_unblocked_attacker_deals_its_power_to_the_player: [1], None, [], [], None;
-    an_unblocked_attacker_at_a_planeswalker_deals_its_power_to_it_while_it_is_there: [1], Some(1), [], [], None;
-    a_blocked_attacker_and_its_blocker_deal_damage_to_each_other_in_a_first_strike_step: [1], None, [(1, &[3][..])], [], Some(true);
-    a_blocked_attacker_and_its_blocker_deal_damage_to_each_other_in_a_regular_step: [1], None, [(1, &[3][..])], [], Some(false);
-    a_blocked_attacker_deals_damage_to_its_blockers_in_the_order_announced_in_a_first_strike_step: [1], None, [(1, &[3, 4][..])], [(1, &[4, 3][..])], Some(true);
-    a_blocked_attacker_deals_damage_to_its_blockers_in_the_order_announced_in_a_regular_step: [1], None, [(1, &[3, 4][..])], [(1, &[4, 3][..])], Some(false);
-    a_blocked_attacker_at_a_planeswalker_tramples_over_onto_it_in_a_first_strike_step: [1], Some(1), [(1, &[3][..])], [], Some(true);
-    a_blocked_attacker_at_a_planeswalker_tramples_over_onto_it_in_a_regular_step: [1], Some(1), [(1, &[3][..])], [], Some(false);
-    two_attackers_deal_their_damage_in_the_boards_order_in_a_first_strike_step: [1, 2], None, [(2, &[4][..])], [], Some(true);
-    two_attackers_deal_their_damage_in_the_boards_order_in_a_regular_step: [1, 2], None, [(2, &[4][..])], [], Some(false);
+    an_unblocked_attacker_deals_its_power_to_the_player: [1], None, [], None;
+    an_unblocked_attacker_at_a_planeswalker_deals_its_power_to_it_while_it_is_there: [1], Some(1), [], None;
+    a_blocked_attacker_and_its_blocker_deal_damage_to_each_other_in_a_first_strike_step: [1], None, [(1, &[3][..])], Some(true);
+    a_blocked_attacker_and_its_blocker_deal_damage_to_each_other_in_a_regular_step: [1], None, [(1, &[3][..])], Some(false);
+    an_attacker_blocked_by_two_deals_each_what_the_division_gives_it_in_a_first_strike_step: [1], None, [(1, &[4, 3][..])], Some(true);
+    an_attacker_blocked_by_two_deals_each_what_the_division_gives_it_in_a_regular_step: [1], None, [(1, &[4, 3][..])], Some(false);
+    a_blocked_attacker_at_a_planeswalker_tramples_over_onto_it_in_a_first_strike_step: [1], Some(1), [(1, &[3][..])], Some(true);
+    a_blocked_attacker_at_a_planeswalker_tramples_over_onto_it_in_a_regular_step: [1], Some(1), [(1, &[3][..])], Some(false);
+    two_attackers_deal_their_damage_in_the_boards_order_in_a_first_strike_step: [1, 2], None, [(2, &[4][..])], Some(true);
+    two_attackers_deal_their_damage_in_the_boards_order_in_a_regular_step: [1, 2], None, [(2, &[4][..])], Some(false);
+}
+
+/// Stands in for `combat::division_question`, the words of a question, for
+/// people: none. Its rows (`through_the_stack`) and the tests read them.
+#[allow(dead_code)] // named only by `kani::stub`
+fn no_words(_: &GameState, _: &crate::combat::DivisionQuestion) -> (Vec<String>, String) {
+    (Vec::new(), String::new())
 }
 
 /// The question a combat damage step asks first (`combat::
-/// ask_next_damage_division`, CR 510.1c-d): of the attackers in combat and
+/// ask_next_damage_division`, CR 510.1c): of the attackers in combat and
 /// on the battlefield that deal combat damage in this step and have a
 /// blocker still on the battlefield, in the board's order, the division of
-/// each is asked of exactly those blockers, in the damage assignment order
-/// announced, with its power and whether it has trample; the first whose
-/// division leaves a blocker open has the attacking player asked how much
-/// of the damage goes to that blocker, the range the division gives, in
+/// each is asked of exactly those blockers, as declared, with its power
+/// and whether it has trample; the first whose division leaves a blocker
+/// open has the attacking player asked how much of the damage goes to that
+/// blocker, the range the division gives and what is lethal to it (its
+/// toughness, or at most 1 from a creature with deathtouch, 702.2c), in
 /// this step, and no attacker after it is asked of; with none, nothing is
 /// asked. On the board of [`dealing`], each division leaving any blocker
 /// open with any range, or none.
-fn asking(attacking: &[u64], blocks: &[(u64, &[u64])], order: &[(u64, &[u64])]) {
-    let Board { registry, mut state, active, on, first_strike_step, .. } = board(attacking, None, blocks, order, None);
+fn asking(attacking: &[u64], blocks: &[(u64, &[u64])]) {
+    let Board { registry, mut state, active, on, first_strike_step, .. } = board(attacking, None, blocks, None);
 
     let raised = crate::combat::ask_next_damage_division(&mut state, &registry, first_strike_step);
 
@@ -399,15 +402,14 @@ fn asking(attacking: &[u64], blocks: &[(u64, &[u64])], order: &[(u64, &[u64])]) 
             continue;
         }
         let declared = blocks.iter().find(|&&(x, _)| x == a).map_or(&[][..], |&(_, b)| b);
-        let announced = order.iter().find(|&&(x, _)| x == a).map_or(declared, |&(_, o)| o);
-        let live = announced.iter().filter(|&&b| on[index(ObjectId(b))]).count();
+        let live = declared.iter().filter(|&&b| on[index(ObjectId(b))]).count();
         if live == 0 {
             continue;
         }
         let d = divisions[divided].expect("the attacker's division asked");
         divided += 1;
         let mut k = 0;
-        for &b in announced {
+        for &b in declared {
             if on[index(ObjectId(b))] {
                 assert!(d.blockers[k] == ObjectId(b));
                 k += 1;
@@ -423,11 +425,13 @@ fn asking(attacking: &[u64], blocks: &[(u64, &[u64])], order: &[(u64, &[u64])]) 
     assert!((0..divisions.len()).all(|i| i < divided || divisions[i].is_none()));
     match question {
         Some((a, (b, lo, hi))) => {
+            let toughness = effective_toughness(&state, b, &registry).and_then(|t| u32::try_from(t).ok()).expect("a toughness");
+            let lethal = if has_keyword(&state, a, Keyword::Deathtouch, &registry) { toughness.min(1) } else { toughness };
             assert!(raised && matches!(&state.awaiting_action, Some(crate::state::AwaitingAction::ResolutionChoice {
                 player, source,
-                choice: crate::state::ResolutionChoiceKind::AssignCombatDamage { attacker, blocker, min, max, first_strike_only, .. },
+                choice: crate::state::ResolutionChoiceKind::AssignCombatDamage { attacker, blocker, min, max, lethal: least, first_strike_only, .. },
             }) if *player == active && *source == a && *attacker == a && *blocker == b && *min == lo && *max == hi
-                && *first_strike_only == first_strike_step));
+                && *least == lethal && *first_strike_only == first_strike_step));
         }
         None => {
             assert!(!raised && state.awaiting_action.is_none());
@@ -438,25 +442,26 @@ fn asking(attacking: &[u64], blocks: &[(u64, &[u64])], order: &[(u64, &[u64])]) 
 
 /// The proofs of the question a combat damage step asks.
 macro_rules! each_question {
-    ($($name:ident: $attacking:expr, $blocks:expr, $order:expr;)*) => {$(
+    ($($name:ident: $attacking:expr, $blocks:expr;)*) => {$(
         card_proof! {
             #[kani::stub(crate::state::GameState::has_keyword, has_keyword)]
             #[kani::stub(crate::state::GameState::effective_power, effective_power)]
             #[kani::stub(crate::state::GameState::effective_toughness, effective_toughness)]
             #[kani::stub(crate::combat::divide_combat_damage, divide_open)]
+            #[kani::stub(crate::combat::division_question, no_words)]
             #[kani::stub(crate::combat::deals_in_step, deals)]
             /// [`asking`] for the combat of its name.
             fn $name() {
-                asking(&$attacking, &$blocks, &$order);
+                asking(&$attacking, &$blocks);
             }
         }
     )*};
 }
 
 each_question! {
-    no_division_is_asked_of_an_unblocked_attacker: [1], [], [];
-    a_division_is_asked_of_an_attacker_blocked_by_two_in_the_order_announced: [1], [(1, &[3, 4][..])], [(1, &[4, 3][..])];
-    the_first_attacker_whose_division_is_open_is_asked_and_none_after_it: [1, 2], [(1, &[3][..]), (2, &[4][..])], [];
+    no_division_is_asked_of_an_unblocked_attacker: [1], [];
+    a_division_is_asked_of_an_attacker_blocked_by_two_as_they_were_declared: [1], [(1, &[4, 3][..])];
+    the_first_attacker_whose_division_is_open_is_asked_and_none_after_it: [1, 2], [(1, &[3][..]), (2, &[4][..])];
 }
 
 card_proof! {

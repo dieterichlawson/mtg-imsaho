@@ -10,12 +10,6 @@
 //! These are of how the declaration reads the board into the kernel's terms
 //! and acts on its answer.
 
-// The announcement takes an attacker at a time until none is left to ask
-// about: each pass places a blocker or returns, so with the board's three
-// blockers at most four passes, each over the board's two attackers.
-// loop bound: combat::announce_damage_assignment_order 5
-// loop bound: combat::next_unordered_attacker 3
-
 use crate::proofs::held::Held;
 use crate::cards::CardRegistry;
 use crate::events::GameEvent;
@@ -183,7 +177,7 @@ each_block! {
     two_blockers_on_two_attackers_stand_as_the_rules_allow: [(4, 2), (3, 1)], [true, true];
 }
 
-/// The blocks recorded (`combat::declare_blockers`, CR 509.1h, 509.2):
+/// The blocks recorded (`combat::declare_blockers`, CR 509.1g-h):
 /// each attacker attacking is blocked by exactly the blockers declared on
 /// it, in order, and is blocked for the rest of the combat if any was
 /// declared on it; an attacker not attacking is neither; a creature is a
@@ -246,43 +240,31 @@ each_block_recorded! {
     blocks_on_two_attackers_are_recorded_each_on_its_own: [(3, 2), (4, 1)], [true, true];
 }
 
-/// What the declaration did, in order: 1 for the blocks judged, with the
-/// blocks submitted handed on; 2 for the damage assignment order
-/// announced.
-static mut STEPS: Held<[u8; 2]> = Held::new([0; 2], (&raw const STEPS).cast());
-static mut STEPS_N: Held<usize> = Held::new(0, (&raw const STEPS_N).cast());
+/// How many times the blocks were judged, and whether the last time was of
+/// the blocks submitted.
+static mut JUDGED: Held<usize> = Held::new(0, (&raw const JUDGED).cast());
 static mut HANDED: Held<bool> = Held::new(false, (&raw const HANDED).cast());
-
-fn step(n: u8) {
-    // SAFETY: as in `can_block_attacker`, for STEPS and STEPS_N.
-    let (steps, k) = unsafe { (&mut *std::ptr::addr_of_mut!(STEPS.value), &mut *std::ptr::addr_of_mut!(STEPS_N.value)) };
-    steps[*k] = n;
-    *k += 1;
-}
 
 /// Stands in for `combat::declare_blockers_with_registry`: records that it
 /// was handed the submission.
 #[allow(dead_code)] // named only by `kani::stub`
 fn judged(_: &mut GameState, blocks: &[(ObjectId, ObjectId)], _: &CardRegistry) {
-    // SAFETY: as in `can_block_attacker`, for HANDED.
-    unsafe { *std::ptr::addr_of_mut!(HANDED.value) = blocks == [(ObjectId(3), ObjectId(1)), (ObjectId(4), ObjectId(2))] };
-    step(1);
-}
-
-/// Stands in for `combat::announce_damage_assignment_order`: recorded.
-#[allow(dead_code)] // named only by `kani::stub`
-fn announced(_: &mut GameState, _: &CardRegistry) {
-    step(2);
+    // SAFETY: as in `can_block_attacker`, for JUDGED and HANDED.
+    unsafe {
+        *std::ptr::addr_of_mut!(JUDGED.value) += 1;
+        *std::ptr::addr_of_mut!(HANDED.value) = blocks == [(ObjectId(3), ObjectId(1)), (ObjectId(4), ObjectId(1))];
+    }
 }
 
 card_proof! {
     #[kani::stub(crate::combat::declare_blockers_with_registry, judged)]
-    #[kani::stub(crate::combat::announce_damage_assignment_order, announced)]
     /// The declaration as a whole (CR 509.1, 509.2): the blocks submitted
     /// are judged and recorded as they say, the declaration's prompt is
-    /// answered, the passes in a row start again, and then the damage
-    /// assignment order is announced, before anyone has priority.
-    fn the_blocks_are_judged_then_the_damage_assignment_order_announced() {
+    /// answered, the passes in a row start again, and nothing is asked
+    /// before players have priority: the rules have no damage assignment
+    /// order, so two creatures blocking one attacker are a question only
+    /// once damage is assigned (510.1c).
+    fn the_blocks_are_judged_and_nothing_is_asked_before_priority() {
         // A combat of two attackers, as declared: what the blocks do to it
         // is the judging's and the recording's proofs'; over attackers
         // attacking or not, this read the blocks back out of a combat of a
@@ -299,125 +281,15 @@ card_proof! {
         state.combat = Some(combat);
         state.awaiting_action = Some(crate::state::AwaitingAction::DeclareBlockers { defending_player: PlayerId(0) });
         state.consecutive_passes = 1;
-        let submitted = [(ObjectId(3), ObjectId(1)), (ObjectId(4), ObjectId(2))];
+        let submitted = [(ObjectId(3), ObjectId(1)), (ObjectId(4), ObjectId(1))];
 
         let applied = crate::engine::actions::combat::declare_blockers(&mut state, &submitted, &registry);
 
         assert!(matches!(applied, crate::engine::Applied::Continue));
         // SAFETY: as in `can_block_attacker`.
-        let (steps, n, handed) = unsafe { (*std::ptr::addr_of!(STEPS.value), *std::ptr::addr_of!(STEPS_N.value), *std::ptr::addr_of!(HANDED.value)) };
-        assert!(n == 2 && steps == [1, 2] && handed);
+        let (n, handed) = unsafe { (*std::ptr::addr_of!(JUDGED.value), *std::ptr::addr_of!(HANDED.value)) };
+        assert!(n == 1 && handed);
         assert!(state.awaiting_action.is_none() && state.consecutive_passes == 0);
         std::mem::forget((registry, state));
     }
-}
-
-#[allow(dead_code)] // named only by `kani::stub`
-fn no_power(_: &GameState, _: ObjectId, _: &CardRegistry) -> Option<i32> {
-    None
-}
-
-/// The damage assignment order announced (`combat::
-/// announce_damage_assignment_order`, CR 509.2, 510.1c): attacker by
-/// attacker in the board's order, each blocked attacker with one blocker
-/// left to place in its order has that one placed last, without asking;
-/// the first with two or more left has the attacking player asked to put
-/// exactly those in order, as they block it, the question naming the
-/// attacker, and no attacker after it is placed until that is answered;
-/// with none, nothing is asked. For the active player either player, and
-/// the blocks and the order already placed constants of each harness:
-/// `first` and `second` the blockers (of 3, 4 and 5) of the attackers 1
-/// and 2, in the order they block, and `placed` those of the first's
-/// already placed.
-fn announcing(first: &[u64], second: &[u64], placed: &[u64]) {
-    // Each list in an array of room (`cards::in_room`): an empty one, as
-    // an array of no length, ran every one of these out of 12 GB.
-    let (f, s, p): ([u64; 3], [u64; 3], [u64; 3]) = (in_room(first, 0), in_room(second, 0), in_room(placed, 0));
-    let (first, second, placed) = (&f[..first.len()], &s[..second.len()], &p[..placed.len()]);
-    let mut registry = CardRegistry::new();
-    let blank = registry.register(Box::new(Blank));
-    let mut state = crate::proofs::cards::new_game();
-    let active = PlayerId(u8::from(kani::any::<bool>()));
-    state.active_player = active;
-    let defending = state.opponent(active);
-    let mut combat = CombatState::default();
-    let ids = |list: &[u64]| -> Vec<ObjectId> { list.iter().map(|&i| ObjectId(i)).collect() };
-    // Each attacker by itself, not in a loop over `[first, second]`: the
-    // slices read back out of the array iterator's storage were ones the
-    // solver could not follow, and every object made after went in as one
-    // that might replace another (every one of these ran out of 12 GB; the
-    // same board made so passes in 29 s).
-    let attacker = |state: &mut GameState, combat: &mut CombatState, blockers: &[u64]| {
-        let id = state.create_object(blank, active, Zone::Battlefield, Some(1), Some(1));
-        combat.attackers.insert(id, defending);
-        if !blockers.is_empty() {
-            combat.blocked_attackers.insert(id);
-        }
-        combat.blocker_assignments.insert(id, ids(blockers));
-    };
-    attacker(&mut state, &mut combat, first);
-    attacker(&mut state, &mut combat, second);
-    for _ in 0..3 {
-        state.create_object(blank, defending, Zone::Battlefield, Some(1), Some(1));
-    }
-    if !placed.is_empty() {
-        let mut order = Vec::with_capacity(3);
-        order.extend(placed.iter().map(|&i| ObjectId(i)));
-        combat.damage_assignment_order.insert(ObjectId(1), order);
-    }
-    state.combat = Some(combat);
-
-    crate::combat::announce_damage_assignment_order(&mut state, &registry);
-
-    let left = |blockers: &[u64], placed: &[u64]| -> usize { blockers.iter().filter(|b| !placed.contains(b)).count() };
-    let combat = state.combat.as_ref().expect("a combat");
-    let none = [ObjectId(0); 1];
-    let order = |a: u64| combat.damage_assignment_order.get(&ObjectId(a)).map_or(&none[..0], Vec::as_slice);
-    // The first attacker: asked about, or its one blocker left placed last.
-    let asked_first = left(first, placed) >= 2;
-    let mut first_order: Vec<ObjectId> = Vec::with_capacity(3);
-    first_order.extend(ids(placed));
-    if left(first, placed) == 1 {
-        first_order.extend(first.iter().filter(|b| !placed.contains(b)).map(|&i| ObjectId(i)));
-    }
-    let asked_second = !asked_first && left(second, &p[..0]) >= 2;
-    let second_order: Vec<ObjectId> = if !asked_first && second.len() == 1 { ids(second) } else { Vec::new() };
-    assert!(order(1) == first_order.as_slice() && order(2) == second_order.as_slice());
-    let asked = |a: u64, expected: Vec<ObjectId>| matches!(&state.awaiting_action,
-        Some(crate::state::AwaitingAction::ResolutionChoice {
-            player, source,
-            choice: crate::state::ResolutionChoiceKind::ChooseDamageAssignmentOrder { attacker, remaining, .. },
-        }) if *player == active && *source == ObjectId(a) && *attacker == ObjectId(a) && *remaining == expected);
-    if asked_first {
-        let rest: Vec<ObjectId> = first.iter().filter(|b| !placed.contains(b)).map(|&i| ObjectId(i)).collect();
-        assert!(asked(1, rest));
-    } else if asked_second {
-        assert!(asked(2, ids(second)));
-    } else {
-        assert!(state.awaiting_action.is_none());
-    }
-    std::mem::forget((registry, state, first_order, second_order));
-}
-
-/// The proofs of announcing the damage assignment order.
-macro_rules! each_order {
-    ($($name:ident: $first:expr, $second:expr, $placed:expr;)*) => {$(
-        card_proof! {
-            #[kani::stub(crate::state::GameState::effective_power, no_power)]
-            #[kani::stub(crate::state::GameState::effective_toughness, no_power)]
-            /// [`announcing`] for the blocks of its name.
-            fn $name() {
-                announcing(&$first, &$second, &$placed);
-            }
-        }
-    )*};
-}
-
-each_order! {
-    no_order_is_asked_of_attackers_unblocked: [], [], [];
-    an_attacker_blocked_by_one_has_it_placed_without_asking: [3], [4], [];
-    an_attacker_blocked_by_two_has_its_player_asked_their_order: [3, 4], [], [];
-    the_first_attacker_blocked_by_two_is_asked_before_any_after_it_is_placed: [4, 3], [5], [];
-    an_attacker_unblocked_is_passed_over_for_the_next_blocked_by_two: [], [5, 3], [];
-    the_last_blocker_left_to_place_is_placed_without_asking: [3, 4], [5], [4];
 }
