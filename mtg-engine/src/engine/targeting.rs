@@ -1103,10 +1103,7 @@ pub(crate) fn matches_target_filter(
             // and has to read the active face. CR 712.8a — a double-faced
             // permanent has only the name of the face that is up.
             // And the name the source last had, if it is gone (CR 113.7a).
-            source_id.is_some_and(|s| {
-                let theirs = state.name_of(obj.id, registry);
-                state.departed_source(s).map_or_else(|| state.name_of(s, registry) == theirs, |was| was.name == theirs)
-            })
+            source_id.is_some_and(|s| state.name_of(obj.id, registry) == state.source_name(s, registry))
         }
     }
 }

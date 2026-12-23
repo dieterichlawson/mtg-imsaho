@@ -4461,6 +4461,14 @@ impl GameState {
         self.get_object(id).map(|o| o.name.clone()).unwrap_or_default()
     }
 
+    /// The name of the source of what is resolving, which it has or last had
+    /// (CR 113.7a, 608.2h): that of the object the ability came from, not of
+    /// the card it has become in another zone.
+    #[must_use]
+    pub fn source_name(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> String {
+        self.departed_source(id).map_or_else(|| self.name_of(id, registry), |was| was.name.clone())
+    }
+
     /// The name an activated ability's source goes by: as it was when the
     /// ability went on the stack (CR 113.7a), else the source's own name now.
     /// The face up now is not the one that had the ability once the source
