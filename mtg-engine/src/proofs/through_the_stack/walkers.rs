@@ -542,13 +542,22 @@ fn garruk_fights_only_a_creature(whose: u8) {
     std::mem::forget((registry, state));
 }
 
+/// `token`'s name is `name`: "If the spell or ability doesn’t specify the
+/// name of the token, its name is the same as its subtype(s) plus the word
+/// “Token.”" (CR 111.4)
+fn is_named(state: &GameState, registry: &CardRegistry, token: ObjectId, name: &str) {
+    let its = state.name_of(token, registry);
+    assert!(its == name);
+    std::mem::forget(its);
+}
+
 /// Garruk Relentless, "0: Create a 2/2 green Wolf creature token.", with
-/// `loyalty` loyalty counters under the player `whose` names, a creature
-/// of each player's beside him. The ability costs no counter, and each
-/// player passes and it resolves: one new permanent, a token, is a 2/2
-/// green Wolf creature with no keyword under his controller (CR 111.2),
-/// and nothing else of the game has changed. None of his abilities is
-/// offered again this turn (606.3).
+/// `loyalty` loyalty counters under the player `whose` names, a creature of
+/// each player's beside him. The ability costs no counter, and each player
+/// passes and it resolves: one new permanent, a token, is a 2/2 green Wolf
+/// creature with no keyword under his controller (CR 111.2), named Wolf
+/// Token ([`is_named`]), and nothing else of the game has changed. None of
+/// his abilities is offered again this turn (606.3).
 fn garruk_makes_a_wolf((loyalty, whose): (u32, u8)) {
     let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
     let garruk = a_walker(&mut state, &registry, card, whose, loyalty);
@@ -561,6 +570,7 @@ fn garruk_makes_a_wolf((loyalty, whose): (u32, u8)) {
     the_top_resolves(&mut state, &registry, &mut expected);
 
     are_new_tokens(&state, &registry, &mut expected, (last, 1, whose), (2, 2), Color::Green, "Wolf", &[]);
+    is_named(&state, &registry, ObjectId(last.0 + 1), "Wolf Token");
     nothing_has_triggered(&state, &registry, &expected);
     garruk_is(&state, &registry, garruk, false, loyalty);
     only_these_are_offered(&state, &registry, garruk, &[]);
@@ -724,10 +734,11 @@ fn the_veil_cursed(state: &mut GameState, registry: &CardRegistry, card: CardId,
 /// with deathtouch.", with `loyalty` loyalty counters under the player
 /// `whose` names, a creature of each player's beside him. One counter is
 /// put on him as the cost (CR 606.4); each player passes and it resolves:
-/// one new permanent, a token, is a 1/1 black Wolf creature with
-/// deathtouch and no other keyword under his controller, and nothing else
-/// of the game has changed. He has not transformed back, and his abilities
-/// are not offered again this turn (606.3).
+/// one new permanent, a token, is a 1/1 black Wolf creature with deathtouch
+/// and no other keyword under his controller, named Wolf Token
+/// ([`is_named`]), and nothing else of the game has changed. He has not
+/// transformed back, and his abilities are not offered again this turn
+/// (606.3).
 fn garruk_makes_a_black_wolf((loyalty, whose): (u32, u8)) {
     let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
     let garruk = the_veil_cursed(&mut state, &registry, card, whose, loyalty);
@@ -739,6 +750,7 @@ fn garruk_makes_a_black_wolf((loyalty, whose): (u32, u8)) {
     the_top_resolves(&mut state, &registry, &mut expected);
 
     are_new_tokens(&state, &registry, &mut expected, (last, 1, whose), (1, 1), Color::Black, "Wolf", &[Keyword::Deathtouch]);
+    is_named(&state, &registry, ObjectId(last.0 + 1), "Wolf Token");
     nothing_has_triggered(&state, &registry, &expected);
     garruk_is(&state, &registry, garruk, true, loyalty + 1);
     only_these_are_offered(&state, &registry, garruk, &[]);
