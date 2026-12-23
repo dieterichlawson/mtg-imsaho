@@ -16,12 +16,13 @@ use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
     avacynian_priest::AvacynianPriest, avacyns_pilgrim::AvacynsPilgrim, blazing_torch::BlazingTorch, butchers_cleaver::ButchersCleaver,
-    cellar_door::CellarDoor, cobbled_wings::CobbledWings, ghoulcallers_bell::GhoulcallersBell, heartless_summoning::HeartlessSummoning,
-    makeshift_mauler::MakeshiftMauler, manor_gargoyle::ManorGargoyle, mikaeus_the_lunarch::MikaeusTheLunarch, naturalize::Naturalize,
-    rooftop_storm::RooftopStorm, skaab_goliath::SkaabGoliath, skaab_ruinator::SkaabRuinator, stensia_bloodhall::StensiaBloodhall,
-    stitched_drake::StitchedDrake, stony_silence::StonySilence, travelers_amulet::TravelersAmulet,
+    cellar_door::CellarDoor, cobbled_wings::CobbledWings, garruk_relentless::GarrukRelentless, ghoulcallers_bell::GhoulcallersBell,
+    heartless_summoning::HeartlessSummoning, makeshift_mauler::MakeshiftMauler, manor_gargoyle::ManorGargoyle, mikaeus_the_lunarch::MikaeusTheLunarch,
+    naturalize::Naturalize, nevermore::Nevermore, rooftop_storm::RooftopStorm, skaab_goliath::SkaabGoliath, skaab_ruinator::SkaabRuinator,
+    stensia_bloodhall::StensiaBloodhall, stitched_drake::StitchedDrake, stony_silence::StonySilence, think_twice::ThinkTwice,
+    travelers_amulet::TravelersAmulet, villagers_of_estwald::VillagersOfEstwald, walking_corpse::WalkingCorpse,
 };
-use crate::cards::{doom_blade::DoomBlade, sol_ring::SolRing};
+use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt, sol_ring::SolRing};
 use crate::funding::FundingResponse;
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, ManaCost};
@@ -1359,4 +1360,381 @@ fn stony_silence_from_first_to_last(whose: u8) {
 through_the_stack! {
     stony_silence_stops_an_ability_from_when_it_enters_to_when_it_leaves: stony_silence_from_first_to_last(1);
     stony_silence_of_the_second_player_stops_an_ability_from_when_it_enters_to_when_it_leaves: stony_silence_from_first_to_last(0);
+}
+
+// ---- Nevermore.
+
+/// The engine asks the player `by` names, who controls it, for the name
+/// `nevermore` is to forbid, and offers exactly `names`, each once: "If a
+/// player is instructed to choose a card name with certain characteristics,
+/// the player must choose the name of a card whose Oracle text matches
+/// those characteristics." (CR 201.4a).
+fn is_asked_for_a_name(state: &GameState, nevermore: ObjectId, by: u8, names: &[&str]) {
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseCardName { options, source_id, .. } }) => {
+            assert!(*player == PlayerId(by) && *source == nevermore && *source_id == nevermore);
+            assert!(options.len() == names.len());
+            for name in names {
+                assert!(options.iter().filter(|option| option == name).count() == 1);
+            }
+        }
+        _ => panic!("the engine asks for a card name"),
+    }
+}
+
+/// That question is answered with `name`, one of the names it offers, and
+/// the game comes to its next decision.
+fn names(state: &mut GameState, registry: &CardRegistry, name: &str) {
+    let index = match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseCardName { options, .. }, .. }) => options.iter().position(|option| option == name).expect("a name it offers"),
+        _ => panic!("the engine asks for a card name"),
+    };
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex(index, name.to_string()) };
+    play(state, registry, &answer);
+    std::mem::forget(answer);
+    to_the_next_decision(state, registry);
+}
+
+/// `spell`, a Nevermore on top of the stack above `under` spells and cast by
+/// the player `by` names, whose turn it is. Each player passes, the one with
+/// priority first, and it resolves: "As this enchantment enters, choose a nonland
+/// card name." Its controller is asked, before it is on the battlefield (CR
+/// 614.12a: "that choice is made before the permanent enters the
+/// battlefield") and before anyone has priority again, and answers `name`.
+/// It is on the battlefield then, new there this turn, with nothing of it
+/// on the stack: that is no triggered ability (603.6a, 614.1c), and "No one
+/// can cast spells or activate abilities between the time a card is named
+/// and the time that Nevermore's ability starts to work." (ruling of
+/// 2011-09-22). `expected`, which has it on the stack, is changed to that.
+fn nevermore_resolves_naming(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, (spell, under): (ObjectId, usize), by: u8, name: &str) {
+    let first = state.priority_player.expect("someone has priority");
+    assert!(state.active_player == PlayerId(by) && state.stack.len() == under + 1);
+    play(state, registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(PlayerId(1 - first.0)) && state.stack.len() == under + 1);
+    play(state, registry, &Action::PassPriority);
+    to_the_next_decision(state, registry);
+    expected.stack = under;
+    expected.asked = true;
+    // No one has it while a question stands.
+    expected.priority = state.priority_player;
+    assert!(the_same(&everything(state, registry), expected));
+    names(state, registry, name);
+    expected.asked = false;
+    expected.priority = Some(PlayerId(by));
+    *expected.of(spell) = oracle::printed("Nevermore").on_the_battlefield(*expected.of(spell), 0);
+    assert!(state.awaiting_action.is_none() && state.stack.len() == under);
+    assert!(the_same(&everything(state, registry), expected));
+}
+
+/// The player `by` names, in their own main phase with the stack empty,
+/// casts a Nevermore from their hand for {1}{W}{W}, names `name` as it
+/// enters ([`nevermore_resolves_naming`]), and it is on the battlefield. The
+/// card is made for it: `expected` is what the game is after.
+fn a_nevermore_names(state: &mut GameState, registry: &CardRegistry, card: CardId, by: u8, name: &str) -> (ObjectId, Everything) {
+    in_the_main_phase_of(state, by);
+    let spell = holds(state, registry, card, PlayerId(by));
+    let mut expected = everything(state, registry);
+    casts(state, registry, spell, Vec::new());
+    expected.of(spell).zone = Zone::Stack;
+    expected.players[usize::from(by)].mana = 0;
+    nevermore_resolves_naming(state, registry, &mut expected, (spell, 0), by, name);
+    nothing_has_triggered(state, registry, &expected);
+    (spell, expected)
+}
+
+/// Nevermore, "As this enchantment enters, choose a nonland card name.",
+/// cast by the player `by` names in a game whose cards are a creature card,
+/// an instant card, a land card that is basic and one that is not, two
+/// double-faced cards, Villagers of Estwald and Garruk Relentless, and
+/// itself.
+///
+/// The names its controller is offered are those of the faces of those
+/// cards that are no lands, front and back, each once, and no other: "If a
+/// player wants to choose the name of the back face of a double-faced card,
+/// the player may do so. ... use only the characteristics of the back face
+/// to determine if this name can be chosen." (CR 201.4d; 712.16). An answer
+/// that is none of them is not taken: the question stands, and the game is
+/// as it was. The name `name` is taken, any one of them.
+fn nevermore_asks((name, by): (&'static str, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(Nevermore));
+    A_CREATURE.id_in(&mut registry);
+    AN_INSTANT_CARD.id_in(&mut registry);
+    Permanent::Land.card().id_in(&mut registry);
+    registry.register(Box::new(crate::cards::forest::Forest));
+    registry.register(Box::new(VillagersOfEstwald));
+    registry.register(Box::new(GarrukRelentless));
+    in_the_main_phase_of(&mut state, by);
+    let spell = holds(&mut state, &registry, card, PlayerId(by));
+    let mut expected = everything(&state, &registry);
+    casts(&mut state, &registry, spell, Vec::new());
+    play(&mut state, &registry, &Action::PassPriority);
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    let nonland = [
+        "Plain Creature", "Plain Instant", "Villagers of Estwald", "Howlpack of Estwald", "Garruk Relentless", "Garruk, the Veil-Cursed", "Nevermore",
+    ];
+    is_asked_for_a_name(&state, spell, by, &nonland);
+    let asked = everything(&state, &registry);
+    let no_answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex(nonland.len(), String::new()) };
+    play(&mut state, &registry, &no_answer);
+    std::mem::forget(no_answer);
+    is_asked_for_a_name(&state, spell, by, &nonland);
+    assert!(the_same(&everything(&state, &registry), &asked));
+
+    names(&mut state, &registry, name);
+    expected.players[usize::from(by)].mana = 0;
+    *expected.of(spell) = oracle::printed("Nevermore").on_the_battlefield(*expected.of(spell), 0);
+    is_there_as_printed(&state, &registry, spell, oracle::printed("Nevermore"), PlayerId(by));
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    nevermore_offers_its_controller_every_nonland_name_and_takes_a_creature_cards: nevermore_asks(("Plain Creature", 0));
+    nevermore_of_the_second_player_offers_them_every_nonland_name_and_takes_an_instant_cards: nevermore_asks(("Plain Instant", 1));
+    nevermore_offers_the_names_of_back_faces_and_takes_one: nevermore_asks(("Howlpack of Estwald", 0));
+    nevermore_offers_its_own_name_and_takes_it: nevermore_asks(("Nevermore", 0));
+}
+
+/// Where a spell in a row of [`nevermore_bars`] is cast from, and for what.
+#[derive(Clone, Copy, PartialEq)]
+enum CastFrom {
+    /// Its owner's hand, for its mana cost.
+    TheHand,
+    /// Its owner's hand, for {0}, a Rooftop Storm of theirs beside it.
+    TheHandForNothing,
+    /// Its owner's graveyard, for its flashback cost.
+    TheGraveyardWithFlashback,
+    /// Its owner's graveyard, for its mana cost and three creature cards
+    /// there: "You may cast this card from your graveyard."
+    TheGraveyardAsItSays,
+}
+
+/// Nevermore, "Spells with the chosen name can't be cast.", naming `named`,
+/// under the player `by` names; and a card of the Oracle's name `name` with
+/// no target, any at all, which the player `whose` names owns and would
+/// cast as `from` says in their own main phase, with the mana there.
+///
+/// Before there is a Nevermore the engine offers them the cast. Once it is
+/// there and `barred` (the name is the name of the card, which is its front
+/// face's: "Only the face that will be face up on the stack is evaluated to
+/// determine if it can be cast.", CR 712.8c), it offers none of it, and the
+/// same cast played nothing is done: either player's card, wherever it is
+/// cast from and whatever for (601.3). A card of another name they may cast
+/// still. Where the name is another, the back face's of the card among
+/// them, it is offered as before; cast for its mana cost from their hand it
+/// is on the stack.
+fn nevermore_bars((card, name, named, barred, from, by, whose): (Box<dyn CardBehavior>, &'static str, &'static str, bool, CastFrom, u8, u8)) {
+    let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
+    let card = registry.register(card);
+    let (you, me) = (PlayerId(whose), usize::from(whose));
+    if from == CastFrom::TheHandForNothing {
+        let storm = registry.register(Box::new(RooftopStorm));
+        on_the_battlefield(&mut state, &registry, storm, whose);
+    }
+    let (spell, cost) = match from {
+        CastFrom::TheHand => (state.create_card(card, you, Zone::Hand, &registry), oracle::cost(name)),
+        CastFrom::TheHandForNothing => (state.create_card(card, you, Zone::Hand, &registry), [].as_slice()),
+        CastFrom::TheGraveyardWithFlashback => (a_buried_card(&mut state, &registry, card, whose), oracle::flashback_cost(name)),
+        CastFrom::TheGraveyardAsItSays => {
+            for _ in 0..3 {
+                in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
+            }
+            (a_buried_card(&mut state, &registry, card, whose), oracle::cost(name))
+        }
+    };
+    let instead = match from {
+        CastFrom::TheHand | CastFrom::TheGraveyardAsItSays => None,
+        CastFrom::TheHandForNothing | CastFrom::TheGraveyardWithFlashback => Some(cost),
+    };
+    let another = a_card_of(&mut state, &mut registry, AN_INSTANT_CARD, whose, Zone::Hand);
+    in_the_main_phase_of(&mut state, whose);
+    mana_for_symbols(&mut state, you, cost);
+    is_offered_cast_exactly(&state, &registry, spell, &[instead]);
+    state.players[me].mana_pool.empty();
+
+    a_nevermore_names(&mut state, &registry, nevermore, by, named);
+    in_the_main_phase_of(&mut state, whose);
+    mana_for_symbols(&mut state, you, cost);
+    let mut expected = everything(&state, &registry);
+    if barred {
+        is_offered_cast_exactly(&state, &registry, spell, &[]);
+        cast_is_refused_as(&mut state, &registry, a_cast(spell, instead));
+        state.players[me].mana_pool.empty();
+        mana_for_symbols(&mut state, you, AN_INSTANT_CARD.cost.expect("a cost"));
+        is_offered_cast_exactly(&state, &registry, another, &[None]);
+    } else {
+        is_offered_cast_exactly(&state, &registry, spell, &[instead]);
+        is_cast_with_mana_left(&mut state, &registry, &mut expected, spell, instead, 0);
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    nevermore_naming_a_creature_card_stops_its_controller_from_casting_it: nevermore_bars((Box::new(WalkingCorpse), "Walking Corpse", "Walking Corpse", true, CastFrom::TheHand, 0, 0));
+    nevermore_naming_a_creature_card_stops_the_other_player_from_casting_it: nevermore_bars((Box::new(WalkingCorpse), "Walking Corpse", "Walking Corpse", true, CastFrom::TheHand, 0, 1));
+    nevermore_of_the_second_player_stops_the_first_from_casting_a_card_of_the_name: nevermore_bars((Box::new(WalkingCorpse), "Walking Corpse", "Walking Corpse", true, CastFrom::TheHand, 1, 0));
+    nevermore_naming_an_instant_card_stops_the_other_player_from_casting_it: nevermore_bars((Box::new(ThinkTwice), "Think Twice", "Think Twice", true, CastFrom::TheHand, 0, 1));
+    nevermore_naming_itself_stops_the_other_players_nevermore: nevermore_bars((Box::new(Nevermore), "Nevermore", "Nevermore", true, CastFrom::TheHand, 0, 1));
+    nevermore_naming_a_card_with_flashback_stops_its_controller_from_flashing_it_back: nevermore_bars((Box::new(ThinkTwice), "Think Twice", "Think Twice", true, CastFrom::TheGraveyardWithFlashback, 0, 0));
+    nevermore_naming_a_card_with_flashback_stops_the_other_player_from_flashing_it_back: nevermore_bars((Box::new(ThinkTwice), "Think Twice", "Think Twice", true, CastFrom::TheGraveyardWithFlashback, 0, 1));
+    nevermore_naming_skaab_ruinator_stops_the_other_player_from_casting_it_from_their_graveyard: nevermore_bars((Box::new(SkaabRuinator), "Skaab Ruinator", "Skaab Ruinator", true, CastFrom::TheGraveyardAsItSays, 0, 1));
+    nevermore_naming_a_zombie_card_stops_its_controller_from_casting_it_for_nothing: nevermore_bars((Box::new(WalkingCorpse), "Walking Corpse", "Walking Corpse", true, CastFrom::TheHandForNothing, 0, 0));
+    nevermore_naming_a_front_face_stops_its_controller_from_casting_the_card: nevermore_bars((Box::new(VillagersOfEstwald), "Villagers of Estwald", "Villagers of Estwald", true, CastFrom::TheHand, 0, 0));
+    nevermore_naming_a_front_face_stops_the_other_player_from_casting_the_card: nevermore_bars((Box::new(VillagersOfEstwald), "Villagers of Estwald", "Villagers of Estwald", true, CastFrom::TheHand, 0, 1));
+    nevermore_naming_a_back_face_does_not_stop_its_controller_from_casting_the_card: nevermore_bars((Box::new(VillagersOfEstwald), "Villagers of Estwald", "Howlpack of Estwald", false, CastFrom::TheHand, 0, 0));
+    nevermore_naming_a_back_face_does_not_stop_the_other_player_from_casting_the_card: nevermore_bars((Box::new(VillagersOfEstwald), "Villagers of Estwald", "Howlpack of Estwald", false, CastFrom::TheHand, 0, 1));
+    nevermore_naming_another_card_does_not_stop_its_controller_from_casting_one: nevermore_bars((Box::new(WalkingCorpse), "Walking Corpse", "Plain Instant", false, CastFrom::TheHand, 0, 0));
+    nevermore_naming_another_card_does_not_stop_the_other_player_from_flashing_one_back: nevermore_bars((Box::new(ThinkTwice), "Think Twice", "Plain Instant", false, CastFrom::TheGraveyardWithFlashback, 0, 1));
+}
+
+/// Nevermore says of the name that spells with it can't be cast and says no
+/// more. The player `whose` names controls Avacynian Priest, "{1}, {T}: Tap
+/// target non-Human creature."; a Nevermore of the player `by` names is
+/// cast and names it. The Priest is on the battlefield as it was, and in
+/// their own main phase its controller is offered its ability at the other
+/// player's creature and activates it, and it taps the creature.
+fn nevermore_does_nothing_to_a_permanent((by, whose): (u8, u8)) {
+    let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
+    let priests = registry.register(Box::new(AvacynianPriest));
+    let priest = on_the_battlefield(&mut state, &registry, priests, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    a_nevermore_names(&mut state, &registry, nevermore, by, "Avacynian Priest");
+    has_what_is_printed(&state, &registry, priest, oracle::printed("Avacynian Priest"));
+
+    in_the_main_phase_of(&mut state, whose);
+    mana_for_symbols(&mut state, PlayerId(whose), oracle::ability_cost("Avacynian Priest", 0));
+    let mut expected = everything(&state, &registry);
+    let ability = the_ability(&state, &registry, priest, Some(&Target::Object(theirs))).expect("the engine offers the ability");
+    expected.of(priest).tapped = true;
+    is_activated(&mut state, &registry, &mut expected, priest, &ability);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    expected.of(theirs).tapped = true;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, ability));
+}
+
+/// "Although the named card can't be cast, it can still be put onto the
+/// battlefield by a spell or ability (if it's a permanent card)." (ruling of
+/// 2011-09-22). The player `by` names controls a Nevermore that names
+/// Walking Corpse, and has one in their graveyard: they cast Unburial Rites,
+/// "Return target creature card from your graveyard to the battlefield.", at
+/// it, and it is on the battlefield under their control.
+fn nevermore_does_not_stop_a_card_put_onto_the_battlefield(by: u8) {
+    let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
+    let corpses = registry.register(Box::new(WalkingCorpse));
+    let rites = registry.register(Box::new(UnburialRites));
+    let corpse = a_buried_card(&mut state, &registry, corpses, by);
+    let (_, mut expected) = a_nevermore_names(&mut state, &registry, nevermore, by, "Walking Corpse");
+    let spell = state.create_card(rites, PlayerId(by), Zone::Hand, &registry);
+    let seen = everything(&state, &registry);
+    expected.objects = seen.objects;
+    has_the_mana(&mut state, &mut expected, by, oracle::cost("Unburial Rites"));
+    casts(&mut state, &registry, spell, vec![Target::Object(corpse)]);
+    all_pass(&mut state, &registry);
+    expected.leaves_the_graveyard(corpse, by);
+    expected.has_resolved(spell, Cast { by, flashback: false }, PlayerId(by));
+    *expected.of(corpse) = oracle::printed("Walking Corpse").on_the_battlefield(*expected.of(corpse), 0);
+    is_there_as_printed(&state, &registry, corpse, oracle::printed("Walking Corpse"), PlayerId(by));
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// "The named card can be cast again once Nevermore leaves the battlefield."
+/// (ruling of 2011-09-22). A Nevermore of the player `by` names has named
+/// Walking Corpse, and they hold one and can't cast it. The other player
+/// destroys the Nevermore with Naturalize; they are offered it and cast it,
+/// and it resolves.
+fn nevermore_leaves(by: u8) {
+    let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
+    let corpses = registry.register(Box::new(WalkingCorpse));
+    let corpse = state.create_card(corpses, PlayerId(by), Zone::Hand, &registry);
+    let naturalize = a_naturalize(&mut state, &mut registry, 1 - by);
+    let printed = oracle::printed("Walking Corpse");
+    let (gone, mut expected) = a_nevermore_names(&mut state, &registry, nevermore, by, "Walking Corpse");
+    mana_for_symbols(&mut state, PlayerId(by), printed.cost);
+    is_offered_cast_exactly(&state, &registry, corpse, &[]);
+    cast_is_refused_as(&mut state, &registry, a_cast(corpse, None));
+    state.players[usize::from(by)].mana_pool.empty();
+
+    is_naturalized(&mut state, &mut registry, &mut expected, naturalize, gone, by);
+    mana_for_symbols(&mut state, PlayerId(by), printed.cost);
+    is_offered_cast_exactly(&state, &registry, corpse, &[None]);
+    is_cast_with_mana_left(&mut state, &registry, &mut expected, corpse, None, 0);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    *expected.of(corpse) = printed.on_the_battlefield(*expected.of(corpse), 0);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// The player `by` names casts Nevermore, and in response the other player
+/// casts one of their two Lightning Bolts, "Lightning Bolt deals 3 damage to
+/// any target.", at them: no name is chosen yet, and they may.
+///
+/// It resolves first (CR 117.7) and deals its damage; Nevermore resolves,
+/// names Lightning Bolt, and the second Bolt is not offered. Or, `beneath`
+/// it: "Spells with the chosen name that somehow happen to already be on
+/// the stack when Nevermore enters are not affected by Nevermore's
+/// ability." (ruling of 2011-09-22). No card of the pool lets Nevermore be
+/// cast with a spell on the stack, and so the row lays them the other way
+/// round, as if one had: Nevermore resolves first, names Lightning Bolt with
+/// the Bolt beneath it on the stack, and the Bolt resolves after and deals
+/// its damage all the same; the second is not offered with the first on the
+/// stack nor after.
+fn nevermore_and_a_spell_on_the_stack((beneath, by): (bool, u8)) {
+    let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
+    let bolts = registry.register(Box::new(LightningBolt));
+    let (other, me) = (PlayerId(1 - by), usize::from(by));
+    let bolt = state.create_card(bolts, other, Zone::Hand, &registry);
+    let second = state.create_card(bolts, other, Zone::Hand, &registry);
+    in_the_main_phase_of(&mut state, by);
+    let spell = holds(&mut state, &registry, nevermore, PlayerId(by));
+    let mut expected = everything(&state, &registry);
+    casts(&mut state, &registry, spell, Vec::new());
+    expected.of(spell).zone = Zone::Stack;
+    expected.players[me].mana = 0;
+    comes_to_have_priority(&mut state, &registry, other);
+    mana_for_symbols(&mut state, other, oracle::cost("Lightning Bolt"));
+    casts(&mut state, &registry, bolt, vec![Target::Player(PlayerId(by))]);
+    if beneath {
+        state.stack.swap(0, 1);
+        expected.of(bolt).zone = Zone::Stack;
+        nevermore_resolves_naming(&mut state, &registry, &mut expected, (spell, 1), by, "Lightning Bolt");
+        comes_to_have_priority(&mut state, &registry, other);
+        mana_for_symbols(&mut state, other, oracle::cost("Lightning Bolt"));
+        is_offered_at_exactly(&mut state, &registry, second, &[]);
+        cast_is_refused(&mut state, &registry, second, vec![Target::Player(PlayerId(by))]);
+        state.players[usize::from(other.0)].mana_pool.empty();
+        play(&mut state, &registry, &Action::PassPriority);
+        to_the_next_decision(&mut state, &registry);
+    } else {
+        all_pass(&mut state, &registry);
+    }
+    expected.players[me].life -= 3;
+    expected.has_resolved(bolt, Cast { by: other.0, flashback: false }, PlayerId(by));
+    if !beneath {
+        expected.stack = 1;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        nevermore_resolves_naming(&mut state, &registry, &mut expected, (spell, 0), by, "Lightning Bolt");
+    }
+    expected.stack = 0;
+    nothing_has_triggered(&state, &registry, &expected);
+    comes_to_have_priority(&mut state, &registry, other);
+    mana_for_symbols(&mut state, other, oracle::cost("Lightning Bolt"));
+    is_offered_at_exactly(&mut state, &registry, second, &[]);
+    cast_is_refused(&mut state, &registry, second, vec![Target::Player(PlayerId(by))]);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    nevermore_does_nothing_to_its_controllers_permanent_of_the_name: nevermore_does_nothing_to_a_permanent((0, 0));
+    nevermore_does_nothing_to_the_other_players_permanent_of_the_name: nevermore_does_nothing_to_a_permanent((0, 1));
+    nevermore_does_not_stop_a_card_of_the_name_from_being_put_onto_the_battlefield: nevermore_does_not_stop_a_card_put_onto_the_battlefield(0);
+    nevermore_of_the_second_player_does_not_stop_a_card_of_the_name_from_being_put_onto_the_battlefield: nevermore_does_not_stop_a_card_put_onto_the_battlefield(1);
+    nevermore_destroyed_does_not_stop_a_card_of_the_name_from_being_cast: nevermore_leaves(0);
+    nevermore_of_the_second_player_destroyed_does_not_stop_a_card_of_the_name_from_being_cast: nevermore_leaves(1);
+    nevermore_is_answered_with_the_card_it_then_names: nevermore_and_a_spell_on_the_stack((false, 0));
+    nevermore_of_the_second_player_is_answered_with_the_card_it_then_names: nevermore_and_a_spell_on_the_stack((false, 1));
+    nevermore_does_not_stop_a_spell_of_the_name_that_is_on_the_stack_already: nevermore_and_a_spell_on_the_stack((true, 0));
+    nevermore_of_the_second_player_does_not_stop_a_spell_of_the_name_that_is_on_the_stack_already: nevermore_and_a_spell_on_the_stack((true, 1));
 }
