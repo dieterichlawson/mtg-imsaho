@@ -837,6 +837,8 @@ enum Hunt {
     HasNoCreature,
     /// Garruk has one loyalty counter, which is the cost.
     WithHisLastLoyalty,
+    /// The same, and he is the other player's card.
+    IsTheOtherPlayersCard,
     /// The other player casts Geistflame at Garruk, who has one loyalty
     /// counter left, with the ability on the stack.
     IsGoneInResponse,
@@ -849,6 +851,16 @@ enum Hunt {
     AToken,
     /// The one creature is indestructible and has a regeneration shield.
     ACreatureThatIsNotDestroyed,
+}
+
+/// Whether the log every seat is sent names the card `card`: how the
+/// engine shows a card to all players (CR 701.20a), and what it must not
+/// do of a card in a hidden zone (400.2). A proof has no log to read, it
+/// being taken out, so a row asks this only run as a test.
+#[cfg(not(kani))]
+fn is_named_to_all(state: &GameState, card: ObjectId) -> bool {
+    let name = state.obj_name(card);
+    state.game_log.iter().any(|line| line.level > crate::state::LogLevel::Private && line.message.contains(&name))
 }
 
 /// A 2/2 creature card with indestructible that prints nothing else.
@@ -865,26 +877,31 @@ const AN_IDOL: Plain = Plain { name: "Plain Idol", keywords: &[Keyword::Indestru
 ///
 /// One counter is removed from him as the cost, and nothing is sacrificed
 /// yet; he may be gone, by that or by a spell cast in response, and the
-/// ability resolves all the same (CR 113.7a). His controller sacrifices a
-/// creature they control (701.21a), whoever owns it, and not the artifact
-/// nor the creature the other player controls: with one there is nothing
-/// to choose, and with two they are asked which as the ability resolves
-/// (the ruling of 2011-09-22: "The second ability of Garruk, the
-/// Veil-Cursed doesn’t target a creature. However, when that ability
-/// resolves, you must sacrifice a creature if you control one."), so
-/// "none" is no answer. It is not destroyed: indestructible and a
-/// regeneration shield do not save it (701.21a).
+/// ability resolves all the same (CR 113.7a). "You" is the player who
+/// activated it (109.5), whoever's card he is. They sacrifice a creature
+/// they control (701.21a), whoever owns it, and not the artifact nor the
+/// creature the other player controls: with one there is nothing to choose,
+/// and with two they are asked which as the ability resolves (the ruling of
+/// 2011-09-22: "The second ability of Garruk, the Veil-Cursed doesn’t
+/// target a creature. However, when that ability resolves, you must
+/// sacrifice a creature if you control one."), so "none" is no answer. It
+/// is not destroyed: indestructible and a regeneration shield do not save
+/// it (701.21a).
 ///
 /// Then they search: they are offered the creature cards in their library
-/// and nothing else, and may take none (701.23b); the card taken is in
-/// their hand; and the library has been shuffled ([`is_shuffled_from`]),
-/// whatever they took and whatever was there to take. With no creature
+/// and nothing else, and may take none (701.23b); the card taken is
+/// revealed ([`is_named_to_all`]) and in their hand; and the library has
+/// been shuffled ([`is_shuffled_from`]), whatever they took and whatever
+/// was there to take. No card is shown that was not taken. With no creature
 /// "you do" not, and they do not search or shuffle: the library and the
 /// random stream are as they were. Nothing else of the game has changed.
 fn garruk_hunts((how, seed, whose): (Hunt, u64, u8)) {
     let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
     let other = 1 - whose;
-    let garruk = the_veil_cursed(&mut state, &registry, card, whose, if how == Hunt::WithHisLastLoyalty { 1 } else { 2 });
+    let garruk = the_veil_cursed(&mut state, &registry, card, whose, if matches!(how, Hunt::WithHisLastLoyalty | Hunt::IsTheOtherPlayersCard) { 1 } else { 2 });
+    if how == Hunt::IsTheOtherPlayersCard {
+        state.get_object_mut(garruk).expect("an object").owner = PlayerId(other);
+    }
     let mut mine = [garruk; 2];
     let creatures = match how {
         Hunt::HasNoCreature => 0,
@@ -976,6 +993,10 @@ fn garruk_hunts((how, seed, whose): (Hunt, u64, u8)) {
         Hunt::TakesNone => {
             is_answered(&mut state, &registry, ResolvedChoice::ChosenTarget(None));
             is_shuffled_from(&mut state, &mut expected, whose, library, seed);
+            #[cfg(not(kani))]
+            for card in library {
+                assert!(!is_named_to_all(&state, *card));
+            }
         }
         _ => {
             let (taken, left) = if how == Hunt::TakesTheOther {
@@ -984,6 +1005,13 @@ fn garruk_hunts((how, seed, whose): (Hunt, u64, u8)) {
                 (first, [library[0], library[2], second])
             };
             is_answered(&mut state, &registry, ResolvedChoice::ChosenCard(taken));
+            #[cfg(not(kani))]
+            {
+                assert!(is_named_to_all(&state, taken));
+                for card in left {
+                    assert!(!is_named_to_all(&state, card));
+                }
+            }
             expected.of(taken).zone = Zone::Hand;
             expected.players[usize::from(whose)].library[3] = None;
             is_shuffled_from(&mut state, &mut expected, whose, &left, seed);
@@ -1023,6 +1051,7 @@ through_the_stack! {
     garruk_relentless_transformed_sacrifices_the_second_of_two_creatures_as_his_controller_chooses: garruk_hunts((Hunt::SacrificesTheSecond, FROM_THE_START, 1));
     garruk_relentless_transformed_with_no_creature_to_sacrifice_does_not_search: garruk_hunts((Hunt::HasNoCreature, FROM_THE_START, 0));
     garruk_relentless_transformed_dies_of_his_last_loyalty_and_still_finds_a_creature_card: garruk_hunts((Hunt::WithHisLastLoyalty, FROM_THE_START, 0));
+    garruk_relentless_transformed_finds_a_card_for_his_controller_though_he_is_the_other_players: garruk_hunts((Hunt::IsTheOtherPlayersCard, FROM_THE_START, 0));
     garruk_relentless_transformed_gone_in_response_still_finds_a_creature_card: garruk_hunts((Hunt::IsGoneInResponse, FROM_THE_START, 0));
     garruk_relentless_transformed_does_not_search_once_the_only_creature_is_gone: garruk_hunts((Hunt::TheCreatureIsGoneInResponse, FROM_THE_START, 0));
     garruk_relentless_transformed_sacrifices_a_creature_the_other_player_owns: garruk_hunts((Hunt::ACreatureTheOtherPlayerOwns, FROM_THE_START, 0));
