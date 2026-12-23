@@ -177,8 +177,11 @@ fn has_keyword(_: &GameState, id: ObjectId, keyword: Keyword, _: &CardRegistry) 
 /// creature has died this turn; then each of `destroyed` with
 /// indestructible is left, each other with a regeneration shield is
 /// regenerated, and each other is destroyed with its own death, in order. Whether anything was done is whether any of that
-/// was. For each creature with indestructible or not and a shield or not.
-fn removing(zero: &[u64], destroyed: &[u64]) {
+/// was. A legend another was kept over (704.5j) goes to the graveyard after
+/// those of `zero`, once, though it is one of them, and though it would be
+/// destroyed and has indestructible or a shield. For each creature with
+/// indestructible or not and a shield or not.
+fn removing(zero: &[u64], destroyed: &[u64], legends: &[u64]) {
     let mut registry = CardRegistry::new();
     let blank = registry.register(Box::new(Blank));
     let mut state = crate::proofs::cards::new_game();
@@ -192,17 +195,23 @@ fn removing(zero: &[u64], destroyed: &[u64]) {
     let died = state.creature_died_this_turn;
 
     let acted = crate::sba::remove_creatures(&mut state,
-        zero.iter().map(|&i| ObjectId(i)).collect(), destroyed.iter().map(|&i| ObjectId(i)).collect(), &registry);
+        zero.iter().map(|&i| ObjectId(i)).collect(), destroyed.iter().map(|&i| ObjectId(i)).collect(),
+        legends.iter().map(|&i| ObjectId(i)).collect(), &registry);
 
-    assert!(state.events.len() == events + zero.len());
-    for (k, &i) in zero.iter().enumerate() {
+    let (mut gone, mut moved) = ([0; 3], 0);
+    for &i in zero.iter().chain(legends.iter().filter(|i| !zero.contains(i))) {
+        gone[moved] = i;
+        moved += 1;
+    }
+    assert!(state.events.len() == events + moved);
+    for (k, &i) in gone.iter().enumerate().take(moved) {
         assert!(matches!(state.events[events + k], GameEvent::Tapped { object } if object == ObjectId(i)));
     }
-    assert!(asked_each(zero.len(), |k| Act::Move(ObjectId(zero[k]), Zone::Graveyard)));
-    assert!(state.creature_died_this_turn == (died || !zero.is_empty()));
+    assert!(asked_each(moved, |k| Act::Move(ObjectId(gone[k]), Zone::Graveyard)));
+    assert!(state.creature_died_this_turn == (died || moved > 0));
     let mut expected = [None; 3];
     let mut n = 0;
-    for &i in destroyed {
+    for &i in destroyed.iter().filter(|i| !legends.contains(i)) {
         let id = ObjectId(i);
         if has_keyword(&state, id, Keyword::Indestructible, &registry) {
             continue;
@@ -213,13 +222,13 @@ fn removing(zero: &[u64], destroyed: &[u64]) {
     // SAFETY: as in `is_creature`.
     let (list, m) = unsafe { (&*std::ptr::addr_of!(DONE.value), *std::ptr::addr_of!(DONE_N.value)) };
     assert!(m == n && (0..n).all(|k| list[k] == expected[k]));
-    assert!(acted == (!zero.is_empty() || n > 0));
+    assert!(acted == (moved > 0 || n > 0));
     std::mem::forget((registry, state));
 }
 
 /// The proofs of removing, the destruction and regeneration recorded.
 macro_rules! each_removal {
-    ($($name:ident: $zero:expr, $destroyed:expr;)*) => {$(
+    ($($name:ident: $zero:expr, $destroyed:expr, $legends:expr;)*) => {$(
         card_proof! {
             #[kani::stub(crate::destruction::regenerate_sba, regenerate_sba)]
             #[kani::stub(crate::destruction::destroy_sba, destroy_sba)]
@@ -227,17 +236,20 @@ macro_rules! each_removal {
             #[kani::stub(crate::state::GameState::has_keyword, has_keyword)]
             /// [`removing`] for the creatures of its name.
             fn $name() {
-                removing(&$zero, &$destroyed);
+                removing(&$zero, &$destroyed, &$legends);
             }
         }
     )*};
 }
 
 each_removal! {
-    removing_none_does_nothing: [], [];
-    a_creature_of_no_toughness_goes_to_the_graveyard_and_a_destroyed_one_is_destroyed: [1], [2];
-    two_destroyed_creatures_are_each_destroyed_regenerated_or_left: [], [1, 2];
-    two_creatures_of_no_toughness_go_to_the_graveyard_in_order: [2, 1], [];
+    removing_none_does_nothing: [], [], [];
+    a_creature_of_no_toughness_goes_to_the_graveyard_and_a_destroyed_one_is_destroyed: [1], [2], [];
+    two_destroyed_creatures_are_each_destroyed_regenerated_or_left: [], [1, 2], [];
+    two_creatures_of_no_toughness_go_to_the_graveyard_in_order: [2, 1], [], [];
+    a_legend_not_kept_goes_with_a_creature_of_no_toughness_and_a_destroyed_one: [1], [2], [3];
+    a_legend_not_kept_goes_though_it_would_be_destroyed: [], [1, 2], [2];
+    a_legend_not_kept_goes_once_though_it_has_no_toughness: [1], [], [1];
 }
 
 /// The control effects that end with their condition (`GameState::
@@ -1134,10 +1146,10 @@ card_proof! {
 
 /// The parts of a pass called, in order, by number (as in [`part`]), and
 /// what each answered.
-static mut CALLED: Held<[u8; 11]> = Held::new([u8::MAX; 11], (&raw const CALLED).cast());
+static mut CALLED: Held<[u8; 13]> = Held::new([u8::MAX; 13], (&raw const CALLED).cast());
 static mut CALLED_N: Held<usize> = Held::new(0, (&raw const CALLED_N).cast());
-static mut ANSWERED: Held<[bool; 11]> = Held::new([false; 11], (&raw const ANSWERED).cast());
-/// Whether the creatures removed were the ones decided.
+static mut ANSWERED: Held<[bool; 13]> = Held::new([false; 13], (&raw const ANSWERED).cast());
+/// Whether what was removed was what was decided.
 static mut HANDED_ON: Held<bool> = Held::new(false, (&raw const HANDED_ON).cast());
 
 /// A part of a pass called: recorded, and any answer.
@@ -1157,73 +1169,89 @@ fn part_expire(_: &mut GameState) -> bool {
     part(0)
 }
 #[allow(dead_code)]
-fn part_lose(_: &mut GameState) -> bool {
+fn part_tokens(_: &mut GameState) -> bool {
     part(1)
 }
 #[allow(dead_code)]
-fn part_fates(_: &GameState, _: &CardRegistry) -> (Vec<ObjectId>, Vec<ObjectId>) {
-    part(2);
-    (vec![ObjectId(1)], vec![ObjectId(2), ObjectId(3)])
-}
-#[allow(dead_code)]
-fn part_remove(_: &mut GameState, zero: Vec<ObjectId>, destroyed: Vec<ObjectId>, _: &CardRegistry) -> bool {
-    // SAFETY: as in `is_creature`, for HANDED_ON.
-    unsafe { *std::ptr::addr_of_mut!(HANDED_ON.value) = zero == [ObjectId(1)] && destroyed == [ObjectId(2), ObjectId(3)] };
-    std::mem::forget((zero, destroyed));
-    part(3)
-}
-#[allow(dead_code)]
-fn part_attachments(_: &mut GameState, _: &CardRegistry) -> bool {
-    part(4)
-}
-#[allow(dead_code)]
-fn part_counters(_: &mut GameState) -> bool {
-    part(5)
-}
-#[allow(dead_code)]
-fn part_state_trigger(_: &mut GameState, _: &CardRegistry) -> bool {
-    part(6)
-}
-#[allow(dead_code)]
-fn part_walkers(_: &mut GameState, _: &CardRegistry) -> bool {
-    part(7)
+fn part_lose(_: &mut GameState) -> bool {
+    part(2)
 }
 #[allow(dead_code)]
 fn part_legends(_: &mut GameState, _: &CardRegistry) -> bool {
+    part(3)
+}
+#[allow(dead_code)]
+fn part_fates(_: &GameState, _: &CardRegistry) -> (Vec<ObjectId>, Vec<ObjectId>) {
+    part(4);
+    (vec![ObjectId(1)], vec![ObjectId(2), ObjectId(3)])
+}
+#[allow(dead_code)]
+fn part_not_kept(_: &mut GameState, _: &CardRegistry) -> Vec<ObjectId> {
+    part(5);
+    vec![ObjectId(4)]
+}
+#[allow(dead_code)]
+fn part_remove(_: &mut GameState, zero: Vec<ObjectId>, destroyed: Vec<ObjectId>, legends: Vec<ObjectId>, _: &CardRegistry) -> bool {
+    // SAFETY: as in `is_creature`, for HANDED_ON.
+    unsafe {
+        *std::ptr::addr_of_mut!(HANDED_ON.value) =
+            zero == [ObjectId(1)] && destroyed == [ObjectId(2), ObjectId(3)] && legends == [ObjectId(4)];
+    }
+    std::mem::forget((zero, destroyed, legends));
+    part(6)
+}
+#[allow(dead_code)]
+fn part_deathtouch(_: &mut GameState) {
+    part(7);
+}
+#[allow(dead_code)]
+fn part_attachments(_: &mut GameState, _: &CardRegistry) -> bool {
     part(8)
 }
 #[allow(dead_code)]
-fn part_tokens(_: &mut GameState) -> bool {
+fn part_counters(_: &mut GameState) -> bool {
     part(9)
 }
 #[allow(dead_code)]
-fn part_game_end(_: &mut GameState) -> bool {
+fn part_state_trigger(_: &mut GameState, _: &CardRegistry) -> bool {
     part(10)
 }
+#[allow(dead_code)]
+fn part_walkers(_: &mut GameState, _: &CardRegistry) -> bool {
+    part(11)
+}
+#[allow(dead_code)]
+fn part_game_end(_: &mut GameState) -> bool {
+    part(12)
+}
 
-// Walks over the eleven parts, unwound past them.
+// Walks over the thirteen parts, unwound past them.
 card_proof! {
-    unwind(12)
+    unwind(14)
     #[kani::stub(crate::state::GameState::expire_control_effects, part_expire)]
+    #[kani::stub(crate::sba::remove_tokens_elsewhere, part_tokens)]
     #[kani::stub(crate::sba::players_lose, part_lose)]
+    #[kani::stub(crate::sba::apply_legend_rule, part_legends)]
     #[kani::stub(crate::sba::creature_fates, part_fates)]
+    #[kani::stub(crate::sba::legends_not_kept, part_not_kept)]
     #[kani::stub(crate::sba::remove_creatures, part_remove)]
+    #[kani::stub(crate::sba::forget_deathtouch, part_deathtouch)]
     #[kani::stub(crate::sba::remove_illegal_attachments, part_attachments)]
     #[kani::stub(crate::sba::annihilate_counters, part_counters)]
     #[kani::stub(crate::sba::raise_state_trigger, part_state_trigger)]
     #[kani::stub(crate::sba::remove_planeswalkers_without_loyalty, part_walkers)]
-    #[kani::stub(crate::sba::apply_legend_rule, part_legends)]
-    #[kani::stub(crate::sba::remove_tokens_elsewhere, part_tokens)]
     #[kani::stub(crate::state::GameState::end_game_if_decided, part_game_end)]
     /// One pass (`one_pass`, CR 704.3, 704.5, 603.8): the parts, each
-    /// proved above, are taken once each, in order: the control effects
-    /// that end (611.2b), the players' losses, the creatures' fates and
-    /// their removal (the creatures removed exactly those decided), the
-    /// illegal attachments, the counters, the state triggers; if one
-    /// triggered, the pass stops there; then the planeswalkers, the legend
-    /// rule, and if a player is asked, the pass stops there; then the
-    /// tokens, and the game's end. Otherwise the pass acted exactly when
-    /// any part did. For each part's answer any.
+    /// proved apart, are taken once each, in order: the control effects
+    /// that end (611.2b); the tokens off the battlefield, before anything
+    /// of this pass can put another there (111.7); the players' losses; the
+    /// legend rule's question, unless a player has just lost, and if one is
+    /// asked, the pass stops there; the creatures' fates, the legends not
+    /// kept, and their removal (exactly those decided); the deathtouch
+    /// damage this check has counted; the illegal attachments, the
+    /// counters, the state triggers, and if one triggered, the pass stops
+    /// there; the planeswalkers, and the game's end. Otherwise the pass
+    /// acted exactly when any part did. For each part's answer any.
     fn a_pass_takes_each_state_based_action_once_in_order() {
         let registry = CardRegistry::new();
         let mut state = crate::proofs::cards::new_game();
@@ -1234,16 +1262,47 @@ card_proof! {
         let (called, n, answered, handed_on) = unsafe {
             (&*std::ptr::addr_of!(CALLED.value), *std::ptr::addr_of!(CALLED_N.value), &*std::ptr::addr_of!(ANSWERED.value), *std::ptr::addr_of!(HANDED_ON.value))
         };
-        let last = if answered[6] { 6 } else if answered[8] { 8 } else { 10 };
-        assert!(n == last + 1 && (0..n).all(|k| usize::from(called[k]) == k) && handed_on);
-        let any_acted = [0, 1, 3, 4, 5, 7, 9, 10].iter().any(|&k| answered[k]);
-        assert!(pass == if last < 10 {
+        let lost = answered[2];
+        // The last part taken, and each before it but a question not asked.
+        let last = if answered[3] { 3 } else if answered[10] { 10 } else { 12 };
+        let skipped = usize::from(lost);
+        assert!(n == last + 1 - skipped);
+        assert!((0..n).all(|k| usize::from(called[k]) == if lost && k >= 3 { k + 1 } else { k }));
+        assert!(handed_on == (last > 3));
+        let any_acted = [0, 1, 2, 6, 8, 9, 11, 12].iter().any(|&k| answered[k]);
+        assert!(pass == if last < 12 {
             crate::sba::Pass::Stopped
         } else if any_acted {
             crate::sba::Pass::Acted
         } else {
             crate::sba::Pass::Settled
         });
+        std::mem::forget((registry, state));
+    }
+}
+
+card_proof! {
+    /// Deathtouch damage counts at the first check after it is dealt
+    /// (`forget_deathtouch`, CR 704.5h: "since the last time state-based
+    /// actions were checked"): no permanent is left marked, and the damage
+    /// marked on each stays. For three permanents, each marked or not.
+    fn deathtouch_damage_is_forgotten_once_checked() {
+        let mut registry = CardRegistry::new();
+        let blank = registry.register(Box::new(Blank));
+        let mut state = crate::proofs::cards::new_game();
+        for i in 1..=3 {
+            let id = state.create_object(blank, PlayerId(0), Zone::Battlefield, Some(1), Some(4));
+            let obj = state.get_object_mut(id).expect("just created");
+            obj.dealt_deathtouch_damage = kani::any();
+            obj.damage_marked = i;
+        }
+
+        crate::sba::forget_deathtouch(&mut state);
+
+        for i in 1..=3_u32 {
+            let obj = state.get_object(ObjectId(u64::from(i))).expect("still there");
+            assert!(!obj.dealt_deathtouch_damage && obj.damage_marked == i);
+        }
         std::mem::forget((registry, state));
     }
 }
@@ -1276,9 +1335,8 @@ card_proof! {
     /// or a player's answer; whether any action was taken is whether any
     /// pass acted or one stopped. While a choice is waiting in the middle
     /// of a resolution, no pass is taken at all (608.2: nobody would
-    /// receive priority), but for the choice of what a permanent enters as
-    /// a copy of, made before it is on the battlefield (614.12b). For no
-    /// question waiting, an attack waiting to be declared, a "you may" in a
+    /// receive priority), the choice of what a permanent enters as a copy of
+    /// being one too (614.12b, #1064). For no question waiting, an attack waiting to be declared, a "you may" in a
     /// resolution and the choice of a copy, and each pass's outcome any.
     fn state_based_actions_are_checked_until_none_applies_but_in_a_resolution() {
         use crate::sba::Pass;
@@ -1310,7 +1368,7 @@ card_proof! {
 
         // SAFETY: as in `is_creature`.
         let (passes, n) = unsafe { (&*std::ptr::addr_of!(PASSES.value), *std::ptr::addr_of!(PASSES_N.value)) };
-        if waiting == 2 {
+        if waiting >= 2 {
             assert!(!any && n == 0);
         } else {
             assert!(n >= 1 && (0..n - 1).all(|k| passes[k] == Some(Pass::Acted)) && passes[n - 1] != Some(Pass::Acted));
@@ -1320,60 +1378,77 @@ card_proof! {
     }
 }
 
-#[kani::proof]
-#[kani::unwind(7)]
-#[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
-#[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
-#[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
-#[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
-#[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-#[kani::stub(crate::state::GameState::move_object, crate::proofs::cards::record_move)]
-#[kani::stub(crate::state::GameState::is_legendary, is_legendary)]
-#[kani::stub(crate::state::GameState::name_of, name_of)]
-#[kani::stub(crate::destruction::death_event, death_event)]
-/// The legend rule's answer (`engine::apply_pending_effect` of
-/// `LegendRuleKeep`, CR 704.5j, 700.4): of the permanents the player
-/// controls that are legendary and of the name, each but the one kept is
-/// put into its owner's graveyard, in the board's order, its death
-/// captured as for any permanent put there from the battlefield (and with
-/// it, that a creature died this turn); the one kept, and every permanent
-/// of another name or player, or not legendary, or not on the
-/// battlefield, stays. For three objects, each either player's, on the
-/// battlefield or in a graveyard, legendary or not and named "A" or "B",
-/// the one kept any of them, the player either player and the name
-/// either name.
-fn the_legend_kept_stays_and_the_rest_go_to_the_graveyard() {
-    let mut registry = CardRegistry::new();
-    let blank = registry.register(Box::new(Blank));
-    let mut state = crate::proofs::cards::new_game();
-    let (mut on, mut controller) = ([false; 3], [PlayerId(0); 3]);
-    for i in 0..3 {
-        on[i] = kani::any();
-        controller[i] = PlayerId(u8::from(kani::any::<bool>()));
-        state.create_object(blank, controller[i], if on[i] { Zone::Battlefield } else { Zone::Graveyard }, None, None);
+/// Whether the state-based check was asked to go on, with one legend kept.
+static mut WENT_ON: Held<Option<ObjectId>> = Held::new(None, (&raw const WENT_ON).cast());
+
+/// Stands in for `sba::check_state_based_actions` (proved above): recorded,
+/// with the legend kept as it is asked.
+#[allow(dead_code)] // named only by `kani::stub`
+fn the_check_goes_on(state: &mut GameState, _: &CardRegistry) -> bool {
+    assert!(state.legends_kept.len() == 1);
+    // SAFETY: as in `is_creature`, for WENT_ON.
+    unsafe { *std::ptr::addr_of_mut!(WENT_ON.value) = Some(state.legends_kept[0]) };
+    true
+}
+
+card_proof! {
+    #[kani::stub(crate::sba::check_state_based_actions, the_check_goes_on)]
+    /// The legend rule's answer (`engine::apply_pending_effect` of
+    /// `LegendRuleKeep`, CR 704.5j, 704.3): the one kept is noted and the
+    /// check that asked goes on, nothing moved by the answer itself. For
+    /// any of three permanents.
+    fn the_legend_kept_is_noted_and_the_check_goes_on() {
+        let registry = CardRegistry::new();
+        let mut state = crate::proofs::cards::new_game();
+        let kept = ObjectId(1 + u64::from(kani::any::<u8>() % 3));
+        let effect = PendingEffect::LegendRuleKeep { player: PlayerId(0), legend_name: "A".into() };
+
+        crate::engine::apply_pending_effect(&mut state, &Target::Object(kept), &effect, &registry);
+
+        // SAFETY: as in `is_creature`.
+        assert!(unsafe { *std::ptr::addr_of!(WENT_ON.value) } == Some(kept));
+        assert!(acted() == 0);
+        std::mem::forget((registry, state, effect));
     }
-    let kept = ObjectId(1 + u64::from(kani::any::<u8>() % 3));
-    let player = PlayerId(u8::from(kani::any::<bool>()));
-    let b: bool = kani::any();
-    let effect = PendingEffect::LegendRuleKeep { player, legend_name: if b { "B" } else { "A" }.into() };
-    let events = state.events.len();
+}
 
-    crate::engine::apply_pending_effect(&mut state, &Target::Object(kept), &effect, &registry);
-
-    let mut gone = [ObjectId(0); 3];
-    let mut n = 0;
-    for i in 0..3 {
-        let id = ObjectId(i as u64 + 1);
-        if on[i] && controller[i] == player && named_b(id) == b && id != kept && is_legendary(&state, id, &registry) {
-            gone[n] = id;
-            n += 1;
+card_proof! {
+    #[kani::stub(crate::state::GameState::is_legendary, is_legendary)]
+    #[kani::stub(crate::state::GameState::name_of, name_of)]
+    /// The legends not kept (`legends_not_kept`, CR 704.5j): every
+    /// legendary permanent of the name of the one kept that its controller
+    /// controls, but for it, in the board's order; no other permanent, none
+    /// off the battlefield, and none at all if the one kept is no longer on
+    /// the battlefield. The answer is spent. For three objects, each either
+    /// player's, on the battlefield or in a graveyard, legendary or not and
+    /// named "A" or "B", and the one kept any of them.
+    fn the_legends_of_the_kept_ones_name_and_player_are_the_ones_not_kept() {
+        let mut registry = CardRegistry::new();
+        let blank = registry.register(Box::new(Blank));
+        let mut state = crate::proofs::cards::new_game();
+        let (mut on, mut controller) = ([false; 3], [PlayerId(0); 3]);
+        for i in 0..3 {
+            on[i] = kani::any();
+            controller[i] = PlayerId(u8::from(kani::any::<bool>()));
+            state.create_object(blank, controller[i], if on[i] { Zone::Battlefield } else { Zone::Graveyard }, None, None);
         }
+        let k = usize::from(kani::any::<u8>() % 3);
+        let kept = ObjectId(k as u64 + 1);
+        state.legends_kept = vec![kept];
+
+        let rest = crate::sba::legends_not_kept(&mut state, &registry);
+
+        let mut n = 0;
+        for i in 0..3 {
+            let id = ObjectId(i as u64 + 1);
+            if on[k] && on[i] && controller[i] == controller[k] && named_b(id) == named_b(kept) && id != kept
+                && is_legendary(&state, id, &registry)
+            {
+                assert!(rest.get(n) == Some(&id));
+                n += 1;
+            }
+        }
+        assert!(rest.len() == n && state.legends_kept.is_empty());
+        std::mem::forget((registry, state, rest));
     }
-    assert!(asked_each(n, |k| Act::Move(gone[k], Zone::Graveyard)));
-    assert!(state.events.len() == events + n);
-    for (k, &id) in gone.iter().enumerate().take(n) {
-        assert!(matches!(state.events[events + k], GameEvent::Tapped { object } if object == id));
-    }
-    assert!(state.creature_died_this_turn == (n > 0));
-    std::mem::forget((registry, state, effect));
 }

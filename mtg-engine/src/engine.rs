@@ -1761,6 +1761,11 @@ pub(crate) fn before_priority(state: &mut GameState, registry: &CardRegistry) {
         }
         if !any_work { break; }
     }
+    // No ability is left that could ask what a token that is gone was
+    // (CR 113.7a).
+    if state.stack.is_empty() && state.awaiting_action.is_none() {
+        state.ceased_tokens.clear();
+    }
 }
 
 /// Who has priority once `action` has been played (CR 117.3-117.4): a

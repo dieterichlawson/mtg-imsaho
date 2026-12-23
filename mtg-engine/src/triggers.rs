@@ -579,14 +579,22 @@ fn face_trigger_description(registry: &CardRegistry, card_id: CardId, kind: &cra
         .unwrap_or_default()
 }
 
-/// Collect triggered abilities from events and add them to the stack
-/// in APNAP order (active player first on bottom, non-active player on top).
-///
-/// Does NOT resolve them — the game loop resolves them one at a time,
-/// giving players priority between each.
 pub mod collect;
 
-pub fn collect_triggers(state: &mut GameState, registry: &CardRegistry) -> bool {
+/// Note the abilities that the events since the last call have triggered
+/// (CR 603.2), and leave them waiting to be put on the stack. Whether there
+/// were any.
+///
+/// An ability triggers when its event happens, and what it triggered on,
+/// whose it is and what its condition says are settled then (603.3a, 603.4,
+/// 603.10). It waits to be put on the stack until a player would receive
+/// priority, which is after the state-based actions (704.3). So this is
+/// called before each state-based check, with the board as the event left
+/// it, and `collect_triggers` puts what it noted on the stack after the last.
+pub(crate) fn note_triggers(state: &mut GameState, registry: &CardRegistry) -> bool {
+    if state.trigger_event_index >= state.events.len() && state.pending_triggers.is_empty() {
+        return false;
+    }
     // The batch is read where it lies, held apart while the collectors take
     // the state, rather than cloned: no collector adds an event, and in a
     // proof a clone of events read off the heap is one of every kind of
@@ -627,11 +635,26 @@ pub fn collect_triggers(state: &mut GameState, registry: &CardRegistry) -> bool 
     // Mark all events as processed.
     state.trigger_event_index = state.events.len();
 
+    had_triggers
+}
+
+/// Put the abilities that have triggered on the stack in APNAP order (active
+/// player first on bottom, non-active player on top): those already noted
+/// and those of the events since. Whether there were any that could be put
+/// there, or any new ones to wait.
+///
+/// Does NOT resolve them — the game loop resolves them one at a time,
+/// giving players priority between each.
+pub fn collect_triggers(state: &mut GameState, registry: &CardRegistry) -> bool {
+    let noted = note_triggers(state, registry);
+    let waiting = state.awaiting_action.is_none()
+        && !(state.pending_trigger_pushes_ap.is_empty() && state.pending_trigger_pushes_nap.is_empty());
+
     // Process the queue: push triggers onto the stack one at a time, prompting
     // for targets where needed. Returns early if a prompt is set up.
     process_pending_trigger_pushes(state, registry);
 
-    had_triggers
+    noted || waiting
 }
 
 /// CR 603.3d: process the queue of triggers waiting to be pushed onto the

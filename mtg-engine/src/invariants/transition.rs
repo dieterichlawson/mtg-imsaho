@@ -957,9 +957,13 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
                 if !doomed && cur.get_object(*keep).is_none_or(|o| o.zone != Zone::Battlefield) {
                     v.push(format!("legend rule: the kept #{} did not stay on the battlefield (CR 704.5j)", keep.0));
                 }
+                // The rest go once every player with two of one name has
+                // chosen, with whatever else that check does (704.3).
+                let asked_on = matches!(&cur.awaiting_action, Some(AwaitingAction::ResolutionChoice {
+                    choice: ResolutionChoiceKind::ChooseTarget { effect: PendingEffect::LegendRuleKeep { .. }, .. }, .. }));
                 for t in options {
                     if let Target::Object(id) = t {
-                        if *id != *keep && cur.get_object(*id).is_some_and(|o| o.zone == Zone::Battlefield) {
+                        if !asked_on && *id != *keep && cur.get_object(*id).is_some_and(|o| o.zone == Zone::Battlefield) {
                             v.push(format!("legend rule: #{} was not kept but is still on the battlefield (CR 704.5j)", id.0));
                         }
                     }

@@ -46,7 +46,9 @@ impl CardBehavior for BitterheartWitch {
         // Curse is going — the choice chain runs entirely inside this one
         // resolution and cannot ask again.
         let Some(Target::Player(pid)) = chosen_targets.first() else { return };
-        if let Some(obj) = state.get_object_mut(object_id) {
+        // As it last was: a token copy of the Witch has ceased to exist by now
+        // (CR 111.7), and its Curse was found and then left in the library.
+        if let Some(obj) = state.as_last_known_mut(object_id) {
             obj.card_state.insert("curse_target".into(), ObjectId(u64::from(pid.0)));
         }
 
@@ -134,7 +136,7 @@ impl CardBehavior for BitterheartWitch {
 impl BitterheartWitch {
     /// The player this trigger targeted, stashed by `on_dies`.
     fn curse_target(state: &GameState, self_id: ObjectId) -> Option<PlayerId> {
-        state.get_object(self_id)?
+        state.as_last_known(self_id)?
             .card_state.get("curse_target")
             .map(|id| PlayerId(u8::try_from(id.0).unwrap_or(u8::MAX)))
     }

@@ -46,7 +46,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     // this handler's. `payer` is passed rather than re-read:
                     // the spell may now be in a graveyard, where CR 108.4
                     // leaves it with no controller.
-                    let source_card_id = state.get_object(*source_spell_id).map(|o| o.card_id);
+                    let source_card_id = state.asking_card(*source_spell_id);
                     if let Some(behavior) = source_card_id.and_then(|cid| registry.get(cid)) {
                         behavior.on_pay_decision(&mut *state, *source_spell_id, payer, paid, registry);
                     }
@@ -57,7 +57,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 (ResolutionChoiceKind::YesNo { source_card, .. },
                  ResolvedChoice::YesNoDecision(yes)) => {
                     // Dispatch to the card's on_yes_no_choice hook.
-                    let source_card_id = state.get_object(*source_card).map(|o| o.card_id);
+                    let source_card_id = state.asking_card(*source_card);
                     if let Some(behavior) = source_card_id.and_then(|cid| registry.get(cid)) {
                         behavior.on_yes_no_choice(&mut *state, *source_card, *yes, registry);
                     }
@@ -89,7 +89,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         apply_pending_effect(&mut *state, t, effect, registry);
                     } else {
                         // "None of them" is an answer, not an absence of one.
-                        let source_card_id = state.get_object(choice_source).map(|o| o.card_id);
+                        let source_card_id = state.asking_card(choice_source);
                         if let Some(behavior) = source_card_id.and_then(|cid| registry.get(cid)) {
                             behavior.on_declined_choice(&mut *state, choice_source, registry);
                         }
@@ -447,7 +447,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         return Applied::ReturnNow;
                     };
                     // What the type is *for* belongs to the card that asked.
-                    let source_card_id = state.get_object(choice_source).map(|o| o.card_id);
+                    let source_card_id = state.asking_card(choice_source);
                     if let Some(behavior) = source_card_id.and_then(|cid| registry.get(cid)) {
                         behavior.on_card_type_choice(&mut *state, choice_source, &chosen_type, registry);
                     }

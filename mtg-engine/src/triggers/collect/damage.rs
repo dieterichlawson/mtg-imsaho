@@ -28,10 +28,9 @@ pub(super) fn combat_damage(
         let source_id = *source;
         if let Some(obj) = state.get_object(source_id) {
             if super::was_on_the_battlefield(state, events, source_id) && state.is_creature(source_id, registry) {
-                let card_id = obj.card_id;
-                // CR 608.2g: the controller as it was, not the owner the field
-                // resets to when a permanent leaves (CR 400.7).
-                let controller = crate::cards::helpers::controller_of(state, source_id);
+                // CR 608.2h: the card and controller as they were, not what
+                // the fields reset to when a permanent leaves (CR 400.7).
+                let (card_id, controller, _) = super::as_it_was(obj);
                 if registry.get(card_id).is_some() {
                     let desc = trigger_description(registry, card_id, &crate::cards::TriggerKind::DealsCombatDamageToCreature, false);
                     if !desc.is_empty() {
@@ -50,8 +49,7 @@ pub(super) fn combat_damage(
         let source_id = *source;
         if let Some(obj) = state.get_object(source_id) {
             if super::was_on_the_battlefield(state, events, source_id) && state.is_creature(source_id, registry) {
-                let card_id = obj.card_id;
-                let controller = crate::cards::helpers::controller_of(state, source_id);
+                let (card_id, controller, _) = super::as_it_was(obj);
 
                 // Source's own combat damage trigger (requires registered card).
                 if registry.get(card_id).is_some() {
@@ -69,7 +67,10 @@ pub(super) fn combat_damage(
                 // Includes self — cards like Rakish Heir watch their own damage.
                 let watchers: Vec<(ObjectId, CardId, PlayerId)> = state.objects_in_id_order().into_iter()
                     .filter(|o| super::was_on_the_battlefield(state, events, o.id))
-                    .map(|o| (o.id, o.card_id, crate::cards::helpers::controller_of(state, o.id)))
+                    .map(|o| {
+                        let (card_id, controller, _) = super::as_it_was(o);
+                        (o.id, card_id, controller)
+                    })
                     .collect();
                 for (watcher_id, watcher_card_id, watcher_controller) in watchers {
                     if registry.get(watcher_card_id).is_some() {
@@ -132,7 +133,10 @@ pub(super) fn noncombat_damage(
         let source_id = *source;
         let watchers: Vec<(ObjectId, CardId, PlayerId)> = state.objects_in_id_order().into_iter()
             .filter(|o| super::was_on_the_battlefield(state, events, o.id))
-            .map(|o| (o.id, o.card_id, crate::cards::helpers::controller_of(state, o.id)))
+            .map(|o| {
+                let (card_id, controller, _) = super::as_it_was(o);
+                (o.id, card_id, controller)
+            })
             .collect();
         for (watcher_id, watcher_card_id, watcher_controller) in watchers {
             if registry.get(watcher_card_id).is_some() {

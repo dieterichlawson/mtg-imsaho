@@ -406,6 +406,22 @@ pub struct GameState {
     #[serde(default)]
     pub sba_check_starts: Vec<usize>,
 
+    /// Which of the legends of one name a player controls they have chosen
+    /// to keep, in the state-based check now going on (CR 704.5j). The rest
+    /// go to the graveyard with everything else that check does (704.3: "all
+    /// applicable state-based actions simultaneously as a single event"),
+    /// so the answers are held here until every such player has chosen.
+    #[serde(default)]
+    pub legends_kept: Vec<ObjectId>,
+
+    /// The tokens that have ceased to exist (CR 111.7), each as it last
+    /// existed. They are in no zone, and nothing that looks at the game
+    /// finds them: this is last known information, for an ability on the
+    /// stack whose source one was (CR 113.7a, 608.2h) and read through
+    /// [`GameState::as_last_known`]. Emptied when no such ability is left.
+    #[serde(default)]
+    pub ceased_tokens: ObjectMap,
+
     /// How many actions have been submitted to reach this state. Two
     /// consecutive decision points are one action apart exactly when this
     /// moved by one — the game loop may pass on a player's behalf in
@@ -837,6 +853,8 @@ impl GameState {
             pending_spell_cast: None,
             trigger_event_index: 0,
             sba_check_starts: Vec::new(),
+            legends_kept: Vec::new(),
+            ceased_tokens: ObjectMap::new(),
             submit_seq: 0,
             observe_every_submit: false,
             pending_triggers: Vec::new(),
@@ -928,6 +946,7 @@ impl GameState {
             attacked_on_turn: None,
             last_controller: None,
             last_transformed: false,
+            last_card_id: None,
             token_face: None,
         };
         self.objects.insert(id, obj);
@@ -1269,6 +1288,7 @@ impl GameState {
             attacked_on_turn: None,
             last_controller: None,
             last_transformed: false,
+            last_card_id: None,
             // The token's printed half, frozen here. Everything an effect
             // grants it later goes into the vectors above, exactly as it does
             // for a card, and the two stay tellable apart.
@@ -1451,8 +1471,13 @@ impl GameState {
     /// token that died left one there for the rest of the game, which no
     /// listing of the graveyard showed (`objects_in_zone` passes over an id
     /// with no object) and which the pile itself, read as it stands, did.
+    ///
+    /// It is kept in `ceased_tokens`, out of the game, as last known
+    /// information for an ability of its own still on the stack.
     pub fn cease_to_exist(&mut self, id: ObjectId) {
-        self.objects.remove(&id);
+        if let Some(gone) = self.objects.remove(&id) {
+            self.ceased_tokens.insert(id, gone);
+        }
         for player in &mut self.players {
             player.library_order.retain(|&other| other != id);
             player.graveyard_order.retain(|&other| other != id);
@@ -1848,6 +1873,7 @@ impl GameState {
                 // already captured above in `pre_move_controller`.
                 obj.last_controller = Some(obj.controller);
                 obj.last_transformed = obj.is_transformed;
+                obj.last_card_id = Some(obj.card_id);
                 obj.controller = obj.owner;
                 obj.tapped = false;
                 obj.summoning_sick = false;
@@ -2237,7 +2263,7 @@ impl GameState {
     /// #356). Log lines name an object by calling this and nothing else.
     #[must_use]
     pub fn obj_name(&self, id: ObjectId) -> String {
-        let name = self.get_object(id).map_or_else(|| "?".into(), |o| o.name.clone());
+        let name = self.as_last_known(id).map_or_else(|| "?".into(), |o| o.name.clone());
         format!("{} (#{})", name, id.0)
     }
 
@@ -4295,6 +4321,43 @@ impl GameState {
         ids
     }
 
+    /// An object, or a token that has ceased to exist as it last was (CR
+    /// 111.7, 113.7a): what an ability asks about its own source, which it
+    /// does not need to still exist. Anything asking what is in the game
+    /// asks [`Self::get_object`].
+    #[must_use]
+    pub fn as_last_known(&self, id: ObjectId) -> Option<&GameObject> {
+        self.get_object(id).or_else(|| self.ceased_tokens.get(&id))
+    }
+
+    /// [`Self::as_last_known`], for an ability to keep on its source what it
+    /// needs from one of its steps to the next.
+    pub fn as_last_known_mut(&mut self, id: ObjectId) -> Option<&mut GameObject> {
+        if self.get_object(id).is_some() {
+            return self.get_object_mut(id);
+        }
+        self.ceased_tokens.get_mut(&id)
+    }
+
+    /// The card whose ability is asking, when what is resolving asks its
+    /// player something and is answered: the one the ability went on the
+    /// stack as (CR 113.7a), and for a spell, or a permanent entering, the
+    /// object's own.
+    ///
+    /// Not the source's card now. An Evil Twin that had copied Fiend Hunter
+    /// and died is an Evil Twin again, and a token copy of the Hunter is
+    /// nothing at all: "you may exile it", answered yes, was handed to the
+    /// Twin or to nobody, and exiled nothing.
+    #[must_use]
+    pub fn asking_card(&self, source: ObjectId) -> Option<CardId> {
+        let stacked = match &self.resolving_ability {
+            Some(StackEntry::Trigger(t)) if t.source.id == source => Some(t.source.card_id),
+            Some(StackEntry::Ability { source_id, behavior_card_id, .. }) if *source_id == source => Some(*behavior_card_id),
+            _ => None,
+        };
+        stacked.or_else(|| self.as_last_known(source).map(|o| o.card_id))
+    }
+
     /// Who controls this object, or — once it has left the battlefield — who
     /// controlled it last (CR 608.2g).
     ///
@@ -4304,7 +4367,7 @@ impl GameState {
     /// player who controlled the permanent when it triggered.
     #[must_use]
     pub fn last_known_controller(&self, id: ObjectId) -> PlayerId {
-        let Some(obj) = self.get_object(id) else { return PlayerId(0) };
+        let Some(obj) = self.as_last_known(id) else { return PlayerId(0) };
         if obj.zone == Zone::Battlefield {
             return obj.controller;
         }
@@ -4725,6 +4788,13 @@ pub struct GameObject {
     /// dying beside another creature is not a Thraben Sentry.
     #[serde(default)]
     pub last_transformed: bool,
+    /// The card this permanent was as it last left the battlefield (CR
+    /// 603.10a). A copy is its printed card again from then on (400.7), and
+    /// the abilities that trigger on its leaving, or on what left with it,
+    /// are the copy's: an Evil Twin that died as Fiend Hunter raised
+    /// nothing, and the creature it had exiled stayed there for good.
+    #[serde(default)]
+    pub last_card_id: Option<CardId>,
     /// The turn this permanent was last declared as an attacker, if any
     /// (CR 508.1). "Didn't attack this turn" is a plain fact about the game,
     /// asked by Homicidal Brute among others; it is not a triggered ability,

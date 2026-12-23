@@ -52,6 +52,12 @@ pub fn check_state_based_actions(state: &mut GameState, registry: &CardRegistry)
     }
     let mut any_action = false;
     loop {
+        // CR 603.2: what has happened so far has triggered what it triggers,
+        // before this check does anything: an ability triggers as its event
+        // happens and only waits to be put on the stack (704.3). Read off
+        // the board after the checks had settled, a token that entered and
+        // died in the first of them was one nobody had seen enter.
+        crate::triggers::note_triggers(state, registry);
         // CR 704.3: this check is one event, separate from whatever came
         // before it in the action — including the previous check.
         if state.sba_check_starts.last() != Some(&state.events.len()) {
@@ -89,19 +95,30 @@ pub(crate) fn one_pass(state: &mut GameState, registry: &CardRegistry) -> Pass {
     // should be back with its owner before anything else looks at who
     // controls what.
     let mut took_action = state.expire_control_effects();
-    took_action |= players_lose(state);
+    // Before any part that puts a token into a graveyard: one that this
+    // check moves there ceases to exist in the next (704.3), after the
+    // abilities that its going triggered have been noted (111.7).
+    took_action |= remove_tokens_elsewhere(state);
+    let lost = players_lose(state);
+    took_action |= lost;
+    // The legend rule's choice is asked before anything of this check is
+    // done, since the rest of the check happens with it (704.3): asked after
+    // the creatures had gone, a player with two legends of one name, one of
+    // them without toughness, was never asked, and kept the other. Not of a
+    // game that has just been lost.
+    if !lost && apply_legend_rule(state, registry) {
+        return Pass::Stopped;
+    }
     let (zero_toughness_ids, destroyed_ids) = creature_fates(state, registry);
-    took_action |= remove_creatures(state, zero_toughness_ids, destroyed_ids, registry);
+    let legends = legends_not_kept(state, registry);
+    took_action |= remove_creatures(state, zero_toughness_ids, destroyed_ids, legends, registry);
+    forget_deathtouch(state);
     took_action |= remove_illegal_attachments(state, registry);
     took_action |= annihilate_counters(state);
     if raise_state_trigger(state, registry) {
         return Pass::Stopped;
     }
     took_action |= remove_planeswalkers_without_loyalty(state, registry);
-    if apply_legend_rule(state, registry) {
-        return Pass::Stopped;
-    }
-    took_action |= remove_tokens_elsewhere(state);
     // Check for game end: only one (or zero) players alive.
     took_action |= state.end_game_if_decided();
     if took_action { Pass::Acted } else { Pass::Settled }
@@ -267,10 +284,46 @@ pub(crate) fn remove_planeswalkers_without_loyalty(state: &mut GameState, regist
     took_action
 }
 
+/// Rule 704.5h: a creature "dealt damage by a source with deathtouch since
+/// the last time state-based actions were checked" — and they have just
+/// been. One that lived through it, being indestructible, is not destroyed
+/// for that damage later in the turn when it is indestructible no longer.
+pub(crate) fn forget_deathtouch(state: &mut GameState) {
+    let ids: Vec<ObjectId> = state.each_object().filter(|o| o.dealt_deathtouch_damage).map(|o| o.id).collect();
+    for id in ids {
+        if let Some(obj) = state.get_object_mut(id) {
+            obj.dealt_deathtouch_damage = false;
+        }
+    }
+}
+
+/// The legends their controllers have chosen others over (CR 704.5j): of
+/// each one kept, every other of the same name its controller has. The
+/// answers are spent on it.
+pub(crate) fn legends_not_kept(state: &mut GameState, registry: &CardRegistry) -> Vec<ObjectId> {
+    let kept = std::mem::take(&mut state.legends_kept);
+    let mut rest = Vec::new();
+    for &keep in &kept {
+        let Some(player) = state.get_object(keep).filter(|o| o.zone == Zone::Battlefield).map(|o| o.controller) else { continue };
+        let name = state.name_of(keep, registry);
+        for o in state.objects_in_id_order() {
+            if o.zone == Zone::Battlefield && o.controller == player && !kept.contains(&o.id) && !rest.contains(&o.id)
+                && state.is_legendary(o.id, registry) && state.name_of(o.id, registry) == name
+            {
+                rest.push(o.id);
+            }
+        }
+    }
+    rest
+}
+
 /// Rule 704.5j: Legend rule — if a player controls two or more legendary
 /// permanents with the same name, that player chooses one of them, and
-/// the rest are put into their owners' graveyards. Whether the player was
-/// asked; the pass then stops for the answer.
+/// the rest are put into their owners' graveyards. Whether a player was
+/// asked; the pass then stops for the answer, which is put in
+/// `legends_kept`, and once every such player has answered, the pass is
+/// taken with the rest among what it removes ([`legends_not_kept`]). The
+/// active player is asked first (101.4).
 ///
 /// This is the one state-based action that needs a player's answer,
 /// and only one choice can be pending at a time. While a prompt is
@@ -302,16 +355,20 @@ pub(crate) fn apply_legend_rule(state: &mut GameState, registry: &CardRegistry) 
         .map(|o| (o.id, (o.zone == Zone::Battlefield && state.is_legendary(o.id, registry))
             .then(|| (o.controller, state.name_of(o.id, registry)))))
         .collect();
-    // Which duplicate a player is asked about first is by player, then
-    // name, not the order the board lists them in: the least player and name
-    // that two legends share. Each such pair is found at the first of its
-    // legends, which has another after it.
+    // Which duplicate a player is asked about first is by player, the
+    // active one first, then name, not the order the board lists them in: the
+    // least that two legends share. Each such pair is found at the first of its
+    // legends, which has another after it. One already answered for is not
+    // asked about again.
+    let active = state.active_player;
     let mut first: Option<(crate::ids::PlayerId, &String)> = None;
     for (i, (_, legend)) in legends.iter().enumerate() {
         let Some((p, n)) = legend else { continue };
-        let shared = legends[i + 1..].iter()
-            .any(|(_, other)| other.as_ref().is_some_and(|(q, m)| q == p && m == n));
-        if shared && first.is_none_or(|(fp, fname)| (p.0, n) < (fp.0, fname)) {
+        let same = |other: &Option<(crate::ids::PlayerId, String)>| other.as_ref().is_some_and(|(q, m)| q == p && m == n);
+        let shared = legends[i + 1..].iter().any(|(_, other)| same(other));
+        let answered = !state.legends_kept.is_empty()
+            && legends.iter().any(|(id, other)| state.legends_kept.contains(id) && same(other));
+        if shared && !answered && first.is_none_or(|(fp, fname)| (*p != active, p.0, n) < (fp != active, fp.0, fname)) {
             first = Some((*p, n));
         }
     }
@@ -409,14 +466,23 @@ pub(crate) fn creature_fates(state: &GameState, registry: &CardRegistry) -> (Vec
     (zero_toughness_ids, destroyed_ids)
 }
 
-/// What rules 704.5f-h do to the creatures [`creature_fates`] names: one
-/// of toughness 0 or less goes to its owner's graveyard, which nothing
+/// What rules 704.5f-h and 704.5j do to the creatures [`creature_fates`]
+/// names and the `legends` another was kept over: one of toughness 0 or
+/// less, and such a legend, goes to its owner's graveyard, which nothing
 /// stops; one destroyed is, unless it has indestructible as the pass
 /// begins or a regeneration shield, which is used instead. Each death is
 /// captured, last known information and all (CR 608.2h), before any of
 /// them is acted on (704.3). Whether anything was done.
-pub(crate) fn remove_creatures(state: &mut GameState, zero_toughness_ids: Vec<ObjectId>, destroyed_ids: Vec<ObjectId>, registry: &CardRegistry) -> bool {
+pub(crate) fn remove_creatures(state: &mut GameState, mut zero_toughness_ids: Vec<ObjectId>, mut destroyed_ids: Vec<ObjectId>, legends: Vec<ObjectId>, registry: &CardRegistry) -> bool {
     let mut took_action = false;
+    if !legends.is_empty() {
+        destroyed_ids.retain(|id| !legends.contains(id));
+        for id in legends {
+            if !zero_toughness_ids.contains(&id) {
+                zero_toughness_ids.push(id);
+            }
+        }
+    }
     // Per rule 704.3, SBAs happen simultaneously, so what the pass reads of
     // the creatures it removes is read before any of them goes.
     // Indestructible first, so that e.g. Angelic Overseer retains it even if
@@ -444,14 +510,15 @@ pub(crate) fn remove_creatures(state: &mut GameState, zero_toughness_ids: Vec<Ob
         })
         .collect();
 
-    // Rule 704.5f: zero toughness goes directly to graveyard.
+    // Rules 704.5f and 704.5j: directly to the graveyard. A legend that is
+    // no creature does not die (700.4).
     for (id, death) in zero_toughness_ids.into_iter().zip(zero_deaths) {
         if let Some(event) = death {
             state.events.push(event);
+            state.creature_died_this_turn = true;
         }
         // move_object handles the death log message.
         state.move_object(id, Zone::Graveyard, registry);
-        state.creature_died_this_turn = true;
         took_action = true;
     }
 

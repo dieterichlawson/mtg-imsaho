@@ -15,13 +15,12 @@ pub(super) fn entered_battlefield(
     registry: &CardRegistry,
     c: &mut Collector,
 ) {
-    let GameEvent::EnteredBattlefield { object, .. } = event else { return };
-    // Per MTG rules, ETB triggers fire even if the source has since
-    // left the battlefield. The trigger was created by the entering event.
-    let (card_id, controller) = match state.get_object(*object) {
-        Some(o) => (o.card_id, o.controller),
-        _ => return,
-    };
+    // The ability is that of the player it entered under (CR 603.3a), as the
+    // event says; noted before the state-based check that follows, it is
+    // still what it entered as.
+    let GameEvent::EnteredBattlefield { object, controller } = event else { return };
+    let controller = *controller;
+    let Some(card_id) = state.get_object(*object).map(|o| super::as_it_was(o).0) else { return };
     // Only collect if the card actually has an ETB handler.
     // Cards without one (basic lands, vanilla creatures) shouldn't put a
     // trigger on the stack — per MTG rules, only declared triggered abilities
@@ -124,12 +123,12 @@ pub(super) fn creature_died(
     // collector below reads it. And from the face each had: leaving turned a
     // double-faced one face up, and a Thraben Militia dying beside another
     // creature raised Thraben Sentry's trigger (CR 712.8a, 603.10a).
+    // The card it was too: a copy is its printed card again by now.
     let watchers: Vec<(ObjectId, CardId, PlayerId, bool)> = state.objects_in_id_order().into_iter()
         .filter(|o| o.id != dead_id && super::was_on_the_battlefield(state, events, o.id))
-        .map(|o| if o.zone == Zone::Battlefield {
-            (o.id, o.card_id, o.controller, o.is_transformed)
-        } else {
-            (o.id, o.card_id, o.last_controller.unwrap_or(o.controller), o.last_transformed)
+        .map(|o| {
+            let (card_id, controller, transformed) = super::as_it_was(o);
+            (o.id, card_id, controller, transformed)
         })
         .collect();
     for (watcher_id, watcher_card_id, watcher_controller, watcher_transformed) in watchers {
@@ -161,10 +160,8 @@ pub(super) fn left_battlefield(
     c: &mut Collector,
 ) {
     let GameEvent::LeftBattlefield { object, last_controller, .. } = event else { return };
-    let (card_id,) = match state.get_object(*object) {
-        Some(o) => (o.card_id,),
-        None => return,
-    };
+    // The card it was as it left, a copy's being the copied one (603.10a).
+    let Some(card_id) = state.get_object(*object).map(|o| super::as_it_was(o).0) else { return };
     // Only fire LTB triggers for cards that actually have a
     // LeavesBattlefield TriggeredAbilityDef. Vanilla creatures,
     // auras without LTB clauses (Bonds of Faith, Dead Weight),
@@ -203,7 +200,10 @@ pub(super) fn creature_card_milled(
     }
     let watchers: Vec<(ObjectId, CardId, PlayerId)> = state.objects_in_id_order().into_iter()
         .filter(|o| o.zone == Zone::Battlefield || left.contains(&o.id))
-        .map(|o| (o.id, o.card_id, if o.zone == Zone::Battlefield { o.controller } else { o.last_controller.unwrap_or(o.controller) }))
+        .map(|o| {
+            let (card_id, controller, _) = super::as_it_was(o);
+            (o.id, card_id, controller)
+        })
         .collect();
     for (watcher_id, watcher_card_id, watcher_controller) in watchers {
         // Only watchers who are opponents of the milled player.

@@ -289,7 +289,7 @@ pub(crate) fn notify_discard(
     discarded: ObjectId,
     registry: &CardRegistry,
 ) {
-    let source_card_id = state.get_object(source_id).map(|o| o.card_id);
+    let source_card_id = state.asking_card(source_id);
     if let Some(behavior) = source_card_id.and_then(|cid| registry.get(cid)) {
         behavior.on_discard_choice(state, source_id, discarded, registry);
     }

@@ -153,8 +153,7 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
         // Card-specific resolution: hand it straight back to the card. The
         // engine deliberately knows nothing about what happens next.
         (_, PendingEffect::CardEffect { source_id, key }) => {
-            let card_id = state.get_object(*source_id).map(|o| o.card_id);
-            if let Some(behavior) = card_id.and_then(|cid| registry.get(cid)) {
+            if let Some(behavior) = state.asking_card(*source_id).and_then(|cid| registry.get(cid)) {
                 behavior.resolve_card_effect(state, *source_id, key, target, registry);
             }
         }
@@ -235,38 +234,14 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
             };
             crate::replacement::record_token_copy_choice(state, *of, choice, registry);
         }
-        (Target::Object(keep_id), PendingEffect::LegendRuleKeep { player, legend_name }) => {
-            // Keep the chosen permanent, move all other legendaries with the same name to graveyard.
-            // Through `state.is_legendary`, the same question the SBA asked to
-            // raise this choice. Reading `o.is_legendary` here instead meant
-            // the two halves could disagree: the choice was offered for a
-            // reanimated legend and then removed nothing, because only the
-            // ordinary "resolve a permanent spell" path fills that flag in.
-            let candidates: Vec<(ObjectId, crate::ids::PlayerId, String)> =
-                state.objects_in_id_order().into_iter()
-                    .filter(|o| o.zone == crate::types::Zone::Battlefield)
-                    .map(|o| (o.id, o.controller, state.name_of(o.id, registry)))
-                    .collect();
-            let to_remove: Vec<ObjectId> = candidates.into_iter()
-                .filter(|(id, controller, name)| controller == player
-                    && name == legend_name
-                    && id != keep_id
-                    && state.is_legendary(*id, registry))
-                .map(|(id, _, _)| id)
-                .collect();
-            for id in to_remove {
-                // CR 700.4: put into a graveyard from the battlefield is
-                // "dies", legend rule included — morbid and every "whenever a
-                // creature dies" watcher used to miss it because this was a
-                // bare zone move with no death event. Same capture the
-                // state-based zero-toughness death does.
-                if let Some(event) = crate::destruction::death_event(state, id, Some(registry)) {
-                    state.events.push(event);
-                    state.creature_died_this_turn = true;
-                }
-                state.move_object(id, crate::types::Zone::Graveyard, registry);
-            }
+        (Target::Object(keep_id), PendingEffect::LegendRuleKeep { legend_name, .. }) => {
+            // The state-based check that asked goes on with the answer, the
+            // rest of the legends of this name among what it puts into a
+            // graveyard, all at once (CR 704.3, 704.5j): or asks the next
+            // player who has two of one name.
+            state.legends_kept.push(*keep_id);
             state.log(LogLevel::Event, format!("Legend rule: kept {legend_name}"));
+            crate::sba::check_state_based_actions(state, registry);
         }
         (chosen_target, PendingEffect::AttachTargetToPendingTrigger) => {
             // CR 603.3d: attach the chosen target to the next pending trigger

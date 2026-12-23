@@ -104,16 +104,25 @@ impl Collector {
     }
 }
 
+/// What a permanent is, or was as it last left the battlefield (CR
+/// 603.10a): its card, its controller and whether its back face was up. A
+/// copy is its printed card again once it has left, a stolen permanent its
+/// owner's, and a transformed one front face up.
+pub(crate) fn as_it_was(o: &crate::state::GameObject) -> (crate::ids::CardId, PlayerId, bool) {
+    if o.zone == crate::types::Zone::Battlefield {
+        (o.card_id, o.controller, o.is_transformed)
+    } else {
+        (o.last_card_id.unwrap_or(o.card_id), o.last_controller.unwrap_or(o.controller), o.last_transformed)
+    }
+}
+
 /// Was this permanent on the battlefield when the event being collected
 /// happened?
 ///
-/// Not the same question as "is it on the battlefield now". An ability
-/// triggers when its event occurs (CR 603.2), and the game performs state-based
-/// actions — noticing the deaths that event caused — before it puts any
-/// triggered abilities on the stack (CR 704.3). So by collection time the
-/// creature that dealt combat damage, and the watcher that saw it, may both
-/// already be in a graveyard, and both abilities triggered all the same
-/// (CR 113.7a).
+/// Not the same question as "is it on the battlefield now": what died in
+/// the same state-based check as a creature saw it die (CR 603.10a), and
+/// is in a graveyard by the time the check is over and its triggers are
+/// noted.
 ///
 /// A permanent counts as present if it is still there, or if it left the
 /// battlefield in `events`, which runs from the start of the event being
