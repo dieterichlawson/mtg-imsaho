@@ -1033,25 +1033,16 @@ impl GameState {
     /// under the same controller, extra copies of the token are created.
     ///
     /// `name` is the name the *effect gives* the token, and is almost always
-    /// empty: CR 111.4 says a token's name is its subtype(s) when the effect
-    /// creating it does not name it — a "1/1 white Spirit creature token" is
-    /// named `Spirit`, and the rule's own worked example, a "Goblin Scout
-    /// creature token", is named `Goblin Scout`. No card in this set names a
-    /// token, so the derived name is what every one of them gets.
+    /// empty: "If the spell or ability doesn’t specify the name of the token,
+    /// its name is the same as its subtype(s) plus the word “Token.”" (CR
+    /// 111.4), so a "1/1 white Spirit creature token" is named Spirit Token.
+    /// No card in this set names a token, so the derived name is what every
+    /// one of them gets.
     ///
-    /// The derived name used to carry a literal `" Token"` suffix, which is
-    /// not a characteristic any printed token has: it is the *name* that
-    /// "creatures with the same name" (Sever the Bloodline) and "cards named"
-    /// (Nevermore) compare, so a token could never match a card sharing its
-    /// name. The word belongs to the renderer, and both the CLI and the LLM
-    /// board now flag a token there.
-    ///
-    /// This used to be passed in by each card, and they disagreed — five cards
-    /// make a 1/1 white flying Spirit and four of them called it `Spirit` while
-    /// Moorland Haunt called it `Spirit Token`. Two cards in the set match
-    /// creatures *by name* (Sever the Bloodline's "all other creatures with the
-    /// same name", Evil Twin's granted ability), so the disagreement was
-    /// reachable, not cosmetic.
+    /// It is derived here and not passed in by each card because cards match
+    /// objects by name (Sever the Bloodline's "all other creatures with the
+    /// same name", Evil Twin's granted ability), and cards that make the same
+    /// token used to give it different names.
     pub fn create_token_with_subtypes(
         &mut self,
         name: &str,
