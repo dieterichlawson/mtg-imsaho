@@ -68,12 +68,6 @@ const ILLEGAL_BLOCK_CHANCE: f64 = 0.15;
 /// reproducibility.
 const MULLIGAN_CHANCE: f64 = 0.25;
 
-/// The seat's own cap on mulligans. CR 103.4 has none — #63 is about
-/// exactly that — so the cap belongs here, where a pathological seed would
-/// otherwise mulligan a game away. Three is enough to reach the bottoming
-/// prompt, and to reach it with more than one card to bottom.
-const MAX_MULLIGANS: u32 = 3;
-
 impl<R: Rng> RandomPlayer<R> {
     /// A seat whose every choice comes from `rng`.
     #[must_use]
@@ -359,15 +353,11 @@ impl<R: Rng> Player for RandomPlayer<R> {
             return prompt.answer(chosen);
         }
 
-        // Mulligan: rolled, and capped by this seat rather than by the
-        // rules (CR 103.4 has no cap — issue #63 — so a pathological seed
-        // would otherwise mulligan a game away).
+        // Mulligan: rolled each time one is offered. The rules stop it at
+        // seven (CR 103.5), so the seat has no cap of its own.
         if let Some(keep_idx) = legal_actions.iter().position(|a| matches!(a, Action::MulliganKeep)) {
             let offered_mull = legal_actions.iter().any(|a| matches!(a, Action::MulliganMull));
-            if offered_mull
-                && view.your_mulligan_count < MAX_MULLIGANS
-                && self.rng.gen_bool(MULLIGAN_CHANCE)
-            {
+            if offered_mull && self.rng.gen_bool(MULLIGAN_CHANCE) {
                 return Action::MulliganMull;
             }
             return legal_actions[keep_idx].clone();
@@ -1202,15 +1192,10 @@ mod rolls {
         assert!(mulled > 0, "the seat mulligans");
         assert!(kept > mulled, "and keeps more often than it does not: {kept}/{mulled}");
 
-        // Capped by the seat, because CR 103.4 caps nothing (#63): at the
-        // cap it always keeps, so a pathological seed cannot mulligan a
-        // game away.
-        let mut at_cap = v.clone();
-        at_cap.your_mulligan_count = MAX_MULLIGANS;
-        let mut p = RandomPlayer::with_seed("r", 7);
+        // Where none is on offer, none is taken.
+        let keep = LegalActions { actions: vec![Action::MulliganKeep], ..mull_or_keep };
         for _ in 0..200 {
-            assert!(matches!(p.choose_action(&at_cap, &mull_or_keep), Action::MulliganKeep),
-                "at {MAX_MULLIGANS} mulligans the seat keeps whatever it is dealt");
+            assert!(matches!(p.choose_action(&v, &keep), Action::MulliganKeep), "the only answer there is");
         }
     }
 

@@ -530,9 +530,10 @@ pub struct GameState {
     #[serde(default)]
     pub pending_damage: Vec<crate::damage::PendingDamage>,
 
-    /// Queue of (player, `bottom_count`) pairs waiting for the London-mulligan
-    /// bottoming sub-phase. Populated as each player finishes their keep/mull
-    /// decision. Drained by `advance_mulligan_phase`.
+    /// The players whose mulligan is under way (CR 103.5), each with how many
+    /// of their new cards they still have to put on the bottom of their
+    /// library, in turn order. Queued as they draw the new hand, asked for by
+    /// `advance_mulligan_phase` before anyone declares again.
     #[serde(default)]
     pub pending_mulligan_bottoms: Vec<(PlayerId, usize)>,
 
@@ -543,11 +544,11 @@ pub struct GameState {
     #[serde(default)]
     pub mulligan_round_position: u8,
 
-    /// Whether any player has chosen `MulliganMull` in the current
-    /// London-mulligan round. Used at end-of-round to decide whether to
-    /// start a new round or transition to bottoming.
+    /// The players who have declared in the current round that they will take
+    /// a mulligan, in turn order. They take it together once every player has
+    /// declared (CR 103.5), and another round follows.
     #[serde(default)]
-    pub mulligan_round_mulled: bool,
+    pub mulligans_declared: Vec<PlayerId>,
 
     /// CR 514.3a: a cleanup step in which state-based actions were performed
     /// gives players priority, and once they all pass another cleanup step
@@ -925,7 +926,7 @@ impl GameState {
             pending_damage: Vec::new(),
             pending_mulligan_bottoms: Vec::new(),
             mulligan_round_position: 0,
-            mulligan_round_mulled: false,
+            mulligans_declared: Vec::new(),
             cleanup_repeat: false,
         }
     }
@@ -5449,11 +5450,13 @@ pub struct PlayerState {
     /// to "which three cards did that mill just put here".
     #[serde(default)]
     pub graveyard_order: Vec<ObjectId>,
-    /// Number of mulligans this player has taken during the opening-hand phase.
-    /// Used to determine how many cards must be bottomed after keeping.
+    /// Number of mulligans this player has taken, one they have just declared
+    /// included: how many cards the latest puts on the bottom (CR 103.5). At
+    /// most seven.
     #[serde(default)]
     pub mulligan_count: u32,
-    /// True once this player has chosen `MulliganKeep` (or hit the cap).
+    /// True once this player has chosen `MulliganKeep`, or has no card left
+    /// to keep and so no further mulligan to take.
     /// Players with `mulligan_kept = true` are skipped in subsequent
     /// mulligan rounds.
     #[serde(default)]
@@ -5784,18 +5787,16 @@ pub enum AwaitingAction {
         source: ObjectId,
         choice: ResolutionChoiceKind,
     },
-    /// London mulligan: `player` must decide keep or mull.
+    /// London mulligan: `player` declares whether they will take a mulligan.
     MulliganDecision { player: PlayerId },
-    /// London mulligan: `player` must put `count` cards on the bottom of
-    /// their library (one per mulligan taken).
+    /// London mulligan: `player` has drawn a new hand and must put `count`
+    /// cards of it on the bottom of their library (one per mulligan taken).
     BottomAfterMulligan { player: PlayerId, count: usize },
 }
 
-/// The opening hand a London mulligan always redraws to (CR 103.2, 103.4).
-/// It is also the ceiling on the bottoming obligation: a player who has
-/// mulliganed seven or more times keeps an empty hand, and cannot be asked
-/// to bottom more cards than they hold. CR 103.4 puts no cap on the number
-/// of mulligans themselves.
+/// The starting hand size (CR 103.5): the cards each mulligan draws, and the
+/// most mulligans a player may take, the seventh leaving them an opening
+/// hand of no cards.
 pub const OPENING_HAND_SIZE: usize = 7;
 
 /// One trigger as a `ChooseTriggerOrder` prompt describes it, in parts.

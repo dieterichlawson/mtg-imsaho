@@ -60,27 +60,6 @@ pub struct LlmModelUsage {
 static LLM_MODEL_USAGE: std::sync::LazyLock<Mutex<HashMap<String, LlmModelUsage>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// The `thinking` parameter this model accepts.
-///
-/// The current models take adaptive thinking and reject a fixed token
-/// budget outright — `{"type": "enabled", "budget_tokens": N}` is a 400 on
-/// Opus 5, Opus 4.8/4.7, Sonnet 5 and the Fable family — so a seat that
-/// hard-codes a budget works only until someone asks for a current model.
-/// The older families are the other way round: they have no adaptive mode
-/// and need the budget to think at all. Depth is steered by
-/// `output_config.effort` on everything that takes adaptive thinking.
-#[must_use]
-/// True once a further mulligan cannot change what this seat keeps.
-///
-/// CR 103.4 allows any number of mulligans; after seven, the bottoming
-/// obligation is the whole hand, so every subsequent mulligan draws seven
-/// and bottoms seven for the same empty keep. An automated seat that kept
-/// answering "mulligan" here would never finish the game, so the seat
-/// stops asking. The engine still offers the action.
-fn mulligan_is_dominated(view: &GameView) -> bool {
-    view.your_mulligan_count as usize >= mtg_engine::state::OPENING_HAND_SIZE
-}
-
 /// Whether a string may be a *top-level* property key of a tool's
 /// input schema.
 ///
@@ -697,6 +676,15 @@ pub fn call_within_budget<T>(
         if tries == 1 { "" } else { "s" }, began.elapsed().as_secs(), budget.as_secs()))
 }
 
+/// The `thinking` parameter this model accepts.
+///
+/// The current models take adaptive thinking and reject a fixed token
+/// budget outright — `{"type": "enabled", "budget_tokens": N}` is a 400 on
+/// Opus 5, Opus 4.8/4.7, Sonnet 5 and the Fable family — so a seat that
+/// hard-codes a budget works only until someone asks for a current model.
+/// The older families are the other way round: they have no adaptive mode
+/// and need the budget to think at all. Depth is steered by
+/// `output_config.effort` on everything that takes adaptive thinking.
 #[must_use]
 pub fn thinking_param(model: &str) -> serde_json::Value {
     if model_takes_a_thinking_budget(model) {
@@ -6486,12 +6474,9 @@ impl LlmPlayer {
         }
     }
 
-    /// Decide keep or mulligan for the London opening-hand phase.
-    /// Sends a structured-JSON prompt with the current hand and the
-    /// mulligan count. Falls back to `MulliganKeep` on malformed responses.
-    /// When a further mulligan cannot change the kept hand and keep is the only sensible
-    /// action, returns `MulliganKeep` directly without round-tripping the LLM.
-    /// The keep-or-mulligan prompt.
+    /// The keep-or-mulligan prompt. The hand shown is the hand that would be
+    /// kept, the cards the last mulligan cost already gone from it (CR
+    /// 103.5).
     ///
     /// It leads with the `[MULLIGAN DECISION]` context marker GAME_RULES
     /// documents and the `[CONTEXT]` section tells the model to key off. It
@@ -6500,18 +6485,20 @@ impl LlmPlayer {
     fn mulligan_prompt(
         play_draw: &str,
         mulls_taken: u32,
-        keep_size: i32,
+        hand_size: usize,
         opp_mulls_text: &str,
         hand_text: &str,
     ) -> String {
         let plural = if mulls_taken == 1 { "" } else { "s" };
+        let next = mulls_taken + 1;
+        let next_plural = if next == 1 { "" } else { "s" };
         format!(
             "[MULLIGAN DECISION]\n\
              London mulligan decision — keep or mulligan?\n\
              \n\
              {play_draw}. You have taken {mulls_taken} mulligan{plural} so far. \
-If you keep now you will bottom {mulls_taken} card{plural} and play with {keep_size} in hand. \
-A mulligan draws seven again and costs one card more. {MULLIGAN_ADVICE}\n\
+If you keep, you play with these {hand_size}. If you mulligan, you draw a new seven and put \
+{next} card{next_plural} of it on the bottom. {MULLIGAN_ADVICE}\n\
              {opp_mulls_text}\n\
              \n\
              Your opening hand:\n\
@@ -6528,43 +6515,36 @@ A mulligan draws seven again and costs one card more. {MULLIGAN_ADVICE}\n\
         hand_text: &str,
     ) -> String {
         let plural = if n == 1 { "" } else { "s" };
+        // After the seventh there is no rest, and nothing more is asked.
+        let then = if n < mtg_engine::state::OPENING_HAND_SIZE { " You then decide whether to keep the rest." } else { "" };
         format!(
             "[BOTTOM {n} CARD{} AFTER MULLIGAN]\n\
              Bottom {n} card{plural} after mulligan.\n\
              \n\
-             {play_draw}. You took {n} mulligan{plural} and have kept — pick {n} card{plural} \
-from your hand to put on the bottom of your library.\n\
+             {play_draw}. This is your new hand after {n} mulligan{plural} — pick {n} card{plural} \
+of it to put on the bottom of your library.{then}\n\
              {opp_mulls_text}\n\
              \n\
-             Your opening hand:\n\
+             Your new hand:\n\
              {hand_text}",
             if n == 1 { "" } else { "(S)" }
         )
     }
 
+    /// Decide keep or mulligan for the London opening-hand phase.
+    /// Sends a structured-JSON prompt with the current hand and the
+    /// mulligan count. Falls back to `MulliganKeep` on malformed responses.
+    /// The engine asks nobody who may take no further mulligan (CR 103.5: at
+    /// seven); were it to, there would be one answer and nothing to send.
     fn choose_mulligan(&mut self, view: &GameView, legal_actions: &[Action]) -> Action {
         let mull_allowed = legal_actions.iter().any(|a| matches!(a, Action::MulliganMull));
-        // CR 103.4 caps nothing, and the engine offers the mulligan at every
-        // count. Past seven, though, every remaining choice is the same
-        // choice: the kept hand is empty either way, so a seat that keeps
-        // answering "mull" would loop forever without ever changing the
-        // game. Stop asking once the answer cannot matter — this is a policy
-        // floor for an automated seat, not a rule.
-        if !mull_allowed || mulligan_is_dominated(view) {
-            self.log(
-                "AUTO-KEEP",
-                if mull_allowed {
-                    "seven mulligans taken: any further mulligan keeps the same empty hand"
-                } else {
-                    "no mulligan on offer, forced to keep"
-                },
-            );
+        if !mull_allowed {
+            self.log("AUTO-KEEP", "no mulligan on offer, forced to keep");
             return Action::MulliganKeep;
         }
 
         let hand_text = Self::format_numbered_hand(view);
         let mulls_taken = view.your_mulligan_count;
-        let keep_size = (7_i32 - i32::try_from(mulls_taken).unwrap_or(i32::MAX)).max(0);
         let opp_mulls_text = Self::format_opponent_mulls(view);
         let play_draw = if view.active_player == view.you {
             "You are on the play"
@@ -6575,7 +6555,7 @@ from your hand to put on the bottom of your library.\n\
         let full_prompt = self.with_notes_after_marker(&Self::mulligan_prompt(
             play_draw,
             mulls_taken,
-            keep_size,
+            view.your_hand.len(),
             &opp_mulls_text,
             &hand_text,
         ));
@@ -6592,15 +6572,9 @@ from your hand to put on the bottom of your library.\n\
         let response = self.send_message_structured(&full_prompt, &schema);
         let choice = response["mull"].as_bool();
         match choice {
-            Some(true) if mull_allowed => {
+            Some(true) => {
                 self.log("CHOSE", "mulligan");
                 Action::MulliganMull
-            }
-            Some(true) => {
-                // The engine did not offer the mulligan (it always does at
-                // this prompt, so this is a malformed legal-action list).
-                self.log_rejected("Requested a mulligan that was not on offer — forcing keep");
-                Action::MulliganKeep
             }
             Some(false) => {
                 self.log("CHOSE", "keep");
@@ -6613,13 +6587,9 @@ from your hand to put on the bottom of your library.\n\
         }
     }
 
-    /// Decide which cards to put on the bottom after all mulligans.
-    /// Sends a structured-JSON prompt with the numbered hand and expected
-    /// count. Falls back to the first enumerated legal `BottomCards` option
-    /// if the response is malformed.
-    /// Pick a set of cards out of the hand: which to bottom after a
-    /// mulligan (CR 103.4), or which to discard down to hand size (CR
-    /// 514.1). One question, answered with the indices.
+    /// Pick a set of cards out of the hand: which to put on the bottom as
+    /// the last part of a mulligan (CR 103.5), or which to discard down to
+    /// hand size (CR 514.1). One question, answered with the indices.
     fn choose_card_set(&mut self, view: &GameView, prompt: &mtg_engine::actions::SetPrompt) -> Action {
         use mtg_engine::actions::SetPromptKind;
         let n = prompt.min;
@@ -7740,12 +7710,15 @@ pub(crate) mod tests {
     #[test]
     fn mulligan_prompts_carry_the_documented_context_markers() {
         let hand = "  0: Forest\n  1: Grizzly Bears {1}{G} 2/2\n";
-        let keep = LlmPlayer::mulligan_prompt("You are on the draw", 0, 7, "", hand);
+        let keep = LlmPlayer::mulligan_prompt("You are on the draw", 1, 6, "", hand);
         assert!(
             keep.starts_with("[MULLIGAN DECISION]"),
             "the keep-or-mulligan prompt leads with its context marker:\n{keep}"
         );
         assert!(keep.contains(MULLIGAN_ADVICE), "the advice comes with the question:\n{keep}");
+        // CR 103.5: the hand shown is the one to keep, and the next mulligan
+        // costs a card more than the last.
+        assert!(keep.contains("you play with these 6.") && keep.contains("put 2 cards of it on the bottom"), "{keep}");
 
         let bottom = LlmPlayer::mulligan_bottom_prompt("You are on the draw", 2, "", hand);
         assert!(

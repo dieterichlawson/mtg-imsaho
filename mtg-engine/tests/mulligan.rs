@@ -1,9 +1,9 @@
 //! Tests for the London mulligan opening-hand phase.
 //!
 //! Covers: initial hand deal, keep on first hand (no bottoming), mulligan
-//! once and bottom one card, mulligan to the cap (3 mulls → forced keep →
-//! bottom 3), library size and contents after each step, and that the
-//! mulligan count is per-player.
+//! once and bottom one card before declaring again, up to seven mulligans
+//! and no more, library size and contents after each step, and that the
+//! mulligan count is per-player (CR 103.5).
 
 mod common;
 
@@ -66,7 +66,7 @@ fn setup_game_enters_mulligan_phase() {
 fn legal_actions_initial_mulligan_decision_offers_keep_and_mull() {
     let (state, reg) = fresh_game();
     let legal = engine::legal_actions(&state, &reg);
-    // Order: MulliganKeep then MulliganMull (since count < cap).
+    // Order: MulliganKeep then MulliganMull.
     assert_eq!(legal.actions.len(), 2);
     assert!(matches!(legal.actions[0], Action::MulliganKeep));
     assert!(matches!(legal.actions[1], Action::MulliganMull));
@@ -103,19 +103,21 @@ fn both_players_keep_first_hand_no_bottoming() {
 
 // ── Single mulligan path ────────────────────────────────────────────
 
-/// P0 mulls once, then keeps (and bottoms one); P1 keeps first hand.
-/// Verifies: `mulligan_count==1` for P0, hand size stays 7 during the
-/// bottoming prompt, library size drops by 1 after bottoming, the
-/// bottomed card lands at the bottom of the library.
+/// P0 mulligans once, bottoming one card, and keeps the six it leaves; P1
+/// keeps their first hand. The bottomed card is chosen out of the new seven,
+/// before P0 declares again (CR 103.5), and lands at the bottom of the
+/// library.
 #[test]
 fn mull_once_then_bottom_one() {
     let (mut state, reg) = fresh_game();
     let mut p0_mull_done = false;
+    let mut declared_holding = Vec::new();
 
     engine::run_mulligan_phase(&mut state, &reg, |gs, player, _legal| {
         if player == P0 {
             match &gs.awaiting_action {
                 Some(AwaitingAction::MulliganDecision { .. }) => {
+                    declared_holding.push(hand_ids(gs, P0).len());
                     if !p0_mull_done {
                         p0_mull_done = true;
                         return Action::MulliganMull;
@@ -125,6 +127,7 @@ fn mull_once_then_bottom_one() {
                 Some(AwaitingAction::BottomAfterMulligan { count, .. }) => {
                     assert_eq!(*count, 1);
                     let hand = hand_ids(gs, P0);
+                    assert_eq!(hand.len(), 7);
                     return Action::BottomCards { cards: vec![hand[0]] };
                 }
                 _ => {}
@@ -135,6 +138,7 @@ fn mull_once_then_bottom_one() {
     });
 
     assert!(!engine::in_mulligan_phase(&state));
+    assert_eq!(declared_holding, [7, 6], "the second declaration is made on the hand that would be kept");
     assert_eq!(state.get_player(P0).mulligan_count, 1);
     assert_eq!(state.get_player(P1).mulligan_count, 0);
     // P0 hand is 6 (drew 7, bottomed 1).
@@ -147,33 +151,32 @@ fn mull_once_then_bottom_one() {
     assert!(!hand_ids(&state, P0).contains(&bottom_card));
 }
 
-// ── No mulligan cap (CR 103.4) ──────────────────────────────────────
+// ── How many mulligans (CR 103.5) ───────────────────────────────────
 
 /// Drive P0 through `mulls` mulligans, asserting the mulligan is on offer
-/// at every count, then keep and bottom the cards the engine asks for.
-/// Returns the bottoming count the engine demanded.
-fn mulligan_n_times(state: &mut GameState, reg: &mtg_engine::cards::CardRegistry, mulls: usize) -> usize {
-    let mut taken = 0;
-    let mut bottomed = 0;
+/// each time they are asked, then keep. Returns how many cards the engine
+/// had them put on the bottom, each time, and how often they were asked to
+/// declare.
+fn mulligan_n_times(state: &mut GameState, reg: &mtg_engine::cards::CardRegistry, mulls: usize) -> (Vec<usize>, usize) {
+    let mut asked = 0;
+    let mut bottomed = Vec::new();
     engine::run_mulligan_phase(state, reg, |gs, player, legal| {
         if player == P0 {
             match &gs.awaiting_action {
                 Some(AwaitingAction::MulliganDecision { .. }) => {
-                    // CR 103.4: there is no cap, so both answers are always
-                    // offered — including well past the old mull-to-4 house rule.
+                    assert_eq!(hand_ids(gs, P0).len(), OPENING_HAND_SIZE - asked,
+                        "declared holding what the last mulligan left");
                     assert!(
                         legal.actions.iter().any(|a| matches!(a, Action::MulliganMull)),
-                        "mulligan should be legal at count {taken}"
+                        "a mulligan should be on offer after {asked}"
                     );
-                    if taken < mulls {
-                        taken += 1;
-                        return Action::MulliganMull;
-                    }
-                    return Action::MulliganKeep;
+                    asked += 1;
+                    return if asked <= mulls { Action::MulliganMull } else { Action::MulliganKeep };
                 }
                 Some(AwaitingAction::BottomAfterMulligan { count, .. }) => {
-                    bottomed = *count;
+                    bottomed.push(*count);
                     let hand = hand_ids(gs, P0);
+                    assert_eq!(hand.len(), OPENING_HAND_SIZE, "each mulligan draws seven");
                     return Action::BottomCards {
                         cards: hand.iter().take(*count).copied().collect(),
                     };
@@ -184,73 +187,81 @@ fn mulligan_n_times(state: &mut GameState, reg: &mtg_engine::cards::CardRegistry
         // P1 keeps unconditionally.
         Action::MulliganKeep
     });
-    assert_eq!(taken, mulls);
-    bottomed
+    assert!(!engine::in_mulligan_phase(state));
+    assert_eq!(state.get_player(P0).mulligan_count as usize, mulls);
+    (bottomed, asked)
 }
 
-/// The old house rule stopped offering the mulligan after three. CR 103.4
-/// has no such limit: a fifth mulligan is legal and costs a fifth card.
+/// Every number of mulligans there is, none to seven: each costs one card
+/// more than the last, all of them gone from the hand before the next is
+/// declared, and the hand kept is seven less one for each. "A player can
+/// take mulligans until their opening hand would be zero cards, after which
+/// they may not take further mulligans": after the seventh nothing is asked.
 #[test]
-fn mulligans_are_offered_past_the_old_cap_of_three() {
-    let (mut state, reg) = fresh_game();
-    let bottomed = mulligan_n_times(&mut state, &reg, 5);
+fn each_mulligan_up_to_the_seventh_costs_a_card_more() {
+    for mulls in 0..=OPENING_HAND_SIZE {
+        let (mut state, reg) = fresh_game();
+        let (bottomed, asked) = mulligan_n_times(&mut state, &reg, mulls);
 
-    assert_eq!(bottomed, 5, "five mulligans bottom five cards (CR 103.4)");
-    assert_eq!(state.get_player(P0).mulligan_count, 5);
-    assert!(!engine::in_mulligan_phase(&state));
-    // 7 drawn, 5 bottomed → a two-card hand.
-    assert_eq!(hand_ids(&state, P0).len(), 2);
-    assert_eq!(library_len(&state, P0), 38);
+        assert_eq!(bottomed, (1..=mulls).collect::<Vec<_>>());
+        assert_eq!(asked, (mulls + 1).min(OPENING_HAND_SIZE), "asked once more, unless no card is left to keep");
+        assert!(state.get_player(P0).mulligan_kept && state.get_player(P1).mulligan_kept);
+        assert_eq!(hand_ids(&state, P0).len(), OPENING_HAND_SIZE - mulls);
+        assert_eq!(library_len(&state, P0), 40 - OPENING_HAND_SIZE + mulls);
+        // The log says the hand each leads to (issue #321).
+        let said: Vec<&str> = state.game_log.iter()
+            .filter_map(|e| e.message.strip_prefix("p0 mulligans to "))
+            .collect();
+        let expected: Vec<String> = (1..=mulls).map(|n| (OPENING_HAND_SIZE - n).to_string()).collect();
+        assert_eq!(said, expected);
+    }
 }
 
-/// At seven mulligans the bottoming obligation is the whole hand, so the
-/// player keeps nothing — the rule's own floor, reached without a cap.
+/// A position that asks after the seventh, however it came to be, offers no
+/// eighth.
 #[test]
-fn seven_mulligans_keep_an_empty_hand() {
+fn no_eighth_mulligan_is_offered() {
     let (mut state, reg) = fresh_game();
-    let bottomed = mulligan_n_times(&mut state, &reg, 7);
-
-    assert_eq!(bottomed, OPENING_HAND_SIZE);
-    assert_eq!(state.get_player(P0).mulligan_count, 7);
-    assert!(hand_ids(&state, P0).is_empty(), "a seven-mulligan keep is an empty hand");
-    assert_eq!(library_len(&state, P0), 40);
+    state.get_player_mut(P0).mulligan_count = 7;
+    let legal = engine::legal_actions(&state, &reg);
+    assert_eq!(legal.actions, [Action::MulliganKeep]);
+    assert!(!legal.permits(&Action::MulliganMull));
 }
 
-/// Past seven the obligation stops growing: a player cannot be asked to
-/// bottom more cards than the seven they hold.
+/// "Once each player has made a declaration, all players who decided to take
+/// mulligans do so at the same time": P0's hand is untouched while P1
+/// declares, both hands are new when either is asked what goes to the
+/// bottom, and neither declares again until both have finished.
 #[test]
-fn bottoming_never_exceeds_the_hand() {
+fn those_who_declared_take_their_mulligans_together() {
     let (mut state, reg) = fresh_game();
-    let bottomed = mulligan_n_times(&mut state, &reg, 9);
-
-    assert_eq!(bottomed, OPENING_HAND_SIZE, "nine mulligans still bottom only seven");
-    assert_eq!(state.get_player(P0).mulligan_count, 9);
-    assert!(hand_ids(&state, P0).is_empty());
-    assert_eq!(library_len(&state, P0), 40);
-}
-
-/// The log line for a mulligan says the hand it leads to, and no hand is
-/// smaller than empty. It was `7 - mull_count` on an unbounded count, so
-/// from the eighth mulligan on it reported "p0 mulligans to -1", "-2", "-3"
-/// for a player about to keep nothing — contradicting the prompt header on
-/// the same screen, which said "mulligans taken: 10" (issue #321).
-///
-/// The floor is the same one `bottom_count` is capped at: the game was
-/// always right, only the sentence was wrong.
-#[test]
-fn the_mulligan_log_line_never_promises_a_hand_smaller_than_empty() {
-    let (mut state, reg) = fresh_game();
-    mulligan_n_times(&mut state, &reg, 10);
-
-    let said: Vec<&str> = state.game_log.iter()
-        .filter(|e| e.message.starts_with("p0 mulligans to "))
-        .map(|e| e.message.trim_start_matches("p0 mulligans to "))
-        .collect();
-    assert_eq!(said.len(), 10, "one line per mulligan: {said:?}");
-    assert!(said.iter().all(|n| !n.starts_with('-')),
-        "no mulligan leaves a negative hand: {said:?}");
-    assert_eq!(said[6], "0", "the seventh mulligan is the empty hand: {said:?}");
-    assert_eq!(said[9], "0", "and the tenth is still the empty hand: {said:?}");
+    let first = [hand_ids(&state, P0), hand_ids(&state, P1)];
+    let mut seen = Vec::new();
+    engine::run_mulligan_phase(&mut state, &reg, |gs, player, _| {
+        let new = [P0, P1].map(|p| {
+            let shuffled = gs.game_log.iter().any(|e| e.message.contains("shuffle") && e.message.starts_with(&format!("p{}", p.0)));
+            (hand_ids(gs, p).len(), hand_ids(gs, p) != first[p.0 as usize] || shuffled)
+        });
+        match &gs.awaiting_action {
+            Some(AwaitingAction::MulliganDecision { .. }) => {
+                seen.push(("declares", player, new));
+                if gs.get_player(player).mulligan_count == 0 { Action::MulliganMull } else { Action::MulliganKeep }
+            }
+            Some(AwaitingAction::BottomAfterMulligan { count, .. }) => {
+                seen.push(("bottoms", player, new));
+                Action::BottomCards { cards: hand_ids(gs, player).into_iter().take(*count).collect() }
+            }
+            _ => unreachable!(),
+        }
+    });
+    assert_eq!(seen, [
+        ("declares", P0, [(7, false), (7, false)]),
+        ("declares", P1, [(7, false), (7, false)]),
+        ("bottoms", P0, [(7, true), (7, true)]),
+        ("bottoms", P1, [(6, true), (7, true)]),
+        ("declares", P0, [(6, true), (6, true)]),
+        ("declares", P1, [(6, true), (6, true)]),
+    ]);
 }
 
 // ── Per-player independence ────────────────────────────────────────

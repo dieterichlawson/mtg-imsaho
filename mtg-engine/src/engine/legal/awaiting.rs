@@ -138,10 +138,15 @@ pub(crate) fn legal_actions_while_awaiting(
         },
         AwaitingAction::MulliganDecision { player } => {
             let mull_count = state.get_player(*player).mulligan_count;
-            // CR 103.4 puts no limit on the number of mulligans, so the
-            // offer is unconditional. A player who keeps after seven of them
-            // bottoms their whole hand and keeps nothing.
-            let actions = vec![Action::MulliganKeep, Action::MulliganMull];
+            // CR 103.5: "a player can take mulligans until their opening
+            // hand would be zero cards, after which they may not take
+            // further mulligans". `advance_mulligan_phase` asks nobody who
+            // has taken seven; a position handed in that does is not
+            // offered an eighth.
+            let mut actions = vec![Action::MulliganKeep];
+            if (mull_count as usize) < crate::state::OPENING_HAND_SIZE {
+                actions.push(Action::MulliganMull);
+            }
             LegalActions {
                 actions,
                 combat_prompt: None,
@@ -156,7 +161,7 @@ pub(crate) fn legal_actions_while_awaiting(
             }
         }
         AwaitingAction::BottomAfterMulligan { count, .. } => {
-            // CR 103.4: the cards are chosen. This used to enumerate every
+            // CR 103.5: the cards are chosen. This used to enumerate every
             // subset so the action list was self-contained for simple
             // players, which is C(hand, count) entries — 35 at "bottom 3 of
             // 7", 14 of them printing as the same five lines at 100

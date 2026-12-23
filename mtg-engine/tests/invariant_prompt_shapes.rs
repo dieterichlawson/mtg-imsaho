@@ -242,13 +242,13 @@ fn the_mulligan_phase_is_turn_one_before_anything_happened() {
     s.step = Step::Upkeep;
     flags(&s, &reg, "mulligan phase on turn 1 in Upkeep");
 
-    // CR 103.4: a queued bottoming is one player's, and never more cards
+    // CR 103.5: a queued bottoming is one player's, and never more cards
     // than an opening hand holds.
     let mut s = keeping.clone();
     s.pending_mulligan_bottoms.push((P0, 1));
     assert!(!check_core(&s, &reg).iter().any(|m| m.contains("queued bottoming")),
         "one card for a real player is the ordinary case: {:?}", check_core(&s, &reg));
-    // Seven is the opening hand, and the most a keep can ever owe.
+    // Seven is the opening hand, and the most a mulligan can ever cost.
     let mut s = keeping.clone();
     s.pending_mulligan_bottoms.push((P0, 7));
     assert!(!check_core(&s, &reg).iter().any(|m| m.contains("queued bottoming")),
@@ -294,22 +294,44 @@ fn the_mulligan_phase_is_turn_one_before_anything_happened() {
     s.pending_mulligan_bottoms.push((P0, 8));
     flags(&s, &reg, "queued bottoming of 8 for p0");
 
-    // A hand that is not seven cards is not a hand a mulligan decision is
-    // made on (CR 103.4 redraws to seven every time).
+    // The hand declared on is what the mulligans taken have left (CR
+    // 103.5): seven at first, six after one.
     let mut s = keeping.clone();
     spell_in_hand(&mut s, &reg, "Moment of Heroism", P0);
-    flags(&s, &reg, "mulligan prompt for p0 holding 8 cards (CR 103.5)");
+    flags(&s, &reg, "mulligan prompt for p0 holding 8 cards after 0 mulligans (CR 103.5)");
+    let mut s = keeping.clone();
+    s.get_player_mut(P0).mulligan_count = 1;
+    flags(&s, &reg, "mulligan prompt for p0 holding 7 cards after 1 mulligans (CR 103.5)");
+    let one = s.objects_in_zone(Zone::Hand, P0)[0].id;
+    s.get_object_mut(one).unwrap().zone = Zone::Library;
+    s.get_player_mut(P0).library_order.push(one);
+    assert_eq!(check_core(&s, &reg), Vec::<String>::new());
+
+    // Nobody declares after the seventh, twice in a round, or before the
+    // last round's mulligans are finished.
+    let mut s = keeping.clone();
+    s.get_player_mut(P0).mulligan_count = 7;
+    flags(&s, &reg, "p0 asked to declare after 7 mulligans (CR 103.5)");
+    let mut s = keeping.clone();
+    s.get_player_mut(P0).mulligan_count = 8;
+    flags(&s, &reg, "p0 has taken 8 mulligans (CR 103.5)");
+    let mut s = keeping.clone();
+    s.mulligans_declared.push(P0);
+    flags(&s, &reg, "p0 asked to declare twice in one round (CR 103.5)");
+    flags(&s, &reg, "p0 is to take a mulligan they did not declare");
+    let mut s = keeping.clone();
+    s.pending_mulligan_bottoms.push((P1, 1));
+    flags(&s, &reg, "a declaration asked for before the last mulligans are finished (CR 103.5)");
 
     // A player who kept is not asked again.
     let mut s = keeping.clone();
     s.get_player_mut(P0).mulligan_kept = true;
     flags(&s, &reg, "who already kept");
 
-    // CR 103.4: bottoming is one card per mulligan, after everyone kept.
+    // CR 103.5: bottoming is one card per mulligan, before anyone declares
+    // again.
     let mut s = state.clone();
     s.get_player_mut(P0).mulligan_count = 2;
-    s.get_player_mut(P0).mulligan_kept = true;
-    s.get_player_mut(P1).mulligan_kept = true;
     s.awaiting_action = Some(AwaitingAction::BottomAfterMulligan { player: P0, count: 2 });
     assert_eq!(check_core(&s, &reg), Vec::<String>::new());
 
@@ -318,8 +340,13 @@ fn the_mulligan_phase_is_turn_one_before_anything_happened() {
     flags(&bad, &reg, "bottom 1 after 2 mulligans");
 
     let mut bad = s.clone();
-    bad.get_player_mut(P1).mulligan_kept = false;
-    flags(&bad, &reg, "bottoming started before every player kept (CR 103.5)");
+    bad.get_player_mut(P0).mulligan_kept = true;
+    flags(&bad, &reg, "mulligan prompt for p0 who already kept");
+
+    let mut bad = s.clone();
+    bad.get_player_mut(P1).mulligan_count = 1;
+    bad.mulligans_declared.push(P1);
+    flags(&bad, &reg, "bottoming while mulligans are being declared (CR 103.5)");
 }
 
 /// CR 608.2: a resolution prompt asks about things that are there, once

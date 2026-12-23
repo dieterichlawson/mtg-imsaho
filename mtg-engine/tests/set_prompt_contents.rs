@@ -132,7 +132,6 @@ fn a_set_prompt_refuses_an_answer_its_own_accepts_rejects() {
         let a = spell_in_hand(&mut s, &reg, "Grizzly Bears", P0);
         let b = spell_in_hand(&mut s, &reg, "Forest", P0);
         s.get_player_mut(P0).mulligan_count = 1;
-        s.get_player_mut(P0).mulligan_kept = true;
         s.awaiting_action = Some(AwaitingAction::BottomAfterMulligan { player: P0, count: 1 });
         (mtg_engine::engine::legal_actions(&s, &reg), a, b)
     };
@@ -141,7 +140,7 @@ fn a_set_prompt_refuses_an_answer_its_own_accepts_rejects() {
     assert_eq!(prompt.kind, SetPromptKind::BottomAfterMulligan);
     assert!(legal.permits(&Action::BottomCards { cards: vec![a] }));
     assert!(!legal.permits(&Action::BottomCards { cards: vec![] }),
-        "bottoming nothing after a mulligan is not CR 103.4");
+        "bottoming nothing after a mulligan is not CR 103.5");
     assert!(!legal.permits(&Action::BottomCards { cards: vec![a, b] }));
     assert!(!legal.permits(&Action::BottomCards { cards: vec![a, a] }));
     assert!(!legal.permits(&Action::BottomCards { cards: vec![mtg_engine::ids::ObjectId(9999)] }));

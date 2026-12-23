@@ -843,70 +843,61 @@ pub fn setup_game(config: &GameConfig, registry: &CardRegistry) -> GameState {
     state
 }
 
-/// Drive the London mulligan phase forward after a decision or bottom is
-/// resolved.
+/// Drive the London mulligan phase forward after a declaration or a
+/// bottoming (CR 103.5).
 ///
-/// The keep/mull sub-phase runs in *rounds*. Within each round, every
-/// not-yet-kept player makes one keep/mull decision in turn order
-/// starting from the active player. After the round completes, if any
-/// player mulled this round we start a new round (giving any still-
-/// undecided player another chance). Once every player has kept, we
-/// drain the bottoming queue.
+/// The phase runs in rounds. In each, every player who has not kept
+/// declares, in turn order from the active player, whether they will take a
+/// mulligan; each sees the declarations before theirs and none after. Once
+/// all have, those who decided to take one do so together: they shuffle,
+/// draw seven, and put a card on the bottom for each mulligan they have
+/// taken. "This process is then repeated until no player takes a
+/// mulligan", so a player declares again looking at the hand they would
+/// keep, not at seven cards some of which are still to go. (The bottoming
+/// used to wait until every player had kept, as the rule once had it.)
 ///
-/// This matches real London mulligan info flow: the non-active player
-/// sees the active player's *current-round* decision before deciding
-/// (because the active player decides first within a round), but
-/// neither player ever sees the other's *future-round* decisions.
+/// "A player can take mulligans until their opening hand would be zero
+/// cards, after which they may not take further mulligans": one who has
+/// taken seven has nothing to declare, and keeps.
 ///
-/// The caller is expected to have already advanced
-/// `state.mulligan_round_position` past the player whose decision was
-/// just processed (or to have set `state.awaiting_action = None` for
-/// post-bottoming transitions).
-pub(crate) fn advance_mulligan_phase(state: &mut GameState, _registry: &CardRegistry) {
+/// The caller has already advanced `state.mulligan_round_position` past the
+/// player who declared, or cleared `state.awaiting_action` after a
+/// bottoming.
+pub(crate) fn advance_mulligan_phase(state: &mut GameState, registry: &CardRegistry) {
     let num_players = u8::try_from(state.players.len()).unwrap_or(u8::MAX);
 
     loop {
-        // Sub-phase 1: keep/mull. Find the next not-yet-kept player in this
-        // round (skipping over players who have already kept). If no such
-        // player exists in this round, check end-of-round.
-        while state.mulligan_round_position < num_players {
-            let pos = state.mulligan_round_position;
-            let player = PlayerId((state.active_player.0 + pos) % num_players);
-            if state.get_player(player).mulligan_kept {
-                // Already kept (in a previous round). Skip and try the next
-                // position.
-                state.mulligan_round_position += 1;
-                continue;
-            }
-            // Ask this player.
-            state.awaiting_action = Some(AwaitingAction::MulliganDecision { player });
+        // The mulligans being taken end with each player's cards going to
+        // the bottom, in turn order.
+        if !state.pending_mulligan_bottoms.is_empty() {
+            let (player, count) = state.pending_mulligan_bottoms.remove(0);
+            state.awaiting_action = Some(AwaitingAction::BottomAfterMulligan { player, count });
             return;
         }
 
-        // End of round. If anyone mulled this round, start a new round and
-        // reset the within-round flags. Otherwise (everyone in this round
-        // chose to keep — or there was nobody left to ask) every player is
-        // now kept and we proceed to bottoming.
-        if state.mulligan_round_mulled {
-            state.mulligan_round_position = 0;
-            state.mulligan_round_mulled = false;
-            continue;
+        // The next player in this round who has not kept declares.
+        while state.mulligan_round_position < num_players {
+            let player = PlayerId((state.active_player.0 + state.mulligan_round_position) % num_players);
+            let p = state.get_player(player);
+            if !p.mulligan_kept {
+                if (p.mulligan_count as usize) < crate::state::OPENING_HAND_SIZE {
+                    state.awaiting_action = Some(AwaitingAction::MulliganDecision { player });
+                    return;
+                }
+                actions::mulligan::keep_hand(state, player);
+            }
+            state.mulligan_round_position += 1;
         }
-        break;
-    }
 
-    // Sub-phase 2: bottoming. Drain pending_mulligan_bottoms in turn
-    // order. Players with count 0 are skipped. The pending list was
-    // populated as each player chose to keep, so iterating it preserves
-    // turn order.
-    while let Some((player, count)) = state.pending_mulligan_bottoms.first().copied() {
-        if count == 0 {
-            state.pending_mulligan_bottoms.remove(0);
-            continue;
+        // Everyone has declared. Those who decided to take a mulligan do so,
+        // and another round follows; if none did, every hand is kept.
+        if state.mulligans_declared.is_empty() {
+            break;
         }
-        state.pending_mulligan_bottoms.remove(0);
-        state.awaiting_action = Some(AwaitingAction::BottomAfterMulligan { player, count });
-        return;
+        for player in std::mem::take(&mut state.mulligans_declared) {
+            actions::mulligan::take_mulligan(state, player, registry);
+        }
+        state.mulligan_round_position = 0;
     }
 
     // Mulligan phase fully complete.

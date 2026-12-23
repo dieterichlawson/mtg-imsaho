@@ -58,6 +58,11 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
             v.push(format!("queued bottoming for p{} who is not a player", p.0));
         }
     }
+    for p in &state.mulligans_declared {
+        if !player_ok(state, *p) {
+            v.push(format!("mulligan declared by p{} who is not a player", p.0));
+        }
+    }
     for p in state.num_spells_cast_this_turn.keys().chain(state.num_spells_cast_last_turn.keys()) {
         if !player_ok(state, *p) {
             v.push(format!("spell count for p{} who is not a player", p.0));

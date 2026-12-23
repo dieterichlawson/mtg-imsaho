@@ -865,41 +865,62 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
                 }
             }
         }
-        Action::MulliganMull => {
+        Action::MulliganMull | Action::MulliganKeep => {
             acted = true;
             if let Some(AwaitingAction::MulliganDecision { player }) = &prev.awaiting_action {
                 let who = *player;
-                // CR 103.5: shuffle, then draw.
-                let shuffled = events.iter().position(|e| matches!(e, GameEvent::LibraryShuffled { player } if *player == who));
-                let first_draw = events.iter().position(|e| matches!(e, GameEvent::CardDrawn { player, .. } if *player == who));
-                match (shuffled, first_draw) {
-                    (None, _) => v.push(format!("p{} mulliganed without shuffling (CR 103.5)", who.0)),
-                    (Some(s), Some(d)) if s > d => v.push(format!("p{} drew the new hand before shuffling (CR 103.5)", who.0)),
-                    _ => {}
+                let mulls = matches!(action, Action::MulliganMull);
+                if cur.get_player(who).mulligan_count != prev.get_player(who).mulligan_count + u32::from(mulls) {
+                    v.push(format!("p{} {} (CR 103.5)", who.0,
+                        if mulls { "mulliganed without the count moving" } else { "kept and the count moved" }));
                 }
-                if cur.get_player(who).mulligan_count != prev.get_player(who).mulligan_count + 1 {
-                    v.push(format!("p{} mulliganed without the count moving (CR 103.5)", who.0));
+                if cur.get_player(who).mulligan_kept == mulls {
+                    v.push(format!("p{} {}", who.0,
+                        if mulls { "mulliganed and is recorded as having kept" } else { "kept but is not recorded as having kept" }));
                 }
-                for o in prev.objects_in_zone(Zone::Hand, who) {
-                    if stayed(o.id) {
-                        v.push(format!("p{} mulliganed but #{} stayed in hand", who.0, o.id.0));
+                // CR 103.5: each player declares, and then those who decided
+                // to take a mulligan do so, all of them and nobody else:
+                // shuffle, then draw.
+                let mut declared = prev.mulligans_declared.clone();
+                if mulls {
+                    declared.push(who);
+                }
+                let taken = cur.mulligans_declared.is_empty();
+                if !taken && cur.mulligans_declared != declared {
+                    v.push(format!("mulligans declared {declared:?} but recorded {:?} (CR 103.5)", cur.mulligans_declared));
+                }
+                let n = prev.players.len();
+                let yet_to_declare = (usize::from(prev.mulligan_round_position) + 1..n)
+                    .map(|i| &prev.players[(usize::from(prev.active_player.0) + i) % n])
+                    .find(|p| !p.mulligan_kept && (p.mulligan_count as usize) < crate::state::OPENING_HAND_SIZE);
+                if let (true, Some(p), false) = (taken, yet_to_declare, declared.is_empty()) {
+                    v.push(format!("mulligans taken before p{} declared (CR 103.5)", p.id.0));
+                }
+                for ps in &cur.players {
+                    let who = ps.id;
+                    let shuffled = events.iter().position(|e| matches!(e, GameEvent::LibraryShuffled { player } if *player == who));
+                    let first_draw = events.iter().position(|e| matches!(e, GameEvent::CardDrawn { player, .. } if *player == who));
+                    if !(taken && declared.contains(&who)) {
+                        if shuffled.is_some() || first_draw.is_some() {
+                            v.push(format!("p{} shuffled or drew without taking a mulligan (CR 103.5)", who.0));
+                        }
+                        continue;
+                    }
+                    match (shuffled, first_draw) {
+                        (None, _) => v.push(format!("p{} mulliganed without shuffling (CR 103.5)", who.0)),
+                        (Some(s), Some(d)) if s > d => v.push(format!("p{} drew the new hand before shuffling (CR 103.5)", who.0)),
+                        _ => {}
+                    }
+                    for o in prev.objects_in_zone(Zone::Hand, who) {
+                        if stayed(o.id) {
+                            v.push(format!("p{} mulliganed but #{} stayed in hand", who.0, o.id.0));
+                        }
+                    }
+                    let drawn = events.iter().filter(|e| matches!(e, GameEvent::CardDrawn { player, .. } if *player == who)).count();
+                    if drawn != hand(cur, who) {
+                        v.push(format!("p{} drew {drawn} cards for a new hand of {}", who.0, hand(cur, who)));
                     }
                 }
-                let drawn = events.iter().filter(|e| matches!(e, GameEvent::CardDrawn { player, .. } if *player == who)).count();
-                if drawn != hand(cur, who) {
-                    v.push(format!("p{} drew {drawn} cards for a new hand of {}", who.0, hand(cur, who)));
-                }
-            }
-        }
-        Action::MulliganKeep => {
-            acted = true;
-            if let Some(AwaitingAction::MulliganDecision { player }) = &prev.awaiting_action {
-                if !cur.get_player(*player).mulligan_kept {
-                    v.push(format!("p{} kept but is not recorded as having kept", player.0));
-                }
-            }
-            if events.iter().any(|e| matches!(e, GameEvent::CardDrawn { .. })) {
-                v.push("keeping a hand drew cards".into());
             }
         }
         Action::BottomCards { cards } => {

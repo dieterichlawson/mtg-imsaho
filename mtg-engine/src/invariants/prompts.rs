@@ -119,25 +119,38 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
             if player_ok(state, *player) {
                 let ps = state.get_player(*player);
                 let hand = state.objects_in_zone(Zone::Hand, *player).len();
-                if hand != 7 {
-                    v.push(format!("mulligan prompt for p{} holding {hand} cards (CR 103.5)", player.0));
+                let taken = ps.mulligan_count as usize;
+                // CR 103.5: each mulligan draws seven and puts one more card
+                // than the last on the bottom, so a player declares holding
+                // what is left and bottoms out of the seven.
+                let held = match awaiting {
+                    AwaitingAction::MulliganDecision { .. } => OPENING_HAND_SIZE.saturating_sub(taken),
+                    _ => OPENING_HAND_SIZE,
+                };
+                if hand != held {
+                    v.push(format!("mulligan prompt for p{} holding {hand} cards after {taken} mulligans (CR 103.5)", player.0));
+                }
+                if ps.mulligan_kept {
+                    v.push(format!("mulligan prompt for p{} who already kept", player.0));
                 }
                 match awaiting {
                     AwaitingAction::MulliganDecision { .. } => {
-                        if ps.mulligan_kept {
-                            v.push(format!("keep/mulligan prompt for p{} who already kept", player.0));
+                        if taken >= OPENING_HAND_SIZE {
+                            v.push(format!("p{} asked to declare after {taken} mulligans (CR 103.5)", player.0));
+                        }
+                        if !state.pending_mulligan_bottoms.is_empty() {
+                            v.push("a declaration asked for before the last mulligans are finished (CR 103.5)".into());
+                        }
+                        if state.mulligans_declared.contains(player) {
+                            v.push(format!("p{} asked to declare twice in one round (CR 103.5)", player.0));
                         }
                     }
                     AwaitingAction::BottomAfterMulligan { count, .. } => {
-                        // CR 103.4: one card per mulligan, capped at the
-                        // hand itself (seven-plus mulligans keep nothing).
-                        let owed = (ps.mulligan_count as usize).min(OPENING_HAND_SIZE);
-                        if !ps.mulligan_kept || *count != owed || *count == 0 {
-                            v.push(format!("bottoming prompt for p{}: bottom {count} after {} mulligans, kept={}",
-                                player.0, ps.mulligan_count, ps.mulligan_kept));
+                        if *count != taken || *count == 0 {
+                            v.push(format!("bottoming prompt for p{}: bottom {count} after {taken} mulligans", player.0));
                         }
-                        if state.players.iter().any(|p| !p.mulligan_kept) {
-                            v.push("bottoming started before every player kept (CR 103.5)".into());
+                        if !state.mulligans_declared.is_empty() {
+                            v.push("bottoming while mulligans are being declared (CR 103.5)".into());
                         }
                     }
                     _ => {}
@@ -193,8 +206,9 @@ fn mulligan_shape(state: &GameState, v: &mut Violations) {
         }
     }
     for p in &state.players {
-        // A mulligan count is not turn state and is unbounded (CR 103.4),
-        // so it is not checked here.
+        if p.mulligan_count as usize > OPENING_HAND_SIZE {
+            v.push(format!("{w}: p{} has taken {} mulligans (CR 103.5)", p.id.0, p.mulligan_count));
+        }
         if (p.lost && !over) || p.has_drawn_from_empty || p.land_plays_remaining != 1 {
             v.push(format!("{w}: p{} already has turn state (lost={}, drew from empty={}, land plays={}, mulligans={})",
                 p.id.0, p.lost, p.has_drawn_from_empty, p.land_plays_remaining, p.mulligan_count));
@@ -203,6 +217,11 @@ fn mulligan_shape(state: &GameState, v: &mut Violations) {
     for (p, c) in &state.pending_mulligan_bottoms {
         if !player_ok(state, *p) || *c > OPENING_HAND_SIZE {
             v.push(format!("{w}: queued bottoming of {c} for p{}", p.0));
+        }
+    }
+    for p in &state.mulligans_declared {
+        if player_ok(state, *p) && (state.get_player(*p).mulligan_kept || state.get_player(*p).mulligan_count == 0) {
+            v.push(format!("{w}: p{} is to take a mulligan they did not declare", p.0));
         }
     }
 }

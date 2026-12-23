@@ -2,29 +2,20 @@
 
 use super::super::Applied;
 use crate::cards::CardRegistry;
-use crate::ids::ObjectId;
+use crate::ids::{ObjectId, PlayerId};
 use crate::state::{AwaitingAction, GameState, LogLevel};
 use crate::types::Zone;
 use super::super::*;
 
+/// The player asked keeps their hand (CR 103.5): "the remaining cards become
+/// that player's opening hand, and that player may not take any further
+/// mulligans".
 pub(crate) fn mulligan_keep(state: &mut GameState, registry: &CardRegistry) -> Applied {
         let player = match &state.awaiting_action {
             Some(AwaitingAction::MulliganDecision { player }) => *player,
             _ => panic!("MulliganKeep without MulliganDecision awaiting"),
         };
-        let mull_count = state.get_player(player).mulligan_count;
-        state.log(LogLevel::Event,
-            format!("p{} keeps ({} mulligan{})", player.0, mull_count,
-                if mull_count == 1 { "" } else { "s" }));
-        state.get_player_mut(player).mulligan_kept = true;
-        // Record this player's bottom obligation now so it'll be drained
-        // once every player has finished the keep/mull sub-phase.
-        // CR 103.4: bottom one card per mulligan taken — but never more
-        // cards than the hand holds. At seven or more mulligans the whole
-        // opening hand goes back and the player keeps nothing.
-        let bottom_count =
-            (mull_count as usize).min(crate::state::OPENING_HAND_SIZE);
-        state.pending_mulligan_bottoms.push((player, bottom_count));
+        keep_hand(state, player);
         // Advance the within-round position past this player.
         state.mulligan_round_position += 1;
         advance_mulligan_phase(&mut *state, registry);
@@ -32,40 +23,57 @@ pub(crate) fn mulligan_keep(state: &mut GameState, registry: &CardRegistry) -> A
     Applied::Continue
 }
 
+/// `player`'s hand is their opening hand, by their own declaration or
+/// because they may take no further mulligan.
+pub(crate) fn keep_hand(state: &mut GameState, player: PlayerId) {
+    let mull_count = state.get_player(player).mulligan_count;
+    state.log(LogLevel::Event,
+        format!("p{} keeps ({} mulligan{})", player.0, mull_count,
+            if mull_count == 1 { "" } else { "s" }));
+    state.get_player_mut(player).mulligan_kept = true;
+}
+
+/// The player asked declares that they will take a mulligan (CR 103.5).
+/// Declares only: "once each player has made a declaration, all players who
+/// decided to take mulligans do so at the same time", which is
+/// `take_mulligan`, called by `advance_mulligan_phase` at the end of the
+/// round. The count moves now, since the declaration is what the players
+/// still to declare are told.
 pub(crate) fn mulligan_mull(state: &mut GameState, registry: &CardRegistry) -> Applied {
         let player = match &state.awaiting_action {
             Some(AwaitingAction::MulliganDecision { player }) => *player,
             _ => panic!("MulliganMull without MulliganDecision awaiting"),
         };
-        // Put the entire hand on the bottom of the library (temporarily;
-        // it will be shuffled immediately) and draw seven fresh cards.
-        let hand_ids: Vec<ObjectId> = state.objects_in_zone(Zone::Hand, player)
-            .iter().map(|o| o.id).collect();
-        for id in &hand_ids {
-            state.put_into_library(*id, crate::state::LibraryPosition::Bottom, registry);
-        }
-        // Shuffle.
-        crate::cards::helpers::shuffle_library(&mut *state, player);
-        // Redraw seven.
-        let _ = draw_cards(&mut *state, player, 7, registry);
         state.get_player_mut(player).mulligan_count += 1;
         let mull_count = state.get_player(player).mulligan_count;
-        // The hand this mulligan leads to, which is floored at zero exactly
-        // where `bottom_count` above is capped: at seven mulligans the whole
-        // opening hand goes back, and the eighth cannot take an eighth card.
-        // Subtracting an unbounded count went negative and reported a hand
-        // size no game can hold — "p0 mulligans to -3" for a player about to
-        // keep nothing (CR 103.4, issue #321).
+        // The hand this mulligan leads to. No mulligan is offered past the
+        // seventh, which leads to none, so it is never below that (issue
+        // #321).
         let keeps = crate::state::OPENING_HAND_SIZE.saturating_sub(mull_count as usize);
         state.log(LogLevel::Event, format!("p{} mulligans to {keeps}", player.0));
-        // Mark that this round had a mulligan, then advance past this
-        // player. The next player in turn order (who hasn't already kept)
-        // will be asked. The mulled player will be re-asked next round.
-        state.mulligan_round_mulled = true;
+        state.mulligans_declared.push(player);
         state.mulligan_round_position += 1;
         advance_mulligan_phase(&mut *state, registry);
         state.consecutive_passes = 0;
     Applied::Continue
+}
+
+/// `player` takes the mulligan they declared (CR 103.5): "a player shuffles
+/// the cards in their hand back into their library, draws a new hand of
+/// cards equal to their starting hand size, then puts a number of those
+/// cards equal to the number of times that player has taken a mulligan on
+/// the bottom of their library in any order". The last part is theirs to
+/// choose, and is owed here, to be asked for before anyone declares again.
+pub(crate) fn take_mulligan(state: &mut GameState, player: PlayerId, registry: &CardRegistry) {
+    let hand_ids: Vec<ObjectId> = state.objects_in_zone(Zone::Hand, player)
+        .iter().map(|o| o.id).collect();
+    for id in &hand_ids {
+        state.put_into_library(*id, crate::state::LibraryPosition::Bottom, registry);
+    }
+    crate::cards::helpers::shuffle_library(&mut *state, player);
+    let _ = draw_cards(&mut *state, player, 7, registry);
+    let owed = (state.get_player(player).mulligan_count as usize).min(crate::state::OPENING_HAND_SIZE);
+    state.pending_mulligan_bottoms.push((player, owed));
 }
 
 pub(crate) fn bottom_cards(state: &mut GameState, cards: &[ObjectId], registry: &CardRegistry) -> Applied {

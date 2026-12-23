@@ -2430,6 +2430,8 @@ fn the_hand_shaping_actions_move_exactly_what_they_name() {
     let old_hand: Vec<mtg_engine::ids::ObjectId> =
         (0..7).map(|_| spell_in_hand(&mut opening, &reg, "Forest", P0)).collect();
     opening.awaiting_action = Some(AwaitingAction::MulliganDecision { player: P0 });
+    // P1 has kept, so P0's declaration ends the round.
+    opening.get_player_mut(P1).mulligan_kept = true;
 
     let mull = |shuffle_first: bool| {
         let mut c = next(&opening);
@@ -2471,7 +2473,7 @@ fn the_hand_shaping_actions_move_exactly_what_they_name() {
     no_count.get_player_mut(P0).mulligan_count = opening.get_player(P0).mulligan_count;
     flags_transition(&opening, Some(&mtg_engine::actions::Action::MulliganMull), &no_count, &reg,
         "mulliganed without the count moving (CR 103.5)");
-    // CR 103.4: the new hand is the cards that were drawn for it.
+    // CR 103.5: the new hand is the cards that were drawn for it.
     let mut short = mull(true);
     let extra = spell_in_hand(&mut short, &reg, "Forest", P0);
     let _ = extra;
@@ -2487,6 +2489,53 @@ fn the_hand_shaping_actions_move_exactly_what_they_name() {
     kept.get_player_mut(P0).library_order.retain(|&x| x != old_hand[0]);
     flags_transition(&opening, Some(&mtg_engine::actions::Action::MulliganMull), &kept, &reg,
         "stayed in hand");
+    let mut kept = mull(true);
+    kept.get_player_mut(P0).mulligan_kept = true;
+    flags_transition(&opening, Some(&mtg_engine::actions::Action::MulliganMull), &kept, &reg,
+        "mulliganed and is recorded as having kept");
+
+    // "Once each player has made a declaration, all players who decided to
+    // take mulligans do so at the same time": not while P1 has still to
+    // declare, and then nothing moves.
+    let mut both = opening.clone();
+    both.get_player_mut(P1).mulligan_kept = false;
+    flags_transition(&both, Some(&mtg_engine::actions::Action::MulliganMull), &mull(true), &reg,
+        "mulligans taken before p1 declared (CR 103.5)");
+    let mut waiting = next(&both);
+    waiting.get_player_mut(P0).mulligan_count += 1;
+    waiting.mulligans_declared.push(P0);
+    waiting.awaiting_action = Some(AwaitingAction::MulliganDecision { player: P1 });
+    waiting.mulligan_round_position = 1;
+    quiet_transition_about(&both, Some(&mtg_engine::actions::Action::MulliganMull), &waiting, &reg, "(CR 103.5)");
+    let mut drew = mull(true);
+    drew.mulligans_declared.push(P0);
+    flags_transition(&both, Some(&mtg_engine::actions::Action::MulliganMull), &drew, &reg,
+        "p0 shuffled or drew without taking a mulligan (CR 103.5)");
+    let mut unrecorded = waiting.clone();
+    unrecorded.mulligans_declared = vec![P1];
+    flags_transition(&both, Some(&mtg_engine::actions::Action::MulliganMull), &unrecorded, &reg,
+        "but recorded [PlayerId(1)] (CR 103.5)");
+    // P1 keeps, and P0 takes the mulligan they declared; P1's keeping it
+    // back, or taking it for them, is not that.
+    let kept_by_p1 = |c: &GameState| {
+        let mut c = c.clone();
+        c.get_player_mut(P1).mulligan_kept = true;
+        c
+    };
+    let mut before = waiting.clone();
+    before.events.clear();
+    let mut taken = kept_by_p1(&mull(true));
+    taken.submit_seq = next(&before).submit_seq;
+    quiet_transition_about(&before, Some(&mtg_engine::actions::Action::MulliganKeep), &taken, &reg, "(CR 103.5)");
+    let mut never = kept_by_p1(&next(&before));
+    never.mulligans_declared.clear();
+    never.awaiting_action = None;
+    flags_transition(&before, Some(&mtg_engine::actions::Action::MulliganKeep), &never, &reg,
+        "p0 mulliganed without shuffling (CR 103.5)");
+    let mut counted = taken.clone();
+    counted.get_player_mut(P1).mulligan_count += 1;
+    flags_transition(&before, Some(&mtg_engine::actions::Action::MulliganKeep), &counted, &reg,
+        "p1 kept and the count moved (CR 103.5)");
 
     // CR 103.5: bottoming puts exactly the cards asked for on the bottom.
     let mut bottoming = opening.clone();
@@ -2527,7 +2576,7 @@ fn the_hand_shaping_actions_move_exactly_what_they_name() {
     let _ = &mut c;
 }
 
-/// CR 103.4: the opening hands are outside the turn structure — the untap
+/// CR 103.5: the opening hands are outside the turn structure — the untap
 /// step is announced without a turn starting, and turn 1 is announced
 /// without the counter moving.
 #[test]
@@ -4027,6 +4076,9 @@ fn every_player_id_in_the_bookkeeping_is_range_checked() {
         ("queued bottoming for p", Box::new(|s: &mut GameState, p: PlayerId| {
             s.pending_mulligan_bottoms.push((p, 1));
         })),
+        ("mulligan declared by p", Box::new(|s: &mut GameState, p: PlayerId| {
+            s.mulligans_declared.push(p);
+        })),
         ("spell count for p", Box::new(|s: &mut GameState, p: PlayerId| {
             s.num_spells_cast_this_turn.insert(p, 1);
         })),
@@ -4651,7 +4703,7 @@ fn the_mulligan_and_discard_actions_each_do_what_they_say() {
     flags_transition(&prev, Some(&keep), &s, &reg, "kept but is not recorded as having kept");
     let mut s = cur.clone();
     s.events.push(GameEvent::CardDrawn { player: P0, object: prev.get_player(P0).library_order[0] });
-    flags_transition(&prev, Some(&keep), &s, &reg, "keeping a hand drew cards");
+    flags_transition(&prev, Some(&keep), &s, &reg, "p0 shuffled or drew without taking a mulligan (CR 103.5)");
 
     // CR 103.5: a mulligan shuffles, then draws, and the count moves.
     let mull = Action::MulliganMull;

@@ -764,7 +764,7 @@ fn a_resize_below_the_card_search_width_closes_it_and_says_so() {
     g.resize(99, 40);
     g.expect("Card search closed: the terminal is now 99 columns", T);
     g.answer("1\r");
-    g.expect("mulligans taken: 1", T);
+    g.expect("BOTTOM 1 CARD AFTER MULLIGAN", T);
 
     g.send("\x03");
     assert_clean_exit(&mut g);
@@ -873,11 +873,9 @@ fn the_set_prompt_is_asked_inside_the_frame() {
     let mut g = seeded_game();
 
     g.expect("Keep opening hand", T);
-    g.answer_option("Mulligan", T);
-    g.expect("mulligans taken: 1", T);
     // `answer_option` forgets the stream once it has answered, so everything
     // matched from here on is the bottoming prompt's own paint.
-    g.answer_option("Keep opening hand", T);
+    g.answer_option("Mulligan", T);
     g.expect("BOTTOM 1 CARD AFTER MULLIGAN", T);
     g.expect("[ ] 0:", T);
     g.expect("Mark>", T);
@@ -887,6 +885,10 @@ fn the_set_prompt_is_asked_inside_the_frame() {
     g.answer("0\r");
     g.expect("1 of 1 marked", T);
     g.answer("\r");
+    // CR 103.5: the card goes to the bottom as part of the mulligan, and the
+    // hand it leaves is the one to keep or mulligan.
+    g.expect("mulligans taken: 1", T);
+    g.answer_option("Keep opening hand", T);
     g.expect("MAIN PHASE 1", T);
 
     g.send("\x03");

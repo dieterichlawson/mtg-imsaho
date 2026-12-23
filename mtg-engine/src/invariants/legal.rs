@@ -725,16 +725,18 @@ fn prompt_offers(state: &GameState, acting: PlayerId, legal: &LegalActions, regi
                 "discard prompt", "(CR 514.1)", v);
         }
         Some(AwaitingAction::MulliganDecision { .. }) => {
-            // CR 103.4: both answers are always on offer, at every count.
+            // CR 103.5: both answers are on offer until a mulligan would
+            // follow one that left no card.
             let keeps = legal.actions.iter().filter(|a| matches!(a, Action::MulliganKeep)).count();
             let mulls = legal.actions.iter().filter(|a| matches!(a, Action::MulliganMull)).count();
-            if keeps != 1 || mulls != 1 {
+            let may = (state.get_player(acting).mulligan_count as usize) < crate::state::OPENING_HAND_SIZE;
+            if keeps != 1 || mulls != usize::from(may) {
                 v.push(format!("mulligan offer has {keeps} keep and {mulls} mulligan entries at {} mulligans (CR 103.5)",
                     state.get_player(acting).mulligan_count));
             }
         }
         Some(AwaitingAction::BottomAfterMulligan { count, .. }) => {
-            // CR 103.4: as many cards as mulligans taken, out of the hand
+            // CR 103.5: as many cards as mulligans taken, out of the hand
             // that was drawn.
             set_prompt_matches(legal, &hand, (*count).min(hand.len()),
                 "bottoming prompt", "(CR 103.5)", v);
