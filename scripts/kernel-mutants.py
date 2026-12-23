@@ -48,18 +48,21 @@ M = [
  ("M15","mtg-kernel/src/mana.rs","        let spare = have[slot].saturating_sub(floor[slot]);","        let spare = have[slot].saturating_sub(floor[slot] * 0);","spend_generic ignores the floor"),
  ("M16","mtg-kernel/src/mana.rs","        let take = spare.min(*remaining);","        let take = spare.min(*remaining).min(1);","spend_generic takes at most one of each type"),
  ("M17","mtg-kernel/src/mana.rs","    let mut k: usize = 0;\n    while k < 6","    let mut k: usize = 0;\n    while k < 5","spend_generic never reaches the last slot in order"),
- ("C01","mtg-kernel/src/combat.rs","        let least = remaining.min(lethal_here);","        let least = lethal_here;","least ignores how much is left"),
- ("C02","mtg-kernel/src/combat.rs","        let amount = if i + 1 == n && !trample {","        let amount = if i + 1 == n {","a trampler's last blocker takes everything"),
- ("C03","mtg-kernel/src/combat.rs","        let amount = if i + 1 == n && !trample {","        let amount = if i + 1 == n && trample {","only a trampler's last blocker takes the rest"),
- ("C04","mtg-kernel/src/combat.rs","        } else if remaining == least {","        } else if remaining == least || i == 0 {","the first blocker is never asked about"),
- ("C05","mtg-kernel/src/combat.rs","            c.clamp(least, remaining)","            c.min(remaining)","an answer below lethal is taken"),
- ("C06","mtg-kernel/src/combat.rs","            c.clamp(least, remaining)","            c.clamp(least, remaining).max(least).min(least)","the player's answer is ignored"),
+ ("C01","mtg-kernel/src/combat.rs","        let default = remaining.min(lethal[i]);","        let default = lethal[i];","the default ignores how much is left"),
+ ("C02","mtg-kernel/src/combat.rs","        let least = if !last { 0 } else if !trample || short { remaining } else { default };","        let least = if !last { 0 } else if true { remaining } else { default };","a trampler's last blocker takes everything"),
+ ("C03","mtg-kernel/src/combat.rs","        let least = if !last { 0 } else if !trample || short { remaining } else { default };","        let least = if !last { 0 } else if trample || short { remaining } else { default };","only a trampler's last blocker takes the rest"),
+ ("C04","mtg-kernel/src/combat.rs","        let amount = if least == remaining {","        let amount = if least == remaining || i == 0 {","the first blocker is never asked about"),
+ ("C05","mtg-kernel/src/combat.rs","            c.clamp(least, remaining)","            c.min(remaining)","an answer below the least is taken"),
+ ("C06","mtg-kernel/src/combat.rs","            c.clamp(least, remaining)","            default","the player's answer is ignored"),
  ("C07","mtg-kernel/src/combat.rs","            if open.is_none() {","            if open.is_none() || i > 0 {","a later blocker's question replaces the first"),
  ("C08","mtg-kernel/src/combat.rs","                open = Some((i, least, remaining));","                open = Some((i, least, remaining - 1));","the range stops one short of everything left"),
- ("C09","mtg-kernel/src/combat.rs","    let overflow = if trample { remaining } else { 0 };","    let overflow = remaining;","a non-trampler's leftover goes past its blockers"),
+ ("C09","mtg-kernel/src/combat.rs","    let overflow = if trample { remaining } else { 0 };","    let overflow = remaining;","a leftover goes past the blockers without trample"),
  ("C10","mtg-kernel/src/combat.rs","    let overflow = if trample { remaining } else { 0 };","    let overflow = if trample { remaining.saturating_sub(1) } else { 0 };","trample loses a point"),
- ("C11","mtg-kernel/src/combat.rs","        } else if remaining == least {","        } else if remaining <= least + 1 {","a choice of exactly two amounts is not asked"),
- ("C12","mtg-kernel/src/combat.rs","        let least = remaining.min(lethal_here);","        let least = remaining.min(lethal_here.saturating_sub(1));","lethal is counted one short"),
+ ("C11","mtg-kernel/src/combat.rs","        let least = if !last { 0 } else if !trample || short { remaining } else { default };","        let least = if !last { default } else if !trample || short { remaining } else { default };","every blocker must be assigned lethal before the next is assigned any (the rule before 2024)"),
+ ("C12","mtg-kernel/src/combat.rs","        let least = if !last { 0 } else if !trample || short { remaining } else { default };","        let least = if !last { 0 } else if !trample { remaining } else { default };","a trampler sends damage past a blocker short of lethal"),
+ ("C13","mtg-kernel/src/combat.rs","        short = short || amount < lethal[i];","        short = amount < lethal[i];","only the blocker just before counts as short of lethal"),
+ ("C14","mtg-kernel/src/combat.rs","        short = short || amount < lethal[i];","        short = short || amount <= lethal[i];","exactly lethal counts as short of it"),
+ ("C15","mtg-kernel/src/combat.rs","        let least = if !last { 0 } else if !trample || short { remaining } else { default };","        let least = if !last { 0 } else if !trample || short { remaining } else { 0 };","a trampler's last blocker may be assigned less than lethal"),
 ]
 F = "mtg-kernel/src/funding.rs"
 M += [
@@ -81,7 +84,7 @@ M += [
 
 FOCUSED = ["lands_and_mana", "mana_filters", "autotap_brute_force", "autotap_beyond_the_hand",
            "x_cost_funding_flow", "xcost_mana", "spell_costs", "combat_damage_division",
-           "combat", "combat_rules", "planeswalker_combat", "damage_assignment_order",
+           "combat", "combat_rules", "planeswalker_combat",
            "funding_build_options", "x_cost_spells"]
 # The page's X-funding fixture: 168 boards whose answers the engine must
 # still give (`x-funding-cases.jsonl`).
