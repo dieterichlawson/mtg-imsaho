@@ -1213,7 +1213,7 @@ fn a_library_search_offers_each_card_once_however_many_copies() {
     let source = put("Forest");
 
     mtg_engine::cards::helpers::search_library(
-        &mut state, source, P0, candidates, Zone::Hand, false, false, "search for a basic land card");
+        &mut state, source, P0, candidates, Zone::Hand, false, "search for a basic land card");
     let (_, options) = pending_object_choices(&state, "the search");
     assert_eq!(options.len(), 3, "three distinct cards, three offers: {options:?}");
     for (name, copies) in [("Mountain", &mountains), ("Swamp", &swamps), ("Plains", &vec![plains])] {

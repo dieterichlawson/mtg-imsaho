@@ -5774,12 +5774,6 @@ pub enum PendingEffect {
     /// CR 603.3d: attach the chosen target to the next pending trigger
     /// in the AP/NAP push queue, then push it onto the stack and continue
     /// processing remaining pending triggers.
-    /// CR 701.19: complete a library search the player was offered. Generic —
-    /// the searcher, destination and tapped-ness fully describe it, so any
-    /// "you may search your library for ..." uses this rather than a
-    /// card-specific effect. Declining still shuffles.
-    FinishLibrarySearch { searcher: PlayerId, destination: Zone, tapped: bool },
-
     /// A deferred resolution that belongs to the card that queued it.
     ///
     /// The engine routes the chosen target back to `source_id`'s behavior via

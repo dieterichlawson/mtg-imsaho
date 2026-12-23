@@ -1,7 +1,7 @@
 use crate::actions::Target;
 use crate::cards::{ActivatedAbilityDef, CardBehavior, CardData, CardRegistry, ManaAbilityDef, SacrificeCost, TargetRequirement, TargetFilter};
 use crate::ids::ObjectId;
-use crate::state::GameState;
+use crate::state::{AwaitingAction, GameState, LogLevel, ResolutionChoiceKind, StackEntry};
 use crate::types::{CardType, Zone, ManaType, ManaCost, Supertype};
 
 /// Ghost Quarter — Land.
@@ -73,33 +73,50 @@ impl CardBehavior for GhostQuarter {
             crate::destruction::try_destroy_by(state, *target_id, "Ghost Quarter", registry);
 
             // "Its controller may search their library for a basic land card,
-            // put it onto the battlefield, then shuffle."
-            // Find all basic lands in the controller's library, in library
-            // order: in a loop, not a filter collected, as Bitterheart Witch
-            // searches (a proof walks a filter's inner `find` again for each
-            // item collected).
-            let mut basic_lands: Vec<ObjectId> = Vec::new();
-            for &lib_id in &state.get_player(target_controller).library_order {
-                if state.face_card_types(lib_id, registry).contains(&CardType::Land)
-                    && state.face_supertypes(lib_id, registry).contains(&Supertype::Basic)
-                {
-                    basic_lands.push(lib_id);
-                }
-            }
-
-            // A controller with no basic lands is still offered the "may
-            // search" — declining is their choice to make, and a player who
-            // does not search does not shuffle. `search_library` handles that.
-            //
-            // "...put it onto the battlefield, then shuffle." The land goes
-            // straight to the battlefield untapped, which is why this could
-            // not use the engine's search before it carried a destination.
-            crate::cards::helpers::search_library(
-                state, object_id, target_controller, basic_lands,
-                Zone::Battlefield, false, true,
-                "Ghost Quarter: you may search for a basic land card",
-            );
+            // put it onto the battlefield, then shuffle." Whether to search
+            // is theirs to choose, and is asked whatever their library
+            // holds: that it has no basic land card is hidden (CR 400.2),
+            // and they may search it all the same and shuffle. The search
+            // is `on_yes_no_choice`'s.
+            state.awaiting_action = Some(AwaitingAction::ResolutionChoice {
+                player: target_controller,
+                source: object_id,
+                choice: ResolutionChoiceKind::YesNo {
+                    description: "Ghost Quarter: search your library for a basic land card, put it onto the battlefield, then shuffle?".into(),
+                    source_card: object_id,
+                },
+            });
         }
     }
 
+    fn on_yes_no_choice(&self, state: &mut GameState, self_id: ObjectId, yes: bool, registry: &CardRegistry) {
+        // The player asked: who controls the target land, or did as it left
+        // the battlefield (CR 608.2h). The ability is still resolving.
+        let Some(StackEntry::Ability { targets, .. }) = &state.resolving_ability else { return };
+        let Some(Target::Object(land)) = targets.first() else { return };
+        let searcher = state.last_known_controller(*land);
+        if !yes {
+            // They do not search, so they do not shuffle.
+            state.log(LogLevel::Event, format!("p{}: did not search their library", searcher.0));
+            return;
+        }
+
+        // Find all basic lands in their library, in library order: in a
+        // loop, not a filter collected, as Bitterheart Witch searches (a
+        // proof walks a filter's inner `find` again for each item
+        // collected).
+        let mut basic_lands: Vec<ObjectId> = Vec::new();
+        for &lib_id in &state.get_player(searcher).library_order {
+            if state.face_card_types(lib_id, registry).contains(&CardType::Land)
+                && state.face_supertypes(lib_id, registry).contains(&Supertype::Basic)
+            {
+                basic_lands.push(lib_id);
+            }
+        }
+        crate::cards::helpers::search_library(
+            state, self_id, searcher, basic_lands,
+            Zone::Battlefield, false,
+            "Ghost Quarter: choose a basic land card to put onto the battlefield",
+        );
+    }
 }

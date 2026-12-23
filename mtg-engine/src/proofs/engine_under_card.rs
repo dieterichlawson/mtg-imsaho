@@ -4647,53 +4647,6 @@ fn travelers_amulet(forest: bool) {
     std::mem::forget((registry, state));
 }
 
-/// Ghost Quarter ("{T}, Sacrifice this land: Destroy target land. Its
-/// controller may search their library for a basic land card, put it
-/// onto the battlefield, then shuffle.") sacrificed for its cost, its
-/// ability resolving at the second player's land, whose library is three
-/// cards, the middle one a Forest or not (`forest`): the land is in its
-/// owner's graveyard by the engine's own destruction (CR 701.7a); with
-/// a Forest in the library its controller is asked, free to decline,
-/// and the effect the question holds puts the Forest onto the
-/// battlefield under them, untapped, the other two still their library
-/// (701.19a); with none nothing is asked.
-fn ghost_quarter(forest: bool) {
-    use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
-    let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::ghost_quarter::GhostQuarter));
-    let land = registry.register(Box::new(crate::cards::forest::Forest));
-    let library = a_library_to_search(&mut state, blank, land, 1, forest);
-    let target = state.create_object(blank, PlayerId(1), Zone::Battlefield, None, None);
-    state.get_object_mut(target).expect("just created").card_types = vec![CardType::Land];
-    let quarter = a_card_in(&mut state, card, 0, Zone::Graveyard, false);
-    state.rng_state = SEED_FIRST;
-
-    registry.get(card).expect("registered").resolve_activated_ability(&mut state, quarter, 0, &[Target::Object(target)], &registry);
-
-    assert!(state.get_object(target).expect("still an object").zone == Zone::Graveyard && state.players[1].graveyard_order == [target]);
-    if forest {
-        match &state.awaiting_action {
-            Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect, .. }, .. }) => {
-                assert!(*player == PlayerId(1) && *optional && options.len() == 1 && options[0] == Target::Object(library[1]));
-                assert!(matches!(effect, PendingEffect::FinishLibrarySearch { searcher, destination, tapped }
-                    if *searcher == PlayerId(1) && *destination == Zone::Battlefield && !*tapped));
-            }
-            _ => panic!("the land's controller is asked whether to search"),
-        }
-        crate::proofs::cards::clear_prompt(&mut state);
-        let effect = PendingEffect::FinishLibrarySearch { searcher: PlayerId(1), destination: Zone::Battlefield, tapped: false };
-        crate::engine::apply_pending_effect(&mut state, &Target::Object(library[1]), &effect, &registry);
-        std::mem::forget(effect);
-        let o = state.get_object(library[1]).expect("still an object");
-        assert!(o.zone == Zone::Battlefield && o.controller == PlayerId(1) && !o.tapped);
-    } else {
-        assert!(state.awaiting_action.is_none() && state.get_object(library[1]).expect("still an object").zone == Zone::Library);
-    }
-    let zone = |k: usize| state.get_object(library[k]).expect("still an object").zone;
-    assert!(zone(0) == Zone::Library && zone(2) == Zone::Library);
-    assert!(state.players[1].library_order.len() == if forest { 2 } else { 3 });
-    std::mem::forget((registry, state));
-}
-
 /// Caravan Vigil ("Search your library for a basic land card, reveal it,
 /// put it into your hand, then shuffle. Morbid: You may put that card
 /// onto the battlefield instead of putting it into your hand if a
@@ -6755,8 +6708,6 @@ engine_under_card! {
 engine_under_card! {
     travelers_amulet_asks_for_the_forest_and_puts_it_in_hand: travelers_amulet(true);
     travelers_amulet_finds_no_basic_land_and_asks_nothing: travelers_amulet(false);
-    ghost_quarter_destroys_the_land_and_its_controller_finds_a_forest: ghost_quarter(true);
-    ghost_quarter_destroys_the_land_with_no_basic_land_to_find: ghost_quarter(false);
     caravan_vigil_puts_the_forest_in_hand: caravan_vigil((false, false));
     caravan_vigil_with_morbid_puts_the_forest_onto_the_battlefield: caravan_vigil((true, true));
     caravan_vigil_with_morbid_declined_puts_the_forest_in_hand: caravan_vigil((true, false));

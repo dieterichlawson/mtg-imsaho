@@ -5,6 +5,7 @@ use common::*;
 use mtg_engine::actions::{Action, Target};
 use mtg_engine::engine;
 use mtg_engine::mana;
+use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind};
 use mtg_engine::types::*;
 
 /// Rule 305.1: You can play a land during your second main phase.
@@ -173,6 +174,29 @@ fn empty_pool_cannot_pay() {
 // battlefield, then shuffle."
 // ---------------------------------------------------------------------------
 
+/// The land's controller answers whether they search.
+fn answers_the_search(state: &GameState, reg: &mtg_engine::cards::CardRegistry, yes: bool) -> GameState {
+    assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice {
+        choice: ResolutionChoiceKind::YesNo { .. }, .. })),
+        "whether to search is asked first; got {:?}", state.awaiting_action);
+    mtg_engine::engine::submit_action(
+        state,
+        &Action::ResolveChoice { choice: mtg_engine::actions::ResolvedChoice::YesNoDecision(yes) },
+        reg,
+    )
+}
+
+/// The cards `who` may find in the search they are making.
+fn searched_for(state: &GameState, who: PlayerId) -> Vec<ObjectId> {
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseFromLibrary { options, .. }, .. }) => {
+            assert_eq!(*player, who);
+            options.clone()
+        }
+        other => panic!("a search asks which card to find; got {other:?}"),
+    }
+}
+
 /// Search the library and take the first basic offered, reporting the order the
 /// remaining cards were left in.
 ///
@@ -203,11 +227,12 @@ fn ghost_quarter_search(reg: &mtg_engine::cards::CardRegistry, seed: u64) -> Vec
     activate_via_hooks(&mut state, reg, gq, 1, &[Target::Object(victim)]);
     mtg_engine::stack::resolve_top_of_stack(&mut state, reg);
 
-    let options = pending_choice_options(&state);
+    let state = answers_the_search(&state, reg, true);
+    let options = searched_for(&state, P1);
     let state = mtg_engine::engine::submit_action(
         &state,
         &Action::ResolveChoice {
-            choice: mtg_engine::actions::ResolvedChoice::ChosenTarget(options.first().cloned()),
+            choice: mtg_engine::actions::ResolvedChoice::ChosenCard(options[0]),
         },
         reg,
     );
@@ -255,12 +280,8 @@ fn ghost_quarter_offers_the_search_even_when_the_land_survives() {
 
         assert_eq!(state.get_object(victim).unwrap().zone, Zone::Battlefield,
             "{label}: the land survived, which is the point of the ruling");
-        assert!(state.awaiting_action.is_some(),
-            "{label}: its controller is still offered the search; got {:?}",
-            state.awaiting_action);
-
-        let options = pending_choice_options(&state);
-        assert!(options.contains(&Target::Object(basic)),
+        let options = searched_for(&answers_the_search(&state, &reg, true), P1);
+        assert!(options.contains(&basic),
             "{label}: the basic land is among the options: {options:?}");
 
         // And the log says what actually happened rather than announcing a
@@ -272,6 +293,59 @@ fn ghost_quarter_offers_the_search_even_when_the_land_survives() {
             state.game_log.iter().map(|e| &e.message).collect::<Vec<_>>());
         assert!(state.game_log.iter().any(|e| e.message.contains("Ghost Quarter could not destroy")),
             "{label}: and it should say why not");
+    }
+}
+
+/// "Its controller **may** search": whether to search and what to find are two
+/// choices. A player who searches "isn't required to find" a card with a stated
+/// quality "even if" it is there (CR 701.23b), and shuffles for having searched;
+/// one who does not search does not shuffle. The engine asked one question,
+/// "which basic land, or none", took none as not searching, and with no basic
+/// land in the library asked nothing: a player could not search for the shuffle.
+#[test]
+fn ghost_quarter_lets_its_controller_search_and_find_nothing() {
+    let reg = registry();
+    let game = |with_a_basic: bool| {
+        let mut state = game_at_step(Step::PrecombatMain, P0);
+        let gq = named_permanent(&mut state, &reg, "Ghost Quarter", P0);
+        let victim = named_permanent(&mut state, &reg, "Forest", P1);
+        for k in 0..6 {
+            let name = if with_a_basic && k == 3 { "Plains" } else { "Grizzly Bears" };
+            let id = state.create_object(reg.get_id_by_name(name).unwrap(), P1, Zone::Library, None, None);
+            state.get_player_mut(P1).library_order.push(id);
+        }
+        state.move_object(gq, Zone::Graveyard, &reg);
+        activate_via_hooks(&mut state, &reg, gq, 1, &[Target::Object(victim)]);
+        mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+        state
+    };
+    for with_a_basic in [true, false] {
+        let asked = game(with_a_basic);
+        let before = asked.get_player(P1).library_order.clone();
+
+        let declined = answers_the_search(&asked, &reg, false);
+        assert!(declined.awaiting_action.is_none());
+        assert_eq!(declined.get_player(P1).library_order, before, "a player who does not search does not shuffle");
+
+        let mut searched = answers_the_search(&asked, &reg, true);
+        if with_a_basic {
+            assert_eq!(searched_for(&searched, P1).len(), 1);
+            searched = mtg_engine::engine::submit_action(
+                &searched,
+                &Action::ResolveChoice { choice: mtg_engine::actions::ResolvedChoice::ChosenTarget(None) },
+                &reg,
+            );
+        }
+        assert!(searched.awaiting_action.is_none());
+        let after = &searched.get_player(P1).library_order;
+        assert_eq!(after.len(), 6, "nothing is found");
+        assert_ne!(*after, before, "a player who searched shuffles, whatever they found");
+        // Nothing the other player is told says whether there was one to find.
+        let told: Vec<&str> = searched.game_log.iter()
+            .filter(|e| e.level == mtg_engine::state::LogLevel::Event)
+            .map(|e| e.message.as_str())
+            .collect();
+        assert_eq!(told.iter().filter(|m| m.contains("found nothing")).count(), 1, "{told:?}");
     }
 }
 

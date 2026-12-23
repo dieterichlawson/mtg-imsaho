@@ -193,9 +193,9 @@ pub enum Act {
     /// they choose, for `source`.
     DiscardN { player: PlayerId, count: usize, source: ObjectId },
     /// `helpers::search_library`: `player` searches their library for one
-    /// of `candidates`, to put into `to` (tapped, if `tapped`), or (if
-    /// `optional`) does not search; then shuffles if they searched.
-    Search { source: ObjectId, player: PlayerId, candidates: Vec<ObjectId>, to: Zone, tapped: bool, optional: bool },
+    /// of `candidates`, to put into `to` (tapped, if `tapped`), then
+    /// shuffles.
+    Search { source: ObjectId, player: PlayerId, candidates: Vec<ObjectId>, to: Zone, tapped: bool },
     /// `combat::fight`: the two creatures fight (CR 701.12).
     Fight(ObjectId, ObjectId),
     /// `GameState::change_control`: that permanent now controlled by that
@@ -549,9 +549,9 @@ pub fn record_discard_n(_: &mut GameState, player: PlayerId, count: usize, sourc
 /// Stands in for `helpers::search_library`.
 #[allow(dead_code, clippy::too_many_arguments)] // named only by `kani::stub`
 pub fn record_search(
-    _: &mut GameState, source: ObjectId, player: PlayerId, candidates: Vec<ObjectId>, to: Zone, tapped: bool, optional: bool, _: &str,
+    _: &mut GameState, source: ObjectId, player: PlayerId, candidates: Vec<ObjectId>, to: Zone, tapped: bool, _: &str,
 ) {
-    record(Act::Search { source, player, candidates, to, tapped, optional });
+    record(Act::Search { source, player, candidates, to, tapped });
 }
 
 /// Stands in for `combat::fight`.

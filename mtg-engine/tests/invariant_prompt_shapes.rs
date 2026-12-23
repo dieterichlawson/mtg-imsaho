@@ -611,33 +611,28 @@ fn a_prompts_options_are_ones_its_effect_could_act_on() {
     flags(&s, &reg, "(CR 508.4b)");
 
     // CR 701.23a: a search offers cards from the searcher's own library.
-    let searching = |options: Vec<Target>| AwaitingAction::ResolutionChoice {
+    let searching = |options: Vec<ObjectId>| AwaitingAction::ResolutionChoice {
         player: P0, source,
-        choice: ResolutionChoiceKind::ChooseTarget {
-            description: "d".into(), options, optional: false,
-            effect: PendingEffect::FinishLibrarySearch {
-                searcher: P0, destination: Zone::Hand, tapped: false } } };
+        choice: ResolutionChoiceKind::ChooseFromLibrary {
+            description: "d".into(), options, searcher: P0, source_id: source,
+            destination: Zone::Hand, tapped: false } };
     let mut s = state.clone();
     let mine = s.create_object(s.get_object(bear).unwrap().card_id, P0, Zone::Library, Some(2), Some(2));
     s.get_player_mut(P0).library_order.push(mine);
     let theirs = s.create_object(s.get_object(bear).unwrap().card_id, P1, Zone::Library, Some(2), Some(2));
     s.get_player_mut(P1).library_order.push(theirs);
     let mut ok = s.clone();
-    ok.awaiting_action = Some(searching(vec![Target::Object(mine)]));
+    ok.awaiting_action = Some(searching(vec![mine]));
     quiet_about(&ok, &reg, "(CR 701.23a)");
     // Somebody else's library.
     let mut bad = s.clone();
-    bad.awaiting_action = Some(searching(vec![Target::Object(theirs)]));
+    bad.awaiting_action = Some(searching(vec![theirs]));
     flags(&bad, &reg, "(CR 701.23a)");
     // A card that says it is in the library but is in no library order.
     let mut bad = s.clone();
     bad.get_player_mut(P0).library_order.retain(|&id| id != mine);
-    bad.awaiting_action = Some(searching(vec![Target::Object(mine)]));
+    bad.awaiting_action = Some(searching(vec![mine]));
     flags(&bad, &reg, "(CR 701.23a)");
-    // And a search offers cards, not players.
-    let mut bad = s.clone();
-    bad.awaiting_action = Some(searching(vec![Target::Player(P1)]));
-    flags(&bad, &reg, "library search offers");
 }
 
 /// CR 603.3d/603.3b: a trigger-target prompt is for the trigger the answer

@@ -280,7 +280,7 @@ impl CardBehavior for GarrukRelentless {
         // your hand, then shuffle."
         crate::cards::helpers::search_library(
             state, source_id, controller, creature_options,
-            Zone::Hand, false, false,
+            Zone::Hand, false,
             "Garruk, the Veil-Cursed: choose a creature card from your library",
         );
     }

@@ -1140,17 +1140,26 @@ pub fn copies_note(state: &GameState, ids: &[ObjectId]) -> Option<String> {
     (!copies.is_empty()).then(|| copies.join(", "))
 }
 
-/// CR 701.19: search a library, take at most one matching card, then shuffle.
+/// CR 701.23: search a library, take at most one matching card, then shuffle.
 ///
-/// Handles the whole shape once: no match (shuffle and move on), exactly one
-/// (take it without asking — there is no choice to make), or several (ask, and
-/// finish in `finish_library_search` when the answer comes back). Five cards
-/// each had their own copy of this, with subtly different behaviour in the
-/// zero- and one-candidate cases.
+/// Handles the whole shape once: no match (shuffle and move on) or some
+/// (ask which, and finish in `finish_library_search` when the answer comes
+/// back). Five cards each had their own copy of this, with subtly different
+/// behaviour in the zero- and one-candidate cases.
 ///
 /// `candidates` is what the card considers a legal find; `destination` and
 /// `tapped` are where it ends up. The shuffle always happens, even when
-/// nothing is found — you searched.
+/// nothing is found: you searched.
+///
+/// This is the search itself. "You may search" is a choice made before it,
+/// of the player told they may, and asked by the card as a yes or no
+/// (Ghost Quarter): a player who does not search does not shuffle, and one
+/// who does may still find nothing and shuffles (701.23b), whether or not
+/// there was a card to find. The two were one question here until
+/// 2026-12-23, "which card, or none", none being taken as not searching:
+/// searching to find nothing could not be done, nor searching a library
+/// with nothing in it to find, either of which a player may do for the
+/// shuffle.
 pub fn search_library(
     state: &mut GameState,
     source_id: ObjectId,
@@ -1158,54 +1167,25 @@ pub fn search_library(
     candidates: Vec<ObjectId>,
     destination: Zone,
     tapped: bool,
-    optional: bool,
     description: &str,
 ) {
-    // "You MAY search" is a real decision even when only one card qualifies —
-    // the player is entitled to decline, and a player who declines never
-    // searched, so they do not shuffle either. With no candidates there is no
-    // decision left to represent: the only reachable answer was "decline", and
-    // a prompt whose option list is empty is a choice with nothing to choose
-    // (the game contract every player implementation is written against). So
-    // that case resolves as declined without asking. Private level for the
-    // same reason as the mandatory branch below: whether the library held a
-    // match is the searcher's own hidden information.
-    if optional && candidates.is_empty() {
-        state.log(crate::state::LogLevel::Private,
-            format!("{}: no matching card in library; search declined", state.resolving_source_name(source_id)));
-        return;
-    }
     let candidates = one_of_each_card(state, candidates);
-    if optional {
-        let options: Vec<Target> = candidates.into_iter().map(Target::Object).collect();
-        state.awaiting_action = Some(AwaitingAction::ResolutionChoice {
-            player: searcher,
-            source: source_id,
-            choice: ResolutionChoiceKind::ChooseTarget {
-                description: description.to_string(),
-                options,
-                optional: true,
-                effect: PendingEffect::FinishLibrarySearch { searcher, destination, tapped },
-            },
-        });
-        return;
-    }
 
-    // Mandatory search from here on. CR 701.19a: the search happened whether or
-    // not anything was found, so the shuffle happens either way.
-    //
-    // CR 701.19b: a player searching a hidden zone "isn't required to find some
-    // or all of those cards even if they're present in that zone". Mandatory
-    // means the player must search and shuffle — not that they must take a
-    // card. So the choice is offered even when exactly one card qualifies,
-    // where this used to take it for them.
+    // CR 701.23b: a player searching a hidden zone for cards with a stated
+    // quality "isn't required to find some or all of those cards even if
+    // they're present in that zone". So the choice is offered even when
+    // exactly one card qualifies, where this used to take it for them.
     if candidates.is_empty() {
         // Nothing to offer, so nothing to decline. Private level on purpose:
         // a player who searched and came back with nothing is not obliged to
         // say whether there was anything to find, and this line would say it
         // for them — including through the shared --log file (issue #119).
+        // What everyone is told is what they are told of a player who found
+        // nothing where there was something: the two lines are one, or the
+        // missing one says which it was.
         state.log(crate::state::LogLevel::Private,
             format!("{}: no matching card in library", state.resolving_source_name(source_id)));
+        state.log(crate::state::LogLevel::Event, format!("p{}: found nothing", searcher.0));
         shuffle_library(state, searcher);
         return;
     }
@@ -1224,8 +1204,6 @@ pub fn search_library(
 }
 
 /// Move a found card out of the library to its destination, then shuffle.
-/// Shared by the auto-pick path in `search_library` and the engine's handler
-/// for the player's answer, so both behave identically.
 pub fn finish_library_search(
     state: &mut GameState,
     searcher: PlayerId,

@@ -4,11 +4,10 @@
 //! shuffle are `move_object`'s and `shuffle_library`'s, recorded here
 //! (their own proofs say what they do).
 
-use crate::actions::Target;
 use crate::cards::helpers;
 use crate::ids::PlayerId;
 use crate::proofs::cards::{acted, asked_for, blank_board, Act, Snapshot};
-use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
+use crate::state::{AwaitingAction, ResolutionChoiceKind};
 use crate::types::Zone;
 
 #[kani::proof]
@@ -22,16 +21,11 @@ use crate::types::Zone;
 /// "Search your library for a card with a quality" (CR 701.19): the
 /// searcher is asked to choose among the cards of the library with that
 /// quality, each card offered once however many copies there are (the
-/// copies are alike: which one is found makes no difference); a search
-/// the player may decline is asked with declining allowed, and its answer
-/// finishes the search as `finish_library_search` does. A search the
-/// player must make, with nothing to find, is a library shuffled (701.19b:
-/// they need not find anything) and nothing else. A search they may
-/// decline, with nothing to find, is declined for them, and nothing at all
-/// happens: the engine does not offer searching for nothing, which the
-/// player could otherwise choose for the shuffle. For either player, up
-/// to two candidates of the same card or of two, to any zone, tapped or
-/// not. Nothing else changes.
+/// copies are alike: which one is found makes no difference). With
+/// nothing to find it is a library shuffled and nothing else. Whether to
+/// search, where a card says "may", is asked before this and by the card.
+/// For either player, up to two candidates of the same card or of two, to
+/// any zone, tapped or not. Nothing else changes.
 fn searching_asks_among_the_cards_with_the_quality() {
     let (mut registry, mut state, blank) = blank_board();
     let other = registry.register(Box::new(crate::proofs::cards::OtherBlank));
@@ -47,34 +41,23 @@ fn searching_asks_among_the_cards_with_the_quality() {
         candidates.push(*id);
     }
     let destination = if kani::any() { Zone::Hand } else { Zone::Battlefield };
-    let (tapped, optional): (bool, bool) = (kani::any(), kani::any());
+    let tapped: bool = kani::any();
     let before = Snapshot::of(&state);
 
-    helpers::search_library(&mut state, source, who, candidates, destination, tapped, optional, "a search");
+    helpers::search_library(&mut state, source, who, candidates, destination, tapped, "a search");
 
     let offered = if n == 2 && same { 1 } else { n };
     if n == 0 {
-        if optional {
-            assert!(acted() == 0 && Snapshot::of(&state) == before);
-        } else {
-            assert!(asked_for(&[Act::Shuffle(who)]) && Snapshot::of(&state) == before);
-        }
+        assert!(asked_for(&[Act::Shuffle(who)]) && Snapshot::of(&state) == before);
     } else {
         assert!(acted() == 0 && Snapshot::of(&state) == before.with_asking(true));
         let Some(AwaitingAction::ResolutionChoice { player, source: s, choice }) = &state.awaiting_action else { panic!("asks") };
         assert!(*player == who && *s == source);
-        if optional {
-            assert!(matches!(choice, ResolutionChoiceKind::ChooseTarget {
-                options, optional: true, effect: PendingEffect::FinishLibrarySearch { searcher, destination: d, tapped: t }, ..
-            } if options.len() == offered && (0..offered).all(|i| options[i] == Target::Object(found[i]))
-                && *searcher == who && *d == destination && *t == tapped));
-        } else {
-            assert!(matches!(choice, ResolutionChoiceKind::ChooseFromLibrary {
-                options, searcher, source_id, destination: d, tapped: t, ..
-            } if options.as_slice() == &found[..offered] && *searcher == who && *source_id == source && *d == destination && *t == tapped));
-        }
+        assert!(matches!(choice, ResolutionChoiceKind::ChooseFromLibrary {
+            options, searcher, source_id, destination: d, tapped: t, ..
+        } if options.as_slice() == &found[..offered] && *searcher == who && *source_id == source && *d == destination && *t == tapped));
     }
-    kani::cover!(n == 2 && same && !optional, "two copies, offered once");
+    kani::cover!(n == 2 && same, "two copies, offered once");
     std::mem::forget((registry, state));
 }
 

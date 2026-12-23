@@ -12,7 +12,7 @@ use super::abilities::{abilities_offered, comes_to_have_priority, mana_of_no_col
 use super::combat::a_creature_of;
 use super::dies::{are_new_tokens, is_shuffled};
 use super::enters::A_CREATURE;
-use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
+use super::steps::{answers_whether, before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::doom_blade::DoomBlade;
@@ -1251,13 +1251,20 @@ enum Quarter {
     TakesTheIsland,
     /// The other player does not search.
     Declines,
+    /// The other player searches, and finds neither of the two there.
+    FindsNothing,
     /// At a land of its controller's own; they take the Forest.
     AtItsControllersLand,
+    /// At a land the other player controls and the Ghost Quarter's
+    /// controller owns; the other player takes the Forest.
+    AtALandTheyDoNotOwn,
     AtItself,
     /// At the other player's land, which has a regeneration shield.
     AtALandThatRegenerates,
-    /// The other player's library has no basic land card.
+    /// The other player's library has no basic land card, and they search.
     WithNoBasicLandCard,
+    /// The same, and they do not.
+    WithNoBasicLandCardDeclines,
     InTheOtherPlayersTurn,
     /// The turn the Ghost Quarter came under its controller's control.
     TheTurnItArrives,
@@ -1271,8 +1278,9 @@ enum Quarter {
 /// player `whose` names. Each player has a land, and the other player a
 /// creature and an artifact. The library of the player whose land it
 /// will be aimed at is a creature card, a Forest, a land card that is
-/// not basic and an Island, or with `WithNoBasicLandCard` no basic land
-/// card; the other library is one card.
+/// not basic and an Island, or in the rows of no basic land card two
+/// creature cards in place of the Forest and the Island; the other
+/// library is one card.
 ///
 /// Its controller has priority and no mana, and is offered the ability
 /// at each land, their own and the Ghost Quarter itself among them, and
@@ -1283,14 +1291,17 @@ enum Quarter {
 /// offered, and played all the same nothing changes.
 ///
 /// Resolved, the land is in its owner's graveyard (701.8a), and the
-/// engine asks the player who controlled it whether to search, offering
-/// the Forest and the Island and nothing else (701.23a). The card they
-/// name is on the battlefield under their control, untapped, and their
-/// library has been shuffled (701.24a): the three cards left, in
-/// whatever order the engine has put them. Declining, they do not
-/// search, and their library is as it was. A land with a regeneration
-/// shield is not destroyed, tapped instead and its shield used
-/// (701.19a), and its controller is asked all the same (ruling of
+/// engine asks the player who controlled it, its owner or not, whether to
+/// search. If they do not, their library is as it was. If they do it asks
+/// which card, offering the Forest and the Island and nothing else
+/// (701.23a). The card they name is on the battlefield under their
+/// control, untapped, and their library has been shuffled (701.24a): the
+/// three cards left, in the order the engine's shuffle gives them. They
+/// may find neither (701.23b: they are not "required to find some or all
+/// of those cards even if they're present in that zone"), and their
+/// library of four has been shuffled all the same. A land with a
+/// regeneration shield is not destroyed, tapped instead and its shield
+/// used (701.19a), and its controller is asked all the same (ruling of
 /// 2013-07-01: "The target land's controller gets to search for a basic
 /// land card even if that land wasn't destroyed by Ghost Quarter's
 /// ability."). Nothing else of the game has changed.
@@ -1299,22 +1310,28 @@ enum Quarter {
 /// (608.2b), and no one is asked anything (ruling of 2006-05-01: "You
 /// won't get to search for a land card.").
 ///
-/// With no basic land card in that library the engine asks nothing, and
-/// the library is as it was. The engine does not offer a search that can
-/// find nothing: where the rules let the player search all the same and
-/// shuffle, it takes them not to.
+/// With no basic land card in that library they are asked whether to
+/// search all the same, and if they do the library has been shuffled and
+/// nothing else is asked.
+///
+/// Until 2026-12-23 the engine asked the two as one question, which card
+/// or none, and took none as not searching; and with no basic land card
+/// there it asked nothing. Neither row of a search that finds nothing
+/// could be played.
 fn ghost_quarter((how, whose): (Quarter, u8)) {
     let (mut registry, mut state, card) = board(Box::new(GhostQuarter));
     let you = PlayerId(whose);
     let other = 1 - whose;
     let its = ("Ghost Quarter", 1);
     let quarter = on_the_battlefield(&mut state, &registry, card, whose);
-    let theirs = a_permanent(&mut state, &mut registry, Permanent::Land, (other, other));
+    let owner = if how == Quarter::AtALandTheyDoNotOwn { whose } else { other };
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Land, (owner, other));
     let mine = a_permanent(&mut state, &mut registry, Permanent::Land, (whose, whose));
     let creature = a_permanent(&mut state, &mut registry, Permanent::Creature, (other, other));
     let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (other, other));
     let (land, searcher) = if how == Quarter::AtItsControllersLand { (mine, whose) } else { (theirs, other) };
-    let kinds = if how == Quarter::WithNoBasicLandCard {
+    let no_basic = matches!(how, Quarter::WithNoBasicLandCard | Quarter::WithNoBasicLandCardDeclines);
+    let kinds = if no_basic {
         [InLibrary::ACreatureCard, InLibrary::ALandThatIsNotBasic, InLibrary::ACreatureCard, InLibrary::ACreatureCard]
     } else {
         [InLibrary::ACreatureCard, InLibrary::AForest, InLibrary::ALandThatIsNotBasic, InLibrary::AnIsland]
@@ -1353,9 +1370,17 @@ fn ghost_quarter((how, whose): (Quarter, u8)) {
                 let seen = expected.of(land);
                 (seen.tapped, seen.shields) = (true, 0);
             } else {
-                expected.is_buried(land, searcher);
+                expected.is_buried(land, if land == mine { whose } else { owner });
             }
-            if how == Quarter::WithNoBasicLandCard {
+            let searches = !matches!(how, Quarter::Declines | Quarter::WithNoBasicLandCardDeclines);
+            answers_whether(&mut state, &registry, quarter, searcher, searches, &mut expected);
+            if !searches {
+                nothing_has_triggered(&state, &registry, &expected);
+                std::mem::forget((registry, state));
+                return;
+            }
+            if no_basic {
+                is_shuffled(&mut state, &mut expected, searcher, &library);
                 nothing_has_triggered(&state, &registry, &expected);
                 std::mem::forget((registry, state));
                 return;
@@ -1364,23 +1389,28 @@ fn ghost_quarter((how, whose): (Quarter, u8)) {
             match &state.awaiting_action {
                 Some(AwaitingAction::ResolutionChoice {
                     player, source,
-                    choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::FinishLibrarySearch { searcher: by, destination, tapped }, .. },
+                    choice: ResolutionChoiceKind::ChooseFromLibrary { options, searcher: by, source_id, destination, tapped, .. },
                 }) => {
-                    assert!(*player == PlayerId(searcher) && *source == quarter && *optional);
+                    assert!(*player == PlayerId(searcher) && *source == quarter && *source_id == quarter);
                     assert!(*by == PlayerId(searcher) && *destination == Zone::Battlefield && !*tapped);
-                    assert!(options.len() == 2 && options.contains(&Target::Object(forest)) && options.contains(&Target::Object(island)));
+                    assert!(options.len() == 2 && options.contains(&forest) && options.contains(&island));
                 }
-                _ => panic!("the engine asks whether to search"),
+                _ => panic!("the engine asks which card to find"),
             }
             expected.asked = true;
             assert!(the_same(&everything(&state, &registry), &expected));
             expected.asked = false;
             let taken = match how {
                 Quarter::TakesTheIsland => Some(island),
-                Quarter::Declines => None,
+                Quarter::FindsNothing => None,
                 _ => Some(forest),
             };
-            let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(taken.map(Target::Object)) };
+            let answer = Action::ResolveChoice {
+                choice: match taken {
+                    Some(card) => ResolvedChoice::ChosenCard(card),
+                    None => ResolvedChoice::ChosenTarget(None),
+                },
+            };
             play(&mut state, &registry, &answer);
             std::mem::forget(answer);
             to_the_next_decision(&mut state, &registry);
@@ -1398,6 +1428,8 @@ fn ghost_quarter((how, whose): (Quarter, u8)) {
                 assert!(n == 3);
                 expected.players[usize::from(searcher)].library[3] = None;
                 is_shuffled(&mut state, &mut expected, searcher, &left);
+            } else {
+                is_shuffled(&mut state, &mut expected, searcher, &library);
             }
             nothing_has_triggered(&state, &registry, &expected);
         }
@@ -1411,9 +1443,12 @@ through_the_stack! {
     ghost_quarter_destroys_a_land_and_its_controller_finds_the_island_they_choose: ghost_quarter((Quarter::TakesTheIsland, 0));
     ghost_quarter_destroys_a_land_and_its_controller_does_not_search: ghost_quarter((Quarter::Declines, 0));
     ghost_quarter_destroys_its_controllers_own_land_and_they_find_a_forest: ghost_quarter((Quarter::AtItsControllersLand, 0));
+    ghost_quarter_lets_the_player_who_controlled_the_land_search_and_not_its_owner: ghost_quarter((Quarter::AtALandTheyDoNotOwn, 0));
     ghost_quarter_aimed_at_itself_does_nothing: ghost_quarter((Quarter::AtItself, 0));
     ghost_quarter_lets_the_controller_of_a_land_that_regenerates_search_all_the_same: ghost_quarter((Quarter::AtALandThatRegenerates, 0));
-    ghost_quarter_destroys_a_land_whose_controller_has_no_basic_land_card_to_find: ghost_quarter((Quarter::WithNoBasicLandCard, 0));
+    ghost_quarter_destroys_a_land_and_its_controller_searches_and_finds_nothing: ghost_quarter((Quarter::FindsNothing, 0));
+    ghost_quarter_destroys_a_land_whose_controller_searches_with_no_basic_land_card_to_find: ghost_quarter((Quarter::WithNoBasicLandCard, 0));
+    ghost_quarter_destroys_a_land_whose_controller_has_no_basic_land_card_and_does_not_search: ghost_quarter((Quarter::WithNoBasicLandCardDeclines, 0));
     ghost_quarter_destroys_a_land_in_the_other_players_turn: ghost_quarter((Quarter::InTheOtherPlayersTurn, 0));
     ghost_quarter_destroys_a_land_the_turn_it_arrives: ghost_quarter((Quarter::TheTurnItArrives, 0));
     ghost_quarter_is_aimed_only_at_a_land: ghost_quarter((Quarter::IsAimedOnlyAtALand, 0));

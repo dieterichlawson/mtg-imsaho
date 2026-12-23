@@ -56,7 +56,7 @@ impl CardBehavior for TravelersAmulet {
 
         crate::cards::helpers::search_library(
             state, object_id, controller, basic_lands,
-            Zone::Hand, false, false,
+            Zone::Hand, false,
             "Traveler's Amulet: choose a basic land card",
         );
     }

@@ -384,14 +384,6 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
                         v.push("token-attacks prompt lists the token among the remaining ones".into());
                     }
                 }
-                PendingEffect::FinishLibrarySearch { searcher, .. } => {
-                    for t in options {
-                        match t {
-                            Target::Object(id) => library_option(state, *searcher, *id, "library search", v),
-                            other => v.push(format!("library search offers {other:?}")),
-                        }
-                    }
-                }
                 _ => {}
             }
         }

@@ -150,10 +150,6 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
     use crate::state::PendingEffect;
 
     match (target, effect) {
-        (Target::Object(found), PendingEffect::FinishLibrarySearch { searcher, destination, tapped }) => {
-            crate::cards::helpers::finish_library_search(
-                state, *searcher, *found, *destination, *tapped, registry);
-        }
         // Card-specific resolution: hand it straight back to the card. The
         // engine deliberately knows nothing about what happens next.
         (_, PendingEffect::CardEffect { source_id, key }) => {
