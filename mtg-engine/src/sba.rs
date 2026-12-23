@@ -229,10 +229,10 @@ pub(crate) fn annihilate_counters(state: &mut GameState) -> bool {
 
 /// State-triggered abilities (CR 603.8): noticed as the state-based
 /// actions are checked, before a planeswalker with no loyalty is buried,
-/// so that Garruk Relentless dealt his last counter has triggered while he
-/// is still here to. That does not save him: the check goes round again
-/// (CR 704.3) and he is in the graveyard (704.5i) by the time the trigger
-/// is put on the stack, where it finds no Garruk to transform.
+/// so that Garruk Relentless, dealt his last counter, has triggered before
+/// he leaves. That does not save him: the check is repeated (CR 704.3), he
+/// is put into the graveyard (704.5i) before the trigger is put on the
+/// stack, and as it resolves there is no Garruk to transform.
 /// Whether one triggered; this pass stops there.
 pub(crate) fn raise_state_trigger(state: &mut GameState, registry: &CardRegistry) -> bool {
     let candidates: Vec<(ObjectId, crate::ids::CardId, crate::ids::PlayerId)> = state.objects_in_id_order().into_iter()

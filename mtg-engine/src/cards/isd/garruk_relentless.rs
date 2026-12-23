@@ -8,9 +8,9 @@ use crate::types::{CardType, Zone, ManaCost, ManaSymbol, Color, Supertype, Count
 /// Garruk Relentless {3}{G} Legendary Planeswalker — Garruk (3 loyalty).
 ///
 /// Front face (Garruk Relentless):
-///   When Garruk Relentless has two or fewer loyalty counters on him, transform him.
+///   When Garruk has two or fewer loyalty counters on him, transform him.
 ///   0: Garruk deals 3 damage to target creature. That creature deals damage equal to its power
-///      to Garruk.
+///      to him.
 ///   0: Create a 2/2 green Wolf creature token.
 ///
 /// Back face (Garruk, the Veil-Cursed):
@@ -231,8 +231,8 @@ impl CardBehavior for GarrukRelentless {
 
     }
 
-    /// CR 603.8: "When Garruk Relentless has two or fewer loyalty counters on
-    /// him, transform him." The threshold is this card's text.
+    /// CR 603.8: "When Garruk has two or fewer loyalty counters on him,
+    /// transform him." The threshold is this card's text.
     fn state_trigger_condition(&self, state: &GameState, object_id: ObjectId, _registry: &CardRegistry) -> bool {
         state.get_object(object_id).is_some_and(|o| !o.is_transformed)
             && state.get_counter_count(object_id, CounterType::Loyalty) <= 2
@@ -257,8 +257,9 @@ impl CardBehavior for GarrukRelentless {
         crate::cards::helpers::apply_transform(state, self_id, registry);
     }
 
-    /// Garruk, the Veil-Cursed -1: "Sacrifice a creature. Search your library
-    /// for a creature card, reveal it, put it into your hand, then shuffle."
+    /// Garruk, the Veil-Cursed −1: "Sacrifice a creature. If you do, search
+    /// your library for a creature card, reveal it, put it into your hand,
+    /// then shuffle."
     /// The sacrifice, the search and the shuffle are all this card's text.
     fn resolve_card_effect(&self, state: &mut GameState, source_id: ObjectId, _key: &str, target: &Target, registry: &CardRegistry) {
         let Target::Object(id) = target else { return };
