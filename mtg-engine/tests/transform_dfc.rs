@@ -119,10 +119,12 @@ fn garruk_dies_at_no_loyalty_and_his_trigger_does_not_transform_him() {
 
     assert_eq!(state.get_object(garruk).map(|o| o.zone), Some(Zone::Graveyard),
         "the checks repeat until none applies, and a planeswalker with no loyalty dies");
-    assert_eq!(state.pending_triggers.len(), 1, "his ability has triggered all the same");
+    let waiting = |state: &GameState| state.pending_triggers.len()
+        + state.pending_trigger_pushes_ap.len() + state.pending_trigger_pushes_nap.len();
+    assert_eq!(waiting(&state), 1, "his ability has triggered all the same");
 
     mtg_engine::triggers::process_triggers(&mut state, &reg);
-    assert!(state.pending_triggers.is_empty() && state.stack.is_empty());
+    assert!(waiting(&state) == 0 && state.stack.is_empty());
     assert_eq!(state.get_object(garruk).map(|o| (o.zone, o.is_transformed)), Some((Zone::Graveyard, false)),
         "and there is no Garruk on the battlefield for it to transform");
 }
