@@ -106,9 +106,14 @@ pub(super) fn check_settled(state: &GameState, _registry: &CardRegistry, v: &mut
                 v.push(format!("until-end-of-turn effect {e:?} on #{} which is not on the battlefield (CR 400.7)", t.0));
             }
         }
+        // CR 400.7, 400.7g: granted flashback is the card's while it is in
+        // the graveyard, and the spell's it becomes by being cast.
         if let TemporaryEffect::GrantFlashback { target, .. } = e {
-            if state.get_object(*target).is_none() {
-                v.push(format!("flashback granted to missing #{}", target.0));
+            match state.get_object(*target) {
+                None => v.push(format!("flashback granted to missing #{}", target.0)),
+                Some(o) if !matches!(o.zone, Zone::Graveyard | Zone::Stack) =>
+                    v.push(format!("flashback granted to #{} ({}) which is in {:?} (CR 400.7)", target.0, o.name, o.zone)),
+                Some(_) => {}
             }
         }
     }

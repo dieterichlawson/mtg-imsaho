@@ -1299,6 +1299,11 @@ fn delayed_effect_records_name_the_right_kind_of_object() {
     s.move_object(dead, Zone::Graveyard, &reg);
     s.until_end_of_turn.push(TemporaryEffect::GrantFlashback { target: dead, cost: cost.clone() });
     flags_core(&s, &reg, "which is no instant or sorcery (CR 702.34a)");
+    // The grant is on the card in the graveyard and on the spell it becomes
+    // by being cast (CR 400.7g), and on it nowhere else (400.7).
+    let mut s = state.clone();
+    s.get_object_mut(spell).unwrap().zone = Zone::Exile;
+    flags_settled(&s, &reg, "which is in Exile (CR 400.7)");
 
     let mut s = state.clone();
     s.step = Step::DeclareBlockers;

@@ -1171,6 +1171,77 @@ fn a_granted_flashback_belongs_to_the_card_it_was_granted_to() {
         "the granted card goes on the stack");
 }
 
+/// Runic Repetition's ruling of 2011-09-22: "An effect that gives flashback
+/// to an instant or sorcery card in your graveyard stops applying once that
+/// card has left the stack. The card won't have flashback while exiled and
+/// can't be the target of Runic Repetition (unless it naturally has
+/// flashback)." CR 400.7 says why: the card is a new object in each zone it
+/// goes to. The grant used to stay on the card for the rest of the turn
+/// wherever it went, so a Think Twice flashed back, returned to its owner's
+/// hand and cast again could be flashed back a second time for {1}{U}.
+#[test]
+fn a_granted_flashback_ends_once_the_card_has_left_the_stack() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    stock_library(&mut state, &reg, P0, 6);
+    let think_twice = named_card_in_graveyard(&mut state, &reg, "Think Twice", P0);
+    let snap = castable_spell(&mut state, &reg, "Snapcaster Mage", P0);
+    let mut state = cast_and_resolve(&state, &reg, snap, vec![]);
+    mtg_engine::triggers::process_triggers(&mut state, &reg);
+    let costs = |state: &GameState| -> Vec<String> {
+        let mut costs: Vec<String> = engine::legal_actions(state, &reg).castable_spells.into_iter()
+            .filter(|c| c.object_id == think_twice)
+            .map(|c| c.alternative_cost.map_or("its mana cost".to_string(), |c| c.to_string()))
+            .collect();
+        costs.sort();
+        costs
+    };
+    let mana = |state: &mut GameState| add_mana(state, P0, &[(ManaType::Blue, 1), (ManaType::Colorless, 2)]);
+    mana(&mut state);
+    assert_eq!(costs(&state), ["{1}{U}", "{2}{U}"], "the granted cost and the printed one");
+
+    let flash_back = engine::legal_actions(&state, &reg).actions.into_iter()
+        .find(|a| matches!(a, Action::CastSpell { object_id, alternative_cost: Some(c), .. }
+            if *object_id == think_twice && c.to_string() == "{1}{U}"))
+        .expect("offered for its mana cost");
+    let mut state = engine::submit_action(&state, &flash_back, &reg);
+    mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+    assert_eq!(state.get_object(think_twice).unwrap().zone, Zone::Exile);
+    let seen = mtg_engine::view::GameView::for_player(&state, P0, &reg);
+    let card = seen.exile.iter().find(|c| c.object_id == think_twice).expect("in exile");
+    assert_eq!(card.flashback_costs.iter().map(ToString::to_string).collect::<Vec<_>>(), ["{2}{U}"],
+        "in exile it has the flashback it prints and no other");
+
+    let repetition = castable_spell(&mut state, &reg, "Runic Repetition", P0);
+    let mut state = cast_and_resolve(&state, &reg, repetition, vec![Target::Object(think_twice)]);
+    assert_eq!(state.get_object(think_twice).unwrap().zone, Zone::Hand);
+    mana(&mut state);
+    let mut state = cast_and_resolve(&state, &reg, think_twice, vec![]);
+    assert_eq!(state.get_object(think_twice).unwrap().zone, Zone::Graveyard);
+    mana(&mut state);
+    assert_eq!(costs(&state), ["{2}{U}"], "back in the graveyard it is a new object, granted nothing");
+}
+
+/// The same of a card that leaves the graveyard without being cast: shuffled
+/// into its owner's library and milled again, it is a new object (CR 400.7).
+#[test]
+fn a_granted_flashback_ends_as_the_card_leaves_the_graveyard() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let bolt = named_card_in_graveyard(&mut state, &reg, "Lightning Bolt", P0);
+    let pif = castable_spell(&mut state, &reg, "Past in Flames", P0);
+    let mut state = cast_and_resolve(&state, &reg, pif, vec![]);
+    add_mana(&mut state, P0, &[(ManaType::Red, 1)]);
+    assert!(can_cast(&state, &reg, bolt), "granted flashback for {{R}}");
+
+    for zone in [Zone::Library, Zone::Hand, Zone::Exile] {
+        let mut state = state.clone();
+        state.move_object(bolt, zone, &reg);
+        state.move_object(bolt, Zone::Graveyard, &reg);
+        assert!(!can_cast(&state, &reg, bolt), "back from {zone:?}, it is a new object with no flashback");
+    }
+}
+
 // ── "Cast from your graveyard" is a zone, not a keyword ────────────
 
 /// CR 601.2a: a spell is cast from a zone, and the zone is part of the event

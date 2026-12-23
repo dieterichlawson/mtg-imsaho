@@ -648,7 +648,8 @@ pub(crate) fn until_eot_object_target(effect: &TemporaryEffect) -> Option<Object
         | TemporaryEffect::GrantProtection { target, .. }
         | TemporaryEffect::ChangeControl { target, .. }
         | TemporaryEffect::ModifyPTWhileSourceInPlay { target, .. } => Some(*target),
-        // Targets a card in the graveyard, not a battlefield permanent.
+        // Targets a card in the graveyard, not a battlefield permanent:
+        // `GameState::move_object` ends it as that card changes zones.
         TemporaryEffect::GrantFlashback { .. } => None,
         // Controller-scoped or global — not tied to one permanent.
         TemporaryEffect::PreventCombatDamageExcept { .. }
@@ -2283,6 +2284,21 @@ impl GameState {
                     behavior.on_enter_battlefield(self, id, &[], registry);
                 }
             }
+        }
+
+        // CR 400.7: a card granted flashback is a new object wherever it
+        // goes, and the grant is not the new object's. The one exception is
+        // the spell it became by being cast (400.7g), which has flashback
+        // until it leaves the stack (Runic Repetition, 2011-09-22: "An effect
+        // that gives flashback to an instant or sorcery card in your
+        // graveyard stops applying once that card has left the stack."). Ids
+        // survive zone changes, so a grant left behind let a Think Twice
+        // flashed back, returned to hand and cast again be flashed back once
+        // more at the granted cost, and showed the card in exile as having it.
+        if matches!(from, Some(Zone::Graveyard | Zone::Stack)) && from != Some(to)
+            && !(from == Some(Zone::Graveyard) && to == Zone::Stack)
+        {
+            self.until_end_of_turn.retain(|e| !matches!(e, TemporaryEffect::GrantFlashback { target, .. } if *target == id));
         }
 
         // CR 400.7: when a permanent leaves the battlefield it becomes a new
