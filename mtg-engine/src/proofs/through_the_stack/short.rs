@@ -66,6 +66,8 @@ one_mana_short! {
     forbidden_alchemy_is_not_cast_for_one_mana_less: forbidden_alchemy((5, 1, FIRST));
     // forbidden_alchemy_flashed_back_puts_the_card_named_into_hand_and_is_exiled
     forbidden_alchemy_is_not_flashed_back_for_one_mana_less: forbidden_alchemy((5, 1, FLASHBACK));
+    // frightful_delusion_counters_a_sorcery_whose_controller_does_not_pay_and_they_discard
+    frightful_delusion_is_not_cast_for_one_mana_less: frightful_delusion((Victim::ASorcery, Toll::Declines, (1, 0), (0, 1)));
     // geistflame_marks_one_on_the_other_players_creature
     geistflame_is_not_cast_for_one_mana_less: damages_a_creature((Box::new(Geistflame), Amount::Fixed(1), (Permanent::Creature, 0), FIRST, 1));
     // geistflame_flashed_back_takes_one_life_and_is_exiled
@@ -188,4 +190,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 89 rows for 64 cards, 25 of them with a flashback row.
+// 90 rows for 65 cards, 25 of them with a flashback row.

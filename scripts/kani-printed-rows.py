@@ -121,6 +121,7 @@ TIMES = f'{ROOT}/mtg-engine/src/proofs/through_the_stack/times.rs'
 # The families whose rows are of a cast in the other player's turn as written.
 ALREADY_AT_ANOTHER_TIME = {'counterspell': 'cast in response to the other player\'s spell, in their turn',
                            'dissipate': 'cast in response to the other player\'s spell, in their turn',
+                           'frightful_delusion': 'cast in response to the other player\'s spell, in their turn',
                            'lost_in_the_mist': 'cast in response to the other player\'s spell, in their turn',
                            'rebuke': 'cast at an attacking creature, in the declare attackers step of the other player\'s turn'}
 BY_HAND = f'{ROOT}/mtg-engine/src/proofs/through_the_stack.rs'

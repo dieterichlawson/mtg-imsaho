@@ -362,5 +362,6 @@ a_sorcery_at! { 2
 // 170 rows for 60 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
+// - frightful_delusion: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn
 // - rebuke: cast at an attacking creature, in the declare attackers step of the other player's turn

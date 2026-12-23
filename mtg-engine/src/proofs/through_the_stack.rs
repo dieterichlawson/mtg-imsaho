@@ -5817,6 +5817,351 @@ through_the_stack! {
     devils_play_is_not_cast_at_a_creature_card_in_a_graveyard: is_not_cast_at_the_card((Box::new(DevilsPlay), Zone::Graveyard, true, FIRST, 1));
 }
 
+use crate::cards::isd::frightful_delusion::FrightfulDelusion;
+
+/// The spell Frightful Delusion is cast at in a row.
+#[derive(Clone, Copy, PartialEq)]
+enum Victim {
+    /// Divination, "Draw two cards."
+    ASorcery,
+    /// Walking Corpse, a 2/2.
+    ACreature,
+    /// Think Twice, "Draw a card.", cast in the turn of Frightful
+    /// Delusion's caster.
+    AnInstant,
+    /// Think Twice cast with flashback.
+    FlashedBack,
+}
+
+/// What the controller of that spell does about the {1}.
+#[derive(Clone, Copy, PartialEq)]
+enum Toll {
+    /// They pay it, of so much mana in their pool.
+    PaysOf(u32),
+    /// They pay it by tapping an Island, their pool empty.
+    TapsAnIsland,
+    /// They do not, with a mana in their pool to pay it with.
+    Declines,
+    /// They have no mana and nothing to tap for it.
+    CannotPay,
+    /// The same, and they say that they pay it.
+    SaysTheyPayWithNothing,
+}
+
+/// Cards of three kinds, made in the hand of the player `whose` names:
+/// the first `cards` of them.
+fn a_hand(state: &mut GameState, registry: &mut CardRegistry, whose: u8, cards: usize) -> [Option<ObjectId>; 3] {
+    let mut hand = [None; 3];
+    for (slot, card) in hand.iter_mut().zip([A_CREATURE_CARD, A_SORCERY_CARD, AN_INSTANT_CARD]).take(cards) {
+        *slot = Some(a_card_of(state, registry, card, whose, Zone::Hand));
+    }
+    hand
+}
+
+/// `spell`, an instant or sorcery spell on the stack that was cast as
+/// `cast`, leaves it: for its owner's graveyard, or for exile if it was
+/// cast with flashback (CR 702.34a).
+fn goes_where_it_rests(expected: &mut Everything, spell: ObjectId, cast: Cast) {
+    if cast.flashback {
+        expected.goes_to(spell, Zone::Exile);
+    } else {
+        expected.is_buried(spell, cast.by);
+    }
+}
+
+/// Frightful Delusion, "Counter target spell unless its controller pays
+/// {1}. That player discards a card.", cast by the player `by` names at
+/// the spell of the player `first` names, in response to it, and
+/// resolved. That player has so many cards in hand, and discards the one
+/// `named`; the other has a card in hand too.
+///
+/// The spell's controller, and nobody else, is asked whether they pay
+/// {1}: with mana for it in their pool, or a land to tap for it, "pay" is
+/// one of their two answers (CR 608.2g), and with neither the one answer is
+/// not to (118.3). Paid, the spell is left on the stack, the {1} is spent
+/// and no more, and the spell goes on to resolve; not paid, it is
+/// countered: put into its owner's graveyard with none of its effects
+/// (701.6a), or exiled if it was cast with flashback (702.34a).
+///
+/// Then "that player discards a card", whichever they did (ruling of
+/// 2011-09-22: "The player discards a card even if they pay {1}."): which
+/// is theirs to choose (701.9b), and no card of the other player's is
+/// taken for it. With one card that is the card, and with none nothing is
+/// discarded. In the graveyard the spell countered lies under the card
+/// discarded, and that under Frightful Delusion, which goes there last
+/// (608.2c, 608.2n). The whole game after is the game before with that
+/// done and nothing else.
+fn frightful_delusion((victim, toll, (cards, named), (first, by)): (Victim, Toll, (usize, usize), (u8, u8))) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    let (mut registry, mut state, card) = board(Box::new(FrightfulDelusion));
+    let (payer, me) = (PlayerId(first), usize::from(first));
+    let cast = Cast { by: first, flashback: victim == Victim::FlashedBack };
+    let victim_card = registry.register(match victim {
+        Victim::ASorcery => Box::new(Divination) as Box<dyn CardBehavior>,
+        Victim::ACreature => Box::new(crate::cards::isd::walking_corpse::WalkingCorpse),
+        Victim::AnInstant | Victim::FlashedBack => Box::new(ThinkTwice),
+    });
+    a_library(&mut state, &mut registry, first, 3);
+    let hand = a_hand(&mut state, &mut registry, first, cards);
+    let anothers = a_hand(&mut state, &mut registry, 1 - first, 1)[0].expect("made");
+    let island = if toll == Toll::TapsAnIsland {
+        let island = registry.register(Box::new(crate::cards::island::Island));
+        Some(state.create_card(island, payer, Zone::Battlefield, &registry))
+    } else {
+        None
+    };
+    let spell = a_spell(&mut state, &registry, victim_card, cast);
+    if victim == Victim::AnInstant {
+        state.active_player = PlayerId(by);
+    }
+    let active = state.active_player;
+    let play_it = the_cast(&state, &registry, spell, Vec::new());
+    play(&mut state, &registry, &play_it);
+    std::mem::forget(play_it);
+    assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell) && state.players[me].mana_pool.total() == 0);
+    let delusion = holds(&mut state, &registry, card, PlayerId(by));
+    let floating = match toll {
+        Toll::PaysOf(mana) => mana,
+        Toll::Declines => 1,
+        _ => 0,
+    };
+    state.players[me].mana_pool.add(ManaType::Colorless, floating);
+    let mut expected = everything(&state, &registry);
+
+    if by != first {
+        play(&mut state, &registry, &Action::PassPriority);
+        assert!(state.priority_player == Some(PlayerId(by)));
+    }
+    let respond = the_cast(&state, &registry, delusion, vec![Target::Object(spell)]);
+    play(&mut state, &registry, &respond);
+    std::mem::forget(respond);
+    assert!(state.stack.len() == 2 && state.stack[1].as_spell() == Some(delusion));
+    play(&mut state, &registry, &Action::PassPriority);
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::PayOrNot { spell_id, source_spell_id, cost, .. } }) => {
+            assert!(*player == payer && *source == delusion && *source_spell_id == delusion && *spell_id == spell);
+            assert!(cost.symbols == [ManaSymbol::Generic(1)]);
+        }
+        _ => panic!("the engine asks the spell's controller whether they pay"),
+    }
+    let legal = crate::engine::legal_actions(&state, &registry);
+    let (mut may_pay, mut may_not, mut others) = (0, 0, 0);
+    for action in &legal.actions {
+        match action {
+            Action::ResolveChoice { choice: ResolvedChoice::PayDecision(true) } => may_pay += 1,
+            Action::ResolveChoice { choice: ResolvedChoice::PayDecision(false) } => may_not += 1,
+            Action::ResolveChoice { .. } => others += 1,
+            _ => {}
+        }
+    }
+    std::mem::forget(legal);
+    let able = matches!(toll, Toll::PaysOf(_) | Toll::TapsAnIsland | Toll::Declines);
+    assert!(may_pay == i32::from(able) && may_not == 1 && others == 0);
+    assert!(state.get_object(spell).expect("still an object").zone == Zone::Stack);
+
+    let says = Action::ResolveChoice { choice: ResolvedChoice::PayDecision(!matches!(toll, Toll::Declines | Toll::CannotPay)) };
+    play(&mut state, &registry, &says);
+    std::mem::forget(says);
+    let paid = matches!(toll, Toll::PaysOf(_) | Toll::TapsAnIsland);
+    if cards > 1 {
+        // The spell has been countered, or not, before a card is chosen.
+        let now = state.get_object(spell).expect("still an object").zone;
+        assert!(now == if paid { Zone::Stack } else if cast.flashback { Zone::Exile } else { Zone::Graveyard });
+        for wrong in [Some(anothers), None] {
+            match &state.awaiting_action {
+                Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseCardFromHand { player: whose, cards: among, remaining, .. } }) => {
+                    assert!(*player == payer && *whose == payer && *source == delusion && *remaining == 1);
+                    assert!(among.len() == cards);
+                    for card in hand.iter().flatten() {
+                        assert!(among.contains(card));
+                    }
+                }
+                _ => panic!("the engine asks which card they discard"),
+            }
+            for card in hand.iter().flatten() {
+                assert!(state.get_object(*card).expect("still an object").zone == Zone::Hand);
+            }
+            // The other player's card is not one they may name: it is not
+            // discarded, and they are asked still.
+            let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenCard(wrong.unwrap_or(hand[named].expect("made"))) };
+            play(&mut state, &registry, &answer);
+            std::mem::forget(answer);
+        }
+    }
+    to_the_next_decision(&mut state, &registry);
+
+    expected.players[usize::from(by)].mana = 0;
+    expected.players[me].mana = if paid { floating.saturating_sub(1) } else { floating };
+    if let Some(island) = island {
+        expected.of(island).tapped = true;
+    }
+    if !paid {
+        expected.stack = 0;
+        goes_where_it_rests(&mut expected, spell, cast);
+    }
+    if cards > 0 {
+        expected.is_buried(hand[named].expect("made"), first);
+    }
+    expected.is_buried(delusion, by);
+    expected.priority = Some(active);
+    assert!(state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    if !paid {
+        std::mem::forget((registry, state));
+        return;
+    }
+
+    // The spell paid for is still to resolve, and does.
+    assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell));
+    all_pass(&mut state, &registry);
+    if victim == Victim::ACreature {
+        let corpse = oracle::printed("Walking Corpse");
+        *expected.of(spell) = corpse.on_the_battlefield(*expected.of(spell), 0);
+        is_there_as_printed(&state, &registry, spell, corpse, payer);
+    } else {
+        expected.takes_the_top_card(first, Zone::Hand);
+        if victim == Victim::ASorcery {
+            expected.takes_the_top_card(first, Zone::Hand);
+        }
+        goes_where_it_rests(&mut expected, spell, cast);
+    }
+    expected.stack = 0;
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+/// Frightful Delusion cast by the second player at the first player's
+/// Divination, and answered with a Counterspell of the first player's: at
+/// Divination, `at_its_target`, or at Frightful Delusion itself.
+///
+/// With Divination countered, Frightful Delusion's only target is gone
+/// from the stack, and it does not resolve (CR 608.2b): nobody is asked for
+/// {1}, though the first player has it, and nobody discards, which is part
+/// of what would have resolved. Countered itself, none of its effects
+/// occur (701.6a), and Divination is on the stack still, to draw its
+/// two cards. Either way the first player's hand is as it was but for
+/// what they cast and drew.
+fn frightful_delusion_answered(at_its_target: bool) {
+    let (mut registry, mut state, card) = board(Box::new(FrightfulDelusion));
+    let victim_card = registry.register(Box::new(Divination));
+    let answer = registry.register(Box::new(Counterspell));
+    a_library(&mut state, &mut registry, 0, 2);
+    a_hand(&mut state, &mut registry, 0, 2);
+    let victim = a_spell(&mut state, &registry, victim_card, FIRST);
+    let delusion = holds(&mut state, &registry, card, PlayerId(1));
+    let response = state.create_card(answer, PlayerId(0), Zone::Hand, &registry);
+    let mut expected = everything(&state, &registry);
+
+    casts(&mut state, &registry, victim, Vec::new());
+    play(&mut state, &registry, &Action::PassPriority);
+    casts(&mut state, &registry, delusion, vec![Target::Object(victim)]);
+    play(&mut state, &registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(PlayerId(0)) && state.stack.len() == 2);
+    mana_to_cast(&mut state, PlayerId(0), answer, oracle::cost("Counterspell"));
+    casts(&mut state, &registry, response, vec![Target::Object(if at_its_target { victim } else { delusion })]);
+    state.players[0].mana_pool.add(ManaType::Colorless, 1);
+    all_pass(&mut state, &registry);
+    assert!(state.stack.len() == 1 && state.awaiting_action.is_none());
+    all_pass(&mut state, &registry);
+
+    if at_its_target {
+        expected.is_buried(victim, 0);
+        expected.is_buried(response, 0);
+    } else {
+        expected.is_buried(response, 0);
+        expected.takes_the_top_card(0, Zone::Hand);
+        expected.takes_the_top_card(0, Zone::Hand);
+        expected.is_buried(victim, 0);
+    }
+    expected.players[0].mana = 1;
+    expected.has_resolved(delusion, SECOND, PlayerId(0));
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+/// "Target spell". With `on_the_stack`, the first player has cast
+/// Divination, cast Think Twice in response to it, and then activated the
+/// ability of Tree of Redemption ("{T}: Exchange your life total with this
+/// creature's toughness."). Each player has a creature, a card in their
+/// graveyard and a card in hand besides. The second player is offered
+/// Frightful Delusion at each of the two spells and at nothing else: not
+/// at the ability, which is on the stack and is no spell (CR 112.1: "A
+/// spell is a card on the stack."). With nothing on the stack they are
+/// not offered it at all, and cast at nothing it is refused (ruling of
+/// 2011-09-22: "You must target a spell in order to cast Frightful
+/// Delusion. You can't cast it without a legal target just to make a
+/// player discard a card.").
+fn frightful_delusion_is_aimed(on_the_stack: bool) {
+    let (mut registry, mut state, card) = board(Box::new(FrightfulDelusion));
+    let tree = registry.register(Box::new(crate::cards::isd::tree_of_redemption::TreeOfRedemption));
+    let (sorcery, instant) = (registry.register(Box::new(Divination)), registry.register(Box::new(ThinkTwice)));
+    let tree = state.create_card(tree, PlayerId(0), Zone::Battlefield, &registry);
+    state.get_object_mut(tree).expect("just created").summoning_sick = false;
+    for whose in 0..2u8 {
+        a_permanent(&mut state, &mut registry, Permanent::Creature, (whose, whose));
+        a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, false);
+        a_hand(&mut state, &mut registry, whose, 1);
+    }
+    let mut spells = Vec::with_capacity(2);
+    let first = a_spell(&mut state, &registry, sorcery, FIRST);
+    let delusion = holds(&mut state, &registry, card, PlayerId(1));
+    if on_the_stack {
+        casts(&mut state, &registry, first, Vec::new());
+        let second = holds(&mut state, &registry, instant, PlayerId(0));
+        casts(&mut state, &registry, second, Vec::new());
+        let ability = abilities::the_ability(&state, &registry, tree, None).expect("the engine offers the ability");
+        play(&mut state, &registry, &ability);
+        std::mem::forget(ability);
+        assert!(state.stack.len() == 3 && state.stack[2].as_spell().is_none());
+        spells.push(Target::Object(first));
+        spells.push(Target::Object(second));
+    }
+    play(&mut state, &registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(PlayerId(1)));
+    is_offered_at_exactly(&mut state, &registry, delusion, &spells);
+    if !on_the_stack {
+        cast_is_refused(&mut state, &registry, delusion, Vec::new());
+    }
+    std::mem::forget((registry, state, spells));
+}
+
+through_the_stack! {
+    frightful_delusion_counters_a_sorcery_whose_controller_does_not_pay_and_they_discard: frightful_delusion((Victim::ASorcery, Toll::Declines, (1, 0), (0, 1)));
+    frightful_delusion_cast_by_the_first_player_counters_the_second_players_sorcery: frightful_delusion((Victim::ASorcery, Toll::Declines, (1, 0), (1, 0)));
+    frightful_delusion_does_not_counter_a_sorcery_whose_controller_pays_and_they_discard: frightful_delusion((Victim::ASorcery, Toll::PaysOf(1), (1, 0), (0, 1)));
+    frightful_delusion_cast_by_the_first_player_is_paid_for_by_the_second: frightful_delusion((Victim::ASorcery, Toll::PaysOf(1), (1, 0), (1, 0)));
+    frightful_delusion_asks_for_one_mana_and_leaves_the_others: frightful_delusion((Victim::ASorcery, Toll::PaysOf(3), (1, 0), (0, 1)));
+    frightful_delusion_is_paid_for_by_tapping_an_island: frightful_delusion((Victim::ASorcery, Toll::TapsAnIsland, (1, 0), (0, 1)));
+    frightful_delusion_counters_a_sorcery_whose_controller_cannot_pay: frightful_delusion((Victim::ASorcery, Toll::CannotPay, (1, 0), (0, 1)));
+    frightful_delusion_counters_a_sorcery_whose_controller_says_they_pay_and_has_nothing: frightful_delusion((Victim::ASorcery, Toll::SaysTheyPayWithNothing, (1, 0), (0, 1)));
+    frightful_delusion_counters_a_sorcery_of_a_player_with_no_card_to_discard: frightful_delusion((Victim::ASorcery, Toll::Declines, (0, 0), (0, 1)));
+    frightful_delusion_is_paid_for_by_a_player_with_no_card_to_discard: frightful_delusion((Victim::ASorcery, Toll::PaysOf(1), (0, 0), (0, 1)));
+    frightful_delusion_counters_a_sorcery_and_they_discard_the_first_of_two_cards: frightful_delusion((Victim::ASorcery, Toll::Declines, (2, 0), (0, 1)));
+    frightful_delusion_counters_a_sorcery_and_they_discard_the_last_of_three_cards: frightful_delusion((Victim::ASorcery, Toll::CannotPay, (3, 2), (0, 1)));
+    frightful_delusion_is_paid_for_and_they_discard_the_second_of_three_cards: frightful_delusion((Victim::ASorcery, Toll::PaysOf(1), (3, 1), (0, 1)));
+    frightful_delusion_cast_by_the_first_player_has_the_second_discard_the_card_they_choose: frightful_delusion((Victim::ASorcery, Toll::TapsAnIsland, (2, 1), (1, 0)));
+    frightful_delusion_counters_a_creature_spell: frightful_delusion((Victim::ACreature, Toll::Declines, (1, 0), (0, 1)));
+    frightful_delusion_does_not_counter_a_creature_spell_whose_controller_pays: frightful_delusion((Victim::ACreature, Toll::PaysOf(1), (2, 1), (0, 1)));
+    frightful_delusion_counters_an_instant_in_its_own_casters_turn: frightful_delusion((Victim::AnInstant, Toll::Declines, (2, 0), (0, 1)));
+    frightful_delusion_does_not_counter_an_instant_whose_controller_pays: frightful_delusion((Victim::AnInstant, Toll::PaysOf(1), (1, 0), (0, 1)));
+    frightful_delusion_counters_a_spell_cast_with_flashback_which_is_exiled: frightful_delusion((Victim::FlashedBack, Toll::Declines, (1, 0), (0, 1)));
+    frightful_delusion_does_not_counter_a_spell_cast_with_flashback_whose_controller_pays: frightful_delusion((Victim::FlashedBack, Toll::PaysOf(1), (1, 0), (0, 1)));
+    frightful_delusion_counters_its_own_casters_spell_and_they_discard: frightful_delusion((Victim::ASorcery, Toll::Declines, (2, 1), (0, 0)));
+    frightful_delusion_is_paid_for_by_its_own_caster: frightful_delusion((Victim::ASorcery, Toll::PaysOf(1), (1, 0), (0, 0)));
+    frightful_delusion_does_nothing_once_its_target_is_countered: frightful_delusion_answered(true);
+    frightful_delusion_does_nothing_once_it_is_countered: frightful_delusion_answered(false);
+    frightful_delusion_is_offered_at_each_spell_on_the_stack_and_at_no_ability: frightful_delusion_is_aimed(true);
+    frightful_delusion_is_not_cast_with_no_spell_on_the_stack: frightful_delusion_is_aimed(false);
+    frightful_delusion_is_not_cast_at_a_creature: is_not_cast_at((Box::new(FrightfulDelusion), Permanent::Creature, FIRST, 1));
+    frightful_delusion_is_not_cast_at_a_card_in_a_graveyard: is_not_cast_at_the_card((Box::new(FrightfulDelusion), Zone::Graveyard, false, FIRST, 1));
+}
+
 mod abilities;
 mod combat;
 mod counts;
