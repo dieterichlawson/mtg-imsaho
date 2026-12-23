@@ -3251,6 +3251,14 @@ fn has_what_is_printed(state: &GameState, registry: &CardRegistry, spell: Object
     assert!(state.effective_toughness(spell, registry) == toughness);
     assert!(o.counters.get(&crate::types::CounterType::Loyalty).copied() == printed.loyalty);
     assert!(o.counters.len() == usize::from(printed.loyalty.is_some()));
+    has_the_type_line_printed(state, registry, spell, printed);
+}
+
+/// The permanent `spell` has the type line `printed` says and its
+/// keywords, as the engine's layers report them: legendary and basic or
+/// not, each card type, its subtypes, and each of the engine's keywords,
+/// those and no others.
+fn has_the_type_line_printed(state: &GameState, registry: &CardRegistry, spell: ObjectId, printed: Printed) {
     assert!(state.is_legendary(spell, registry) == printed.legendary);
     assert!(state.face_supertypes(spell, registry).contains(&crate::types::Supertype::Basic) == printed.basic);
     for t in [CardType::Land, CardType::Creature, CardType::Instant, CardType::Sorcery, CardType::Enchantment, CardType::Artifact, CardType::Planeswalker] {

@@ -143,7 +143,7 @@ fn attacks(state: &mut GameState, registry: &CardRegistry, expected: &mut Everyt
 /// `id` has `n` +1/+1 counters more than `expected` had it with, no
 /// counter of another kind, and is that much larger (CR 122.1a,
 /// 613.4c). `expected` is changed to that.
-fn has_counters_more(state: &GameState, expected: &mut Everything, id: ObjectId, n: u32) {
+pub(super) fn has_counters_more(state: &GameState, expected: &mut Everything, id: ObjectId, n: u32) {
     let seen = expected.of(id);
     seen.counters += n;
     let more = i32::try_from(n).expect("a few");
@@ -1084,7 +1084,7 @@ fn the_attack_offered(state: &GameState, registry: &CardRegistry, creature: Obje
 /// engine leaves out, and the attacker is unblocked. The engine comes
 /// to its next decision. `expected` is changed to the declare blockers
 /// step.
-fn is_declared_to_block(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, (blocker, attacker): (ObjectId, ObjectId), may: bool) {
+pub(super) fn is_declared_to_block(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, (blocker, attacker): (ObjectId, ObjectId), may: bool) {
     the_step_ends(state, registry, Step::DeclareBlockers);
     assert!(the_block_offered(state, registry, blocker, attacker).0 == may);
     blocks_with(state, registry, &[(blocker, attacker)]);
