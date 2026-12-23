@@ -13,8 +13,8 @@ use super::abilities::{
     abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_not_activated, is_tapped_for, the_ability,
     the_top_resolves, Refused,
 };
-use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker};
-use super::dies::{are_new_tokens, is_shuffled_from};
+use super::combat::{a_creature_of, are_declared_blockers, are_tapped_and_attacking, at_the_beginning_of_combat_of, combat_damage_is_dealt, is_declared_an_attacker};
+use super::dies::{are_new_tokens, dies, is_shuffled_from};
 use super::enters::{in_the_graveyard, its_trigger_is_aimed, its_trigger_is_aimed_over_the_stack, its_trigger_resolves, A_CREATURE};
 use super::lords::{an_answer, is_answered_with, is_refused, is_used};
 use super::rules::the_step_ends;
@@ -23,15 +23,18 @@ use super::steps::{before_the_turn_of, in_the_second_main_phase_of, its_trigger_
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
-    bloodgift_demon::BloodgiftDemon, bump_in_the_night::BumpInTheNight, burning_vengeance::BurningVengeance,
-    cackling_counterpart::CacklingCounterpart, charmbreaker_devils::CharmbreakerDevils, civilized_scholar::CivilizedScholar, dream_twist::DreamTwist,
-    evil_twin::EvilTwin, geistflame::Geistflame, grimoire_of_the_dead::GrimoireOfTheDead, laboratory_maniac::LaboratoryManiac,
-    mirror_mad_phantasm::MirrorMadPhantasm, moonmist::Moonmist, moorland_haunt::MoorlandHaunt, naturalize::Naturalize, past_in_flames::PastInFlames,
-    skaab_ruinator::SkaabRuinator, think_twice::ThinkTwice, villagers_of_estwald::VillagersOfEstwald,
+    bloodgift_demon::BloodgiftDemon, bloodline_keeper::BloodlineKeeper, bump_in_the_night::BumpInTheNight, burning_vengeance::BurningVengeance,
+    cackling_counterpart::CacklingCounterpart, charmbreaker_devils::CharmbreakerDevils, civilized_scholar::CivilizedScholar,
+    doomed_traveler::DoomedTraveler, dream_twist::DreamTwist, evil_twin::EvilTwin, garruk_relentless::GarrukRelentless,
+    geist_of_saint_traft::GeistOfSaintTraft, geistflame::Geistflame, grimoire_of_the_dead::GrimoireOfTheDead, gutter_grime::GutterGrime,
+    kessig_cagebreakers::KessigCagebreakers, laboratory_maniac::LaboratoryManiac, midnight_haunting::MidnightHaunting,
+    mirror_mad_phantasm::MirrorMadPhantasm, moan_of_the_unhallowed::MoanOfTheUnhallowed, moonmist::Moonmist, moorland_haunt::MoorlandHaunt,
+    naturalize::Naturalize, parallel_lives::ParallelLives, past_in_flames::PastInFlames, skaab_ruinator::SkaabRuinator,
+    spider_spawning::SpiderSpawning, stitchers_apprentice::StitchersApprentice, think_twice::ThinkTwice, villagers_of_estwald::VillagersOfEstwald,
 };
 use crate::cards::{counterspell::Counterspell, divination::Divination, doom_blade::DoomBlade};
 use crate::events::LossReason;
-use crate::state::{AwaitingAction, GameResult, ResolutionChoiceKind, StackEntry};
+use crate::state::{AwaitingAction, GameResult, PendingEffect, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, CounterType};
 
 /// A 2/2 creature card with hexproof that prints nothing else.
@@ -2281,4 +2284,567 @@ through_the_stack! {
     mirror_mad_phantasm_is_not_activated_for_mana_with_no_blue_in_it: mirror_mad_phantasm_is_not_activated((Refused::ForManaOfNoColour, 0));
     mirror_mad_phantasm_in_hand_is_not_activated: mirror_mad_phantasm_off_the_battlefield((Zone::Hand, 0));
     mirror_mad_phantasm_in_the_graveyard_is_not_activated: mirror_mad_phantasm_off_the_battlefield((Zone::Graveyard, 0));
+}
+
+/// The object made last of all that are in `expected`: what is made next
+/// has the ids after its own.
+fn the_newest(expected: &Everything) -> ObjectId {
+    let at = expected.objects.iter().rposition(Option::is_some).expect("an object");
+    ObjectId(u64::try_from(at).expect("a small id"))
+}
+
+/// How many tokens an effect that creates `n` creates under a player who
+/// controls `lives` Parallel Lives: "If you control two Parallel Lives,
+/// then the number of tokens created is four times the original number. If
+/// you control three, then the number of tokens created is eight times the
+/// original number, and so on." (2023-09-01)
+fn so_many(n: u64, lives: u8) -> u64 {
+    n << lives
+}
+
+/// What creates tokens in a row of [`parallel_lives`].
+#[derive(Clone, Copy, PartialEq)]
+enum Maker {
+    /// The spell Midnight Haunting, "Create two 1/1 white Spirit creature
+    /// tokens with flying."
+    MidnightHaunting,
+    /// The spell Moan of the Unhallowed, "Create two 2/2 black Zombie
+    /// creature tokens.", cast with "Flashback {5}{B}{B}".
+    MoanOfTheUnhallowed,
+    /// The spell Spider Spawning, "Create a 1/2 green Spider creature token
+    /// with reach for each creature card in your graveyard.", with so many
+    /// there.
+    SpiderSpawning(u8),
+    /// The activated ability of Bloodline Keeper, "{T}: Create a 2/2 black
+    /// Vampire creature token with flying."
+    BloodlineKeeper,
+    /// The loyalty ability of Garruk Relentless, "0: Create a 2/2 green
+    /// Wolf creature token."
+    GarrukRelentless,
+    /// The triggered ability of Doomed Traveler, "When this creature dies,
+    /// create a 1/1 white Spirit creature token with flying."
+    DoomedTraveler,
+}
+
+impl Maker {
+    /// How many tokens its text creates, and what each is.
+    fn creates(self) -> (u64, (i32, i32), Color, &'static str, &'static [Keyword]) {
+        match self {
+            Maker::MidnightHaunting => (2, (1, 1), Color::White, "Spirit", &[Keyword::Flying]),
+            Maker::MoanOfTheUnhallowed => (2, (2, 2), Color::Black, "Zombie", &[]),
+            Maker::SpiderSpawning(cards) => (u64::from(cards), (1, 2), Color::Green, "Spider", &[Keyword::Reach]),
+            Maker::BloodlineKeeper => (1, (2, 2), Color::Black, "Vampire", &[Keyword::Flying]),
+            Maker::GarrukRelentless => (1, (2, 2), Color::Green, "Wolf", &[]),
+            Maker::DoomedTraveler => (1, (1, 1), Color::White, "Spirit", &[Keyword::Flying]),
+        }
+    }
+
+    /// Its card where the player `whose` names uses it from, and what it
+    /// counts.
+    fn is_there(self, state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
+        let (card, there): (Box<dyn CardBehavior>, Zone) = match self {
+            Maker::MidnightHaunting => (Box::new(MidnightHaunting), Zone::Hand),
+            Maker::MoanOfTheUnhallowed => (Box::new(MoanOfTheUnhallowed), Zone::Graveyard),
+            Maker::SpiderSpawning(cards) => {
+                for _ in 0..cards {
+                    in_the_graveyard(state, registry, A_CREATURE, whose);
+                }
+                (Box::new(SpiderSpawning), Zone::Hand)
+            }
+            Maker::BloodlineKeeper => (Box::new(BloodlineKeeper), Zone::Battlefield),
+            Maker::GarrukRelentless => (Box::new(GarrukRelentless), Zone::Battlefield),
+            Maker::DoomedTraveler => (Box::new(DoomedTraveler), Zone::Battlefield),
+        };
+        let card = registry.register(card);
+        let id = is_somewhere(state, registry, card, there, whose);
+        if self == Maker::GarrukRelentless {
+            state.get_object_mut(id).expect("just created").counters.insert(CounterType::Loyalty, 3);
+        }
+        id
+    }
+
+    /// The player `whose` names, who has priority and no mana, casts it or
+    /// activates it, or it dies: the spell or ability that will create the
+    /// tokens is on the stack, and `expected` is changed to that.
+    fn is_used(self, state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, id: ObjectId, whose: u8) {
+        let cost = match self {
+            Maker::MidnightHaunting => oracle::cost("Midnight Haunting"),
+            Maker::MoanOfTheUnhallowed => oracle::flashback_cost("Moan of the Unhallowed"),
+            Maker::SpiderSpawning(_) => oracle::cost("Spider Spawning"),
+            Maker::BloodlineKeeper => return is_tapped_for(state, registry, expected, id, ("Bloodline Keeper", 0), None),
+            Maker::GarrukRelentless => {
+                let wolf = Action::ActivateLoyaltyAbility { object_id: id, ability_index: 1, targets: Vec::new() };
+                is_activated(state, registry, expected, id, &wolf);
+                std::mem::forget(wolf);
+                return;
+            }
+            Maker::DoomedTraveler => {
+                dies(state, registry, expected, id);
+                its_trigger_is_on_top(state, id, 0, None);
+                expected.stack = 1;
+                return;
+            }
+        };
+        has_the_mana(state, expected, whose, cost);
+        casts(state, registry, id, Vec::new());
+        goes_on_the_stack(expected, id, whose);
+    }
+
+    /// `expected` with it resolved but for the tokens, and with nothing
+    /// under it on the stack: a spell is where it rests.
+    fn has_resolved(self, expected: &mut Everything, id: ObjectId, whose: u8) {
+        if matches!(self, Maker::MidnightHaunting | Maker::MoanOfTheUnhallowed | Maker::SpiderSpawning(_)) {
+            rests_after_a_cast(expected, id, whose, self == Maker::MoanOfTheUnhallowed);
+        }
+    }
+}
+
+/// Parallel Lives, "If an effect would create one or more tokens under
+/// your control, it creates twice that many of those tokens instead.":
+/// `yours` of them on the battlefield under the player `whose` names, up
+/// to three, and `theirs` under the other player. In a main phase of the
+/// player `turn` names `whose` uses `maker`, a spell, an activated, a
+/// loyalty or a triggered ability that creates tokens: few enough that the
+/// game has no more than 23 objects. The turn is their own, or, of an
+/// instant, an ability with {T} or a creature that dies, the other
+/// player's too: the replacement is not of a turn.
+///
+/// It is on the stack, and no token yet; each player passes and it
+/// resolves: there are twice as many tokens as its text says for each
+/// Parallel Lives of `whose`'s ([`so_many`]), and as many as it says for
+/// all that the other player controls: those tokens are not created under
+/// *their* control. An effect that creates none creates none: "one or
+/// more". Each token is under `whose`, of the size, colour and subtype and
+/// with exactly the keywords the text gives one (111.3): "Everything that
+/// is specified by the effect creating the original token or tokens will
+/// also be true about the additional token or tokens created by Parallel
+/// Lives's replacement effect." (2023-09-01). Nothing is asked, which of
+/// two such effects applies first (616.1) making no difference. Nothing
+/// else of the game has changed.
+fn parallel_lives((maker, yours, theirs, whose, turn): (Maker, u8, u8, u8, u8)) {
+    assert!(turn == whose || matches!(maker, Maker::MidnightHaunting | Maker::BloodlineKeeper | Maker::DoomedTraveler));
+    let (mut registry, mut state, card) = board(Box::new(ParallelLives));
+    for _ in 0..yours {
+        on_the_battlefield(&mut state, &registry, card, whose);
+    }
+    for _ in 0..theirs {
+        on_the_battlefield(&mut state, &registry, card, 1 - whose);
+    }
+    let id = maker.is_there(&mut state, &mut registry, whose);
+    // A creature dies with nobody having passed, so with priority the
+    // active player's; and `whose` has it to cast or to activate.
+    let first = if maker == Maker::DoomedTraveler { turn } else { whose };
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(first), turn);
+    let mut expected = everything(&state, &registry);
+    let last = the_newest(&expected);
+
+    maker.is_used(&mut state, &registry, &mut expected, id, whose);
+    assert!(the_same(&everything(&state, &registry), &expected));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let (n, size, colour, subtype, keywords) = maker.creates();
+    are_new_tokens(&state, &registry, &mut expected, (last, so_many(n, yours), whose), size, colour, subtype, keywords);
+    maker.has_resolved(&mut expected, id, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    parallel_lives_has_a_spell_create_four_spirits_for_two: parallel_lives((Maker::MidnightHaunting, 1, 0, 0, 0));
+    parallel_lives_of_the_second_player_has_a_spell_create_four_spirits_for_two: parallel_lives((Maker::MidnightHaunting, 1, 0, 1, 1));
+    parallel_lives_has_a_spell_create_four_spirits_in_the_other_players_turn: parallel_lives((Maker::MidnightHaunting, 1, 0, 0, 1));
+    parallel_lives_twice_has_a_spell_create_eight_spirits_for_two: parallel_lives((Maker::MidnightHaunting, 2, 0, 0, 0));
+    parallel_lives_three_times_has_a_spell_create_sixteen_spirits_for_two: parallel_lives((Maker::MidnightHaunting, 3, 0, 0, 0));
+    parallel_lives_of_the_other_player_leaves_two_spirits_two: parallel_lives((Maker::MidnightHaunting, 0, 1, 0, 0));
+    parallel_lives_under_each_player_has_a_spell_create_four_spirits_for_two: parallel_lives((Maker::MidnightHaunting, 1, 1, 0, 0));
+    parallel_lives_has_a_spell_with_flashback_create_four_zombies_for_two: parallel_lives((Maker::MoanOfTheUnhallowed, 1, 0, 0, 0));
+    parallel_lives_has_no_spider_created_for_no_creature_card: parallel_lives((Maker::SpiderSpawning(0), 1, 0, 0, 0));
+    parallel_lives_has_two_spiders_created_for_one_creature_card: parallel_lives((Maker::SpiderSpawning(1), 1, 0, 0, 0));
+    parallel_lives_has_six_spiders_created_for_three_creature_cards: parallel_lives((Maker::SpiderSpawning(3), 1, 0, 0, 0));
+    parallel_lives_has_an_activated_ability_create_two_vampires_for_one: parallel_lives((Maker::BloodlineKeeper, 1, 0, 0, 0));
+    parallel_lives_of_the_other_player_leaves_one_vampire_one: parallel_lives((Maker::BloodlineKeeper, 0, 1, 1, 1));
+    parallel_lives_has_a_loyalty_ability_create_two_wolves_for_one: parallel_lives((Maker::GarrukRelentless, 1, 0, 0, 0));
+    parallel_lives_has_a_triggered_ability_create_two_spirits_for_one: parallel_lives((Maker::DoomedTraveler, 1, 0, 0, 0));
+    parallel_lives_of_the_second_player_has_a_triggered_ability_create_two_spirits_in_the_first_players_turn: parallel_lives((Maker::DoomedTraveler, 1, 0, 1, 0));
+    parallel_lives_twice_has_a_triggered_ability_create_four_spirits_for_one: parallel_lives((Maker::DoomedTraveler, 2, 0, 1, 1));
+}
+
+/// Where the one Parallel Lives of a row is as the spell resolves, and
+/// whose.
+#[derive(Clone, Copy, PartialEq)]
+enum Lives {
+    InHand,
+    InTheGraveyard,
+    /// On the battlefield as the spell was cast, and destroyed in response
+    /// by the other player's Naturalize.
+    Destroyed,
+    /// The caster's card, controlled by the other player.
+    UnderTheOtherPlayer,
+    /// The other player's card, controlled by the caster.
+    OfTheOtherPlayers,
+    /// Cast by the caster this turn, and resolved before the spell was
+    /// cast.
+    ArrivedThisTurn,
+}
+
+/// Parallel Lives where `there` says, the player `whose` names casting
+/// Midnight Haunting in their main phase, "Create two 1/1 white Spirit
+/// creature tokens with flying."
+///
+/// Created "under your control" is of who controls the Parallel Lives as
+/// the tokens would be created (CR 109.5), whoever owns it: under the caster
+/// it is four tokens, that turn too, for it needs nothing of its having
+/// been there; and under the other player, in a hand or a graveyard, where
+/// it does nothing (113.6), or destroyed before the spell resolves
+/// ("Replacement effects must exist before the appropriate event occurs",
+/// 614.4), it is two. Nothing else of the game has changed.
+fn parallel_lives_there_or_not((there, whose): (Lives, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(ParallelLives));
+    let maker = Maker::MidnightHaunting;
+    let lives = match there {
+        Lives::InHand | Lives::ArrivedThisTurn => is_somewhere(&mut state, &registry, card, Zone::Hand, whose),
+        Lives::InTheGraveyard => is_somewhere(&mut state, &registry, card, Zone::Graveyard, whose),
+        Lives::Destroyed => on_the_battlefield(&mut state, &registry, card, whose),
+        Lives::UnderTheOtherPlayer | Lives::OfTheOtherPlayers => {
+            let controller = if there == Lives::OfTheOtherPlayers { whose } else { 1 - whose };
+            let id = on_the_battlefield(&mut state, &registry, card, 1 - controller);
+            state.get_object_mut(id).expect("just created").controller = PlayerId(controller);
+            id
+        }
+    };
+    let naturalize = an_answer(&mut state, &mut registry, Box::new(Naturalize), 1 - whose);
+    let id = maker.is_there(&mut state, &mut registry, whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    if there == Lives::ArrivedThisTurn {
+        mana_for_symbols(&mut state, PlayerId(whose), oracle::cost("Parallel Lives"));
+        cast_and_resolve(&mut state, &registry, lives, Vec::new());
+    }
+    let mut expected = everything(&state, &registry);
+    let last = the_newest(&expected);
+
+    maker.is_used(&mut state, &registry, &mut expected, id, whose);
+    if there == Lives::Destroyed {
+        expected.is_buried(lives, whose);
+        is_answered_with(&mut state, &registry, &mut expected, (naturalize, "Naturalize"), lives);
+    }
+    assert!(the_same(&everything(&state, &registry), &expected));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let (n, size, colour, subtype, keywords) = maker.creates();
+    let doubled = matches!(there, Lives::OfTheOtherPlayers | Lives::ArrivedThisTurn);
+    are_new_tokens(&state, &registry, &mut expected, (last, so_many(n, u8::from(doubled)), whose), size, colour, subtype, keywords);
+    maker.has_resolved(&mut expected, id, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    parallel_lives_in_hand_leaves_two_spirits_two: parallel_lives_there_or_not((Lives::InHand, 0));
+    parallel_lives_in_the_graveyard_leaves_two_spirits_two: parallel_lives_there_or_not((Lives::InTheGraveyard, 0));
+    parallel_lives_destroyed_in_response_leaves_two_spirits_two: parallel_lives_there_or_not((Lives::Destroyed, 0));
+    parallel_lives_controlled_by_the_other_player_leaves_its_owners_two_spirits_two: parallel_lives_there_or_not((Lives::UnderTheOtherPlayer, 0));
+    parallel_lives_of_the_other_players_has_four_spirits_created_for_the_player_who_controls_it: parallel_lives_there_or_not((Lives::OfTheOtherPlayers, 1));
+    parallel_lives_has_four_spirits_created_the_turn_it_arrives: parallel_lives_there_or_not((Lives::ArrivedThisTurn, 0));
+}
+
+/// What Cackling Counterpart copies beside a Parallel Lives.
+#[derive(Clone, Copy, PartialEq)]
+enum Copied {
+    /// The artifact creature card [`A_GOLEM`], a 3/3.
+    AGolem,
+    /// Villagers of Estwald with its other face up, Howlpack of Estwald, a
+    /// 4/6.
+    AHowlpack,
+    /// An Evil Twin that is a copy of nothing, with a +1/+1 counter on it.
+    ATwinOfNothing,
+}
+
+/// Cackling Counterpart, "Create a token that's a copy of target creature
+/// you control.", cast by the player `whose` names, who controls `lives`
+/// Parallel Lives, up to three, or one of a Twin, at their creature `what`.
+///
+/// Each of the tokens is that copy: twice as many for each Parallel Lives,
+/// everything specified by the effect being "true about the additional
+/// token or tokens" (2023-09-01). Of the 3/3 artifact creature each is
+/// that. Of a double-faced permanent with its back face up each enters
+/// with its back face up (CR 707.8a). Of an Evil Twin that is a copy of
+/// nothing each may enter as a copy of a creature on the battlefield: its
+/// controller is asked for each before either is there (614.12a), and
+/// offered the three creatures that are there both times and not the other
+/// token, which enters at the same time (Evil Twin's ruling of 2017-03-14:
+/// "If Evil Twin somehow enters the battlefield at the same time as
+/// another creature, Evil Twin can't become a copy of that creature."): the
+/// first enters as a copy of the other player's 2/6 and the second as a
+/// copy of a 4/2 of theirs. Nothing else of the game has changed.
+fn parallel_lives_and_a_copy((what, lives, whose): (Copied, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(ParallelLives));
+    let you = PlayerId(whose);
+    for _ in 0..lives {
+        on_the_battlefield(&mut state, &registry, card, whose);
+    }
+    let mine = a_permanent(&mut state, &mut registry, Permanent::Monstrous, (whose, whose));
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Stout, (1 - whose, 1 - whose));
+    let original = match what {
+        Copied::AGolem => a_creature_of(&mut state, &mut registry, A_GOLEM, whose),
+        Copied::AHowlpack => {
+            let card = registry.register(Box::new(VillagersOfEstwald));
+            let id = on_the_battlefield(&mut state, &registry, card, whose);
+            state.get_object_mut(id).expect("just created").is_transformed = true;
+            id
+        }
+        Copied::ATwinOfNothing => {
+            let card = registry.register(Box::new(EvilTwin));
+            let id = on_the_battlefield(&mut state, &registry, card, whose);
+            state.get_object_mut(id).expect("just created").counters.insert(CounterType::PlusOnePlusOne, 1);
+            id
+        }
+    };
+    let spell = an_answer(&mut state, &mut registry, Box::new(CacklingCounterpart), whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+    let mut expected = everything(&state, &registry);
+
+    has_the_mana(&mut state, &mut expected, whose, oracle::cost("Cackling Counterpart"));
+    casts(&mut state, &registry, spell, vec![Target::Object(original)]);
+    goes_on_the_stack(&mut expected, spell, whose);
+    assert!(the_same(&everything(&state, &registry), &expected));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let n = so_many(1, lives);
+    match what {
+        Copied::AGolem => {
+            for k in 1..=n {
+                let token = ObjectId(spell.0 + k);
+                is_a_token_as_printed(&state, &registry, token, (A_GOLEM.name, &[], what_it_prints(A_GOLEM)), you);
+                expected.is_a_new_token(token, whose, (3, 3));
+            }
+        }
+        Copied::AHowlpack => {
+            let howlpack = Printed { cost: &[], ..oracle::printed("Howlpack of Estwald") };
+            for k in 1..=n {
+                let token = ObjectId(spell.0 + k);
+                is_a_token_as_printed(&state, &registry, token, ("Howlpack of Estwald", &[Color::Green], howlpack), you);
+                expected.objects[usize::try_from(token.0).expect("a small id")] = Some(Seen { sick: true, token: true, ..*expected.of(original) });
+            }
+            assert!(expected.of(original).transformed);
+        }
+        Copied::ATwinOfNothing => {
+            assert!(n == 2);
+            for copied in [theirs, mine] {
+                match &state.awaiting_action {
+                    Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::EnterAsCopy { .. }, .. }, .. }) => {
+                        assert!(*player == you && *optional && options.len() == 3);
+                        for id in [original, mine, theirs] {
+                            assert!(options.contains(&Target::Object(id)));
+                        }
+                    }
+                    _ => panic!("the engine asks what a token enters as a copy of"),
+                }
+                let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(copied))) };
+                play(&mut state, &registry, &answer);
+                std::mem::forget(answer);
+                to_the_next_decision(&mut state, &registry);
+            }
+            let last = the_newest(&expected);
+            for (k, plain, size) in [(1, Permanent::Stout.card(), (2, 6)), (2, Permanent::Monstrous.card(), (4, 2))] {
+                let token = ObjectId(last.0 + k);
+                is_a_token_as_printed(&state, &registry, token, (plain.name, &[], what_it_prints(plain)), you);
+                expected.is_a_new_token(token, whose, size);
+            }
+        }
+    }
+    rests_after_a_cast(&mut expected, spell, whose, false);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    parallel_lives_has_two_tokens_created_that_are_copies_of_one_creature: parallel_lives_and_a_copy((Copied::AGolem, 1, 0));
+    parallel_lives_twice_has_four_tokens_created_that_are_copies_of_one_creature: parallel_lives_and_a_copy((Copied::AGolem, 2, 1));
+    parallel_lives_has_two_tokens_created_with_the_back_face_up_of_a_creature_with_its_back_face_up: parallel_lives_and_a_copy((Copied::AHowlpack, 1, 0));
+    parallel_lives_has_two_tokens_created_that_each_enter_as_a_copy_of_a_creature_chosen_for_it: parallel_lives_and_a_copy((Copied::ATwinOfNothing, 1, 0));
+}
+
+/// An attack that creates tokens beside a Parallel Lives.
+#[derive(Clone, Copy, PartialEq)]
+enum Attack {
+    /// Geist of Saint Traft's: "create a 4/4 white Angel creature token
+    /// with flying that's tapped and attacking. Exile that token at end of
+    /// combat."
+    AGeist,
+    /// Kessig Cagebreakers', with two creature cards in their controller's
+    /// graveyard: "create a 2/2 green Wolf creature token that's tapped and
+    /// attacking for each creature card in your graveyard."
+    TheCagebreakers,
+}
+
+/// Each player passes until the end of combat step of a turn of the player
+/// `whose` names has come and gone, whatever is put on the stack in it
+/// resolving, and that player has priority in their second main phase.
+///
+/// How many abilities that is, this does not say. "Exile that token at end
+/// of combat." is one delayed triggered ability (CR 603.7), of however
+/// many tokens "that token" is; the engine has one for each token, and asks
+/// their controller in which order they go on the stack.
+fn the_end_of_combat_is_played_out(state: &mut GameState, registry: &CardRegistry, whose: u8) {
+    the_step_ends(state, registry, Step::EndCombat);
+    to_the_next_decision(state, registry);
+    for _ in 0..4 {
+        if state.awaiting_action.is_some() {
+            puts_two_triggers_on_the_stack(state, registry, whose);
+        } else if state.step == Step::EndCombat {
+            each_player_passes(state, registry);
+            to_the_next_decision(state, registry);
+        }
+    }
+    assert!(state.step == Step::PostcombatMain);
+}
+
+/// Geist of Saint Traft or Kessig Cagebreakers attacks, the player `whose`
+/// names controlling it and a Parallel Lives.
+///
+/// Its ability resolves and there are two Angels, or four Wolves, each
+/// tapped and attacking: "if an effect tells you to create a token
+/// 'tapped and attacking,' the additional tokens will also be tapped and
+/// attacking." (2023-09-01). None is blocked, and each deals its damage to
+/// the defending player beside the attacker's own. The end of combat step
+/// is played out ([`the_end_of_combat_is_played_out`]) and the second main
+/// phase begins: "If you create more than one Angel token (most likely due
+/// to Doubling Season), both are exiled at end of combat." (Geist of Saint
+/// Traft, 2020-08-07): both have ceased to exist (CR 111.7). The Wolves
+/// are there still, tapped. Nothing else of the game has changed.
+fn parallel_lives_and_an_attack((attack, whose): (Attack, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(ParallelLives));
+    on_the_battlefield(&mut state, &registry, card, whose);
+    let (attacker, power, n, size, colour, subtype, keywords): (Box<dyn CardBehavior>, i32, u64, (i32, i32), Color, &str, &[Keyword]) = match attack {
+        Attack::AGeist => (Box::new(GeistOfSaintTraft), 2, 2, (4, 4), Color::White, "Angel", &[Keyword::Flying]),
+        Attack::TheCagebreakers => (Box::new(KessigCagebreakers), 3, 4, (2, 2), Color::Green, "Wolf", &[]),
+    };
+    let attacker = registry.register(attacker);
+    let attacker = on_the_battlefield(&mut state, &registry, attacker, whose);
+    if attack == Attack::TheCagebreakers {
+        in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
+        in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
+    }
+    at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    let last = the_newest(&expected);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, attacker);
+    its_trigger_waits(&state, &registry, attacker, &mut expected);
+    its_trigger_resolves(&mut state, &registry, attacker, None);
+    are_new_tokens(&state, &registry, &mut expected, (last, n, whose), size, colour, subtype, keywords);
+    are_tapped_and_attacking(&state, &mut expected, last, n);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    are_declared_blockers(&mut state, &registry, &mut expected, &[]);
+    combat_damage_is_dealt(&mut state, &registry, &mut expected);
+    expected.players[usize::from(1 - whose)].life -= power + size.0 * i32::try_from(n).expect("a few");
+    nothing_has_triggered(&state, &registry, &expected);
+
+    the_end_of_combat_is_played_out(&mut state, &registry, whose);
+    expected.step = Step::PostcombatMain;
+    if attack == Attack::AGeist {
+        for k in 1..=n {
+            let angel = ObjectId(last.0 + k);
+            assert!(state.get_object(angel).is_none());
+            expected.objects[usize::try_from(angel.0).expect("a small id")] = None;
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    parallel_lives_has_geist_of_saint_traft_attack_with_two_angels_exiled_at_end_of_combat: parallel_lives_and_an_attack((Attack::AGeist, 0));
+    parallel_lives_of_the_second_player_has_geist_of_saint_traft_attack_with_two_angels: parallel_lives_and_an_attack((Attack::AGeist, 1));
+    parallel_lives_has_kessig_cagebreakers_attack_with_four_wolves_for_two_creature_cards: parallel_lives_and_an_attack((Attack::TheCagebreakers, 0));
+}
+
+/// Gutter Grime, "Whenever a nontoken creature you control dies, put a
+/// slime counter on this enchantment, then create a green Ooze creature
+/// token with "This token's power and toughness are each equal to the
+/// number of slime counters on Gutter Grime."", and a Parallel Lives under
+/// the player `whose` names, two creatures of whose die one after the
+/// other.
+///
+/// For each death there is one slime counter more, "twice that many of
+/// those tokens" being of tokens and not of counters, and two Oozes. Each
+/// has the ability: with one counter the two are 1/1, and with two the four
+/// are 2/2. Nothing else of the game has changed.
+fn parallel_lives_and_gutter_grime(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(ParallelLives));
+    on_the_battlefield(&mut state, &registry, card, whose);
+    let grimes = registry.register(Box::new(GutterGrime));
+    let grime = on_the_battlefield(&mut state, &registry, grimes, whose);
+    let dying = [a_creature_of(&mut state, &mut registry, A_CREATURE, whose), a_creature_of(&mut state, &mut registry, A_CREATURE, whose)];
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+    let first = the_newest(&expected).0;
+
+    for (deaths, creature) in [(1, dying[0]), (2, dying[1])] {
+        dies(&mut state, &registry, &mut expected, creature);
+        its_trigger_waits(&state, &registry, grime, &mut expected);
+        its_trigger_resolves(&mut state, &registry, grime, None);
+        expected.of(grime).counters += 1;
+        assert!(state.get_counter_count(grime, CounterType::Slime) == deaths);
+        let size = i32::try_from(deaths).expect("a few");
+        let last = the_newest(&expected);
+        are_new_tokens(&state, &registry, &mut expected, (last, 2, whose), (size, size), Color::Green, "Ooze", &[]);
+        for k in 1..=2 * u64::from(deaths) {
+            let ooze = expected.of(ObjectId(first + k));
+            // Made as a 0/0: what it is is its ability's to say.
+            (ooze.power, ooze.toughness) = (Some(0), Some(0));
+            (ooze.power_now, ooze.toughness_now) = (Some(size), Some(size));
+        }
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Stitcher's Apprentice, "{1}{U}, {T}: Create a 2/2 blue Homunculus
+/// creature token, then sacrifice a creature.", and a Parallel Lives under
+/// the player `whose` names, who activates it.
+///
+/// "Everything that is specified by the effect creating the original
+/// token" is of the tokens, and the rest of the ability is done once: two
+/// Homunculi are created, and then their controller is asked for one
+/// creature to sacrifice, the Apprentice or either of the two, and
+/// sacrifices one of those. The other is there still, and nothing else of
+/// the game has changed.
+fn parallel_lives_and_stitchers_apprentice(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(ParallelLives));
+    let you = PlayerId(whose);
+    on_the_battlefield(&mut state, &registry, card, whose);
+    let apprentices = registry.register(Box::new(StitchersApprentice));
+    let apprentice = on_the_battlefield(&mut state, &registry, apprentices, whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_tapped_for(&mut state, &registry, &mut expected, apprentice, ("Stitcher's Apprentice", 0), None);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    are_new_tokens(&state, &registry, &mut expected, (apprentice, 2, whose), (2, 2), Color::Blue, "Homunculus", &[]);
+    let (first, second) = (ObjectId(apprentice.0 + 1), ObjectId(apprentice.0 + 2));
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::SacrificeCreature { .. }, .. } }) => {
+            assert!(*player == you && *source == apprentice && !*optional && options.len() == 3);
+            for id in [apprentice, first, second] {
+                assert!(options.contains(&Target::Object(id)));
+            }
+        }
+        _ => panic!("the engine asks which creature"),
+    }
+    expected.asked = true;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    expected.asked = false;
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(second))) };
+    play(&mut state, &registry, &answer);
+    std::mem::forget(answer);
+    to_the_next_decision(&mut state, &registry);
+    expected.objects[usize::try_from(second.0).expect("a small id")] = None;
+    expected.a_creature_died = true;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    parallel_lives_has_gutter_grime_create_two_oozes_for_each_death_and_put_one_counter: parallel_lives_and_gutter_grime(0);
+    parallel_lives_of_the_second_player_has_gutter_grime_create_two_oozes_for_each_death: parallel_lives_and_gutter_grime(1);
+    parallel_lives_has_stitchers_apprentice_create_two_tokens_and_one_creature_sacrificed: parallel_lives_and_stitchers_apprentice(0);
 }

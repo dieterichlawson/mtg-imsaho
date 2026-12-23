@@ -614,7 +614,7 @@ pub(super) fn combat_damage_is_dealt(state: &mut GameState, registry: &CardRegis
 /// The `n` creature tokens made after the object `last` are tapped
 /// and attacking (CR 508.4), though none was declared an attacker.
 /// `expected`, which has them as new tokens, is changed to that.
-fn are_tapped_and_attacking(state: &GameState, expected: &mut Everything, last: ObjectId, n: u64) {
+pub(super) fn are_tapped_and_attacking(state: &GameState, expected: &mut Everything, last: ObjectId, n: u64) {
     for k in 1..=n {
         let token = ObjectId(last.0 + k);
         assert!(is_attacking(state, token));

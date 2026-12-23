@@ -57,7 +57,7 @@ fn the_one_to_die(state: &mut GameState, registry: &mut CardRegistry, card: Obje
 /// graveyard, which is to have died (700.4), or, a token, has ceased
 /// to exist there (111.7); and a creature has died this turn.
 /// `expected` is changed to that.
-fn dies(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, id: ObjectId) {
+pub(super) fn dies(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, id: ObjectId) {
     let toughness = state.effective_toughness(id, registry).expect("a creature");
     let o = state.get_object_mut(id).expect("an object");
     let (owner, token) = (o.owner, o.is_token);
