@@ -32,13 +32,13 @@ use crate::types::{Color, CounterType};
 /// its card prints them, an ability with no target and nothing to
 /// sacrifice, with no land tapped for it: what a seat with the mana in
 /// its pool plays.
-fn the_activation(source: ObjectId, n: usize) -> Action {
+pub(super) fn the_activation(source: ObjectId, n: usize) -> Action {
     Action::ActivateAbility { object_id: source, ability_index: n, targets: Vec::new(), tap_plan: Vec::new(), sacrifice: None, x_value: None, source_card_id: None }
 }
 
 /// The engine offers the player it is asking, of the abilities of
 /// `source`, exactly those whose places `which` names, each once.
-fn is_offered_exactly(state: &GameState, registry: &CardRegistry, source: ObjectId, which: &[usize]) {
+pub(super) fn is_offered_exactly(state: &GameState, registry: &CardRegistry, source: ObjectId, which: &[usize]) {
     let legal = crate::engine::legal_actions(state, registry);
     for &n in which {
         let one = the_activation(source, n);
@@ -109,7 +109,7 @@ pub(super) fn is_answered_with(state: &mut GameState, registry: &CardRegistry, e
 
 /// Olivia Voldaren, a 3/3, on the battlefield under the player `whose`
 /// names, there since before this turn.
-fn an_olivia(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
+pub(super) fn an_olivia(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
     let olivias = registry.register(Box::new(OliviaVoldaren));
     on_the_battlefield(state, registry, olivias, whose)
 }
@@ -164,14 +164,14 @@ fn is_untapped_by(state: &mut GameState, registry: &CardRegistry, expected: &mut
 
 /// `id` has `by` more power and toughness than `expected` had it with,
 /// or that much less. `expected` is changed to that.
-fn changes_size(expected: &mut Everything, id: ObjectId, by: i32) {
+pub(super) fn changes_size(expected: &mut Everything, id: ObjectId, by: i32) {
     let seen = expected.of(id);
     seen.power_now = seen.power_now.map(|p| p + by);
     seen.toughness_now = seen.toughness_now.map(|t| t + by);
 }
 
 /// The permanent `id` is named `name` and is of the one colour `colour`.
-fn is_named(state: &GameState, registry: &CardRegistry, id: ObjectId, name: &str, colour: Color) {
+pub(super) fn is_named(state: &GameState, registry: &CardRegistry, id: ObjectId, name: &str, colour: Color) {
     let (its_name, colours) = (state.name_of(id, registry), state.colors_of(id, registry));
     assert!(its_name == name && colours.len() == 1 && colours[0] == colour);
     std::mem::forget((its_name, colours));

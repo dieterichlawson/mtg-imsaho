@@ -57,15 +57,15 @@ const A_SACRIFICE: usize = 1;
 const TWO_PILES: usize = 2;
 
 /// A creature with power −1, as a card may print or an effect leave it.
-const A_WRAITH: Plain = Plain { name: "Plain Wraith", power: Some(-1), toughness: Some(5), ..A_CREATURE };
+pub(super) const A_WRAITH: Plain = Plain { name: "Plain Wraith", power: Some(-1), toughness: Some(5), ..A_CREATURE };
 /// A 2/2 creature card with hexproof that prints nothing else.
-const A_HERMIT: Plain = Plain { name: "Plain Hermit", keywords: &[Keyword::Hexproof], ..A_CREATURE };
+pub(super) const A_HERMIT: Plain = Plain { name: "Plain Hermit", keywords: &[Keyword::Hexproof], ..A_CREATURE };
 /// A 2/2 creature card with lifelink that prints nothing else.
-const A_HEALER: Plain = Plain { name: "Plain Healer", keywords: &[Keyword::Lifelink], ..A_CREATURE };
+pub(super) const A_HEALER: Plain = Plain { name: "Plain Healer", keywords: &[Keyword::Lifelink], ..A_CREATURE };
 
 /// A 2/2 artifact creature card that prints nothing else: a creature card,
 /// and a creature, like any other.
-const AN_AUTOMATON: Plain = Plain { name: "Plain Automaton", types: &[CardType::Artifact, CardType::Creature], ..A_CREATURE };
+pub(super) const AN_AUTOMATON: Plain = Plain { name: "Plain Automaton", types: &[CardType::Artifact, CardType::Creature], ..A_CREATURE };
 
 /// The planeswalker card `card` on the battlefield under the player
 /// `whose` names, there since before this turn, with `loyalty` loyalty
@@ -784,7 +784,7 @@ fn is_asked_for_one_of(state: &GameState, who: u8, source: ObjectId, options: &[
 
 /// What the engine asked is answered with `choice`, which is no answer to
 /// it: nothing is done, and it is still asked.
-fn is_no_answer(state: &mut GameState, registry: &CardRegistry, choice: ResolvedChoice) {
+pub(super) fn is_no_answer(state: &mut GameState, registry: &CardRegistry, choice: ResolvedChoice) {
     let before = everything(state, registry);
     let answer = Action::ResolveChoice { choice };
     play(state, registry, &answer);
