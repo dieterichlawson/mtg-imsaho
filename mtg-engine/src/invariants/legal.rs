@@ -376,6 +376,9 @@ fn cast(state: &GameState, acting: PlayerId, id: ObjectId, targets: &[Target], s
         v.push(format!("{what} ({name}) is offered while casting it is forbidden"));
     }
     let _ = alt;
+    if sacrifice.is_none() && matches!(face.additional_cost, Some(crate::cards::AdditionalCost::SacrificeCreature)) {
+        v.push(format!("{what} asks for a creature to be sacrificed and names none (CR 601.2h)"));
+    }
     if let Some(s) = sacrifice {
         let ok = state.get_object(s).is_some_and(|o| o.zone == Zone::Battlefield && o.controller == acting) && state.is_creature(s, registry);
         if !ok {

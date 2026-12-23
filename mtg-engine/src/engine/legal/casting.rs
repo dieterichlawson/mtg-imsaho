@@ -23,6 +23,28 @@ pub(crate) fn timing_allows(data: &crate::cards::CardData, is_sorcery_speed: boo
     sorcery_speed_type && is_sorcery_speed
 }
 
+/// Each of `casts` once for each of `creatures`, the ones that may be
+/// sacrificed for its additional cost, naming it: which one is its caster's
+/// to choose as they pay for the spell (CR 601.2h), from whichever zone and
+/// for whichever cost it is cast. The casts as they are when there is none
+/// to sacrifice.
+fn one_for_each_sacrifice(casts: Vec<Action>, creatures: &[crate::ids::ObjectId]) -> Vec<Action> {
+    if creatures.is_empty() {
+        return casts;
+    }
+    let mut each = Vec::with_capacity(casts.len() * creatures.len());
+    for cast in casts {
+        for &creature in creatures {
+            let mut cast = cast.clone();
+            if let Action::CastSpell { sacrifice, .. } = &mut cast {
+                *sacrifice = Some(creature);
+            }
+            each.push(cast);
+        }
+    }
+    each
+}
+
 /// Spells the player can cast from hand.
 pub(crate) fn from_hand(
     ctx: &Ctx,
@@ -143,23 +165,7 @@ pub(crate) fn from_hand(
                 }
             }
 
-            // If the spell requires a creature sacrifice, expand each action
-            // into one per eligible creature.
-            if !eligible_sacrifices.is_empty() {
-                let base_actions = std::mem::take(&mut cast_actions);
-                for action in base_actions {
-                    if let Action::CastSpell { object_id, targets, tap_plan, .. } = action {
-                        for &sac_id in &eligible_sacrifices {
-                            cast_actions.push(Action::CastSpell {
-                                object_id,
-                                targets: targets.clone(),
-                                sacrifice: Some(sac_id),
-                                exile_count: None, exile_ids: vec![], alternative_cost: None, tap_plan: tap_plan.clone(),
-                            });
-                        }
-                    }
-                }
-            }
+            cast_actions = one_for_each_sacrifice(cast_actions, &eligible_sacrifices);
 
             // Exile-from-graveyard additional costs: emit exactly ONE
             // CastSpell per (target, sacrifice) with exile_ids=[] and
@@ -520,6 +526,7 @@ pub(crate) fn flashback(
                     alternative_cost.clone_from(&carried_cost);
                 }
             }
+            cast_actions = one_for_each_sacrifice(cast_actions, &additional.sacrifice_options);
             if !cast_actions.is_empty() {
                 actions.extend(cast_actions);
                 let spec = build_cast_target_spec(&chosen_in, player, obj.id, &target_req, behavior, registry);

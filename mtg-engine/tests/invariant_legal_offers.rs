@@ -321,6 +321,12 @@ fn a_cast_offer_names_a_castable_card() {
     flags(&s, P0, &sacrificing(&s, buried_creature), &reg, "(CR 701.17a)");
     // And the one that is right is not flagged.
     quiet_about(&state, P0, &sacrificing(&state, bear), &reg, "(CR 701.17a)");
+    // A spell that costs a creature names it (CR 601.2h): Altar's Reap.
+    let mut s = state.clone();
+    let reap = spell_in_hand(&mut s, &reg, "Altar's Reap", P0);
+    let mut l = legal.clone();
+    l.actions.insert(1, cast_action(reap, vec![]));
+    flags(&s, P0, &l, &reg, "asks for a creature to be sacrificed and names none (CR 601.2h)");
 
     // The same for the exile cost: the spell itself, a card in somebody
     // else's graveyard, and a card that is not in a graveyard at all.

@@ -1242,6 +1242,49 @@ fn a_granted_flashback_ends_as_the_card_leaves_the_graveyard() {
     }
 }
 
+/// "If the spell has any mandatory additional costs, you must pay those to
+/// cast the spell with flashback." (Snapcaster Mage, 2021-03-19). Altar's
+/// Reap's is "sacrifice a creature", and which one is its caster's to choose
+/// as they pay it (CR 601.2h): the cast is offered once for each creature
+/// they control, as it is from a hand. From the graveyard it used to be
+/// offered with no creature named. Every seat but the random one names one,
+/// so its cast was refused; the random seat's was played, and the engine
+/// sacrificed the first creature it came to.
+#[test]
+fn a_flashed_back_spell_sacrifices_the_creature_its_caster_names() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    stock_library(&mut state, &reg, P0, 3);
+    let first = ready_creature(&mut state, P0, 1, 1);
+    let second = ready_creature(&mut state, P0, 5, 5);
+    ready_creature(&mut state, P1, 1, 1);
+    let reap = named_card_in_graveyard(&mut state, &reg, "Altar's Reap", P0);
+    let pif = castable_spell(&mut state, &reg, "Past in Flames", P0);
+    let mut state = cast_and_resolve(&state, &reg, pif, vec![]);
+    add_mana(&mut state, P0, &[(ManaType::Black, 1), (ManaType::Colorless, 1)]);
+
+    let legal = engine::legal_actions(&state, &reg);
+    let casts: Vec<(Option<ObjectId>, Action)> = legal.actions.iter().filter_map(|a| match a {
+        Action::CastSpell { object_id, sacrifice, .. } if *object_id == reap => Some((*sacrifice, a.clone())),
+        _ => None,
+    }).collect();
+    assert_eq!(casts.iter().map(|(s, _)| *s).collect::<Vec<_>>(), [Some(first), Some(second)],
+        "one cast for each creature its caster controls");
+    let entry = legal.castable_spells.iter().find(|c| c.object_id == reap).expect("the flashback entry");
+    assert_eq!(entry.sacrifice_options, [first, second]);
+    for (named, other) in [(first, second), (second, first)] {
+        let cast = Action::CastSpell {
+            object_id: reap, targets: vec![], sacrifice: Some(named), exile_count: None, exile_ids: vec![],
+            alternative_cost: entry.alternative_cost.clone(), tap_plan: entry.tap_plan.clone(),
+        };
+        assert!(legal.permits(&cast), "the cast a seat makes of that entry is one the engine offers");
+        let after = engine::submit_action(&state, &cast, &reg);
+        assert_eq!(after.get_object(reap).unwrap().zone, Zone::Stack);
+        assert_eq!(after.get_object(named).unwrap().zone, Zone::Graveyard, "the creature named is sacrificed");
+        assert_eq!(after.get_object(other).unwrap().zone, Zone::Battlefield, "and no other");
+    }
+}
+
 // ── "Cast from your graveyard" is a zone, not a keyword ────────────
 
 /// CR 601.2a: a spell is cast from a zone, and the zone is part of the event
