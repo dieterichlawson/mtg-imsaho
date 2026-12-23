@@ -6847,7 +6847,9 @@ fn cackling_counterpart_of_a_twin_of_nothing((copies, cast, turn): (bool, Cast, 
     to_the_next_decision(&mut state, &registry);
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect, .. }, .. }) => {
-            assert!(*player == PlayerId(you) && *optional && matches!(effect, PendingEffect::EnterAsCopyToken { of } if *of == twin));
+            assert!(*player == PlayerId(you) && *optional);
+            assert!(state.arriving_tokens.len() == 1 && state.arriving_tokens[0].tokens.len() == 1);
+            assert!(matches!(effect, PendingEffect::EnterAsCopy { object } if *object == state.arriving_tokens[0].tokens[0].id));
             assert!(options.len() == 3);
             for id in [twin, mine, theirs] {
                 assert!(options.contains(&Target::Object(id)));
