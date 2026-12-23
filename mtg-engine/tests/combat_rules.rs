@@ -1019,7 +1019,7 @@ fn a_first_strike_blocker_kills_before_the_attacker_strikes_back() {
         "so the attacker never dealt its damage");
 }
 
-/// CR 509.2 + 506.4c: an attacker that became blocked stays blocked even if
+/// CR 509.1h + 506.4c: an attacker that became blocked stays blocked even if
 /// its only blocker is *removed from combat* (regeneration, CR 701.15c, or a
 /// control change, CR 506.4d) before the damage step — it deals no combat
 /// damage to anyone. Death also removes the blocker from combat (CR 506.4c,

@@ -895,7 +895,7 @@ pub fn can_cast(state: &GameState, registry: &CardRegistry, id: ObjectId) -> boo
 ///
 /// Thirty-one sites across sixteen files used to build `CombatState` by hand,
 /// in three different shapes, and every one of them left `blocked_attackers`
-/// empty. The engine never does: CR 509.2 makes blocked-ness permanent for
+/// empty. The engine never does: CR 509.1h makes blocked-ness permanent for
 /// the combat, so an attacker whose blockers all leave is still blocked and
 /// still deals no damage to the player. A test standing on a state the engine
 /// cannot produce can pass while the path it claims to cover is broken.

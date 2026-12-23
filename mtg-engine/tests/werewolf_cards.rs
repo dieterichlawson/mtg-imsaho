@@ -1056,7 +1056,7 @@ fn terror_of_kruin_pass_needs_two_blockers_itself() {
 /// blocked by a single creature will remain blocked."
 ///
 /// Menace is a restriction on *declaring* blockers (CR 509.1b), so a block
-/// already declared is not re-examined. CR 509.2 also makes blocked-ness
+/// already declared is not re-examined. CR 509.1h also makes blocked-ness
 /// permanent for the combat.
 #[test]
 fn transforming_after_blockers_leaves_a_single_blocker_in_place() {
@@ -1083,7 +1083,7 @@ fn transforming_after_blockers_leaves_a_single_blocker_in_place() {
     assert_eq!(combat.blocker_assignments[&pack_mate], vec![blocker],
         "the block was declared legally and menace does not undo it");
     assert!(combat.blocked_attackers.contains(&pack_mate),
-        "CR 509.2: it stays a blocked creature for the rest of this combat");
+        "CR 509.1h: it stays a blocked creature for the rest of this combat");
 }
 
 /// The restriction is the Menace keyword, so it shows up in `has_keyword` and

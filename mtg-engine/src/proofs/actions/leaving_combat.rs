@@ -11,7 +11,7 @@ use crate::state::CombatState;
 /// blocked, blocking and among the creatures that dealt first-strike
 /// damage no longer, nor among any attacker's blockers, and attacks no
 /// planeswalker; every other creature keeps its place. So an attacker it
-/// blocked stays blocked (509.2: blocked once, blocked for the combat),
+/// blocked stays blocked (509.1h: blocked once, blocked for the combat),
 /// and a creature blocking it, if it attacked, stays a blocking creature,
 /// blocking nothing (509.1g, 510.1d, #983), until it is removed itself.
 /// On a combat of attackers 1 and 2, attacking as `attacking` says, the

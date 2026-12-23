@@ -908,7 +908,7 @@ fn no_card_moves_a_spell_off_the_stack_itself() {
 /// Thirty-one sites across sixteen files did, in three different shapes, and
 /// every one of them left `blocked_attackers` empty — a state the engine
 /// never produces, because `declare_blockers` records blocked-ness and
-/// CR 509.2 makes it permanent for the combat. One of them went further and
+/// CR 509.1h makes it permanent for the combat. One of them went further and
 /// keyed `blocker_assignments` by the *blocker*, so the engine saw an
 /// unblocked attacker and two creatures that were never in combat together;
 /// the test's "neither took damage" was true with the effect under test
@@ -943,7 +943,7 @@ fn no_test_assembles_combat_state_by_hand() {
     assert!(offenders.is_empty(),
         "set combat up with `declare_combat` / `attacks_unblocked` / \
          `attacks_blocked_by`, which record blocked-ness the way the engine \
-         does (CR 509.2):\n  {}",
+         does (CR 509.1h):\n  {}",
         offenders.join("\n  "));
 }
 
