@@ -562,6 +562,47 @@ fn ability_x_funding_refuses_a_wrong_shaped_answer() {
         "a yes/no does not fund X");
 }
 
+/// CR 601.2h: "Unpayable costs can't be paid." An answer that spends mana
+/// the player does not have, or taps what they were not offered, is refused
+/// like any other answer that was not on offer: the question stands with
+/// nothing paid, and a payable answer is still taken. The engine used to
+/// panic on it, which ended the game for a page that sent one.
+#[test]
+fn an_x_the_player_cannot_pay_for_is_refused_and_the_question_stands() {
+    let registry = CardRegistry::with_all_cards();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let mikaeus = spell_in_hand(&mut state, &registry, "Mikaeus, the Lunarch", P0);
+    for _ in 0..2 {
+        named_permanent(&mut state, &registry, "Plains", P0);
+    }
+    let legal = engine::legal_actions(&state, &registry);
+    let cast = legal.actions.iter()
+        .find(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == mikaeus))
+        .expect("Mikaeus should be castable");
+    let asked = engine::submit_action(&state, cast, &registry);
+    assert_eq!(extract_funding(&asked).max_announceable_x(), 1);
+
+    let fund = |pool: &[(ManaType, u32)], taps: &[(&str, u32)]| Action::ResolveChoice {
+        choice: ResolvedChoice::XFunding(FundingResponse {
+            pool: pool.iter().copied().collect(),
+            taps: taps.iter().map(|(name, n)| ((*name).to_string(), *n)).collect(),
+        }),
+    };
+    for unpayable in [
+        fund(&[(ManaType::White, 1)], &[]), // nothing is floating
+        fund(&[], &[("Plains", 2)]),        // one of the two pays the {W}
+        fund(&[], &[("Swamp", 1)]),         // no such source
+    ] {
+        let after = engine::submit_action(&asked, &unpayable, &registry);
+        assert_eq!(extract_funding(&after).max_announceable_x(), 1, "the question stands");
+        assert_eq!(after.get_object(mikaeus).unwrap().zone, Zone::Hand);
+        assert!(after.objects_in_zone(Zone::Battlefield, P0).iter().all(|o| !o.tapped), "nothing is tapped");
+        let paid = engine::submit_action(&after, &fund(&[], &[("Plains", 1)]), &registry);
+        assert_eq!(paid.get_object(mikaeus).unwrap().zone, Zone::Stack);
+        assert_eq!(paid.get_object(mikaeus).unwrap().x_value, Some(1));
+    }
+}
+
 // ── CR 601.2b then 601.2f: a reduction comes off the announced X ─────────
 
 /// Heartless Summoning says creature spells cost {2} less. Mikaeus, the
