@@ -8539,6 +8539,7 @@ mod counts;
 mod dies;
 mod enters;
 mod equipment;
+mod forbids;
 mod lords;
 mod oracle;
 mod permanents;
