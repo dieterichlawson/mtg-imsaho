@@ -125,8 +125,10 @@ pub(crate) fn from_hand(
                     None => (false, vec![]),
                 }
             } else {
-                // No cost (e.g. lands that somehow got here) — free.
-                (true, vec![])
+                // No mana cost is an unpayable cost, not a cost of nothing
+                // (CR 118.6, 202.1b): only an alternative cost, if there is
+                // one, may be paid for it (118.6a).
+                (false, vec![])
             };
             if !can_pay_normal && !has_alt_cost {
                 continue;

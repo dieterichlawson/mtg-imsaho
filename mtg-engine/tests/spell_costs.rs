@@ -452,3 +452,50 @@ fn a_cost_reduction_does_not_change_a_cards_mana_value() {
         "the milled Act's mana value is its printed {{8}}{{R}} = 9, not the \
          {{R}} it would have cost to cast with ten creatures out");
 }
+
+// ---------------------------------------------------------------------------
+// CR 118.6 — no mana cost is an unpayable cost
+// ---------------------------------------------------------------------------
+
+/// A creature card that prints no mana cost, as the lands of the set do and no
+/// other card of it does.
+struct NoManaCost;
+
+impl mtg_engine::cards::CardBehavior for NoManaCost {
+    fn card_data(&self) -> mtg_engine::cards::CardData {
+        mtg_engine::cards::CardData {
+            name: "No Mana Cost".into(),
+            cost: None,
+            card_types: vec![CardType::Creature],
+            subtypes: vec!["Zombie".into()],
+            power: Some(2),
+            toughness: Some(2),
+            ..Default::default()
+        }
+    }
+}
+
+/// CR 118.6: "Some objects have no mana cost. This represents an unpayable
+/// cost." And 118.6a: "If an alternative cost is applied to an unpayable cost,
+/// including an effect that allows a player to cast a spell without paying its
+/// mana cost, the alternative cost may be paid." It was cast for nothing.
+#[test]
+fn a_card_with_no_mana_cost_is_cast_only_for_an_alternative_cost() {
+    use mtg_engine::actions::Action;
+
+    let mut reg = CardRegistry::with_all_cards();
+    reg.register(Box::new(NoManaCost));
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let card = spell_in_hand(&mut state, &reg, "No Mana Cost", P0);
+    add_mana(&mut state, P0, &[(ManaType::Black, 5)]);
+    assert!(!can_cast(&state, &reg, card), "no amount of mana pays an unpayable cost");
+
+    named_permanent(&mut state, &reg, "Rooftop Storm", P0);
+    let ways: Vec<Option<ManaCost>> = mtg_engine::engine::legal_actions(&state, &reg).actions.into_iter()
+        .filter_map(|a| match a {
+            Action::CastSpell { object_id, alternative_cost, .. } if object_id == card => Some(alternative_cost),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ways, [Some(ManaCost::new(vec![]))], "for the {{0}} of Rooftop Storm, and no other way");
+}

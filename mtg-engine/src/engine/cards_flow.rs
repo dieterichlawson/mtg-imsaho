@@ -345,11 +345,10 @@ pub(crate) fn has_castable_with_potential_mana(
             };
             if !can_cast_timing { continue; }
 
-            // Check if potential mana could pay the cost.
-            if let Some(cost) = &data.cost {
-                if !mana::within_reach(cost, pool, &sources) {
-                    continue;
-                }
+            // Check if potential mana could pay the cost. No mana pays an
+            // unpayable one, which is what having no mana cost is (CR 118.6).
+            if !data.cost.as_ref().is_some_and(|cost| mana::within_reach(cost, pool, &sources)) {
+                continue;
             }
 
             // Check if the spell has valid targets (or needs none).
