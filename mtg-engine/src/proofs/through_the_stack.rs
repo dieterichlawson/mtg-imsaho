@@ -6363,6 +6363,8 @@ enum Original {
     WithCounters,
     /// Holy Strength on it, "Enchanted creature gets +1/+2."
     WithAnAura,
+    /// Butcher's Cleaver on it, "Equipped creature gets +3/+0."
+    WithAnEquipment,
     /// Made a black Zombie "in addition to [its] other colors and types",
     /// as Grimoire of the Dead does.
     ABlackZombieToo,
@@ -6370,8 +6372,9 @@ enum Original {
     OfTheOtherPlayer,
     /// Attacking the other player, tapped.
     Attacking,
-    /// A creature token, a 2/2 black Zombie, tapped, with a +1/+1 counter,
-    /// and made a Vampire in addition to its other types.
+    /// A creature token, a 1/1 white Spirit with flying, tapped, with a
+    /// +1/+1 counter, made a Vampire in addition to its other types, and
+    /// with trample until end of turn.
     AToken,
 }
 
@@ -6404,24 +6407,28 @@ fn cackling_counterpart((of, cast): (Original, Cast)) {
     a_permanent(&mut state, &mut registry, Permanent::Creature, (you, you));
     a_permanent(&mut state, &mut registry, Permanent::Stout, (other, other));
     let original = if of == Original::AToken {
-        let made = state.create_token_with_subtypes("", PlayerId(you), 2, 2, vec![Color::Black], vec![CardType::Creature], Vec::new(), vec!["Zombie".into()], &registry);
+        let made = state.create_token_with_subtypes("", PlayerId(you), 1, 1, vec![Color::White], vec![CardType::Creature], vec![Keyword::Flying], vec!["Spirit".into()], &registry);
         assert!(made.len() == 1);
         made[0]
     } else {
         a_card_of(&mut state, &mut registry, A_WINGED_CREATURE_CARD, if of == Original::OfTheOtherPlayer { other } else { you }, Zone::Battlefield)
     };
-    let aura = if of == Original::WithAnAura {
-        let strength = registry.register(Box::new(crate::cards::holy_strength::HolyStrength));
-        Some(state.create_card(strength, PlayerId(you), Zone::Battlefield, &registry))
-    } else {
-        None
+    let attached: Option<Box<dyn CardBehavior>> = match of {
+        Original::WithAnAura => Some(Box::new(crate::cards::holy_strength::HolyStrength)),
+        Original::WithAnEquipment => Some(Box::new(crate::cards::isd::butchers_cleaver::ButchersCleaver)),
+        _ => None,
     };
-    if let Some(aura) = aura {
-        assert!(state.attach(aura, original));
+    if let Some(attached) = attached {
+        let attached = registry.register(attached);
+        let attached = state.create_card(attached, PlayerId(you), Zone::Battlefield, &registry);
+        assert!(state.attach(attached, original));
     }
     if of == Original::GrownUntilEndOfTurn {
         state.until_end_of_turn.push(TemporaryEffect::ModifyPT { target: original, power_mod: 3, toughness_mod: 3 });
+    }
+    if matches!(of, Original::GrownUntilEndOfTurn | Original::AToken) {
         state.until_end_of_turn.push(TemporaryEffect::GrantKeyword { target: original, keyword: Keyword::Trample });
+        assert!(state.has_keyword(original, Keyword::Trample, &registry));
     }
     let o = state.get_object_mut(original).expect("just created");
     o.controller = PlayerId(you);
@@ -6459,15 +6466,14 @@ fn cackling_counterpart((of, cast): (Original, Cast)) {
 
     let token = the_new_object(&state, &expected);
     let (printed, colours): (Printed, &[Color]) = if of == Original::AToken {
-        (what_it_prints(Plain { cost: None, subtypes: &["Zombie"], ..A_CREATURE_CARD }), &[Color::Black])
+        (what_it_prints(Plain { cost: None, subtypes: &["Spirit"], power: Some(1), toughness: Some(1), keywords: &[Keyword::Flying], ..A_CREATURE_CARD }), &[Color::White])
     } else {
         (what_it_prints(A_WINGED_CREATURE_CARD), &[Color::White, Color::Blue])
     };
-    // A token whose effect gives it no name has the one its subtypes give
-    // it (CR 111.4), and so has a copy of it.
-    let name = if of == Original::AToken { state.name_of(original, &registry) } else { A_WINGED_CREATURE_CARD.name.into() };
-    is_a_token_as_printed(&state, &registry, token, (&name, colours, printed), PlayerId(you));
-    std::mem::forget(name);
+    // A token whose effect gives it no name has "the same as its
+    // subtype(s) plus the word "Token."" (CR 111.4), and so has a copy.
+    let name = if of == Original::AToken { "Spirit Token" } else { A_WINGED_CREATURE_CARD.name };
+    is_a_token_as_printed(&state, &registry, token, (name, colours, printed), PlayerId(you));
     if of == Original::Attacking {
         let attackers = &state.combat.as_ref().expect("still in combat").attackers;
         assert!(attackers.len() == 1 && attackers.contains_key(&original));
@@ -6620,10 +6626,13 @@ fn cackling_counterpart_of_one_that_enters_otherwise(horde: bool) {
     all_pass(&mut state, &registry);
     assert!(state.stack.is_empty() && state.awaiting_action.is_none());
     let token = the_new_object(&state, &expected);
-    let its_name = state.name_of(token, &registry);
-    assert!(its_name == name && state.has_subtype(token, "Zombie", &registry));
-    std::mem::forget(its_name);
     let printed = oracle::printed(name);
+    let (its_name, its_colours) = (state.name_of(token, &registry), state.colors_of(token, &registry));
+    assert!(its_name == name && its_colours == [Color::Black] && state.has_subtype(token, "Zombie", &registry));
+    std::mem::forget((its_name, its_colours));
+    if !horde {
+        has_what_is_printed(&state, &registry, token, printed);
+    }
     expected.is_a_new_token(token, 0, (printed.power.expect("a creature"), printed.toughness.expect("a creature")));
     let seen = expected.of(token);
     if horde {
@@ -6757,26 +6766,29 @@ fn cackling_counterpart_of_an_evil_twin(by: u8) {
     std::mem::forget((registry, state));
 }
 
-/// Cackling Counterpart cast by the first player at an Evil Twin that is a
-/// copy of nothing, a 0/0 as printed with a +1/+1 counter on it. The token
-/// too is a copy of Evil Twin, whose text, "You may have this creature
-/// enter as a copy of any creature on the battlefield", works for it
-/// (ruling of 2025-01-24, of "as [this creature] enters"; CR 707.5): before
-/// the token is there its controller is asked, and offered each creature on
+/// Cackling Counterpart cast by a player, in the turn of the player `turn`
+/// names, at an Evil Twin of theirs that is a copy of nothing, a 0/0 as
+/// printed with a +1/+1 counter on it. The token too is a copy of Evil
+/// Twin, whose text, "You may have this creature enter as a copy of any
+/// creature on the battlefield", works for it (ruling of 2025-01-24, of
+/// "as [this creature] enters"; CR 707.5): before the token is there its
+/// controller, whoever's turn it is, is asked, and offered each creature on
 /// the battlefield and none (614.12a). Entered as a copy of the other
 /// player's 2/6, it is that. Entered as itself, it is a 0/0, which is put
 /// into its owner's graveyard (704.5f) and ceases to exist there (111.7).
-fn cackling_counterpart_of_a_twin_of_nothing(copies: bool) {
+fn cackling_counterpart_of_a_twin_of_nothing((copies, cast, turn): (bool, Cast, u8)) {
     use crate::actions::ResolvedChoice;
     use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
     let twin_card = registry.register(Box::new(crate::cards::isd::evil_twin::EvilTwin));
-    let twin = state.create_card(twin_card, PlayerId(0), Zone::Battlefield, &registry);
+    let (you, other) = (cast.by, 1 - cast.by);
+    let twin = state.create_card(twin_card, PlayerId(you), Zone::Battlefield, &registry);
     state.get_object_mut(twin).expect("just created").counters.insert(crate::types::CounterType::PlusOnePlusOne, 1);
-    let mine = a_permanent(&mut state, &mut registry, Permanent::Monstrous, (0, 0));
-    let theirs = a_permanent(&mut state, &mut registry, Permanent::Stout, (1, 1));
-    a_permanent(&mut state, &mut registry, Permanent::Artifact, (1, 1));
-    let spell = a_spell(&mut state, &registry, card, FIRST);
+    let mine = a_permanent(&mut state, &mut registry, Permanent::Monstrous, (you, you));
+    let theirs = a_permanent(&mut state, &mut registry, Permanent::Stout, (other, other));
+    a_permanent(&mut state, &mut registry, Permanent::Artifact, (other, other));
+    let spell = a_spell(&mut state, &registry, card, cast);
+    state.active_player = PlayerId(turn);
     let mut expected = everything(&state, &registry);
 
     casts(&mut state, &registry, spell, vec![Target::Object(twin)]);
@@ -6785,7 +6797,7 @@ fn cackling_counterpart_of_a_twin_of_nothing(copies: bool) {
     to_the_next_decision(&mut state, &registry);
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect, .. }, .. }) => {
-            assert!(*player == PlayerId(0) && *optional && matches!(effect, PendingEffect::EnterAsCopyToken { of } if *of == twin));
+            assert!(*player == PlayerId(you) && *optional && matches!(effect, PendingEffect::EnterAsCopyToken { of } if *of == twin));
             assert!(options.len() == 3);
             for id in [twin, mine, theirs] {
                 assert!(options.contains(&Target::Object(id)));
@@ -6804,12 +6816,12 @@ fn cackling_counterpart_of_a_twin_of_nothing(copies: bool) {
     if copies {
         let token = the_new_object(&state, &expected);
         let stout = Permanent::Stout.card();
-        is_a_token_as_printed(&state, &registry, token, (stout.name, &[], what_it_prints(stout)), PlayerId(0));
-        expected.is_a_new_token(token, 0, (2, 6));
+        is_a_token_as_printed(&state, &registry, token, (stout.name, &[], what_it_prints(stout)), PlayerId(you));
+        expected.is_a_new_token(token, you, (2, 6));
     } else {
         expected.a_creature_died = true;
     }
-    expected.has_resolved(spell, FIRST, PlayerId(0));
+    expected.has_resolved(spell, cast, PlayerId(turn));
     assert!(state.stack.is_empty() && state.awaiting_action.is_none());
     assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
@@ -6851,6 +6863,61 @@ fn cackling_counterpart_of_a_boneyard_wurm(by: u8) {
     (grown.power_now, grown.toughness_now) = (Some(3), Some(3));
     let as_the_card = Seen { sick: true, token: true, ..*grown };
     expected.objects[usize::try_from(token.0).expect("a small id")] = Some(as_the_card);
+    steps::nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// Cackling Counterpart cast by the player `by` names at the Ooze token
+/// their Gutter Grime made when a creature of theirs died: "This token's
+/// power and toughness are each equal to the number of slime counters on
+/// Gutter Grime." The token copies what the effect that made the Ooze
+/// states of it (ruling of 2025-01-24, of a token; CR 111.3), that ability
+/// too, and there "Gutter Grime" is the one Grime that made the Ooze: "the
+/// name refers only to the specific object which is that first ability's
+/// source", which "is also true if the second ability is copied onto a new
+/// object" (201.5a).
+///
+/// With one slime counter it is a 1/1, as the Ooze is. A second creature
+/// dies, the Grime triggers for it, and the Ooze, its copy and the new
+/// Ooze are each a 2/2.
+fn cackling_counterpart_of_an_ooze(by: u8) {
+    let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
+    let caster = PlayerId(by);
+    let grime = registry.register(Box::new(crate::cards::isd::gutter_grime::GutterGrime));
+    let grime = steps::on_the_battlefield(&mut state, &registry, grime, by);
+    let last = a_permanent(&mut state, &mut registry, Permanent::Creature, (by, by));
+    enters::in_the_main_phase_of(&mut state, by);
+    enters::a_creature_dies(&mut state, &mut registry, by);
+    let before = everything(&state, &registry);
+    all_pass(&mut state, &registry);
+    let ooze = the_new_object(&state, &before);
+    let printed = what_it_prints(Plain { cost: None, subtypes: &["Ooze"], power: Some(1), toughness: Some(1), ..A_CREATURE_CARD });
+    is_a_token_as_printed(&state, &registry, ooze, ("Ooze Token", &[Color::Green], printed), caster);
+
+    let cast = Cast { by, flashback: false };
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+    casts(&mut state, &registry, spell, vec![Target::Object(ooze)]);
+    all_pass(&mut state, &registry);
+    let token = the_new_object(&state, &expected);
+    is_a_token_as_printed(&state, &registry, token, ("Ooze Token", &[Color::Green], printed), caster);
+    // Each is made as a 0/0, and its size is what its ability says.
+    expected.is_a_new_token(token, by, (0, 0));
+    (expected.of(token).power_now, expected.of(token).toughness_now) = (Some(1), Some(1));
+    expected.has_resolved(spell, cast, caster);
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    state.get_object_mut(last).expect("still an object").damage_marked = 2;
+    to_the_next_decision(&mut state, &registry);
+    expected.is_buried(last, by);
+    steps::its_trigger_waits(&state, &registry, grime, &mut expected);
+    all_pass(&mut state, &registry);
+    let newest = the_new_object(&state, &expected);
+    expected.of(grime).counters = 2;
+    expected.is_a_new_token(newest, by, (0, 0));
+    for id in [ooze, token, newest] {
+        (expected.of(id).power_now, expected.of(id).toughness_now) = (Some(2), Some(2));
+    }
     steps::nothing_has_triggered(&state, &registry, &expected);
     std::mem::forget((registry, state));
 }
@@ -7003,6 +7070,7 @@ through_the_stack! {
     cackling_counterpart_of_a_creature_grown_until_end_of_turn_is_the_printed_one: cackling_counterpart((Original::GrownUntilEndOfTurn, FIRST));
     cackling_counterpart_of_a_creature_with_counters_has_none: cackling_counterpart((Original::WithCounters, FIRST));
     cackling_counterpart_of_an_enchanted_creature_is_not_enchanted: cackling_counterpart((Original::WithAnAura, FIRST));
+    cackling_counterpart_of_an_equipped_creature_is_not_equipped: cackling_counterpart((Original::WithAnEquipment, FIRST));
     cackling_counterpart_of_a_creature_made_a_black_zombie_is_not_one: cackling_counterpart((Original::ABlackZombieToo, FIRST));
     cackling_counterpart_of_a_creature_the_other_player_owns_is_its_casters: cackling_counterpart((Original::OfTheOtherPlayer, FIRST));
     cackling_counterpart_cast_by_the_second_player_of_a_creature_the_first_owns_is_theirs: cackling_counterpart((Original::OfTheOtherPlayer, SECOND));
@@ -7019,9 +7087,12 @@ through_the_stack! {
     cackling_counterpart_of_a_legend_with_x_in_its_cost_is_kept_with_x_as_none: cackling_counterpart_of_a_legend(true);
     cackling_counterpart_of_a_legend_is_not_kept_and_ceases_to_exist: cackling_counterpart_of_a_legend(false);
     cackling_counterpart_of_an_evil_twin_is_what_it_copied_and_has_its_ability: cackling_counterpart_of_an_evil_twin(0);
-    cackling_counterpart_of_an_evil_twin_of_nothing_enters_as_the_creature_chosen: cackling_counterpart_of_a_twin_of_nothing(true);
-    cackling_counterpart_of_an_evil_twin_of_nothing_enters_as_itself_and_dies: cackling_counterpart_of_a_twin_of_nothing(false);
+    cackling_counterpart_of_an_evil_twin_of_nothing_enters_as_the_creature_chosen: cackling_counterpart_of_a_twin_of_nothing((true, FIRST, 0));
+    cackling_counterpart_cast_by_the_second_player_of_an_evil_twin_of_nothing_asks_them: cackling_counterpart_of_a_twin_of_nothing((true, SECOND, 0));
+    cackling_counterpart_of_an_evil_twin_of_nothing_enters_as_itself_and_dies: cackling_counterpart_of_a_twin_of_nothing((false, FIRST, 0));
     cackling_counterpart_of_a_boneyard_wurm_counts_the_graveyard_too: cackling_counterpart_of_a_boneyard_wurm(0);
+    cackling_counterpart_of_an_ooze_counts_the_slime_counters_too: cackling_counterpart_of_an_ooze(0);
+    cackling_counterpart_cast_by_the_second_player_of_an_ooze_counts_the_slime_counters_too: cackling_counterpart_of_an_ooze(1);
     cackling_counterpart_does_nothing_once_its_target_is_gone: cackling_counterpart_answered((Foiled::ByABolt, FIRST));
     cackling_counterpart_does_nothing_once_its_target_is_the_other_players: cackling_counterpart_answered((Foiled::ByOlivia, FIRST));
     cackling_counterpart_does_nothing_once_it_is_countered: cackling_counterpart_answered((Foiled::ByACounterspell, FIRST));
@@ -7030,6 +7101,7 @@ through_the_stack! {
     cackling_counterpart_is_offered_at_each_creature_its_caster_controls_and_at_nothing_else: cackling_counterpart_is_aimed(FIRST);
     cackling_counterpart_flashed_back_is_offered_at_the_same_targets_and_no_others: cackling_counterpart_is_aimed(FLASHBACK);
     cackling_counterpart_cast_from_the_hand_is_flashed_back_as_soon_as_it_has_resolved: cackling_counterpart_twice(0);
+    cackling_counterpart_is_not_flashed_back_by_the_other_player: is_not_flashed_back_by_the_other_player((Box::new(CacklingCounterpart), "Cackling Counterpart", true));
     cackling_counterpart_is_not_cast_at_the_other_players_creature: is_not_cast_at((Box::new(CacklingCounterpart), Permanent::Creature, FIRST, 1));
     cackling_counterpart_cast_by_the_second_player_is_not_cast_at_the_first_players_creature: is_not_cast_at((Box::new(CacklingCounterpart), Permanent::Creature, SECOND, 0));
     cackling_counterpart_is_not_cast_at_your_artifact: is_not_cast_at((Box::new(CacklingCounterpart), Permanent::Artifact, FIRST, 0));
