@@ -397,7 +397,7 @@ def printed(card, face=None, of_a_row=True):
     `of_a_row`, what the card prints whether or not a row is written from
     it: its frame, for the table of them."""
     if face is not None:
-        return printed({**face, 'mana_cost': '{0}', 'type_line': face['type_line'], 'oracle_text': re.sub(r'\benters\b', 'ENTERS', face.get('oracle_text') or '')})
+        return printed({**face, 'is_a_back_face': True, 'mana_cost': '{0}', 'type_line': face['type_line'], 'oracle_text': re.sub(r'\benters\b', 'ENTERS', face.get('oracle_text') or '')})
     front = (card.get('type_line') or '').split('//')[0]
     types, _, subtypes = front.partition('—')
     creature, land = 'Creature' in types.split(), 'Land' in types.split()
@@ -435,9 +435,14 @@ def printed(card, face=None, of_a_row=True):
     elif card.get('power') is not None:
         return None, 'it has a power and is no creature'
     if 'Planeswalker' in types.split():
-        if not re.fullmatch(r'\d+', str(card.get('loyalty'))):
+        # A back face may print no loyalty: Garruk, the Veil-Cursed has the
+        # counters Garruk Relentless had.
+        if card.get('loyalty') is None and card.get('is_a_back_face'):
+            loyalty = 'None'
+        elif not re.fullmatch(r'\d+', str(card.get('loyalty'))):
             return None, f'its loyalty is {card.get("loyalty")}'
-        loyalty = f'Some({card["loyalty"]})'
+        else:
+            loyalty = f'Some({card["loyalty"]})'
     keywords = own_keywords(text)
     # A keyword the face gives every creature of a kind its controller
     # has, itself being of that kind ("Werewolves you control have
