@@ -394,6 +394,14 @@ fn mana_for_one_less(state: &mut GameState, player: PlayerId, symbols: &[ManaSym
     }
 }
 
+/// As much mana as `symbols` ask for and none of it of any colour is all
+/// that is in `player`'s pool: a cost with a coloured pip is not paid with
+/// it (CR 107.4a, 601.2h).
+fn has_only_mana_of_no_colour(state: &mut GameState, player: PlayerId, symbols: &[ManaSymbol]) {
+    state.players[usize::from(player.0)].mana_pool.empty();
+    abilities::mana_of_no_colour(state, player, symbols);
+}
+
 /// The mana `player` is given to cast `card` for `cost`: all of it, or,
 /// in a row of the card cast a mana short ([`ONE_MANA_SHORT`]) where the
 /// card is the one the row is of, one less.
@@ -7276,6 +7284,8 @@ enum Lunge {
     NotWithNoCreatureCard,
     NotAtAnArtifact,
     NotAtAPlayer,
+    /// With three mana, none of it black.
+    NotForManaOfNoColour,
 }
 
 /// Corpse Lunge, "As an additional cost to cast this spell, exile a
@@ -7308,8 +7318,8 @@ enum Lunge {
 /// it is put into its owner's graveyard and the card exiled stays in
 /// exile. An answer of the sorcery card, of the other player's creature
 /// card, of both creature cards or of no card undoes the cast (734.1).
-/// With no creature card in its caster's graveyard, at an artifact or at
-/// a player it is not cast at all.
+/// With no creature card in its caster's graveyard, at an artifact, at a
+/// player or for {3} it is not cast at all.
 fn corpse_lunge((how, cast): (Lunge, Cast)) {
     let by = cast.by;
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge));
@@ -7349,7 +7359,10 @@ fn corpse_lunge((how, cast): (Lunge, Cast)) {
         Lunge::NotAtAPlayer => Target::Player(PlayerId(1 - by)),
         _ => Target::Object(target),
     };
-    if matches!(how, Lunge::NotWithNoCreatureCard | Lunge::NotAtAnArtifact | Lunge::NotAtAPlayer) {
+    if how == Lunge::NotForManaOfNoColour {
+        has_only_mana_of_no_colour(&mut state, PlayerId(by), oracle::cost("Corpse Lunge"));
+    }
+    if matches!(how, Lunge::NotWithNoCreatureCard | Lunge::NotAtAnArtifact | Lunge::NotAtAPlayer | Lunge::NotForManaOfNoColour) {
         cast_is_refused(&mut state, &registry, spell, vec![at]);
         std::mem::forget((registry, state, dead));
         return;
@@ -7418,6 +7431,7 @@ through_the_stack! {
     corpse_lunge_is_not_cast_with_no_creature_card_in_its_casters_graveyard: corpse_lunge((Lunge::NotWithNoCreatureCard, FIRST));
     corpse_lunge_is_not_cast_at_an_artifact: corpse_lunge((Lunge::NotAtAnArtifact, FIRST));
     corpse_lunge_is_not_cast_at_a_player: corpse_lunge((Lunge::NotAtAPlayer, FIRST));
+    corpse_lunge_is_not_cast_for_mana_of_no_colour: corpse_lunge((Lunge::NotForManaOfNoColour, FIRST));
 }
 
 /// How many cards Harvest Pyre exiles and what it is cast at, or what is
@@ -7439,6 +7453,8 @@ enum Pyre {
     NotExilingItself,
     NotAtAnArtifact,
     NotAtAPlayer,
+    /// With two mana, neither of them red.
+    NotForManaOfNoColour,
 }
 
 /// Harvest Pyre, "As an additional cost to cast this spell, exile X cards
@@ -7461,8 +7477,8 @@ enum Pyre {
 /// The target destroyed in response, the spell does not resolve (608.2b):
 /// it is put into its owner's graveyard and the cards exiled stay in
 /// exile. An answer of one card twice, of the other player's card or of
-/// Harvest Pyre itself undoes the cast (734.1). At an artifact or at a
-/// player it is not cast at all.
+/// Harvest Pyre itself undoes the cast (734.1). At an artifact, at a
+/// player or for {2} it is not cast at all.
 fn harvest_pyre((how, cast): (Pyre, Cast)) {
     let by = cast.by;
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::harvest_pyre::HarvestPyre));
@@ -7487,7 +7503,10 @@ fn harvest_pyre((how, cast): (Pyre, Cast)) {
         Pyre::NotAtAPlayer => Target::Player(PlayerId(1 - by)),
         _ => Target::Object(target),
     };
-    if matches!(how, Pyre::NotAtAnArtifact | Pyre::NotAtAPlayer) {
+    if how == Pyre::NotForManaOfNoColour {
+        has_only_mana_of_no_colour(&mut state, PlayerId(by), oracle::cost("Harvest Pyre"));
+    }
+    if matches!(how, Pyre::NotAtAnArtifact | Pyre::NotAtAPlayer | Pyre::NotForManaOfNoColour) {
         cast_is_refused(&mut state, &registry, spell, vec![at]);
         std::mem::forget((registry, state, there));
         return;
@@ -7563,6 +7582,7 @@ through_the_stack! {
     harvest_pyre_does_not_exile_itself: harvest_pyre((Pyre::NotExilingItself, FIRST));
     harvest_pyre_is_not_cast_at_an_artifact: harvest_pyre((Pyre::NotAtAnArtifact, FIRST));
     harvest_pyre_is_not_cast_at_a_player: harvest_pyre((Pyre::NotAtAPlayer, FIRST));
+    harvest_pyre_is_not_cast_for_mana_of_no_colour: harvest_pyre((Pyre::NotForManaOfNoColour, FIRST));
 }
 
 use crate::cards::isd::past_in_flames::PastInFlames;
@@ -8016,6 +8036,18 @@ fn past_in_flames((what, cast): (Regained, Cast)) {
     std::mem::forget((registry, state));
 }
 
+/// Past in Flames, cast as `cast` says with as much mana as that costs and
+/// none of it red: not for {4} from the hand, and not for {5} from the
+/// graveyard. Nothing is done.
+fn past_in_flames_of_no_colour(cast: Cast) {
+    let (registry, mut state, card) = board(Box::new(PastInFlames));
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let cost = if cast.flashback { oracle::flashback_cost("Past in Flames") } else { oracle::cost("Past in Flames") };
+    has_only_mana_of_no_colour(&mut state, PlayerId(cast.by), cost);
+    cast_is_refused(&mut state, &registry, spell, Vec::new());
+    std::mem::forget((registry, state));
+}
+
 /// Which cards gain flashback of Past in Flames, and which do not.
 #[derive(Clone, Copy, PartialEq)]
 enum Flames {
@@ -8181,6 +8213,8 @@ through_the_stack! {
     past_in_flames_gives_a_card_put_there_in_response_flashback: past_in_flames_gives((Flames::ACardPutThereInResponse, FIRST));
     past_in_flames_gives_itself_no_flashback_and_is_cast_again_for_the_cost_it_prints: past_in_flames_gives((Flames::NotItself, FIRST));
     past_in_flames_with_no_card_in_the_graveyard_gives_none: past_in_flames_gives((Flames::WithNoCardThere, FIRST));
+    past_in_flames_is_not_cast_for_mana_of_no_colour: past_in_flames_of_no_colour(FIRST);
+    past_in_flames_is_not_flashed_back_for_mana_of_no_colour: past_in_flames_of_no_colour(FLASHBACK);
 }
 
 mod abilities;
