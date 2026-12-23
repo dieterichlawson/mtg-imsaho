@@ -433,10 +433,7 @@ function newUi(mode: Ui["mode"], title: string): Ui {
  * nothing a person can find (#694, the page's half of #634).
  */
 export function withoutIds(s: string): string {
-  return s.replace(/ \(#\d+\)/g, "").replace(/,\s*#\d+(?=\])/g, "").replace(/ #\d+\b/g, "")
-    // A damage-assignment-order row tells same-named blockers apart with
-    // "[#62]" or "[#62, 1 damage]" (combat.rs); the id goes, the damage stays.
-    .replace(/ \[#\d+\]/g, "").replace(/\[#\d+, /g, "[");
+  return s.replace(/ \(#\d+\)/g, "").replace(/,\s*#\d+(?=\])/g, "").replace(/ #\d+\b/g, "");
 }
 
 /**
@@ -699,7 +696,6 @@ function beginResolution(state: LiveState, ui: Ui, legal: LegalActions, actions:
         onConfirm: (chosen) => send(resolve({ ChosenSubset: chosen as ObjectId[] })) });
     }
     case "ChooseTriggerOrder":
-    case "ChooseDamageAssignmentOrder":
       return beginOrder(state, ui, rp, desc, send);
     case "ChooseTarget":
     case "ChooseCardFromHand":
@@ -1093,9 +1089,7 @@ function beginOrder(state: LiveState, ui: Ui, rp: ResolutionPayload, title: stri
   // Each row's source, from its `[source …, #id]` tag: two Thraben Sentries'
   // rows strip to the same words, and hovering one shows which (#786).
   const order = ((rp.options ?? []) as string[]).map((label, i) => {
-    // A damage-assignment-order row names its blocker "[#62, …]" instead.
-    const m = /\[#(\d+)[,\]]/.exec(label);
-    const src = sourceOfTag(label) ?? (m ? Number(m[1]) : null);
+    const src = sourceOfTag(label);
     return { label: withoutIds(label), i, key: src === null ? undefined : `o${src}` };
   });
   ui.order = order;
@@ -1390,15 +1384,20 @@ function beginNumber(state: LiveState, ui: Ui, opts: FundingOptions, title: stri
 }
 
 /**
- * How much of an attacker's combat damage goes to one blocker (CR 510.1c-d,
- * #637): one number, from lethal (`min`) to everything left (`max`). The
- * answer is the prompt's index, `amount - min`. Enter at an empty box is
- * lethal — the division the engine makes when nobody is asked, and what
- * the terminal's Enter does — and the hint says so.
+ * How much of an attacker's combat damage goes to one blocker (CR 510.1c,
+ * #637): one number, from `min` to everything left (`max`). `min` is none,
+ * but for a trampler's last blocker, where the rest goes past it and it is
+ * lethal (CR 702.19b). The answer is the prompt's index, `amount - min`.
+ * Enter at an empty box is lethal, or all that is left where that is less:
+ * the division the engine makes when nobody is asked, and what the
+ * terminal's Enter does. The hint says which.
  */
 export function beginDamageAmount(state: LiveState, ui: Ui, rp: ResolutionPayload, title: string, send: Send): Ui {
   const min = rp.min ?? 0;
   const max = rp.max ?? min;
+  const lethal = rp.lethal ?? min;
+  const onEnter = Math.max(min, Math.min(max, lethal));
+  const isLethal = onEnter >= lethal;
   const labels = (rp.options ?? []) as string[];
   const choose = (amount: number) => {
     const i = amount - min;
@@ -1409,8 +1408,9 @@ export function beginDamageAmount(state: LiveState, ui: Ui, rp: ResolutionPayloa
   // rest goes only at its end, which the modal's two title lines and the
   // panel both cut off; its option labels were never drawn, and its "p1"
   // was never put in the page's words (#720). The title is the page's own
-  // short one; the description's tail and every option, each saying where
-  // the rest goes, are the summary.
+  // short one; the description's tail (the range, which amounts are lethal,
+  // where the rest goes and what trample needs) is the notes, a clause to a
+  // line, and every option is the summary.
   const named = (k: string) => typeof rp[k] === "number" ? nameOf(state, rp[k] as ObjectId) : null;
   const attacker = named("attacker"), blocker = named("blocker");
   ui.title = attacker && blocker ? `Damage from ${attacker} to ${blocker}` : engineLine(state, title);
@@ -1419,26 +1419,27 @@ export function beginDamageAmount(state: LiveState, ui: Ui, rp: ResolutionPayloa
   ui.value = "";
   ui.placeholder = `${min}-${max}`;
   const tail = title.includes("? ") ? title.slice(title.indexOf("? ") + 2) : "";
-  ui.summary = [...(tail ? [engineLine(state, tail)] : []),
-    ...labels.map(l => engineLine(state, l))];
-  ui.hint = `Type an amount (${min}-${max}) and press Enter. Enter alone assigns ${min}, lethal.`;
+  ui.notes = tail ? engineLine(state, tail).split("; ") : [];
+  ui.summary = labels.map(l => engineLine(state, l));
+  ui.hint = `Type an amount (${min}-${max}) and press Enter. Enter alone assigns ${onEnter}, ${isLethal ? "lethal" : "all that is left"}.`;
   ui.submit = () => {
     // The terminal's parser: an optional `+` and ASCII digits (#561).
     const typed = (ui.value ?? "").trim();
     const refuse = (msg: string) => { state.notice = msg; ui.value = ""; };
-    if (typed === "") { choose(min); return; }
+    if (typed === "") { choose(onEnter); return; }
     const a = /^\+?[0-9]+$/.test(typed) ? Number(typed) : NaN;
     if (!Number.isInteger(a)) { refuse(`'${clipToken(typed)}' is not a number — enter an amount from ${min} to ${max}.`); return; }
     // Named as typed when the number read is not what was typed: 21 or
     // more digits read as "1e+21", a number the player never typed, and
     // `+3` or `03` as 3 (#1017; the terminal quotes the token too).
     const said = String(a) === typed ? `${a}` : `'${clipToken(typed)}'`;
-    if (a < min) { refuse(`${said} is less than lethal — at least ${min} must go to this blocker (CR 510.1c).`); return; }
+    // Only a trampler's last blocker has a least above none.
+    if (a < min) { refuse(`${said} is less than lethal — at least ${min} must go to this blocker (CR 702.19b).`); return; }
     if (a > max) { refuse(`${said} is more than is left — at most ${max}.`); return; }
     choose(a);
   };
   ui.buttons.push({ label: "Confirm", primary: true, run: ui.submit });
-  ui.buttons.push({ label: `Lethal (${min})`, run: () => choose(min) });
+  ui.buttons.push({ label: isLethal ? `Lethal (${onEnter})` : `All left (${onEnter})`, run: () => choose(onEnter) });
   state.ui = ui;
   return ui;
 }

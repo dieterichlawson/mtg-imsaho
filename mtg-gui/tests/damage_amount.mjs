@@ -1,4 +1,5 @@
-// The combat damage division widget says where the rest goes (#720).
+// The combat damage division widget says where the rest goes (#720), which
+// amounts are lethal, and what trample needs (CR 510.1c, 702.19b).
 //
 //   node mtg-gui/tests/damage_amount.mjs
 //
@@ -18,16 +19,16 @@ const view = { you: 0, opponents: [{ id: 1 }], battlefield: [
   your_hand: [], stack: [], exile: [], graveyards: [], your_library_cards: [], revealed_names: {} };
 const state = { view, index: P.indexView(view), overlay: null };
 const desc = "Combat damage from Kessig Wolf Run Boar (#40) (5 power, CR 510.1c): how much of the 5 left goes to Grizzly Bears (#62)? At least 2 (lethal), at most 5; the rest goes on to p1";
-const rp = { description: desc, attacker: 40, blocker: 62, min: 2, max: 5,
-  options: ["2 to Grizzly Bears (#62) (lethal), 3 on to p1", "3 to Grizzly Bears (#62), 2 on to p1",
-            "4 to Grizzly Bears (#62), 1 on to p1", "5 to Grizzly Bears (#62), 0 on to p1"] };
+const rp = { description: desc, attacker: 40, blocker: 62, min: 2, max: 5, lethal: 2,
+  options: ["2 to Grizzly Bears (#62) (lethal), 3 on to p1", "3 to Grizzly Bears (#62) (lethal), 2 on to p1",
+            "4 to Grizzly Bears (#62) (lethal), 1 on to p1", "5 to Grizzly Bears (#62) (lethal), 0 on to p1"] };
 const ui = { mode: "menu", title: "", hint: "", buttons: [], marked: [] };
 P.beginDamageAmount(state, ui, rp, desc, () => {});
 
 if (ui.title !== "Damage from Kessig Wolf Run Boar to Grizzly Bears") fail(`a short title: ${ui.title}`);
-const s = ui.summary.join("\n");
-if (!/the rest goes on to opp/.test(s)) fail(`says where the rest goes: ${s}`);
-if (ui.summary.length !== 5 || ui.summary[1] !== "2 to Grizzly Bears (lethal), 3 on to opp") fail(`every option, in our words: ${JSON.stringify(ui.summary)}`);
+const s = [...ui.notes, ...ui.summary].join("\n");
+if (JSON.stringify(ui.notes) !== JSON.stringify(["At least 2 (lethal), at most 5", "the rest goes on to opp"])) fail(`says where the rest goes: ${JSON.stringify(ui.notes)}`);
+if (ui.summary.length !== 4 || ui.summary[0] !== "2 to Grizzly Bears (lethal), 3 on to opp") fail(`every option, in our words: ${JSON.stringify(ui.summary)}`);
 if (/p1|#\d/.test(s + ui.title)) fail(`no engine words: ${s}`);
 
 // #1017: what the refusal names is what was typed. 21 or more digits went
@@ -41,6 +42,27 @@ for (const [typed, says] of [[BIG, `'${BIG}' is more than is left`], ["9", "9 is
   u.value = typed; u.submit();
   if (!(st.notice || "").startsWith(says)) fail(`${typed}: the refusal names it as typed: ${st.notice}`);
   if (/e\+/.test(st.notice || "")) fail(`${typed}: no number the player never typed: ${st.notice}`);
+}
+
+// A blocker with another after it: any amount, none of it included, and
+// Enter is lethal, or all that is left where lethal is more than that.
+const two = "Combat damage from Kessig Wolf Run Boar (#40) (5 power, CR 510.1c), divided among its blockers as you choose: how much of the 5 left goes to Grizzly Bears (#62)? Any amount from 0 to 5, 2 or more is lethal; the rest goes on to Elite Vanguard (#63) (lethal: 1), then p1 by trample, only if every blocker is assigned lethal damage (CR 702.19b)";
+for (const [lethal, typed, sends, button, hint] of [
+  [2, "", 2, "Lethal (2)", "Enter alone assigns 2, lethal."], [2, "0", 0, "Lethal (2)", "2, lethal"], [2, "5", 5, "Lethal (2)", "2, lethal"],
+  [7, "", 5, "All left (5)", "Enter alone assigns 5, all that is left."], [0, "", 0, "Lethal (0)", "0, lethal"]]) {
+  const sent = [];
+  const u = { mode: "menu", title: "", hint: "", buttons: [], marked: [] };
+  P.beginDamageAmount({ ...state, notice: null }, u, { description: two, attacker: 40, blocker: 62, min: 0, max: 5, lethal,
+    options: [0, 1, 2, 3, 4, 5].map(a => `${a} to Grizzly Bears (#62)`) }, two, a => sent.push(a));
+  u.value = typed; u.submit();
+  const got = sent[0]?.ResolveChoice?.choice?.ChosenIndex;
+  if (!got || got[0] !== sends) fail(`lethal ${lethal}, "${typed}" sends ${JSON.stringify(sent)}, want ${sends}`);
+  if (!u.buttons.some(b => b.label === button)) fail(`lethal ${lethal}: buttons ${u.buttons.map(b => b.label)}, want ${button}`);
+  if (!u.hint.includes(hint)) fail(`lethal ${lethal}: hint ${u.hint}`);
+  if (u.notes.length !== 2 || !/Any amount from 0 to 5, 2 or more is lethal/.test(u.notes[0])
+      || !/on to Elite Vanguard \(lethal: 1\), then opp by trample, only if every blocker is assigned lethal/.test(u.notes[1])) {
+    fail(`the notes say what the choice means: ${JSON.stringify(u.notes)}`);
+  }
 }
 
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }

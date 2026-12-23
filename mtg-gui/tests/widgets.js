@@ -295,23 +295,29 @@ async function main() {
         }
       }
     }
-    // 8a. AssignCombatDamage (#637): the amount is one number, lethal to
+    // 8a. AssignCombatDamage (#637): the amount is one number, none to
     //     everything left, answered as the prompt's index (amount - min).
     //     Enter alone is lethal, the engine's own default; out of range is
     //     refused with a notice and nothing sent.
     {
       const amount = () => legal({ actions: [], resolution_prompt: { AssignCombatDamage: {
-        description: "Combat damage from Boar (5 power, CR 510.1c): how much goes to Bear?",
-        attacker: ids.mine[0], blocker: ids.theirs[0] || ids.mine[1], min: 2, max: 5,
-        options: ["2 to Bear (lethal)", "3 to Bear", "4 to Bear", "5 to Bear"], first_strike_only: false } } });
+        description: "Combat damage from Boar (5 power, CR 510.1c), divided among its blockers as you choose: how much of the 5 left goes to Bear? Any amount from 0 to 5, 2 or more is lethal; the rest goes on to Cub (lethal: 3), then p1 by trample, only if every blocker is assigned lethal damage (CR 702.19b)",
+        attacker: ids.mine[0], blocker: ids.theirs[0] || ids.mine[1], min: 0, max: 5, lethal: 2,
+        options: ["0 to Bear", "1 to Bear", "2 to Bear (lethal)", "3 to Bear (lethal)", "4 to Bear (lethal)", "5 to Bear (lethal)"], first_strike_only: false } } });
       if (await stage("assign-damage", amount(), null, "number")) {
         await page.keyboard.type("4");
         await page.keyboard.press("Enter");
-        await expectSent("assign-damage", a => { const c = a.ResolveChoice && a.ResolveChoice.choice.ChosenIndex; return c && c[0] === 2 && c[1] === "4 to Bear"; });
+        await expectSent("assign-damage", a => { const c = a.ResolveChoice && a.ResolveChoice.choice.ChosenIndex; return c && c[0] === 4 && c[1] === "4 to Bear (lethal)"; });
+      }
+      // No blocker comes before another: none of it is an answer (CR 510.1c).
+      if (await stage("assign-damage-none", amount(), null, "number")) {
+        await page.keyboard.type("0");
+        await page.keyboard.press("Enter");
+        await expectSent("assign-damage-none", a => { const c = a.ResolveChoice && a.ResolveChoice.choice.ChosenIndex; return c && c[0] === 0; });
       }
       if (await stage("assign-damage-enter", amount(), null, "number")) {
         await page.keyboard.press("Enter");
-        await expectSent("assign-damage-enter", a => { const c = a.ResolveChoice && a.ResolveChoice.choice.ChosenIndex; return c && c[0] === 0; });
+        await expectSent("assign-damage-enter", a => { const c = a.ResolveChoice && a.ResolveChoice.choice.ChosenIndex; return c && c[0] === 2; });
       }
       if (await stage("assign-damage-refused", amount(), null, "number")) {
         const before = await page.evaluate(() => window.mtgDebug.sent.length);
@@ -481,7 +487,7 @@ async function main() {
       const cases = [
         ["concede-combat", legal({ context: "DECLARE ATTACKERS" }), { ChooseAttackers: { eligible: mineCreatures.length ? mineCreatures : ids.mine.slice(0, 1), must_attack: [], defending_player: ids.opp, defending_planeswalkers: [] } }, "attackers"],
         ["concede-set", legal({ context: "BOTTOM 1", set_prompt: { kind: "BottomAfterMulligan", player: ids.you, options: ids.hand, min: 1, max: 1 } }), null, "mark"],
-        ["concede-resolution", legal({ resolution_prompt: { AssignCombatDamage: { description: "Combat damage", attacker: ids.mine[0], blocker: ids.mine[1], min: 2, max: 3, options: ["2", "3"], first_strike_only: false } } }), null, "number"],
+        ["concede-resolution", legal({ resolution_prompt: { AssignCombatDamage: { description: "Combat damage", attacker: ids.mine[0], blocker: ids.mine[1], min: 2, max: 3, lethal: 2, options: ["2", "3"], first_strike_only: false } } }), null, "number"],
       ];
       for (const [name, l, combat, mode] of cases) {
         if (!(await stage(name, l, combat, mode))) continue;

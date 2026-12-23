@@ -332,6 +332,8 @@ export interface ResolutionPayload {
   options?: unknown[];
   min?: number;
   max?: number;
+  /** AssignCombatDamage: the least amount that is lethal to the blocker. */
+  lethal?: number;
   permanents?: ObjectId[];
   fixed?: Target[];
   source_id?: ObjectId;

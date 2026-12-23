@@ -33,7 +33,7 @@ async function main() {
         window.mtgDebug.stage({ seq, combat: null, legal: { actions: [], combat_prompt: null, castable_spells: [],
           activatable_abilities: [], context: "TEST", set_prompt: null,
           resolution_prompt: { AssignCombatDamage: { description: "Combat damage: how much goes to Bear?",
-            attacker: ids[0], blocker: ids[1], min: 1, max: 13, options, first_strike_only: false } } } });
+            attacker: ids[0], blocker: ids[1], min: 1, max: 13, lethal: 1, options, first_strike_only: false } } } });
         window.mtgDebug.render();
         const m = window.mtg;
         const c = document.querySelector("canvas").getBoundingClientRect();

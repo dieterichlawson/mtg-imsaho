@@ -1572,6 +1572,10 @@ function promptArea(ctx, hits, state, x, y, w, h) {
                 text(ctx, l, x + 4, ty, { font: "7px Silkscreen", color: "#80e0ff" });
                 ty += 8;
             }
+        for (const l of noteLines(ctx, ui, w - 8).slice(0, Math.max(0, room(8, 2 * NOTE_LINES)))) {
+            text(ctx, l, x + 4, ty, { font: "7px Silkscreen", color: "#ffe080" });
+            ty += 8;
+        }
         const summaryRoom = room(8, 4);
         if (summaryRoom > 0)
             for (const l of fitSummary(ui.summary || [], summaryRoom)) {
@@ -1680,6 +1684,14 @@ export function clampScroll(ui, scroll) {
 }
 /** How many summary lines the number modal shows before "+N more". */
 const NUMBER_SUMMARY_LINES = 10;
+/** The most lines a number widget's notes wrap to. */
+const NOTE_LINES = 8;
+/** A number widget's notes at a pane's width, each on lines of its own. */
+export function noteLines(ctx, ui, maxW) {
+    const lines = (ui.notes || []).flatMap(n => wrap(ctx, n, maxW, "7px Silkscreen"));
+    return lines.length <= NOTE_LINES ? lines
+        : [...lines.slice(0, NOTE_LINES - 1), clip(ctx, lines[NOTE_LINES - 1] + "…", maxW, "7px Silkscreen")];
+}
 /** The most lines the X preview wraps to; three, at the modal's width,
  *  hold every source list a board has reached (#938). */
 const PREVIEW_LINES = 3;
@@ -1705,6 +1717,7 @@ function modal(ctx, hits, state) {
     // The number widget's field and its summary lines, budgeted line by line:
     // a flat 30px let a fourth line sit on the modal's border (#693).
     const summary = ui.mode === "number" ? fitSummary(ui.summary || [], NUMBER_SUMMARY_LINES) : [];
+    const notes = ui.mode === "number" ? noteLines(ctx, ui, w - 12) : [];
     // The preview's lines are reserved whether or not the box holds a value
     // yet, so the modal does not jump on the first keystroke: as many as the
     // largest X's plan needs, the longest, up to PREVIEW_LINES. It was one
@@ -1719,7 +1732,7 @@ function modal(ctx, hits, state) {
     // cut it off in nearly every PayOrNot (#939). The height has room for two
     // lines; each line past them adds its own.
     const titleLines = wrapCapped(ctx, ui.title, w - 12, "8px PressStart", TITLE_LINES);
-    const h = 30 + Math.max(0, titleLines.length - 2) * 10 + shown.length * rowH + (ui.mode === "number" ? 22 + (summary.length + previewRows) * 8 : 0) + (ui.filter ? 14 : 0) + 18;
+    const h = 30 + Math.max(0, titleLines.length - 2) * 10 + shown.length * rowH + (ui.mode === "number" ? 22 + (notes.length + summary.length + previewRows) * 8 : 0) + (ui.filter ? 14 : 0) + 18;
     const y = Math.max(8, (H - h) / 2);
     // The background hit goes in first, so the rows drawn on it are on top.
     hits.push({ x, y, w, h, kind: "modal" });
@@ -1745,7 +1758,7 @@ function modal(ctx, hits, state) {
         panel(ctx, x + 6, ty, 80, 14, "#0e0c12", "#6a5a7a");
         state.fieldRect = { x: x + 6, y: ty, w: 80, h: 14 };
         // The range the widget takes: X from 0, an amount from its own least
-        // (a combat damage division starts at lethal, #637).
+        // (the last blocker of a trampler starts at lethal, #637).
         text(ctx, `${ui.min ?? 0} – ${ui.max}`, x + 92, ty + 3, { color: "#b0b0c0" });
         ty += 18;
         if (previewRows) {
@@ -1753,6 +1766,10 @@ function modal(ctx, hits, state) {
             const lines = p ? wrapCapped(ctx, p, w - 12, "7px Silkscreen", PREVIEW_LINES) : [];
             lines.forEach((l, i) => text(ctx, l, x + 6, ty + i * 8, { font: "7px Silkscreen", color: "#80e0ff" }));
             ty += 8 * Math.max(previewRows, lines.length);
+        }
+        for (const l of notes) {
+            text(ctx, l, x + 6, ty, { font: "7px Silkscreen", color: "#ffe080" });
+            ty += 8;
         }
         for (const l of summary) {
             text(ctx, clip(ctx, l, w - 12, "7px Silkscreen"), x + 6, ty, { font: "7px Silkscreen", color: "#c0c8d0" });
