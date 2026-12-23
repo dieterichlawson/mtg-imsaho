@@ -9,15 +9,20 @@
 //! stack, moves a card or resolves anything itself.
 //! `scripts/kani/claims.tsv` has each row against the lines it is of.
 
-use super::abilities::{abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_aimed_only_at, is_not_activated, the_ability, the_top_resolves, Refused};
+use super::abilities::{abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_aimed_only_at, is_not_activated};
+use super::abilities::{the_ability, the_top_resolves, Refused};
 use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, is_declared_an_attacker, A_BARRIER, A_GIANT};
-use super::enters::{a_basic_land, Basic, A_CREATURE};
+use super::dies::are_new_tokens;
+use super::enters::{a_basic_land, in_the_graveyard, Basic, A_CREATURE, A_STOUT_CREATURE};
+use super::lords::{an_olivia, is_taken};
 use super::rules::{the_damage_is_divided, the_step_ends};
 use super::sacrifices::is_sacrificed_for;
 use super::steps::{answers_whether, before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
 use crate::cards::doom_blade::DoomBlade;
-use crate::cards::isd::{ghost_quarter::GhostQuarter, kessig_wolf_run::KessigWolfRun, shimmering_grotto::ShimmeringGrotto};
+use crate::cards::isd::{elder_of_laurels::ElderOfLaurels, ghost_quarter::GhostQuarter, kessig_wolf_run::KessigWolfRun};
+use crate::cards::isd::{heretics_punishment::HereticsPunishment, ludevics_test_subject::LudevicsTestSubject};
+use crate::cards::isd::{midnight_haunting::MidnightHaunting, shimmering_grotto::ShimmeringGrotto, witchbane_orb::WitchbaneOrb};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 
 /// The six types of mana (CR 106.1b): the five colours (105.1: "There are
@@ -307,19 +312,23 @@ through_the_stack! {
 }
 
 /// The player `by` names answers what is on the stack with `answer`, a
-/// card in their hand named `name`, cast at `target` for the cost the
-/// Oracle prints for it: if the other player has priority, they pass
+/// card in their hand named `name`, cast for the cost the Oracle prints
+/// for it, at `target` if it has one: if the other player has priority, they pass
 /// (CR 117.3d); the answer is cast, each player passes, and it resolves,
 /// the stack under it as it was. `expected` is changed to that: the
 /// creature `dies` names, if the answer destroys one, is in its owner's
 /// graveyard, the answer is in its own after it (608.2n), and priority is
 /// the active player's. What else it did is the row's to say.
-fn is_answered_by(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, by: u8, (answer, name): (ObjectId, &str), target: ObjectId, dies: Option<ObjectId>) {
+fn is_answered_by(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, by: u8, (answer, name): (ObjectId, &str), target: Option<ObjectId>, dies: Option<ObjectId>) {
     let (you, depth) = (PlayerId(by), state.stack.len());
     comes_to_have_priority(state, registry, you);
     assert!(state.players[usize::from(by)].mana_pool.total() == 0);
     mana_for_symbols(state, you, oracle::cost(name));
-    casts(state, registry, answer, vec![Target::Object(target)]);
+    let at = match target {
+        Some(target) => vec![Target::Object(target)],
+        None => Vec::new(),
+    };
+    casts(state, registry, answer, at);
     all_pass(state, registry);
     assert!(state.stack.len() == depth && state.awaiting_action.is_none());
     if let Some(creature) = dies {
@@ -613,7 +622,7 @@ fn kessig_wolf_run((how, (x, most), at, whose): (Run, (u32, u32), u8, u8)) {
         _ => is_run_for(&mut state, &registry, &mut expected, run, target, (x, most, 0)),
     }
     if let Some(blade) = blade {
-        is_answered_by(&mut state, &registry, &mut expected, other, (blade, "Doom Blade"), target, Some(target));
+        is_answered_by(&mut state, &registry, &mut expected, other, (blade, "Doom Blade"), Some(target), Some(target));
         assert!(the_same(&everything(&state, &registry), &expected));
     }
     if let Some(quarter) = quarter {
@@ -808,4 +817,602 @@ through_the_stack! {
     kessig_wolf_run_not_activated_has_no_creature_trample_over: kessig_wolf_run_in_combat((None, Fighter::TheAttacker, [A_GIANT, A_CREATURE], 0, 0));
     kessig_wolf_run_has_a_blocker_deal_more_damage_and_none_to_a_player: kessig_wolf_run_in_combat((Some(4), Fighter::TheBlocker, [A_GIANT, A_BARRIER], 0, 0));
     kessig_wolf_run_has_a_blocker_kill_the_attacker_and_deal_none_to_a_player: kessig_wolf_run_in_combat((Some(5), Fighter::TheBlocker, [A_CREATURE, A_CREATURE], 0, 1));
+}
+
+/// The player with priority, their pool empty, is given the mana of the
+/// printed cost of the `n`th activated ability the Oracle prints for the
+/// card named `name`, is offered that ability of `source`, at `target` if
+/// it has one, and plays it: it is on the stack, theirs, with that target
+/// and no other, that mana is spent, and nothing else has changed
+/// ([`is_activated`]). `expected` is changed to that; what else the cost
+/// is, the row has said.
+fn is_paid_for(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize), target: Option<&Target>) {
+    let you = state.priority_player.expect("someone has priority");
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    mana_for_symbols(state, you, oracle::ability_cost(name, n));
+    let ability = the_ability(state, registry, source, target).expect("the engine offers the ability");
+    is_activated(state, registry, expected, source, &ability);
+    assert!(matches!(state.stack.last(), Some(StackEntry::Ability { targets, .. }) if targets.len() == usize::from(target.is_some()) && targets.first() == target));
+    std::mem::forget(ability);
+}
+
+/// The newest object of the game: a token made next is the one after.
+fn the_newest(state: &GameState) -> ObjectId {
+    state.objects.values().map(|o| o.id).max().expect("an object")
+}
+
+/// What Elder of Laurels's ability is aimed at in a row of
+/// [`elder_of_laurels`].
+#[derive(Clone, Copy, PartialEq)]
+enum Crowned {
+    TheElder,
+    /// The first of its controller's other creatures.
+    AnotherOfYours,
+    /// The first of the other player's creatures.
+    OneOfTheirs,
+}
+
+/// How a row of [`elder_of_laurels`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Laurels {
+    /// In its controller's main phase, and it resolves.
+    Resolves,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The Elder is tapped, and came under its controller's control this
+    /// turn.
+    TappedAndNew,
+    /// The last of its controller's other creatures is destroyed with the
+    /// ability on the stack.
+    ACreatureDiesInResponse,
+    /// Its controller makes two Spirits with the ability on the stack.
+    CreaturesArriveInResponse,
+    /// The Elder is destroyed with its ability on the stack.
+    TheElderGoneInResponse,
+    /// The other player's Olivia Voldaren takes the Elder with its ability
+    /// on the stack.
+    TheElderTakenInResponse,
+    /// The target is destroyed with the ability on the stack.
+    TheTargetGoneInResponse,
+    /// The last of its controller's other creatures is destroyed once the
+    /// ability has resolved.
+    ThenACreatureDies,
+    /// Its controller makes two Spirits once it has resolved.
+    ThenCreaturesArrive,
+    /// It resolves, and is activated and resolves again.
+    Twice,
+    /// In the second player's end step, and the turn ends.
+    UntilEndOfTurn,
+}
+
+/// Elder of Laurels, "{3}{G}: Target creature gets +X/+X until end of
+/// turn, where X is the number of creatures you control.", under the
+/// player `whose` names with `mine` plain 2/2s of theirs beside it, the
+/// second of which the other player owns, and `theirs` of the other
+/// player's. Its controller has an artifact and a land on the battlefield
+/// and a creature card in their graveyard and one in their hand: none of
+/// those is a creature they control (CR 109.2: "it means a permanent of
+/// that card type or subtype on the battlefield").
+///
+/// They activate it at the creature `at` names ([`is_paid_for`]) and each
+/// player passes. X is the number of creatures they control: `mine` and
+/// the Elder, and none of the other player's. The creature has X more
+/// power and toughness, and no other creature has any; nothing else of the
+/// game has changed. The cost has no {T} in it, and a tapped Elder that
+/// arrived this turn has its ability all the same (302.6 is of abilities
+/// "with the tap symbol").
+///
+/// "The number of creatures you control is counted as the ability
+/// resolves." (ruling of 2011-09-22; CR 608.2h: "the answer is determined
+/// only once, when the effect is applied"). A creature of theirs destroyed
+/// in response is not counted, and two Spirits they made in response are;
+/// the Elder destroyed in response is not, and the ability resolves
+/// without it (113.7a), for an X of 0 where they control no other. Nor is
+/// the Elder counted where the other player has taken control of it in
+/// response; and "you" is still the player who activated the ability
+/// (109.5), so none of that player's creatures is. Its
+/// target gone, it does not resolve (608.2b). And "Once the ability has
+/// resolved, the bonus won't change if the number of creatures you
+/// control changes later in the turn." (the same day's): a creature of
+/// theirs destroyed after, or two Spirits made, changes nothing of it.
+///
+/// Activated again, it counts again and the creature has both. In the
+/// next turn it has neither (514.2).
+fn elder_of_laurels((how, (mine, theirs), at, whose): (Laurels, (usize, usize), Crowned, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(ElderOfLaurels));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let elder = on_the_battlefield(&mut state, &registry, card, whose);
+    let (mut yours, mut others) = ([None; 3], [None; 3]);
+    for (n, slot) in yours.iter_mut().take(mine).enumerate() {
+        let id = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+        if n == 1 {
+            state.get_object_mut(id).expect("just created").owner = PlayerId(other);
+        }
+        *slot = Some(id);
+    }
+    for slot in others.iter_mut().take(theirs) {
+        *slot = Some(a_creature_of(&mut state, &mut registry, A_CREATURE, other));
+    }
+    a_permanent(&mut state, &mut registry, Permanent::Artifact, (whose, whose));
+    a_permanent(&mut state, &mut registry, Permanent::Land, (whose, whose));
+    in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
+    a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand);
+    let target = match at {
+        Crowned::TheElder => elder,
+        Crowned::AnotherOfYours => yours[0].expect("another of theirs"),
+        Crowned::OneOfTheirs => others[0].expect("one of the other player's"),
+    };
+    let dies = match how {
+        Laurels::ACreatureDiesInResponse | Laurels::ThenACreatureDies => yours[mine - 1],
+        Laurels::TheElderGoneInResponse => Some(elder),
+        Laurels::TheTargetGoneInResponse => Some(target),
+        _ => None,
+    };
+    let olivia = (how == Laurels::TheElderTakenInResponse).then(|| an_olivia(&mut state, &mut registry, other));
+    let arrive = matches!(how, Laurels::CreaturesArriveInResponse | Laurels::ThenCreaturesArrive);
+    let blade = dies.map(|_| an_answer_of(&mut state, &mut registry, Box::new(DoomBlade), other));
+    let haunting = arrive.then(|| an_answer_of(&mut state, &mut registry, Box::new(MidnightHaunting), whose));
+    if how == Laurels::TappedAndNew {
+        let o = state.get_object_mut(elder).expect("just created");
+        (o.tapped, o.summoning_sick) = (true, true);
+    }
+    if how == Laurels::UntilEndOfTurn {
+        before_the_turn_of(&mut state, 0);
+        comes_to_have_priority(&mut state, &registry, you);
+    } else {
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Laurels::InTheOtherPlayersTurn { other } else { whose });
+    }
+    let mut expected = everything(&state, &registry);
+
+    let changes = |state: &mut GameState, expected: &mut Everything| {
+        if let (Some(blade), Some(dies)) = (blade, dies) {
+            is_answered_by(state, &registry, expected, other, (blade, "Doom Blade"), Some(dies), Some(dies));
+        }
+        if let Some(haunting) = haunting {
+            let last = the_newest(state);
+            is_answered_by(state, &registry, expected, whose, (haunting, "Midnight Haunting"), None, None);
+            are_new_tokens(state, &registry, expected, (last, 2, whose), (1, 1), Color::White, "Spirit", &[Keyword::Flying]);
+        }
+        if let Some(olivia) = olivia {
+            is_taken(state, &registry, expected, olivia, elder, true);
+        }
+        assert!(the_same(&everything(state, &registry), expected));
+    };
+    let mut x = i32::try_from(mine + 1).expect("a few");
+    is_paid_for(&mut state, &registry, &mut expected, elder, LAURELS, Some(&Target::Object(target)));
+    if matches!(how, Laurels::ACreatureDiesInResponse | Laurels::CreaturesArriveInResponse | Laurels::TheElderGoneInResponse
+        | Laurels::TheElderTakenInResponse | Laurels::TheTargetGoneInResponse) {
+        changes(&mut state, &mut expected);
+        x += if arrive { 2 } else { -1 };
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if how == Laurels::TheTargetGoneInResponse {
+        assert!(state.until_end_of_turn.is_empty());
+    } else {
+        gets(&mut expected, target, (x, x));
+        expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+
+    match how {
+        Laurels::ThenACreatureDies | Laurels::ThenCreaturesArrive => {
+            changes(&mut state, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Laurels::Twice => {
+            is_paid_for(&mut state, &registry, &mut expected, elder, LAURELS, Some(&Target::Object(target)));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            gets(&mut expected, target, (x, x));
+            expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        Laurels::UntilEndOfTurn => {
+            the_upkeep_begins(&mut state, &registry, &mut expected, 0);
+            gets(&mut expected, target, (-x, -x));
+            no_effect_lasts(&state, &mut expected);
+            nothing_has_triggered(&state, &registry, &expected);
+        }
+        _ => {}
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Elder of Laurels's ability, the name of its card and which of the
+/// abilities the Oracle prints for it that is.
+const LAURELS: (&str, usize) = ("Elder of Laurels", 0);
+
+/// Elder of Laurels under the player `whose` names, a creature, an
+/// artifact, a land, an enchantment and a planeswalker of the other
+/// player's beside it, and a creature of theirs. For its printed cost its
+/// ability is offered at each creature, the Elder itself among them and
+/// whoever controls it, and at nothing else ([`is_aimed_only_at`]); and
+/// not for one mana less, nor for four mana with none of it green
+/// ([`is_not_activated`]).
+fn elder_of_laurels_is_not_activated(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(ElderOfLaurels));
+    let elder = on_the_battlefield(&mut state, &registry, card, whose);
+    let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let mut not = [const { Target::Player(PlayerId(0)) }; 6];
+    not[1] = Target::Player(PlayerId(1));
+    for (slot, what) in not[2..].iter_mut().zip([Permanent::Artifact, Permanent::Land, Permanent::Enchantment, Permanent::Planeswalker]) {
+        *slot = Target::Object(a_permanent(&mut state, &mut registry, what, (1 - whose, 1 - whose)));
+    }
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    is_aimed_only_at(&mut state, &registry, elder, LAURELS, &[Target::Object(elder), Target::Object(yours), Target::Object(theirs)], &not);
+    for why in [Refused::ForOneManaLess, Refused::ForManaOfNoColour] {
+        state.players[usize::from(whose)].mana_pool.empty();
+        is_not_activated(&mut state, &registry, elder, LAURELS, Some(Target::Object(yours)), why);
+    }
+    std::mem::forget((registry, state, not));
+}
+
+through_the_stack! {
+    elder_of_laurels_alone_gives_itself_one: elder_of_laurels((Laurels::Resolves, (0, 0), Crowned::TheElder, 0));
+    elder_of_laurels_with_three_others_gives_another_four: elder_of_laurels((Laurels::Resolves, (3, 0), Crowned::AnotherOfYours, 0));
+    elder_of_laurels_of_the_second_player_with_three_others_gives_another_four: elder_of_laurels((Laurels::Resolves, (3, 0), Crowned::AnotherOfYours, 1));
+    elder_of_laurels_does_not_count_the_other_players_creatures: elder_of_laurels((Laurels::Resolves, (1, 3), Crowned::TheElder, 0));
+    elder_of_laurels_gives_the_other_players_creature_what_its_controller_has: elder_of_laurels((Laurels::Resolves, (2, 1), Crowned::OneOfTheirs, 0));
+    elder_of_laurels_of_the_second_player_gives_the_first_players_creature_what_its_controller_has: elder_of_laurels((Laurels::Resolves, (0, 3), Crowned::OneOfTheirs, 1));
+    elder_of_laurels_counts_its_controllers_creatures_in_the_other_players_turn: elder_of_laurels((Laurels::InTheOtherPlayersTurn, (1, 2), Crowned::AnotherOfYours, 0));
+    elder_of_laurels_tapped_the_turn_it_arrives_has_its_ability: elder_of_laurels((Laurels::TappedAndNew, (1, 0), Crowned::AnotherOfYours, 0));
+    elder_of_laurels_does_not_count_a_creature_destroyed_in_response: elder_of_laurels((Laurels::ACreatureDiesInResponse, (2, 1), Crowned::TheElder, 0));
+    elder_of_laurels_of_the_second_player_does_not_count_a_creature_destroyed_in_response: elder_of_laurels((Laurels::ACreatureDiesInResponse, (1, 1), Crowned::OneOfTheirs, 1));
+    elder_of_laurels_counts_the_creatures_made_in_response: elder_of_laurels((Laurels::CreaturesArriveInResponse, (0, 1), Crowned::TheElder, 0));
+    elder_of_laurels_of_the_second_player_counts_the_creatures_made_in_response: elder_of_laurels((Laurels::CreaturesArriveInResponse, (1, 0), Crowned::AnotherOfYours, 1));
+    elder_of_laurels_destroyed_in_response_is_not_counted: elder_of_laurels((Laurels::TheElderGoneInResponse, (2, 1), Crowned::AnotherOfYours, 0));
+    elder_of_laurels_destroyed_in_response_with_no_other_creature_gives_nothing: elder_of_laurels((Laurels::TheElderGoneInResponse, (0, 1), Crowned::OneOfTheirs, 0));
+    elder_of_laurels_taken_in_response_counts_for_who_activated_it: elder_of_laurels((Laurels::TheElderTakenInResponse, (2, 1), Crowned::AnotherOfYours, 0));
+    elder_of_laurels_of_the_second_player_taken_in_response_to_giving_itself_counts_for_them: elder_of_laurels((Laurels::TheElderTakenInResponse, (1, 2), Crowned::TheElder, 1));
+    elder_of_laurels_destroyed_in_response_to_giving_itself_gives_nothing: elder_of_laurels((Laurels::TheTargetGoneInResponse, (2, 1), Crowned::TheElder, 0));
+    elder_of_laurels_does_nothing_once_its_target_is_gone: elder_of_laurels((Laurels::TheTargetGoneInResponse, (2, 1), Crowned::AnotherOfYours, 0));
+    elder_of_laurels_of_the_second_player_does_nothing_once_its_target_is_gone: elder_of_laurels((Laurels::TheTargetGoneInResponse, (0, 1), Crowned::OneOfTheirs, 1));
+    elder_of_laurels_gives_no_less_for_a_creature_that_dies_after: elder_of_laurels((Laurels::ThenACreatureDies, (2, 0), Crowned::TheElder, 0));
+    elder_of_laurels_gives_no_more_for_creatures_that_arrive_after: elder_of_laurels((Laurels::ThenCreaturesArrive, (1, 0), Crowned::AnotherOfYours, 0));
+    elder_of_laurels_activated_twice_gives_twice: elder_of_laurels((Laurels::Twice, (1, 1), Crowned::TheElder, 0));
+    elder_of_laurels_gives_nothing_in_the_next_turn: elder_of_laurels((Laurels::UntilEndOfTurn, (1, 0), Crowned::TheElder, 0));
+    elder_of_laurels_of_the_second_player_gives_nothing_in_the_next_turn: elder_of_laurels((Laurels::UntilEndOfTurn, (2, 1), Crowned::OneOfTheirs, 1));
+    elder_of_laurels_is_not_activated_for_other_mana_or_at_what_is_no_creature: elder_of_laurels_is_not_activated(0);
+    elder_of_laurels_of_the_second_player_is_not_activated_for_other_mana: elder_of_laurels_is_not_activated(1);
+}
+
+/// A card of a library that is milled for its mana value (CR 202.3), of
+/// [`heretics_punishment`] and [`mindshrieker`].
+#[derive(Clone, Copy, PartialEq)]
+enum Worth {
+    /// A land card: it has no mana cost, and its mana value is 0 (202.3a).
+    Nothing,
+    /// An instant card for {1}.
+    One,
+    /// A creature card for {2}.
+    Two,
+    /// A sorcery card for {1}{B}{B}: 3.
+    Three,
+    /// A creature card for {3}{G}{G}: 5.
+    Five,
+    /// Devil's Play, {X}{R}: 1, X being 0 in a library and in a graveyard
+    /// (202.3e: "X is treated as 0 while the object is not on the stack").
+    OneAndX,
+    /// Ludevic's Test Subject, {1}{U}, whose back face has no mana cost:
+    /// 2, for in a graveyard a double-faced card "has only the
+    /// characteristics of its front face" (712.6a).
+    TwoOnItsFront,
+}
+
+/// A sorcery card for {1}{B}{B} that prints no text.
+const A_RITE: Plain = Plain {
+    name: "Plain Rite", cost: Some(&[ManaSymbol::Generic(1), ManaSymbol::Colored(Color::Black), ManaSymbol::Colored(Color::Black)]), ..A_SORCERY_CARD
+};
+/// A 5/5 creature card for {3}{G}{G} that prints nothing else.
+const A_COLOSSUS: Plain = Plain {
+    name: "Plain Colossus", cost: Some(&[ManaSymbol::Generic(3), ManaSymbol::Colored(Color::Green), ManaSymbol::Colored(Color::Green)]),
+    power: Some(5), toughness: Some(5), ..A_CREATURE
+};
+
+impl Worth {
+    /// The card's mana value: the total amount of mana in its mana cost.
+    fn mana_value(self) -> u32 {
+        match self {
+            Worth::Nothing => 0,
+            Worth::One | Worth::OneAndX => 1,
+            Worth::Two | Worth::TwoOnItsFront => 2,
+            Worth::Three => 3,
+            Worth::Five => 5,
+        }
+    }
+}
+
+/// The library of the player `whose` names is `cards`, the first of them
+/// on top.
+fn the_library_is(state: &mut GameState, registry: &mut CardRegistry, whose: u8, cards: &[Worth]) {
+    for card in cards {
+        let id = match card {
+            Worth::Nothing => a_card_of(state, registry, Permanent::Land.card(), whose, Zone::Library),
+            Worth::One => a_card_of(state, registry, AN_INSTANT_CARD, whose, Zone::Library),
+            Worth::Two => a_card_of(state, registry, A_CREATURE, whose, Zone::Library),
+            Worth::Three => a_card_of(state, registry, A_RITE, whose, Zone::Library),
+            Worth::Five => a_card_of(state, registry, A_COLOSSUS, whose, Zone::Library),
+            Worth::OneAndX => {
+                let card = registry.register(Box::new(DevilsPlay));
+                state.create_card(card, PlayerId(whose), Zone::Library, registry)
+            }
+            Worth::TwoOnItsFront => {
+                let card = registry.register(Box::new(LudevicsTestSubject));
+                state.create_card(card, PlayerId(whose), Zone::Library, registry)
+            }
+        };
+        if whose == 0 {
+            state.players[0].library_order.push(id);
+        } else {
+            state.players[1].library_order.push(id);
+        }
+    }
+}
+
+/// `expected` with `n` cards of the player `whose` names milled, one after
+/// another from the top of their library, or as many as there are (CR
+/// 701.17a, 701.17b). How many that was.
+fn mills(expected: &mut Everything, whose: u8, n: usize) -> usize {
+    let mut milled = 0;
+    while milled < n && expected.players[usize::from(whose)].library[0].is_some() {
+        expected.takes_the_top_card(whose, Zone::Graveyard);
+        milled += 1;
+    }
+    milled
+}
+
+/// What Heretic's Punishment is aimed at in a row of
+/// [`heretics_punishment`]: a player, or a permanent of theirs.
+#[derive(Clone, Copy, PartialEq)]
+enum Punished {
+    ThePlayer(u8),
+    ACreatureOf(u8, Plain),
+    /// A planeswalker with three loyalty counters.
+    ThePlaneswalkerOf(u8),
+}
+
+/// How a row of [`heretics_punishment`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Punishment {
+    /// In its controller's main phase, and it resolves.
+    Resolves,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The enchantment is the other player's card.
+    OwnedByTheOther,
+    /// The other player's Doom Blade destroys the creature it is aimed at
+    /// with the ability on the stack.
+    TheTargetGoneInResponse,
+    /// The other player's Ranger's Guile gives that creature, theirs,
+    /// hexproof with the ability on the stack.
+    TheTargetHiddenInResponse,
+    /// The other player's Naturalize destroys the enchantment with its
+    /// ability on the stack.
+    TheEnchantmentGoneInResponse,
+}
+
+/// Heretic's Punishment's ability, the name of its card and which of the
+/// abilities the Oracle prints for it that is.
+const PUNISHES: (&str, usize) = ("Heretic's Punishment", 0);
+
+/// `expected` with `damage` dealt to what `at` names, `target` if it is a
+/// permanent: a player loses that much life (CR 120.3a), a creature has it
+/// marked on it (120.3e) and is destroyed if that is as much as its
+/// toughness (704.5g), a planeswalker loses that many loyalty counters
+/// (120.3c) and with none left is put into its owner's graveyard (704.5i).
+fn is_dealt(expected: &mut Everything, at: Punished, target: ObjectId, damage: u32) {
+    match at {
+        Punished::ThePlayer(player) => expected.players[usize::from(player)].life -= i32::try_from(damage).expect("a little"),
+        Punished::ACreatureOf(whose, card) => {
+            let seen = expected.of(target);
+            seen.damage += damage;
+            if i32::try_from(seen.damage).expect("a little") >= card.toughness.expect("a creature") {
+                expected.is_buried(target, whose);
+                expected.a_creature_died = true;
+            }
+        }
+        Punished::ThePlaneswalkerOf(whose) => {
+            let seen = expected.of(target);
+            seen.counters = seen.counters.saturating_sub(damage);
+            if seen.counters == 0 {
+                expected.is_buried(target, whose);
+            }
+        }
+    }
+}
+
+/// Heretic's Punishment, "{3}{R}: Choose any target, then mill three
+/// cards. This enchantment deals damage to that permanent or player equal
+/// to the greatest mana value among the milled cards.", under the player
+/// `whose` names, whose library is `library`, the first card on top; the
+/// other player's library is three cards for {3}{G}{G}. Its controller
+/// activates it at what `at` names ([`is_paid_for`]): the target is chosen
+/// then, and no card is milled before anyone may respond.
+///
+/// Each player passes and it resolves. The top three cards of its
+/// controller's library are in their graveyard, and no card of the other
+/// player's library; and that player or permanent is dealt as much damage
+/// as the greatest mana value among the three ([`is_dealt`]), wherever
+/// among them it was, and no more for a greater one under them. The
+/// source of the damage is the enchantment ([`is_dealt_damage_by`]).
+///
+/// "The mana value of a double-faced card in your graveyard is the mana
+/// value of the front face." "If all three cards have a mana value of 0,
+/// no damage will be dealt." "If you have two or fewer cards in your
+/// library when the ability resolves, all of them will be put into your
+/// graveyard. Heretic's Punishment will still deal damage equal to the
+/// highest mana value among those cards." (rulings of 2011-09-22.) With no
+/// card there none is milled and no damage is dealt (CR 107.2), and that
+/// loses no one the game.
+///
+/// "If the targeted permanent or player is an illegal target by the time
+/// the ability resolves, the entire ability won't resolve. No cards will
+/// be put into your graveyard, and no damage will be dealt." (the same
+/// day's; 608.2b): of a creature destroyed in response, and of one given
+/// hexproof by its controller (702.11b). The enchantment destroyed in
+/// response, the ability resolves as it would have, and the damage is
+/// still the enchantment's (113.7a, 608.2h). It is the player who
+/// activated it that mills, whoever owns the card (109.5).
+fn heretics_punishment((how, library, at, whose): (Punishment, &'static [Worth], Punished, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(HereticsPunishment));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let punishment = on_the_battlefield(&mut state, &registry, card, whose);
+    let mut owner = whose;
+    if how == Punishment::OwnedByTheOther {
+        owner = other;
+        state.get_object_mut(punishment).expect("just created").owner = PlayerId(other);
+    }
+    the_library_is(&mut state, &mut registry, whose, library);
+    the_library_is(&mut state, &mut registry, other, &[Worth::Five, Worth::Five, Worth::Five]);
+    let (target, id) = match at {
+        Punished::ThePlayer(player) => (Target::Player(PlayerId(player)), punishment),
+        Punished::ACreatureOf(player, card) => {
+            let id = a_creature_of(&mut state, &mut registry, card, player);
+            (Target::Object(id), id)
+        }
+        Punished::ThePlaneswalkerOf(player) => {
+            let id = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (player, player));
+            (Target::Object(id), id)
+        }
+    };
+    let (answer, name): (Option<Box<dyn CardBehavior>>, &str) = match how {
+        Punishment::TheTargetGoneInResponse => (Some(Box::new(DoomBlade)), "Doom Blade"),
+        Punishment::TheTargetHiddenInResponse => (Some(Box::new(RangersGuile)), "Ranger's Guile"),
+        Punishment::TheEnchantmentGoneInResponse => (Some(Box::new(Naturalize)), "Naturalize"),
+        _ => (None, ""),
+    };
+    let answer = answer.map(|card| an_answer_of(&mut state, &mut registry, card, other));
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Punishment::InTheOtherPlayersTurn { other } else { whose });
+    let mut expected = everything(&state, &registry);
+
+    is_paid_for(&mut state, &registry, &mut expected, punishment, PUNISHES, Some(&target));
+    let mut resolves = true;
+    if let Some(answer) = answer {
+        if how == Punishment::TheEnchantmentGoneInResponse {
+            comes_to_have_priority(&mut state, &registry, PlayerId(other));
+            expected.is_buried(punishment, owner);
+            is_answered_by(&mut state, &registry, &mut expected, other, (answer, name), Some(punishment), None);
+        } else {
+            let dies = (how == Punishment::TheTargetGoneInResponse).then_some(id);
+            is_answered_by(&mut state, &registry, &mut expected, other, (answer, name), Some(id), dies);
+            if dies.is_none() {
+                gets(&mut expected, id, (1, 1));
+                expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+            }
+            resolves = false;
+        }
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if resolves {
+        let milled = mills(&mut expected, whose, 3);
+        assert!(milled == library.len().min(3));
+        let damage = library.iter().take(3).map(|card| card.mana_value()).max().unwrap_or(0);
+        is_dealt(&mut expected, at, id, damage);
+        if !matches!(at, Punished::ThePlayer(_)) {
+            is_dealt_damage_by(&state, id, punishment, damage);
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, target));
+}
+
+/// Heretic's Punishment of the player `whose` names, their library the
+/// six cards of `library`, activated at the other player and then, with
+/// that on the stack, at a 2/6 creature of the other player's. The second
+/// resolves first (CR 117.7): it mills the first three cards, and the
+/// creature is dealt as much as the greatest among those; then the first
+/// mills the other three, and the player is dealt as much as the greatest
+/// among them, the cards already milled being none of its own.
+fn heretics_punishment_twice((library, whose): (&'static [Worth; 6], u8)) {
+    let (mut registry, mut state, card) = board(Box::new(HereticsPunishment));
+    let punishment = on_the_battlefield(&mut state, &registry, card, whose);
+    let creature = a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, 1 - whose);
+    the_library_is(&mut state, &mut registry, whose, library);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    let at = [Punished::ACreatureOf(1 - whose, A_STOUT_CREATURE), Punished::ThePlayer(1 - whose)];
+    is_paid_for(&mut state, &registry, &mut expected, punishment, PUNISHES, Some(&Target::Player(PlayerId(1 - whose))));
+    is_paid_for(&mut state, &registry, &mut expected, punishment, PUNISHES, Some(&Target::Object(creature)));
+    for (three, struck) in library.chunks(3).zip(at) {
+        the_top_resolves(&mut state, &registry, &mut expected);
+        assert!(mills(&mut expected, whose, 3) == 3);
+        is_dealt(&mut expected, struck, creature, three.iter().map(|card| card.mana_value()).max().expect("three cards"));
+        assert!(state.awaiting_action.is_none() && the_same(&everything(&state, &registry), &expected));
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// Heretic's Punishment under the player `whose` names, a creature and a
+/// planeswalker of each player's beside it, an artifact and a land, and
+/// the other player with Witchbane Orb ("You have hexproof.") if
+/// `hidden`. For its printed cost its ability is offered at each creature,
+/// each planeswalker and each player, and at no other permanent (CR 115.4:
+/// "These targets may be creatures, players, planeswalkers, or battles.
+/// Other game objects, such as noncreature artifacts or spells, can't be
+/// chosen."), itself among those it is not; and with the Orb not at the
+/// other player (702.11c) ([`is_aimed_only_at`]). It is not activated for
+/// one mana less, nor for four mana with none of it red
+/// ([`is_not_activated`]).
+fn heretics_punishment_is_not_activated((hidden, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(HereticsPunishment));
+    let punishment = on_the_battlefield(&mut state, &registry, card, whose);
+    let mut at = [const { Target::Player(PlayerId(0)) }; 6];
+    (at[0], at[1]) = (Target::Player(PlayerId(whose)), Target::Player(PlayerId(1 - whose)));
+    let kinds = [(Permanent::Creature, whose), (Permanent::Creature, 1 - whose), (Permanent::Planeswalker, whose), (Permanent::Planeswalker, 1 - whose)];
+    for (slot, (what, of)) in at[2..].iter_mut().zip(kinds) {
+        *slot = Target::Object(a_permanent(&mut state, &mut registry, what, (of, of)));
+    }
+    let mut not = [Target::Object(punishment), Target::Object(punishment), Target::Object(punishment)];
+    for (slot, what) in not[1..].iter_mut().zip([Permanent::Artifact, Permanent::Land]) {
+        *slot = Target::Object(a_permanent(&mut state, &mut registry, what, (1 - whose, 1 - whose)));
+    }
+    if hidden {
+        let orb = registry.register(Box::new(WitchbaneOrb));
+        on_the_battlefield(&mut state, &registry, orb, 1 - whose);
+        at.swap(1, 0);
+        not[0] = at[0].clone();
+    }
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    is_aimed_only_at(&mut state, &registry, punishment, PUNISHES, if hidden { &at[1..] } else { &at }, &not);
+    for why in [Refused::ForOneManaLess, Refused::ForManaOfNoColour] {
+        state.players[usize::from(whose)].mana_pool.empty();
+        is_not_activated(&mut state, &registry, punishment, PUNISHES, Some(at[1].clone()), why);
+    }
+    std::mem::forget((registry, state, at, not));
+}
+
+through_the_stack! {
+    heretics_punishment_deals_the_greatest_when_it_is_first: heretics_punishment((Punishment::Resolves, &[Worth::Five, Worth::Nothing, Worth::Two], Punished::ThePlayer(1), 0));
+    heretics_punishment_deals_the_greatest_when_it_is_second: heretics_punishment((Punishment::Resolves, &[Worth::One, Worth::Three, Worth::Two], Punished::ThePlayer(1), 0));
+    heretics_punishment_deals_the_greatest_when_it_is_third_and_not_a_greater_fourth: heretics_punishment((Punishment::Resolves, &[Worth::Nothing, Worth::Two, Worth::Three, Worth::Five], Punished::ThePlayer(1), 0));
+    heretics_punishment_of_the_second_player_deals_the_greatest: heretics_punishment((Punishment::Resolves, &[Worth::Two, Worth::Three, Worth::One, Worth::Five], Punished::ThePlayer(0), 1));
+    heretics_punishment_deals_its_own_controller_the_greatest: heretics_punishment((Punishment::Resolves, &[Worth::Two, Worth::Five, Worth::Three], Punished::ThePlayer(0), 0));
+    heretics_punishment_with_three_lands_deals_a_player_nothing: heretics_punishment((Punishment::Resolves, &[Worth::Nothing, Worth::Nothing, Worth::Nothing, Worth::Five], Punished::ThePlayer(1), 0));
+    heretics_punishment_with_three_lands_deals_a_creature_nothing: heretics_punishment((Punishment::Resolves, &[Worth::Nothing, Worth::Nothing, Worth::Nothing], Punished::ACreatureOf(1, A_CREATURE), 0));
+    heretics_punishment_takes_the_x_of_a_card_as_none: heretics_punishment((Punishment::Resolves, &[Worth::Nothing, Worth::OneAndX, Worth::Nothing], Punished::ThePlayer(1), 0));
+    heretics_punishment_takes_a_two_faced_card_by_its_front: heretics_punishment((Punishment::Resolves, &[Worth::One, Worth::Nothing, Worth::TwoOnItsFront], Punished::ThePlayer(1), 0));
+    heretics_punishment_with_no_library_deals_nothing: heretics_punishment((Punishment::Resolves, &[], Punished::ACreatureOf(1, A_CREATURE), 0));
+    heretics_punishment_with_a_library_of_one_deals_that_one: heretics_punishment((Punishment::Resolves, &[Worth::Three], Punished::ThePlayer(1), 0));
+    heretics_punishment_with_a_library_of_two_deals_the_greater: heretics_punishment((Punishment::Resolves, &[Worth::Two, Worth::Five], Punished::ThePlayer(1), 1));
+    heretics_punishment_destroys_a_creature: heretics_punishment((Punishment::Resolves, &[Worth::Two, Worth::One, Worth::Nothing], Punished::ACreatureOf(1, A_CREATURE), 0));
+    heretics_punishment_destroys_its_controllers_own_creature: heretics_punishment((Punishment::Resolves, &[Worth::Three, Worth::One, Worth::Nothing], Punished::ACreatureOf(0, A_CREATURE), 0));
+    heretics_punishment_deals_a_creature_less_than_it_dies_of: heretics_punishment((Punishment::Resolves, &[Worth::One, Worth::Nothing, Worth::Five], Punished::ACreatureOf(0, A_STOUT_CREATURE), 1));
+    heretics_punishment_takes_loyalty_from_a_planeswalker: heretics_punishment((Punishment::Resolves, &[Worth::Two, Worth::One, Worth::Nothing], Punished::ThePlaneswalkerOf(1), 0));
+    heretics_punishment_takes_the_last_loyalty_of_a_planeswalker: heretics_punishment((Punishment::Resolves, &[Worth::Three, Worth::One, Worth::Nothing], Punished::ThePlaneswalkerOf(1), 0));
+    heretics_punishment_of_the_second_player_deals_a_planeswalker_more_than_its_loyalty: heretics_punishment((Punishment::Resolves, &[Worth::One, Worth::Five, Worth::Nothing], Punished::ThePlaneswalkerOf(0), 1));
+    heretics_punishment_is_activated_in_the_other_players_turn: heretics_punishment((Punishment::InTheOtherPlayersTurn, &[Worth::One, Worth::Three, Worth::Nothing], Punished::ACreatureOf(1, A_CREATURE), 0));
+    heretics_punishment_mills_its_controller_and_not_its_owner: heretics_punishment((Punishment::OwnedByTheOther, &[Worth::One, Worth::Three, Worth::Nothing], Punished::ThePlayer(1), 0));
+    heretics_punishment_mills_nothing_once_its_target_is_gone: heretics_punishment((Punishment::TheTargetGoneInResponse, &[Worth::One, Worth::Three, Worth::Nothing], Punished::ACreatureOf(1, A_CREATURE), 0));
+    heretics_punishment_mills_nothing_once_its_controllers_creature_is_gone: heretics_punishment((Punishment::TheTargetGoneInResponse, &[Worth::One, Worth::Three, Worth::Nothing], Punished::ACreatureOf(1, A_CREATURE), 1));
+    heretics_punishment_mills_nothing_once_its_target_has_hexproof: heretics_punishment((Punishment::TheTargetHiddenInResponse, &[Worth::One, Worth::Three, Worth::Nothing], Punished::ACreatureOf(1, A_CREATURE), 0));
+    heretics_punishment_destroyed_in_response_deals_a_player_its_damage: heretics_punishment((Punishment::TheEnchantmentGoneInResponse, &[Worth::One, Worth::Three, Worth::Nothing], Punished::ThePlayer(1), 0));
+    heretics_punishment_destroyed_in_response_deals_a_creature_its_damage: heretics_punishment((Punishment::TheEnchantmentGoneInResponse, &[Worth::One, Worth::Three, Worth::Nothing], Punished::ACreatureOf(0, A_STOUT_CREATURE), 1));
+    heretics_punishment_activated_twice_deals_the_greatest_of_each_three: heretics_punishment_twice((&[Worth::Nothing, Worth::Two, Worth::One, Worth::Five, Worth::One, Worth::Three], 0));
+    heretics_punishment_of_the_second_player_activated_twice_deals_the_greatest_of_each_three: heretics_punishment_twice((&[Worth::Five, Worth::Two, Worth::One, Worth::One, Worth::Nothing, Worth::Two], 1));
+    heretics_punishment_is_aimed_at_any_target_for_its_printed_cost: heretics_punishment_is_not_activated((false, 0));
+    heretics_punishment_of_the_second_player_is_aimed_at_any_target_for_its_printed_cost: heretics_punishment_is_not_activated((false, 1));
+    heretics_punishment_is_not_aimed_at_a_player_with_hexproof: heretics_punishment_is_not_activated((true, 0));
 }

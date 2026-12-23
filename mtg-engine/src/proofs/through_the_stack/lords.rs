@@ -123,7 +123,7 @@ pub(super) fn an_olivia(state: &mut GameState, registry: &mut CardRegistry, whos
 /// types. Put a +1/+1 counter on Olivia Voldaren." Each resolves before
 /// what it is in response to (CR 117.7). `expected` is changed to that:
 /// `taken` is under their control, and new there (302.6).
-fn is_taken(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, olivia: ObjectId, taken: ObjectId, made_one_first: bool) {
+pub(super) fn is_taken(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, olivia: ObjectId, taken: ObjectId, made_one_first: bool) {
     let them = state.get_object(olivia).expect("still an object").controller;
     let it = Target::Object(taken);
     for n in usize::from(!made_one_first)..2 {
