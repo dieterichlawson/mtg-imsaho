@@ -1967,6 +1967,7 @@ mod name_list_tests {
         let pairs: HashSet<(&String, &CardId)> = list.iter().collect();
         assert_eq!(pairs, map.iter().collect::<HashSet<_>>(), "the names with their cards");
         assert_eq!(list.iter().count(), names.len(), "each once");
+        assert_eq!(list.len(), map.len(), "how many there are");
     }
 
     /// A name registered twice is refused, where a `HashMap` would quietly
