@@ -62,9 +62,13 @@ impl CardBehavior for FiendHunter {
     }
 
     fn on_leave_battlefield(&self, state: &mut GameState, object_id: ObjectId, registry: &CardRegistry) {
-        // As last known: a token copy has ceased to exist (CR 111.7).
-        let exiled_id = state.as_last_known(object_id)
-            .and_then(|o| o.card_state.get("exiled_creature").copied());
+        // "The exiled card" is the one this Hunter exiled (CR 607.2a), which
+        // is what was known of it as it left (CR 608.2h): a token copy has
+        // ceased to exist by now (CR 111.7), and a card brought back with
+        // this on the stack is a new Hunter (CR 400.7), which has exiled
+        // nothing or something else.
+        let exiled_id = state.departed_source(object_id)
+            .and_then(|hunter| hunter.card_state.get("exiled_creature").copied());
         if let Some(target_id) = exiled_id {
             if state.get_object(target_id).is_some_and(|o| o.zone == Zone::Exile) {
                 let returned_name = state.obj_name(target_id);

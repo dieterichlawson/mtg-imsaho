@@ -2099,8 +2099,9 @@ impl GameState {
             obj.zone_change_count += 1;
 
             // Reset battlefield-specific state when leaving the battlefield.
-            // Note: card_state is NOT cleared here — LTB triggers need it
-            // (e.g., Fiend Hunter's "exiled_creature"). It's cleared on re-entry.
+            // Note: card_state is NOT cleared here. It's cleared on re-entry,
+            // so an ability about the permanent that left reads what
+            // `departing` kept of it (Fiend Hunter's "exiled_creature").
             if from == Zone::Battlefield && to != Zone::Battlefield {
                 // CR 108.4: a card has a controller only while it represents a
                 // permanent or a spell. Off the battlefield its owner acts as
@@ -4636,6 +4637,7 @@ impl GameState {
             card_types: self.card_types_of(id, registry),
             subtypes: self.subtypes_of(id, registry),
             keywords: self.keywords_among(id, &crate::types::Keyword::ALL, registry),
+            card_state: obj.card_state.clone(),
         })
     }
 
@@ -6410,6 +6412,10 @@ pub struct Departed {
     pub card_types: Vec<crate::types::CardType>,
     pub subtypes: Vec<String>,
     pub keywords: Vec<crate::types::Keyword>,
+    /// What its card had kept on it (`GameObject::card_state`): the card a
+    /// Fiend Hunter exiled. The object forgets it when it enters again.
+    #[serde(default)]
+    pub card_state: CardState,
 }
 
 impl Departed {

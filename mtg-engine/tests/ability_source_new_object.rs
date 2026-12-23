@@ -283,6 +283,63 @@ fn fiend_hunter_returned_before_its_trigger_resolves_keeps_nothing_it_exiles() {
     }
 }
 
+/// Fiend Hunter dies having exiled a creature, and with its leaves trigger on
+/// the stack Grimoire of the Dead brings the Hunter back, which exiles
+/// another. The trigger is the dead Hunter's (CR 113.7a), and "the exiled
+/// card" is the one that Hunter exiled (CR 607.2a, 608.2h). It was read off
+/// the card, which forgets on entering and by then named the second
+/// creature: the second came back at once, and the first never.
+#[test]
+fn fiend_hunter_brought_back_in_response_still_returns_what_it_exiled() {
+    use mtg_engine::actions::{Action, ResolvedChoice};
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let first = named_permanent(&mut state, &reg, "Walking Corpse", P1);
+    let hunter = castable_spell(&mut state, &reg, "Fiend Hunter", P0);
+    let mut state = cast_and_resolve(&state, &reg, hunter, vec![]);
+    // The stack resolves from the top until it is empty, and every "you may"
+    // is a yes.
+    let settle = |mut state: GameState| {
+        for _ in 0..20 {
+            while mtg_engine::sba::check_state_based_actions(&mut state, &reg)
+                || mtg_engine::triggers::collect_triggers(&mut state, &reg) {}
+            if let Some(mtg_engine::state::AwaitingAction::ResolutionChoice {
+                choice: mtg_engine::state::ResolutionChoiceKind::ChooseTarget { options, .. }, ..
+            }) = &state.awaiting_action {
+                let yes = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(options.first().cloned()) };
+                state = mtg_engine::engine::submit_action(&state, &yes, &reg);
+            } else if state.stack.is_empty() {
+                break;
+            } else {
+                mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+            }
+        }
+        assert!(state.stack.is_empty() && state.awaiting_action.is_none(), "it all resolved");
+        state
+    };
+    state = settle(state);
+    let zone = |state: &GameState, id| state.get_object(id).map(|o| o.zone);
+    assert_eq!(zone(&state, first), Some(Zone::Exile), "test precondition: the first is exiled");
+
+    let second = named_permanent(&mut state, &reg, "Doomed Traveler", P1);
+    let grimoire = named_permanent(&mut state, &reg, "Grimoire of the Dead", P0);
+    state.add_counters(grimoire, CounterType::Study, 3);
+    state.get_object_mut(hunter).unwrap().damage_marked = 3;
+    mtg_engine::sba::check_state_based_actions(&mut state, &reg);
+    mtg_engine::triggers::collect_triggers(&mut state, &reg);
+    assert_eq!((zone(&state, hunter), state.stack.len()), (Some(Zone::Graveyard), 1),
+        "test precondition: the Hunter is dead, its trigger on the stack");
+    state = mtg_engine::engine::submit_action(&state, &Action::ActivateAbility {
+        object_id: grimoire, ability_index: 1, targets: vec![], tap_plan: vec![], sacrifice: None, x_value: None, source_card_id: None,
+    }, &reg);
+    assert_eq!(state.stack.len(), 2, "test precondition: the Grimoire answers");
+    state = settle(state);
+
+    assert_eq!(zone(&state, hunter), Some(Zone::Battlefield), "the Hunter is back");
+    assert_eq!(zone(&state, first), Some(Zone::Battlefield), "what the Hunter that died had exiled returned");
+    assert_eq!(zone(&state, second), Some(Zone::Exile), "what the new Hunter exiled did not");
+}
+
 /// What an ability puts on other objects is not held to its source's zone
 /// change count: a creature that came back before the ability went on the
 /// stack is the object it acts on, whatever count its source had. Mikaeus,

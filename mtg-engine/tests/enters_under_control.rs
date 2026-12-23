@@ -85,6 +85,8 @@ fn fiend_hunter_returns_the_creature_to_its_owner() {
     // While exiled it still carries a stale controller from a steal effect.
     state.get_object_mut(victim).unwrap().controller = P0;
 
+    // The Hunter leaves, and its ability resolves.
+    state.move_object(hunter, Zone::Graveyard, &reg);
     state.forget_events();
     let behavior = reg.get(state.get_object(hunter).unwrap().card_id).unwrap();
     behavior.on_leave_battlefield(&mut state, hunter, &reg);
