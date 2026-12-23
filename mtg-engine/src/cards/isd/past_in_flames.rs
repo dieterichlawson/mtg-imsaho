@@ -49,9 +49,10 @@ impl CardBehavior for PastInFlames {
             let types = state.face_card_types(o.id, registry);
             let is_instant_or_sorcery = types.contains(&CardType::Instant)
                 || types.contains(&CardType::Sorcery);
-            // CR 702.33a: the flashback cost is "equal to its mana
-            // cost", so a card with no mana cost gains no usable
-            // flashback — it is skipped, not given a free cost.
+            // "The flashback cost is equal to its mana cost." Ruling of
+            // 2021-03-19: "If a card with no mana cost gains flashback, it
+            // has no flashback cost. It can't be cast this way." It is
+            // skipped, not given a free cost.
             if is_instant_or_sorcery {
                 if let Some(cost) = state.face_cost(o.id, registry) {
                     targets.push((o.id, cost.clone()));

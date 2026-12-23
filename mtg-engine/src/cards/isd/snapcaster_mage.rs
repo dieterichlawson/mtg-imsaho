@@ -37,8 +37,8 @@ impl CardBehavior for SnapcasterMage {
 
     fn has_etb_handler(&self) -> bool { true }
 
-    /// Filter graveyard cards to only instants and sorceries that don't
-    /// already have flashback granted by a prior Snapcaster trigger this turn.
+    /// "target instant or sorcery card": of the cards of the graveyard, the
+    /// instant and sorcery cards, with flashback already or without.
     fn is_valid_target(&self, state: &GameState, _caster: PlayerId, target: &Target, registry: &CardRegistry) -> bool {
         let Target::Object(id) = target else { return false; };
         let Some(obj) = state.get_object(*id) else { return false; };
@@ -47,18 +47,21 @@ impl CardBehavior for SnapcasterMage {
         if !is_instant_or_sorcery { return false; }
         // A card that already has a flashback grant is still a legal target:
         // "target instant or sorcery card in your graveyard" has no clause
-        // excluding it, and CR 702.33 explicitly allows several instances of
-        // flashback at once. Refusing meant a second Snapcaster found no legal
-        // target and its trigger was removed under CR 603.3c.
+        // excluding it, and a card may have flashback several times over
+        // (ruling of 2021-03-19: "If a card has multiple instances of
+        // flashback, you may choose any of its flashback costs to pay.").
+        // Refusing meant a second Snapcaster found no legal target and its
+        // trigger was removed under CR 603.3d.
         true
     }
 
     fn on_enter_battlefield(&self, state: &mut GameState, _object_id: ObjectId, chosen_targets: &[Target], registry: &CardRegistry) {
         // CR 603.3d: target was chosen when the trigger went on the stack.
         let Some(Target::Object(target_id)) = chosen_targets.first() else { return };
-        // CR 702.33a: a flashback cost is "equal to its mana cost". A card with NO
-        // mana cost has no flashback cost and simply cannot be cast this way —
-        // substituting a free cost made it castable for {0}.
+        // "The flashback cost is equal to its mana cost." Ruling of 2021-03-19:
+        // "If a card with no mana cost gains flashback, it has no flashback
+        // cost. It can't be cast this way." Substituting a free cost made it
+        // castable for {0}.
         let Some(cost) = state.face_cost(*target_id, registry).cloned() else { return };
         let Some(name) = state.get_object(*target_id).map(|o| o.name.clone()) else { return };
         state.until_end_of_turn.push(crate::state::TemporaryEffect::GrantFlashback { target: *target_id, cost });
