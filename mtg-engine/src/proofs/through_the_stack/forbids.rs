@@ -1,28 +1,37 @@
 //! Permanents that say what may be cast or activated and for what, by
 //! hand: Heartless Summoning takes {2} from a cost, Rooftop Storm puts
 //! {0} in the place of one, Skaab Ruinator is cast from a graveyard,
-//! Back from the Brink pays a card's cost and casts nothing. What such a
+//! Stony Silence stops the abilities of artifacts, Nevermore the spells
+//! of a name, Witchbane Orb those aimed at a player, and Back from the
+//! Brink pays a card's cost and casts nothing. What such a
 //! text does is what the engine then offers, so every row here asks for
 //! the whole of what is offered, and plays all the same what is not: the
 //! engine plays none of it, and the game is as it was. What is offered is
 //! then played and resolves. `scripts/kani/claims.tsv` has each row
 //! against the lines it is of.
 
-use super::abilities::{comes_to_have_priority, is_activated, the_ability, the_top_resolves};
+use super::abilities::{comes_to_have_priority, is_activated, is_aimed_only_at, the_ability, the_top_resolves};
 use super::combat::a_creature_of;
-use super::enters::{a_basic_land, a_creature_dies, in_the_graveyard, in_the_main_phase_of, Basic, A_CREATURE, A_STOUT_CREATURE};
-use super::steps::{nothing_has_triggered, on_the_battlefield};
+use super::enters::{
+    a_basic_land, a_creature_dies, in_the_graveyard, in_the_main_phase_of, its_trigger_is_aimed, its_trigger_is_on_the_stack, Basic, A_CREATURE,
+    A_STOUT_CREATURE,
+};
+use super::steps::{its_trigger_waits, nothing_has_triggered, on_the_battlefield};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
-    avacynian_priest::AvacynianPriest, avacyns_pilgrim::AvacynsPilgrim, blazing_torch::BlazingTorch, butchers_cleaver::ButchersCleaver,
-    cellar_door::CellarDoor, cobbled_wings::CobbledWings, garruk_relentless::GarrukRelentless, ghoulcallers_bell::GhoulcallersBell,
-    heartless_summoning::HeartlessSummoning, makeshift_mauler::MakeshiftMauler, manor_gargoyle::ManorGargoyle, mikaeus_the_lunarch::MikaeusTheLunarch,
-    naturalize::Naturalize, nevermore::Nevermore, rooftop_storm::RooftopStorm, skaab_goliath::SkaabGoliath, skaab_ruinator::SkaabRuinator,
+    avacynian_priest::AvacynianPriest, avacyns_pilgrim::AvacynsPilgrim, blazing_torch::BlazingTorch,
+    bump_in_the_night::BumpInTheNight, butchers_cleaver::ButchersCleaver, cellar_door::CellarDoor, claustrophobia::Claustrophobia,
+    cobbled_wings::CobbledWings, curse_of_deaths_hold::CurseOfDeathsHold, curse_of_the_pierced_heart::CurseOfThePiercedHeart,
+    dream_twist::DreamTwist, garruk_relentless::GarrukRelentless,
+    ghoulcallers_bell::GhoulcallersBell, heartless_summoning::HeartlessSummoning, makeshift_mauler::MakeshiftMauler, manor_gargoyle::ManorGargoyle,
+    mikaeus_the_lunarch::MikaeusTheLunarch, naturalize::Naturalize, nephalia_drownyard::NephaliaDrownyard, nevermore::Nevermore,
+    rooftop_storm::RooftopStorm, selhoff_occultist::SelhoffOccultist, skaab_goliath::SkaabGoliath, skaab_ruinator::SkaabRuinator,
     stensia_bloodhall::StensiaBloodhall, stitched_drake::StitchedDrake, stony_silence::StonySilence, think_twice::ThinkTwice,
-    travelers_amulet::TravelersAmulet, villagers_of_estwald::VillagersOfEstwald, walking_corpse::WalkingCorpse,
+    travelers_amulet::TravelersAmulet,
+    villagers_of_estwald::VillagersOfEstwald, walking_corpse::WalkingCorpse, witchbane_orb::WitchbaneOrb,
 };
-use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt, sol_ring::SolRing};
+use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt, sol_ring::SolRing, CardData, TargetRequirement};
 use crate::funding::FundingResponse;
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, ManaCost};
@@ -1737,4 +1746,449 @@ through_the_stack! {
     nevermore_of_the_second_player_is_answered_with_the_card_it_then_names: nevermore_and_a_spell_on_the_stack((false, 1));
     nevermore_does_not_stop_a_spell_of_the_name_that_is_on_the_stack_already: nevermore_and_a_spell_on_the_stack((true, 0));
     nevermore_of_the_second_player_does_not_stop_a_spell_of_the_name_that_is_on_the_stack_already: nevermore_and_a_spell_on_the_stack((true, 1));
+}
+
+// ---- Witchbane Orb.
+
+/// "Enchant player", and nothing more: an Aura attached to a player that is
+/// no Curse, which no card of the pool is.
+struct AnAuraOfAPlayer;
+
+impl CardBehavior for AnAuraOfAPlayer {
+    fn card_data(&self) -> CardData {
+        CardData {
+            name: "Plain Aura".into(),
+            cost: Some(ManaCost::new(vec![ManaSymbol::Generic(1)])),
+            card_types: vec![CardType::Enchantment],
+            subtypes: vec!["Aura".into()],
+            ..Default::default()
+        }
+    }
+
+    fn target_requirement(&self) -> TargetRequirement {
+        TargetRequirement::PlayerOnly
+    }
+}
+
+/// An Aura on the battlefield as a Witchbane Orb enters; "you" are who
+/// controls the Orb.
+#[derive(Clone, Copy, PartialEq)]
+enum AnAura {
+    /// Curse of the Pierced Heart, "Enchant player", attached to you, the
+    /// other player's.
+    TheirCurseOnYou,
+    /// Another, attached to you, your own.
+    YourCurseOnYou,
+    /// Curse of Death's Hold, "Creatures enchanted player controls get
+    /// -1/-1.", attached to you, the other player's.
+    AnotherCurseOnYou,
+    /// Curse of the Pierced Heart attached to the other player, yours.
+    YourCurseOnThem,
+    /// Attached to the other player, their own.
+    TheirCurseOnThem,
+    /// [`AnAuraOfAPlayer`] attached to you, the other player's.
+    NoCurseOnYou,
+    /// Claustrophobia, "Enchant creature", attached to a creature of yours,
+    /// the other player's.
+    OnYourCreature,
+}
+
+/// Witchbane Orb, "When this artifact enters, destroy all Curses attached to
+/// you.", cast for {4} by the player `by` names with the Auras `there` on the
+/// battlefield and a 2/2 creature under each player.
+///
+/// It resolves and its ability triggers, whatever is there (CR 603.6a): it
+/// is on the stack with no target, the Auras as they were. It resolves, and
+/// every Curse attached to its controller is destroyed, put into its owner's
+/// graveyard (701.8a), be it theirs or the other player's; a Curse attached
+/// to the other player is where it was, and so is an Aura that is no Curse,
+/// attached to its controller or to a creature of theirs. Where the ability
+/// is answered with a Naturalize of the other player's at the Orb, it
+/// resolves all the same with the Orb in its owner's graveyard: "Once
+/// activated or triggered, an ability exists on the stack independently of
+/// its source." (113.7a).
+fn witchbane_orb_enters((there, answered, by): (&'static [AnAura], bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
+    let other = 1 - by;
+    let heart = registry.register(Box::new(CurseOfThePiercedHeart));
+    let hold = registry.register(Box::new(CurseOfDeathsHold));
+    let plain = registry.register(Box::new(AnAuraOfAPlayer));
+    let claustrophobia = registry.register(Box::new(Claustrophobia));
+    let yours = a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, by);
+    a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, other);
+    let naturalize = a_naturalize(&mut state, &mut registry, other);
+    let mut auras = [None; 5];
+    for (slot, aura) in auras.iter_mut().zip(there) {
+        let (card, whose, on) = match aura {
+            AnAura::TheirCurseOnYou => (heart, other, Some(by)),
+            AnAura::YourCurseOnYou => (heart, by, Some(by)),
+            AnAura::AnotherCurseOnYou => (hold, other, Some(by)),
+            AnAura::YourCurseOnThem => (heart, by, Some(other)),
+            AnAura::TheirCurseOnThem => (heart, other, Some(other)),
+            AnAura::NoCurseOnYou => (plain, other, Some(by)),
+            AnAura::OnYourCreature => (claustrophobia, other, None),
+        };
+        let id = on_the_battlefield(&mut state, &registry, card, whose);
+        match on {
+            Some(player) => {
+                state.get_object_mut(id).expect("just created").attached_to_player = Some(PlayerId(player));
+            }
+            None => {
+                assert!(state.attach(id, yours));
+            }
+        }
+        *slot = Some((*aura, id, whose));
+    }
+    in_the_main_phase_of(&mut state, by);
+    let spell = holds(&mut state, &registry, card, PlayerId(by));
+    let mut expected = everything(&state, &registry);
+
+    casts(&mut state, &registry, spell, Vec::new());
+    all_pass(&mut state, &registry);
+    expected.players[usize::from(by)].mana = 0;
+    *expected.of(spell) = oracle::printed("Witchbane Orb").on_the_battlefield(*expected.of(spell), 0);
+    is_there_as_printed(&state, &registry, spell, oracle::printed("Witchbane Orb"), PlayerId(by));
+    its_trigger_waits(&state, &registry, spell, &mut expected);
+
+    if answered {
+        comes_to_have_priority(&mut state, &registry, PlayerId(other));
+        mana_for_symbols(&mut state, PlayerId(other), oracle::cost("Naturalize"));
+        casts(&mut state, &registry, naturalize, vec![Target::Object(spell)]);
+        all_pass(&mut state, &registry);
+        expected.is_buried(spell, by);
+        expected.has_resolved(naturalize, Cast { by: other, flashback: false }, PlayerId(by));
+        its_trigger_waits(&state, &registry, spell, &mut expected);
+    }
+    all_pass(&mut state, &registry);
+    for (aura, id, whose) in auras.into_iter().flatten() {
+        match aura {
+            AnAura::TheirCurseOnYou | AnAura::YourCurseOnYou | AnAura::AnotherCurseOnYou => {
+                expected.is_buried(id, whose);
+            }
+            AnAura::YourCurseOnThem | AnAura::TheirCurseOnThem | AnAura::NoCurseOnYou | AnAura::OnYourCreature => {
+                assert!(state.get_object(id).expect("still an object").zone == Zone::Battlefield);
+            }
+        }
+        if aura == AnAura::AnotherCurseOnYou {
+            // Its -1/-1 is gone with it.
+            expected.of(yours).power_now = expected.of(yours).power;
+            expected.of(yours).toughness_now = expected.of(yours).toughness;
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    witchbane_orb_destroys_the_other_players_curse_attached_to_its_controller: witchbane_orb_enters((&[AnAura::TheirCurseOnYou], false, 0));
+    witchbane_orb_of_the_second_player_destroys_the_firsts_curse_attached_to_them: witchbane_orb_enters((&[AnAura::TheirCurseOnYou], false, 1));
+    witchbane_orb_destroys_its_controllers_own_curse_attached_to_them: witchbane_orb_enters((&[AnAura::YourCurseOnYou], false, 0));
+    witchbane_orb_destroys_every_curse_attached_to_its_controller: witchbane_orb_enters((&[AnAura::TheirCurseOnYou, AnAura::YourCurseOnYou, AnAura::AnotherCurseOnYou], false, 0));
+    witchbane_orb_of_the_second_player_destroys_every_curse_attached_to_them: witchbane_orb_enters((&[AnAura::TheirCurseOnYou, AnAura::YourCurseOnYou, AnAura::AnotherCurseOnYou], false, 1));
+    witchbane_orb_leaves_the_curses_attached_to_the_other_player: witchbane_orb_enters((&[AnAura::YourCurseOnThem, AnAura::TheirCurseOnThem], false, 0));
+    witchbane_orb_leaves_the_auras_that_are_no_curses: witchbane_orb_enters((&[AnAura::NoCurseOnYou, AnAura::OnYourCreature], false, 0));
+    witchbane_orb_destroys_a_curse_from_among_other_auras: witchbane_orb_enters((&[AnAura::YourCurseOnThem, AnAura::TheirCurseOnYou, AnAura::NoCurseOnYou, AnAura::OnYourCreature], false, 0));
+    witchbane_orb_of_the_second_player_destroys_a_curse_from_among_other_auras: witchbane_orb_enters((&[AnAura::YourCurseOnThem, AnAura::TheirCurseOnYou, AnAura::NoCurseOnYou, AnAura::OnYourCreature], false, 1));
+    witchbane_orb_with_no_curse_there_triggers_and_does_nothing: witchbane_orb_enters((&[], false, 0));
+    witchbane_orb_destroyed_in_response_has_the_curse_destroyed_all_the_same: witchbane_orb_enters((&[AnAura::TheirCurseOnYou, AnAura::YourCurseOnThem], true, 0));
+    witchbane_orb_of_the_second_player_destroyed_in_response_has_the_curse_destroyed_all_the_same: witchbane_orb_enters((&[AnAura::TheirCurseOnYou, AnAura::YourCurseOnThem], true, 1));
+}
+
+/// A spell or an ability with a target a player may be.
+#[derive(Clone, Copy, PartialEq)]
+enum AimedAt {
+    /// Dream Twist, an instant, "Target player mills three cards."
+    DreamTwist,
+    /// Curse of the Pierced Heart, "Enchant player": an Aura spell's target
+    /// is what it says it enchants (CR 303.4a).
+    ACurse,
+    /// Bump in the Night, "Target opponent loses 3 life."
+    BumpInTheNight,
+    /// Lightning Bolt, "Lightning Bolt deals 3 damage to any target."
+    LightningBolt,
+    /// Cellar Door, "{3}, {T}: Target player puts the bottom card of their
+    /// library into their graveyard. ..."
+    CellarDoor,
+    /// Nephalia Drownyard, "{1}{U}{B}, {T}: Target player mills three cards."
+    NephaliaDrownyard,
+}
+
+/// Witchbane Orb, "You have hexproof. (You can't be the target of spells or
+/// abilities your opponents control, including Aura spells.)", under the
+/// player `by` names, and a spell in the hand or an ability of a permanent
+/// of the player `whose` names, whose main phase it is.
+///
+/// Before the Orb is there it is offered at each player, or at the one
+/// opponent there is; Lightning Bolt also at each player's creature. With
+/// it there, `whose` spell or ability it is says which: the other player's
+/// is offered at themself and not at the Orb's controller (CR 702.11c),
+/// whose creature the Bolt is still offered at, and a spell that can be
+/// aimed at no one but them is not offered at all; the Orb's controller's
+/// own is offered at whom it was before, themself among them. At a player
+/// it is not offered at it is played all the same, and nothing is done.
+fn witchbane_orb_and((what, whose, by): (AimedAt, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
+    let you = PlayerId(whose);
+    let hexproof = whose != by;
+    let mine = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    in_the_main_phase_of(&mut state, whose);
+    let me = Target::Player(you);
+    let them = Target::Player(PlayerId(1 - whose));
+    let before: Vec<Target> = match what {
+        AimedAt::BumpInTheNight => vec![them.clone()],
+        AimedAt::LightningBolt => vec![me.clone(), them.clone(), Target::Object(mine), Target::Object(theirs)],
+        _ => vec![me.clone(), them.clone()],
+    };
+    let mut after = Vec::with_capacity(4);
+    for target in &before {
+        if !(hexproof && *target == them) {
+            after.push(target.clone());
+        }
+    }
+    let ability = match what {
+        AimedAt::CellarDoor => Some((registry.register(Box::new(CellarDoor)), ("Cellar Door", 0))),
+        AimedAt::NephaliaDrownyard => Some((registry.register(Box::new(NephaliaDrownyard)), ("Nephalia Drownyard", 1))),
+        _ => None,
+    };
+    if let Some((source, printed)) = ability {
+        let source = on_the_battlefield(&mut state, &registry, source, whose);
+        is_aimed_only_at(&mut state, &registry, source, printed, &before, &[]);
+        state.players[usize::from(whose)].mana_pool.empty();
+        on_the_battlefield(&mut state, &registry, card, by);
+        let not: &[Target] = if hexproof { std::slice::from_ref(&them) } else { &[] };
+        is_aimed_only_at(&mut state, &registry, source, printed, &after, not);
+        std::mem::forget((registry, state, before, after, me, them));
+        return;
+    }
+    let (spell, name): (Box<dyn CardBehavior>, &str) = match what {
+        AimedAt::DreamTwist => (Box::new(DreamTwist), "Dream Twist"),
+        AimedAt::ACurse => (Box::new(CurseOfThePiercedHeart), "Curse of the Pierced Heart"),
+        AimedAt::BumpInTheNight => (Box::new(BumpInTheNight), "Bump in the Night"),
+        _ => (Box::new(LightningBolt), "Lightning Bolt"),
+    };
+    let spell = registry.register(spell);
+    let spell = state.create_card(spell, you, Zone::Hand, &registry);
+    mana_for_symbols(&mut state, you, oracle::cost(name));
+    is_offered_at_exactly(&mut state, &registry, spell, &before);
+    on_the_battlefield(&mut state, &registry, card, by);
+    is_offered_at_exactly(&mut state, &registry, spell, &after);
+    if hexproof {
+        cast_is_refused(&mut state, &registry, spell, vec![them.clone()]);
+    }
+    std::mem::forget((registry, state, before, after, me, them));
+}
+
+through_the_stack! {
+    witchbane_orb_keeps_the_other_players_instant_from_its_controller: witchbane_orb_and((AimedAt::DreamTwist, 1, 0));
+    witchbane_orb_of_the_second_player_keeps_the_firsts_instant_from_them: witchbane_orb_and((AimedAt::DreamTwist, 0, 1));
+    witchbane_orb_keeps_the_other_players_curse_from_its_controller: witchbane_orb_and((AimedAt::ACurse, 1, 0));
+    witchbane_orb_of_the_second_player_keeps_the_firsts_curse_from_them: witchbane_orb_and((AimedAt::ACurse, 0, 1));
+    witchbane_orb_keeps_a_spell_aimed_at_an_opponent_from_being_cast_at_all: witchbane_orb_and((AimedAt::BumpInTheNight, 1, 0));
+    witchbane_orb_keeps_any_target_from_its_controller_and_not_from_their_creature: witchbane_orb_and((AimedAt::LightningBolt, 1, 0));
+    witchbane_orb_keeps_the_ability_of_the_other_players_artifact_from_its_controller: witchbane_orb_and((AimedAt::CellarDoor, 1, 0));
+    witchbane_orb_keeps_the_ability_of_the_other_players_land_from_its_controller: witchbane_orb_and((AimedAt::NephaliaDrownyard, 1, 0));
+    witchbane_orb_of_the_second_player_keeps_the_ability_of_the_firsts_land_from_them: witchbane_orb_and((AimedAt::NephaliaDrownyard, 0, 1));
+    witchbane_orb_does_not_keep_its_controllers_instant_from_either_player: witchbane_orb_and((AimedAt::DreamTwist, 0, 0));
+    witchbane_orb_does_not_keep_its_controllers_curse_from_either_player: witchbane_orb_and((AimedAt::ACurse, 0, 0));
+    witchbane_orb_does_not_keep_its_controllers_spell_from_their_opponent: witchbane_orb_and((AimedAt::BumpInTheNight, 0, 0));
+    witchbane_orb_does_not_keep_its_controllers_bolt_from_anything: witchbane_orb_and((AimedAt::LightningBolt, 0, 0));
+    witchbane_orb_does_not_keep_the_ability_of_its_controllers_artifact_from_either_player: witchbane_orb_and((AimedAt::CellarDoor, 0, 0));
+    witchbane_orb_of_the_second_player_does_not_keep_the_ability_of_their_land_from_either_player: witchbane_orb_and((AimedAt::NephaliaDrownyard, 1, 1));
+}
+
+/// The player `by` names has a Witchbane Orb, and aims at themself, in their
+/// own main phase, a spell from their hand; each player has a library of
+/// four cards. Dream Twist, "Target player mills three cards.", mills them
+/// three. Curse of the Pierced Heart enters attached to them and stays: the
+/// Orb's hexproof says who may be a target, and what destroys Curses is an
+/// ability that triggers as the Orb enters and at no other time.
+fn witchbane_orb_lets_its_controller_aim_at_themself((curse, by): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
+    on_the_battlefield(&mut state, &registry, card, by);
+    a_library(&mut state, &mut registry, 0, 4);
+    a_library(&mut state, &mut registry, 1, 4);
+    in_the_main_phase_of(&mut state, by);
+    let spell = registry.register(if curse { Box::new(CurseOfThePiercedHeart) as Box<dyn CardBehavior> } else { Box::new(DreamTwist) });
+    let spell = holds(&mut state, &registry, spell, PlayerId(by));
+    let mut expected = everything(&state, &registry);
+    casts(&mut state, &registry, spell, vec![Target::Player(PlayerId(by))]);
+    all_pass(&mut state, &registry);
+    if curse {
+        expected.players[usize::from(by)].mana = 0;
+        let seen = expected.of(spell);
+        *seen = oracle::printed("Curse of the Pierced Heart").on_the_battlefield(*seen, 0);
+        seen.attached_to_player = Some(PlayerId(by));
+    } else {
+        for _ in 0..3 {
+            expected.takes_the_top_card(by, Zone::Graveyard);
+        }
+        expected.has_resolved(spell, Cast { by, flashback: false }, PlayerId(by));
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// Selhoff Occultist, "Whenever this creature or another creature dies,
+/// target player mills a card.", under the player `whose` names, and a
+/// Witchbane Orb under the player `by` names; each player has a library of
+/// two cards. A creature of the Orb's controller's dies and the ability
+/// triggers. The other player's has one legal target, that player, so its
+/// target is not asked, and it is on the stack aimed at them; the Orb's
+/// controller's own is asked, each player offered, and they answer
+/// themself. The player it is aimed at mills a card.
+fn witchbane_orb_and_a_trigger((whose, by): (u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
+    let occultists = registry.register(Box::new(SelhoffOccultist));
+    on_the_battlefield(&mut state, &registry, card, by);
+    let occultist = on_the_battlefield(&mut state, &registry, occultists, whose);
+    a_library(&mut state, &mut registry, 0, 2);
+    a_library(&mut state, &mut registry, 1, 2);
+    in_the_main_phase_of(&mut state, 0);
+    let dying = a_creature_dies(&mut state, &mut registry, by);
+    assert!(state.get_object(dying).expect("still an object").zone == Zone::Graveyard);
+    let mut expected = everything(&state, &registry);
+    let at = Target::Player(PlayerId(whose));
+    if whose == by {
+        expected.asked = false;
+        its_trigger_is_aimed(&mut state, &registry, occultist, &[], &[PlayerId(0), PlayerId(1)], at.clone());
+    }
+    its_trigger_is_on_the_stack(&state, occultist, Some(at.clone()));
+    expected.priority = Some(PlayerId(0));
+    expected.stack = 1;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    expected.takes_the_top_card(whose, Zone::Graveyard);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, at));
+}
+
+/// Hexproof keeps a player from being a target and from nothing else. The
+/// player `whose` names activates Ghoulcaller's Bell, "{T}: Each player mills
+/// a card.", with a Witchbane Orb under the other: each player mills a card.
+fn witchbane_orb_and_what_has_no_target(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
+    let bells = registry.register(Box::new(GhoulcallersBell));
+    on_the_battlefield(&mut state, &registry, card, 1 - whose);
+    let bell = on_the_battlefield(&mut state, &registry, bells, whose);
+    a_library(&mut state, &mut registry, 0, 2);
+    a_library(&mut state, &mut registry, 1, 2);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    let ability = the_ability(&state, &registry, bell, None).expect("the engine offers the ability");
+    expected.of(bell).tapped = true;
+    is_activated(&mut state, &registry, &mut expected, bell, &ability);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    expected.takes_the_top_card(0, Zone::Graveyard);
+    expected.takes_the_top_card(1, Zone::Graveyard);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, ability));
+}
+
+/// The player `by` names casts Witchbane Orb in their main phase, and the
+/// other player holds three Lightning Bolts and a Naturalize. With the Orb a
+/// spell on the stack its controller has no hexproof yet (CR 604.2): the
+/// first Bolt is offered at them, cast and resolves for 3 damage. The Orb
+/// resolves and its ability with it: the second Bolt is offered at the other
+/// player alone. They destroy the Orb with Naturalize, and it is offered at
+/// both again, is cast at the Orb's controller and resolves.
+fn witchbane_orb_from_first_to_last(by: u8) {
+    let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
+    let bolts = registry.register(Box::new(LightningBolt));
+    let (other, me) = (1 - by, usize::from(by));
+    let first = state.create_card(bolts, PlayerId(other), Zone::Hand, &registry);
+    let second = state.create_card(bolts, PlayerId(other), Zone::Hand, &registry);
+    let naturalize = a_naturalize(&mut state, &mut registry, other);
+    in_the_main_phase_of(&mut state, by);
+    let spell = holds(&mut state, &registry, card, PlayerId(by));
+    let at = [Target::Player(PlayerId(by)), Target::Player(PlayerId(other))];
+    let bolted = Cast { by: other, flashback: false };
+    let mut expected = everything(&state, &registry);
+
+    casts(&mut state, &registry, spell, Vec::new());
+    expected.of(spell).zone = Zone::Stack;
+    expected.players[me].mana = 0;
+    comes_to_have_priority(&mut state, &registry, PlayerId(other));
+    mana_for_symbols(&mut state, PlayerId(other), oracle::cost("Lightning Bolt"));
+    is_offered_at_exactly(&mut state, &registry, first, &at);
+    casts(&mut state, &registry, first, vec![at[0].clone()]);
+    all_pass(&mut state, &registry);
+    expected.players[me].life -= 3;
+    expected.has_resolved(first, bolted, PlayerId(by));
+    expected.stack = 1;
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    all_pass(&mut state, &registry);
+    *expected.of(spell) = oracle::printed("Witchbane Orb").on_the_battlefield(*expected.of(spell), 0);
+    its_trigger_waits(&state, &registry, spell, &mut expected);
+    comes_to_have_priority(&mut state, &registry, PlayerId(other));
+    mana_for_symbols(&mut state, PlayerId(other), oracle::cost("Lightning Bolt"));
+    is_offered_at_exactly(&mut state, &registry, second, &at[1..]);
+    cast_is_refused(&mut state, &registry, second, vec![at[0].clone()]);
+    state.players[usize::from(other)].mana_pool.empty();
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    is_naturalized(&mut state, &mut registry, &mut expected, naturalize, spell, by);
+    comes_to_have_priority(&mut state, &registry, PlayerId(other));
+    mana_for_symbols(&mut state, PlayerId(other), oracle::cost("Lightning Bolt"));
+    is_offered_at_exactly(&mut state, &registry, second, &at);
+    casts(&mut state, &registry, second, vec![at[0].clone()]);
+    all_pass(&mut state, &registry);
+    expected.players[me].life -= 3;
+    expected.has_resolved(second, bolted, PlayerId(by));
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, at));
+}
+
+/// A spell of the other player's aimed at the player `by` names is on the
+/// stack as that player's Witchbane Orb enters. No card of the pool lets the
+/// Orb be cast with a spell on the stack, so the row lays the two the other
+/// way round, as if one had: the Orb resolves with a Lightning Bolt beneath
+/// it, and its ability. As the Bolt would resolve its only target is a player
+/// with hexproof and so illegal: "If all its targets, for every instance of
+/// the word "target," are now illegal, the spell or ability doesn't resolve."
+/// (CR 608.2b). It is put into its owner's graveyard and deals no damage.
+fn witchbane_orb_enters_above_a_spell_aimed_at_its_controller(by: u8) {
+    let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
+    let bolts = registry.register(Box::new(LightningBolt));
+    let other = 1 - by;
+    let bolt = state.create_card(bolts, PlayerId(other), Zone::Hand, &registry);
+    in_the_main_phase_of(&mut state, by);
+    let spell = holds(&mut state, &registry, card, PlayerId(by));
+    let mut expected = everything(&state, &registry);
+    casts(&mut state, &registry, spell, Vec::new());
+    comes_to_have_priority(&mut state, &registry, PlayerId(other));
+    mana_for_symbols(&mut state, PlayerId(other), oracle::cost("Lightning Bolt"));
+    casts(&mut state, &registry, bolt, vec![Target::Player(PlayerId(by))]);
+    state.stack.swap(0, 1);
+    all_pass(&mut state, &registry);
+    assert!(state.stack.len() == 2 && state.stack[0].as_spell() == Some(bolt));
+    all_pass(&mut state, &registry);
+    expected.players[usize::from(by)].mana = 0;
+    *expected.of(spell) = oracle::printed("Witchbane Orb").on_the_battlefield(*expected.of(spell), 0);
+    expected.of(bolt).zone = Zone::Stack;
+    expected.stack = 1;
+    assert!(the_same(&everything(&state, &registry), &expected));
+    all_pass(&mut state, &registry);
+    expected.has_resolved(bolt, Cast { by: other, flashback: false }, PlayerId(by));
+    expected.stack = 0;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    witchbane_orb_lets_its_controller_have_themself_mill: witchbane_orb_lets_its_controller_aim_at_themself((false, 0));
+    witchbane_orb_lets_its_controller_curse_themself_and_the_curse_stays: witchbane_orb_lets_its_controller_aim_at_themself((true, 0));
+    witchbane_orb_of_the_second_player_lets_them_curse_themself_and_the_curse_stays: witchbane_orb_lets_its_controller_aim_at_themself((true, 1));
+    witchbane_orb_keeps_the_other_players_trigger_from_its_controller: witchbane_orb_and_a_trigger((1, 0));
+    witchbane_orb_of_the_second_player_keeps_the_firsts_trigger_from_them: witchbane_orb_and_a_trigger((0, 1));
+    witchbane_orb_does_not_keep_its_controllers_trigger_from_them: witchbane_orb_and_a_trigger((0, 0));
+    witchbane_orb_does_not_stop_the_other_player_from_having_each_player_mill: witchbane_orb_and_what_has_no_target(1);
+    witchbane_orb_of_the_second_player_does_not_stop_the_first_from_having_each_player_mill: witchbane_orb_and_what_has_no_target(0);
+    witchbane_orb_gives_hexproof_from_when_it_enters_to_when_it_leaves: witchbane_orb_from_first_to_last(0);
+    witchbane_orb_of_the_second_player_gives_hexproof_from_when_it_enters_to_when_it_leaves: witchbane_orb_from_first_to_last(1);
+    witchbane_orb_makes_its_controller_an_illegal_target_for_a_spell_on_the_stack: witchbane_orb_enters_above_a_spell_aimed_at_its_controller(0);
+    witchbane_orb_of_the_second_player_makes_them_an_illegal_target_for_a_spell_on_the_stack: witchbane_orb_enters_above_a_spell_aimed_at_its_controller(1);
 }
