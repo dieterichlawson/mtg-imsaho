@@ -13,7 +13,7 @@ use super::abilities::{abilities_offered, comes_to_have_priority, has_priority_i
 use super::abilities::{the_ability, the_top_resolves, Refused};
 use super::combat::{a_creature_of, are_declared_blockers, at_the_beginning_of_combat_of, is_declared_an_attacker, is_declared_to_block, A_BARRIER, A_GIANT};
 use super::dies::are_new_tokens;
-use super::enters::{a_basic_land, in_the_graveyard, Basic, A_CREATURE, A_STOUT_CREATURE};
+use super::enters::{a_basic_land, a_creature_dies, in_the_graveyard, Basic, A_CREATURE, A_STOUT_CREATURE};
 use super::lords::{an_olivia, is_named, is_taken, the_activation};
 use super::rules::{the_damage_is_divided, the_step_ends};
 use super::sacrifices::is_sacrificed_for;
@@ -24,6 +24,7 @@ use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::{elder_of_laurels::ElderOfLaurels, ghost_quarter::GhostQuarter, kessig_wolf_run::KessigWolfRun};
 use crate::cards::isd::{heretics_punishment::HereticsPunishment, ludevics_test_subject::LudevicsTestSubject};
 use crate::cards::isd::{mindshrieker::Mindshrieker, moorland_haunt::MoorlandHaunt};
+use crate::cards::isd::{skirsdag_high_priest::SkirsdagHighPriest, victim_of_night::VictimOfNight};
 use crate::cards::isd::{midnight_haunting::MidnightHaunting, shimmering_grotto::ShimmeringGrotto, witchbane_orb::WitchbaneOrb};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 
@@ -1677,6 +1678,8 @@ fn is_haunted(state: &mut GameState, registry: &CardRegistry, expected: &mut Eve
 type Winged = (&'static str, (i32, i32), Color, &'static str);
 /// "a 1/1 white Spirit creature token with flying"
 const A_SPIRIT: Winged = ("Spirit Token", (1, 1), Color::White, "Spirit");
+/// "a 5/5 black Demon creature token with flying"
+const A_DEMON: Winged = ("Demon Token", (5, 5), Color::Black, "Demon");
 
 /// The ability on the top of the stack resolves: it creates one `token`
 /// for the player `whose` names, and nothing else of the game changes.
@@ -1873,3 +1876,302 @@ through_the_stack! {
 
 /// A 2/2 creature card with flying that prints nothing else.
 const A_FLIER: Plain = Plain { name: "Plain Flier", keywords: &[Keyword::Flying], ..A_CREATURE };
+
+/// Which creature has died in a row of Skirsdag High Priest.
+#[derive(Clone, Copy)]
+enum Death {
+    /// A creature of the Priest's controller.
+    Yours,
+    /// A creature of the other player's.
+    Theirs,
+    /// A creature token of the Priest's controller.
+    YourToken,
+    /// A creature token of the other player's.
+    TheirToken,
+}
+
+/// The creature `death` names dies, of lethal damage (CR 704.5g), the
+/// Priest being of the player `whose` names. A token dies as a card does:
+/// "The term dies means "is put into a graveyard from the battlefield.""
+/// (700.4), and it is put there before it ceases to exist (704.5d).
+fn a_death(state: &mut GameState, registry: &mut CardRegistry, whose: u8, death: Death) {
+    let of = if matches!(death, Death::Yours | Death::YourToken) { whose } else { 1 - whose };
+    if matches!(death, Death::Yours | Death::Theirs) {
+        a_creature_dies(state, registry, of);
+        return;
+    }
+    let made = state.create_token("Plain Token", PlayerId(of), 1, 1, Vec::new(), vec![CardType::Creature], Vec::new(), registry);
+    state.get_object_mut(made[0]).expect("just created").damage_marked = 1;
+    to_the_next_decision(state, registry);
+    assert!(state.get_object(made[0]).is_none() && state.creature_died_this_turn);
+    std::mem::forget(made);
+}
+
+/// The permanents of a row of Skirsdag High Priest.
+struct Rite {
+    /// The Priest, a 1/2.
+    priest: ObjectId,
+    /// Untapped creatures of the same player's, the first so many: a plain
+    /// creature, an artifact creature and a second Skirsdag High Priest.
+    others: [ObjectId; 3],
+    /// What may not be tapped for the Priest: itself, a tapped creature
+    /// and an artifact of the same player's, and an untapped creature of
+    /// the other player's.
+    not: [ObjectId; 4],
+}
+
+/// Skirsdag High Priest under the player `whose` names, there since before
+/// this turn, with the first `n` of the other creatures of [`Rite`], which
+/// came under their control this turn if `new`, and what may not be tapped
+/// for it.
+fn a_rite(state: &mut GameState, registry: &mut CardRegistry, card: CardId, (n, new): (usize, bool), whose: u8) -> Rite {
+    let priest = on_the_battlefield(state, registry, card, whose);
+    let mut others = [priest; 3];
+    for (m, slot) in others.iter_mut().take(n).enumerate() {
+        *slot = match m {
+            0 => a_creature_of(state, registry, A_CREATURE, whose),
+            1 => a_creature_of(state, registry, AN_AUTOMATON, whose),
+            _ => on_the_battlefield(state, registry, card, whose),
+        };
+        state.get_object_mut(*slot).expect("just created").summoning_sick = new;
+    }
+    let tapped = a_creature_of(state, registry, A_CREATURE, whose);
+    state.get_object_mut(tapped).expect("just created").tapped = true;
+    let artifact = a_permanent(state, registry, Permanent::Artifact, (whose, whose));
+    let theirs = a_creature_of(state, registry, A_CREATURE, 1 - whose);
+    Rite { priest, others, not: [priest, tapped, artifact, theirs] }
+}
+
+/// The player with priority is offered the ability of the Priest of
+/// `rite`, which costs no mana, and plays it, tapping `two` for it. The
+/// engine asks which, offering each of the first `n` others and nothing
+/// else, and takes neither one of `two` alone, nor one of them twice, nor
+/// all three where there are three, nor one of them with any of what may
+/// not be tapped: the question stands, and the game is as it was.
+///
+/// Then the Priest and those two are tapped, all of it the cost (CR
+/// 602.2b, 601.2h), and the ability is on the stack, theirs, and they have
+/// priority (117.3c). `expected` is changed to that, and the whole game is
+/// as it says: there is no token yet.
+fn is_held(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, rite: &Rite, n: usize, two: [ObjectId; 2]) {
+    let you = state.priority_player.expect("someone has priority");
+    let (depth, priest, options_are) = (state.stack.len(), rite.priest, &rite.others[..n]);
+    let ability = the_ability(state, registry, priest, None).expect("the engine offers the ability");
+    assert!(ability == the_activation(priest, 0) && state.players[usize::from(you.0)].mana_pool.total() == 0);
+    play(state, registry, &ability);
+    let asked = everything(state, registry);
+    assert!(asked.asked && state.stack.len() == depth);
+    let refused = [vec![two[0]], vec![two[1], two[1]], rite.others.to_vec(), vec![two[0], rite.not[0]], vec![rite.not[1], two[1]], vec![two[0], rite.not[2]], vec![rite.not[3], two[1]], Vec::new()];
+    for answer in refused.into_iter().chain([two.to_vec()]) {
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseObjectSet { options, min, max, .. } }) => {
+                assert!(*player == you && *source == priest && *min == 2 && *max == 2 && options.len() == n);
+                assert!(options_are.iter().all(|id| options.contains(id)));
+            }
+            _ => panic!("the engine asks which two are tapped"),
+        }
+        assert!(the_same(&everything(state, registry), &asked));
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenObjectSet(answer) };
+        play(state, registry, &answer);
+        std::mem::forget(answer);
+    }
+    assert!(state.stack.len() == depth + 1 && state.awaiting_action.is_none());
+    assert!(matches!(&state.stack[depth], StackEntry::Ability { source_id, activator, targets, .. } if *source_id == priest && *activator == you && targets.is_empty()));
+    for id in [priest, two[0], two[1]] {
+        expected.of(id).tapped = true;
+    }
+    expected.stack = depth + 1;
+    expected.priority = Some(you);
+    assert!(the_same(&everything(state, registry), expected));
+    std::mem::forget(ability);
+}
+
+/// How a row of [`skirsdag_high_priest`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Prayer {
+    /// In its controller's main phase, and it resolves.
+    Resolves,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The other creatures came under their controller's control this
+    /// turn, and the Priest did not.
+    WithNewOnes,
+    /// The Priest is destroyed with its ability on the stack.
+    GoneInResponse,
+    /// The other player gains control of the Priest with its ability on
+    /// the stack.
+    TakenInResponse,
+    /// The first of the two tapped is destroyed with the ability on the
+    /// stack.
+    OneOfTheTwoGone,
+}
+
+/// Skirsdag High Priest, whose morbid ability is "{T}, Tap two untapped
+/// creatures you control: Create a 5/5 black Demon creature token with
+/// flying. Activate only if a creature died this turn.", under the player `whose` names,
+/// with `n` other untapped creatures of theirs ([`a_rite`]), and the
+/// creature `death` names having died this turn. They activate it, tapping
+/// the two of those `two` names, counted from none ([`is_held`]); each
+/// player passes, and they have the token ([`a_token_is_made`]).
+///
+/// So whoever's creature died, a token or not, in either player's turn
+/// (CR 117.1b), and with creatures that came under their control this
+/// turn: "Unlike Skirsdag High Priest itself, the two other creatures you
+/// tap to activate its ability aren't required to have been under your
+/// control continuously since the beginning of your most recent turn."
+/// (ruling, 2020-08-07). With the Priest destroyed in response, or one of
+/// the two, the ability resolves as it would have (113.7a); and with the
+/// Priest under the other player's control by then, who took it with
+/// Olivia Voldaren, the Demon is that of the player who activated it
+/// (602.2a).
+fn skirsdag_high_priest((how, death, (n, two), whose): (Prayer, Death, (usize, [usize; 2]), u8)) {
+    let (mut registry, mut state, card) = board(Box::new(SkirsdagHighPriest));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let rite = a_rite(&mut state, &mut registry, card, (n, how == Prayer::WithNewOnes), whose);
+    let two = [rite.others[two[0]], rite.others[two[1]]];
+    let answer: Option<(ObjectId, &str, ObjectId)> = match how {
+        Prayer::GoneInResponse => Some((an_answer_of(&mut state, &mut registry, Box::new(VictimOfNight), other), "Victim of Night", rite.priest)),
+        Prayer::OneOfTheTwoGone => Some((an_answer_of(&mut state, &mut registry, Box::new(DoomBlade), other), "Doom Blade", two[0])),
+        _ => None,
+    };
+    let olivia = (how == Prayer::TakenInResponse).then(|| an_olivia(&mut state, &mut registry, other));
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Prayer::InTheOtherPlayersTurn { other } else { whose });
+    a_death(&mut state, &mut registry, whose, death);
+    let mut expected = everything(&state, &registry);
+
+    is_held(&mut state, &registry, &mut expected, &rite, n, two);
+    if let Some((answer, name, dies)) = answer {
+        is_answered_by(&mut state, &registry, &mut expected, other, (answer, name), Some(dies), Some(dies));
+    }
+    if let Some(olivia) = olivia {
+        is_taken(&mut state, &registry, &mut expected, olivia, rite.priest, true);
+    }
+    assert!(the_same(&everything(&state, &registry), &expected));
+    a_token_is_made(&mut state, &registry, &mut expected, whose, A_DEMON);
+    std::mem::forget((registry, state));
+}
+
+/// Why the ability of Skirsdag High Priest may not be activated.
+#[derive(Clone, Copy, PartialEq)]
+enum NoRite {
+    /// No creature has died this turn, or anything else.
+    NothingDied,
+    /// A planeswalker with no loyalty has been put into the graveyard (CR
+    /// 704.5i), and it is no creature.
+    APlaneswalkerDied,
+    /// A creature card has been put into the graveyard from a library, and
+    /// has not died: that is from the battlefield (700.4).
+    ACreatureCardWasMilled,
+    /// One other untapped creature is all there is to tap.
+    WithOneOther,
+    /// The Priest is tapped.
+    WhenTapped,
+    /// The Priest came under its controller's control this turn (302.6).
+    TheTurnItArrives,
+}
+
+/// Skirsdag High Priest of the player `whose` names, in their main phase,
+/// with a creature having died this turn and two other untapped creatures
+/// but for the reason `why` gives. The engine does not offer its ability,
+/// and played all the same it asks nothing, and nothing changes.
+fn skirsdag_high_priest_is_not_activated((why, whose): (NoRite, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(SkirsdagHighPriest));
+    let rite = a_rite(&mut state, &mut registry, card, (if why == NoRite::WithOneOther { 1 } else { 2 }, false), whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    match why {
+        NoRite::NothingDied => {}
+        NoRite::APlaneswalkerDied => {
+            let walker = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (whose, whose));
+            state.get_object_mut(walker).expect("just created").counters.insert(crate::types::CounterType::Loyalty, 0);
+            to_the_next_decision(&mut state, &registry);
+            assert!(state.get_object(walker).expect("an object").zone == Zone::Graveyard);
+        }
+        NoRite::ACreatureCardWasMilled => {
+            the_library_is(&mut state, &mut registry, whose, &[Worth::Two, Worth::Five]);
+            let shriekers = registry.register(Box::new(Mindshrieker));
+            let shrieker = on_the_battlefield(&mut state, &registry, shriekers, whose);
+            let mut expected = everything(&state, &registry);
+            is_paid_for(&mut state, &registry, &mut expected, shrieker, SHRIEKS, Some(&Target::Player(PlayerId(whose))));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            assert!(mills(&mut expected, whose, 1) == 1);
+            gets(&mut expected, shrieker, (2, 2));
+            expected.effects_until_end_of_turn = 1;
+            assert!(the_same(&everything(&state, &registry), &expected));
+        }
+        NoRite::WithOneOther | NoRite::WhenTapped | NoRite::TheTurnItArrives => a_death(&mut state, &mut registry, whose, Death::Theirs),
+    }
+    let priest = state.get_object_mut(rite.priest).expect("an object");
+    (priest.tapped, priest.summoning_sick) = (why == NoRite::WhenTapped, why == NoRite::TheTurnItArrives);
+    is_not_offered_the_rite(&mut state, &registry, rite.priest);
+    std::mem::forget((registry, state));
+}
+
+/// The player with priority is not offered the ability of `priest`, and
+/// played all the same it asks nothing, and nothing changes.
+fn is_not_offered_the_rite(state: &mut GameState, registry: &CardRegistry, priest: ObjectId) {
+    let before = everything(state, registry);
+    assert!(abilities_offered(state, registry, priest) == 0);
+    play(state, registry, &the_activation(priest, 0));
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && the_same(&everything(state, registry), &before));
+}
+
+/// Skirsdag High Priest of the player `whose` names in the other player's
+/// end step, a creature having died that turn. They make a Demon
+/// ([`is_held`], [`a_token_is_made`]). In their upkeep after it the Priest
+/// and the two are untapped, but no creature has died this turn, and the
+/// ability is not offered.
+///
+/// The Demon attacks, the other player's one creature being a 2/2 on the
+/// ground, which may not block it ([`attacks_this_turn`]), and deals
+/// them 5 damage.
+fn skirsdag_high_priest_in_the_next_turn(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(SkirsdagHighPriest));
+    let rite = a_rite(&mut state, &mut registry, card, (2, false), whose);
+    a_library(&mut state, &mut registry, whose, 2);
+    before_the_turn_of(&mut state, whose);
+    comes_to_have_priority(&mut state, &registry, PlayerId(whose));
+    a_death(&mut state, &mut registry, whose, Death::Yours);
+    let mut expected = everything(&state, &registry);
+
+    is_held(&mut state, &registry, &mut expected, &rite, 2, [rite.others[0], rite.others[1]]);
+    let demon = a_token_is_made(&mut state, &registry, &mut expected, whose, A_DEMON);
+    the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+    expected.a_creature_died = false;
+    nothing_has_triggered(&state, &registry, &expected);
+    is_not_offered_the_rite(&mut state, &registry, rite.priest);
+
+    attacks_this_turn(&mut state, &registry, &mut expected, demon, (rite.not[3], false), whose);
+    expected.players[usize::from(1 - whose)].life -= 5;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    skirsdag_high_priest_makes_a_demon_for_the_two_others: skirsdag_high_priest((Prayer::Resolves, Death::Yours, (2, [0, 1]), 0));
+    skirsdag_high_priest_of_the_second_player_makes_a_demon_for_the_two_others: skirsdag_high_priest((Prayer::Resolves, Death::Yours, (2, [0, 1]), 1));
+    skirsdag_high_priest_makes_a_demon_when_the_other_players_creature_died: skirsdag_high_priest((Prayer::Resolves, Death::Theirs, (2, [0, 1]), 0));
+    skirsdag_high_priest_makes_a_demon_when_a_token_died: skirsdag_high_priest((Prayer::Resolves, Death::YourToken, (2, [0, 1]), 0));
+    skirsdag_high_priest_of_the_second_player_makes_a_demon_when_the_other_players_token_died: skirsdag_high_priest((Prayer::Resolves, Death::TheirToken, (2, [1, 0]), 1));
+    skirsdag_high_priest_taps_the_last_two_of_three: skirsdag_high_priest((Prayer::Resolves, Death::Yours, (3, [1, 2]), 0));
+    skirsdag_high_priest_of_the_second_player_taps_the_first_and_the_last_of_three: skirsdag_high_priest((Prayer::Resolves, Death::Theirs, (3, [2, 0]), 1));
+    skirsdag_high_priest_makes_a_demon_in_the_other_players_turn: skirsdag_high_priest((Prayer::InTheOtherPlayersTurn, Death::Theirs, (2, [0, 1]), 0));
+    skirsdag_high_priest_of_the_second_player_makes_a_demon_in_the_other_players_turn: skirsdag_high_priest((Prayer::InTheOtherPlayersTurn, Death::Yours, (3, [0, 1]), 1));
+    skirsdag_high_priest_taps_two_that_arrived_this_turn: skirsdag_high_priest((Prayer::WithNewOnes, Death::Yours, (2, [0, 1]), 0));
+    skirsdag_high_priest_taps_a_second_priest_that_arrived_this_turn: skirsdag_high_priest((Prayer::WithNewOnes, Death::Theirs, (3, [2, 1]), 0));
+    skirsdag_high_priest_destroyed_in_response_makes_a_demon: skirsdag_high_priest((Prayer::GoneInResponse, Death::Yours, (2, [0, 1]), 0));
+    skirsdag_high_priest_of_the_second_player_destroyed_in_response_makes_a_demon: skirsdag_high_priest((Prayer::GoneInResponse, Death::Theirs, (2, [0, 1]), 1));
+    skirsdag_high_priest_taken_in_response_makes_its_activator_a_demon: skirsdag_high_priest((Prayer::TakenInResponse, Death::Yours, (2, [0, 1]), 0));
+    skirsdag_high_priest_of_the_second_player_taken_in_response_makes_its_activator_a_demon: skirsdag_high_priest((Prayer::TakenInResponse, Death::Yours, (2, [0, 1]), 1));
+    skirsdag_high_priest_makes_a_demon_with_one_of_the_two_destroyed_in_response: skirsdag_high_priest((Prayer::OneOfTheTwoGone, Death::Yours, (2, [0, 1]), 0));
+    skirsdag_high_priest_is_not_activated_when_nothing_died: skirsdag_high_priest_is_not_activated((NoRite::NothingDied, 0));
+    skirsdag_high_priest_of_the_second_player_is_not_activated_when_nothing_died: skirsdag_high_priest_is_not_activated((NoRite::NothingDied, 1));
+    skirsdag_high_priest_is_not_activated_when_a_planeswalker_died: skirsdag_high_priest_is_not_activated((NoRite::APlaneswalkerDied, 0));
+    skirsdag_high_priest_is_not_activated_when_a_creature_card_was_milled: skirsdag_high_priest_is_not_activated((NoRite::ACreatureCardWasMilled, 0));
+    skirsdag_high_priest_is_not_activated_with_one_other_untapped_creature: skirsdag_high_priest_is_not_activated((NoRite::WithOneOther, 0));
+    skirsdag_high_priest_of_the_second_player_is_not_activated_with_one_other_untapped_creature: skirsdag_high_priest_is_not_activated((NoRite::WithOneOther, 1));
+    skirsdag_high_priest_is_not_activated_when_tapped: skirsdag_high_priest_is_not_activated((NoRite::WhenTapped, 0));
+    skirsdag_high_priest_is_not_activated_the_turn_it_arrives: skirsdag_high_priest_is_not_activated((NoRite::TheTurnItArrives, 0));
+    skirsdag_high_priest_of_the_second_player_is_not_activated_the_turn_it_arrives: skirsdag_high_priest_is_not_activated((NoRite::TheTurnItArrives, 1));
+    skirsdag_high_priest_is_not_activated_in_the_next_turn_and_its_demon_flies: skirsdag_high_priest_in_the_next_turn(0);
+    skirsdag_high_priest_of_the_second_player_is_not_activated_in_the_next_turn_and_its_demon_flies: skirsdag_high_priest_in_the_next_turn(1);
+}
