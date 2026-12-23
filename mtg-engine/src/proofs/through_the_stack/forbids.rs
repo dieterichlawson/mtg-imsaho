@@ -8,16 +8,20 @@
 //! then played and resolves. `scripts/kani/claims.tsv` has each row
 //! against the lines it is of.
 
-use super::abilities::{comes_to_have_priority, the_top_resolves};
-use super::enters::{a_creature_dies, in_the_graveyard, in_the_main_phase_of, A_CREATURE};
+use super::abilities::{comes_to_have_priority, is_activated, the_ability, the_top_resolves};
+use super::combat::a_creature_of;
+use super::enters::{a_basic_land, a_creature_dies, in_the_graveyard, in_the_main_phase_of, Basic, A_CREATURE, A_STOUT_CREATURE};
 use super::steps::{nothing_has_triggered, on_the_battlefield};
 use super::*;
 use crate::actions::ResolvedChoice;
-use crate::cards::doom_blade::DoomBlade;
 use crate::cards::isd::{
-    heartless_summoning::HeartlessSummoning, makeshift_mauler::MakeshiftMauler, mikaeus_the_lunarch::MikaeusTheLunarch, naturalize::Naturalize,
-    rooftop_storm::RooftopStorm, skaab_goliath::SkaabGoliath, skaab_ruinator::SkaabRuinator, stitched_drake::StitchedDrake,
+    avacynian_priest::AvacynianPriest, avacyns_pilgrim::AvacynsPilgrim, blazing_torch::BlazingTorch, butchers_cleaver::ButchersCleaver,
+    cellar_door::CellarDoor, cobbled_wings::CobbledWings, ghoulcallers_bell::GhoulcallersBell, heartless_summoning::HeartlessSummoning,
+    makeshift_mauler::MakeshiftMauler, manor_gargoyle::ManorGargoyle, mikaeus_the_lunarch::MikaeusTheLunarch, naturalize::Naturalize,
+    rooftop_storm::RooftopStorm, skaab_goliath::SkaabGoliath, skaab_ruinator::SkaabRuinator, stensia_bloodhall::StensiaBloodhall,
+    stitched_drake::StitchedDrake, stony_silence::StonySilence, travelers_amulet::TravelersAmulet,
 };
+use crate::cards::{doom_blade::DoomBlade, sol_ring::SolRing};
 use crate::funding::FundingResponse;
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, ManaCost};
@@ -977,4 +981,382 @@ through_the_stack! {
     skaab_ruinator_of_the_second_player_countered_is_cast_from_the_graveyard: skaab_ruinator_rises_again((Fell::Countered, 1));
     skaab_ruinator_cast_from_the_graveyard_and_countered_is_cast_from_there_again: skaab_ruinator_rises_again((Fell::CounteredCastFromTheGraveyard, 0));
     skaab_ruinator_destroyed_is_cast_from_the_graveyard: skaab_ruinator_rises_again((Fell::Destroyed, 0));
+}
+
+// ---- Stony Silence.
+
+/// Every activation of an ability of `source` the engine offers the player
+/// it is asking: a mana ability, a loyalty ability or another, once for
+/// each target.
+fn the_activations_offered(state: &GameState, registry: &CardRegistry, source: ObjectId) -> Vec<Action> {
+    let legal = crate::engine::legal_actions(state, registry);
+    let mut offered = Vec::with_capacity(8);
+    for action in &legal.actions {
+        if let Action::ActivateAbility { object_id, .. } | Action::ActivateManaAbility { object_id, .. } | Action::ActivateLoyaltyAbility { object_id, .. } = action {
+            if *object_id == source {
+                offered.push(action.clone());
+            }
+        }
+    }
+    std::mem::forget(legal);
+    offered
+}
+
+/// None of `offered`, activations the engine offered earlier, is offered
+/// the player it is asking now, nor is any other of an ability of `source`;
+/// and answered with each of them all the same it plays none: "A player
+/// can't begin to activate an ability that's prohibited from being
+/// activated." (CR 602.5). The whole game is as it was after each.
+fn is_activated_no_more(state: &mut GameState, registry: &CardRegistry, source: ObjectId, offered: &[Action]) {
+    let now = the_activations_offered(state, registry, source);
+    assert!(now.is_empty() && !offered.is_empty());
+    std::mem::forget(now);
+    let (before, depth) = (everything(state, registry), state.stack.len());
+    for action in offered {
+        play(state, registry, action);
+        assert!(state.stack.len() == depth && state.awaiting_action.is_none());
+        assert!(the_same(&everything(state, registry), &before));
+    }
+}
+
+/// An artifact with an activated ability.
+#[derive(Clone, Copy, PartialEq)]
+enum OfAnArtifact {
+    /// Cobbled Wings, "Equip {1}", attached to nothing.
+    Equip,
+    /// Butcher's Cleaver, "Equipped creature gets +3/+0." and "Equip {3}",
+    /// attached to a creature.
+    EquipOfAnEquipmentOnACreature,
+    /// Ghoulcaller's Bell, "{T}: Each player mills a card."
+    WithTheTapSymbol,
+    /// Cellar Door, "{3}, {T}: Target player puts the bottom card of their
+    /// library into their graveyard. ..."
+    WithATarget,
+    /// Traveler's Amulet, "{1}, Sacrifice this artifact: Search your library
+    /// for a basic land card, ..."
+    WithASacrifice,
+    /// Manor Gargoyle, an artifact creature, "{1}: Until end of turn, this
+    /// creature loses defender and gains flying."
+    OfAnArtifactCreature,
+    /// Sol Ring, "{T}: Add {C}{C}.", a mana ability (CR 605.1a).
+    OfMana,
+}
+
+impl OfAnArtifact {
+    fn card(self) -> (&'static str, Box<dyn CardBehavior>) {
+        match self {
+            OfAnArtifact::Equip => ("Cobbled Wings", Box::new(CobbledWings)),
+            OfAnArtifact::EquipOfAnEquipmentOnACreature => ("Butcher's Cleaver", Box::new(ButchersCleaver)),
+            OfAnArtifact::WithTheTapSymbol => ("Ghoulcaller's Bell", Box::new(GhoulcallersBell)),
+            OfAnArtifact::WithATarget => ("Cellar Door", Box::new(CellarDoor)),
+            OfAnArtifact::WithASacrifice => ("Traveler's Amulet", Box::new(TravelersAmulet)),
+            OfAnArtifact::OfAnArtifactCreature => ("Manor Gargoyle", Box::new(ManorGargoyle)),
+            OfAnArtifact::OfMana => ("Sol Ring", Box::new(SolRing)),
+        }
+    }
+
+    /// The mana in the cost of that ability: an Equipment's is not in
+    /// `oracle::ability_cost`, which has what is printed before a colon.
+    fn cost(self) -> &'static [ManaSymbol] {
+        match self {
+            OfAnArtifact::Equip => &[ManaSymbol::Generic(1)],
+            OfAnArtifact::EquipOfAnEquipmentOnACreature => &[ManaSymbol::Generic(3)],
+            _ => oracle::ability_cost(self.card().0, 0),
+        }
+    }
+}
+
+/// An artifact of the kind `what` on the battlefield under the player
+/// `whose` names since before this turn, and two creatures of theirs that
+/// print nothing, a 2/2 and a 2/6, the first with the Cleaver attached to
+/// it where that is the artifact.
+fn an_artifact(state: &mut GameState, registry: &mut CardRegistry, what: OfAnArtifact, whose: u8) -> ObjectId {
+    let card = registry.register(what.card().1);
+    let artifact = on_the_battlefield(state, registry, card, whose);
+    let bearer = a_creature_of(state, registry, A_CREATURE, whose);
+    a_creature_of(state, registry, A_STOUT_CREATURE, whose);
+    if what == OfAnArtifact::EquipOfAnEquipmentOnACreature {
+        assert!(state.attach(artifact, bearer));
+    }
+    artifact
+}
+
+/// Stony Silence, "Activated abilities of artifacts can't be activated.",
+/// under the player `of` names, and an artifact with an activated ability
+/// ([`OfAnArtifact`]) under the player `whose` names, in whose main phase
+/// the row is.
+///
+/// With the mana of its cost there the engine offers its controller the
+/// ability, at each of its targets if it has any. Then Stony Silence is
+/// there: the player whose turn it is casts it for {1}{W} and it resolves,
+/// or, being the other player's, it was put there before. With that mana
+/// in the pool again none of it is offered, and activated all the same
+/// nothing is done and nothing is paid ([`is_activated_no_more`]): "No
+/// abilities of artifacts can be activated, including mana abilities." and
+/// "Some keyword abilities, such as equip, are activated abilities"
+/// (rulings of 2017-03-14; CR 602.1). It is so of either player's
+/// artifacts; and nothing else is done to an artifact: the Cleaver is
+/// attached to the creature it was attached to, which is a 5/2 still, for
+/// what the Equipment says of it is a static ability (113.3d).
+fn stony_silence_stops((what, of, whose): (OfAnArtifact, u8, u8)) {
+    let (mut registry, mut state, silence) = board(Box::new(StonySilence));
+    let you = PlayerId(whose);
+    let artifact = an_artifact(&mut state, &mut registry, what, whose);
+    in_the_main_phase_of(&mut state, whose);
+    mana_for_symbols(&mut state, you, what.cost());
+    let offered = the_activations_offered(&state, &registry, artifact);
+    let ways = if matches!(what, OfAnArtifact::Equip | OfAnArtifact::EquipOfAnEquipmentOnACreature | OfAnArtifact::WithATarget) { 2 } else { 1 };
+    assert!(offered.len() == ways);
+    state.players[usize::from(whose)].mana_pool.empty();
+
+    let mut expected;
+    if of == whose {
+        let spell = holds(&mut state, &registry, silence, you);
+        expected = everything(&state, &registry);
+        casts(&mut state, &registry, spell, Vec::new());
+        expected.of(spell).zone = Zone::Stack;
+        expected.stack = 1;
+        expected.players[usize::from(whose)].mana = 0;
+        the_top_resolves(&mut state, &registry, &mut expected);
+        *expected.of(spell) = oracle::printed("Stony Silence").on_the_battlefield(*expected.of(spell), 0);
+    } else {
+        on_the_battlefield(&mut state, &registry, silence, of);
+        expected = everything(&state, &registry);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    if what == OfAnArtifact::EquipOfAnEquipmentOnACreature {
+        let bearer = expected.objects.iter().flatten().find(|seen| seen.power_now == Some(5)).expect("the creature that carries it");
+        assert!(bearer.toughness_now == Some(2) && bearer.power == Some(2) && expected.of(artifact).attached_to.is_some());
+    }
+    has_the_mana(&mut state, &mut expected, whose, what.cost());
+    is_activated_no_more(&mut state, &registry, artifact, &offered);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, offered));
+}
+
+through_the_stack! {
+    stony_silence_stops_its_controllers_equipment_from_being_attached: stony_silence_stops((OfAnArtifact::Equip, 0, 0));
+    stony_silence_stops_the_other_players_equipment_from_being_attached: stony_silence_stops((OfAnArtifact::Equip, 0, 1));
+    stony_silence_leaves_an_equipment_where_it_is_and_stops_it_from_being_moved: stony_silence_stops((OfAnArtifact::EquipOfAnEquipmentOnACreature, 0, 0));
+    stony_silence_leaves_the_other_players_equipment_where_it_is_and_stops_it_from_being_moved: stony_silence_stops((OfAnArtifact::EquipOfAnEquipmentOnACreature, 0, 1));
+    stony_silence_stops_its_controllers_ghoulcallers_bell: stony_silence_stops((OfAnArtifact::WithTheTapSymbol, 0, 0));
+    stony_silence_of_the_second_player_stops_their_ghoulcallers_bell: stony_silence_stops((OfAnArtifact::WithTheTapSymbol, 1, 1));
+    stony_silence_of_the_second_player_stops_the_firsts_ghoulcallers_bell: stony_silence_stops((OfAnArtifact::WithTheTapSymbol, 1, 0));
+    stony_silence_stops_the_other_players_cellar_door_at_every_target: stony_silence_stops((OfAnArtifact::WithATarget, 0, 1));
+    stony_silence_stops_its_controllers_travelers_amulet_and_it_is_not_sacrificed: stony_silence_stops((OfAnArtifact::WithASacrifice, 0, 0));
+    stony_silence_stops_its_controllers_artifact_creature: stony_silence_stops((OfAnArtifact::OfAnArtifactCreature, 0, 0));
+    stony_silence_stops_the_other_players_artifact_creature: stony_silence_stops((OfAnArtifact::OfAnArtifactCreature, 0, 1));
+    stony_silence_stops_its_controllers_sol_ring: stony_silence_stops((OfAnArtifact::OfMana, 0, 0));
+    stony_silence_stops_the_other_players_sol_ring: stony_silence_stops((OfAnArtifact::OfMana, 0, 1));
+    stony_silence_of_the_second_player_stops_the_firsts_sol_ring: stony_silence_stops((OfAnArtifact::OfMana, 1, 0));
+}
+
+/// "No abilities of artifacts can be activated, including mana abilities."
+/// (ruling of 2017-03-14): nor as a spell is paid for (CR 601.2g). The
+/// player `whose` names has an untapped Sol Ring, "{T}: Add {C}{C}.", no
+/// mana, and a creature card for {2} in their hand. The engine offers the
+/// cast, the Ring named as what is tapped for it. With a Stony Silence of
+/// the player `of` names there it offers it no more, and played all the
+/// same nothing is done: the Ring is untapped and the card in their hand.
+fn stony_silence_and_a_spell_a_sol_ring_would_pay_for((of, whose): (u8, u8)) {
+    let (mut registry, mut state, silence) = board(Box::new(StonySilence));
+    let rings = registry.register(Box::new(SolRing));
+    let ring = on_the_battlefield(&mut state, &registry, rings, whose);
+    let spell = a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand);
+    in_the_main_phase_of(&mut state, whose);
+    let legal = crate::engine::legal_actions(&state, &registry);
+    let mut cast = None;
+    for action in &legal.actions {
+        if let Action::CastSpell { object_id, tap_plan, .. } = action {
+            assert!(*object_id == spell && tap_plan.len() == 1 && tap_plan[0].0 == ring && cast.is_none());
+            cast = Some(action.clone());
+        }
+    }
+    std::mem::forget(legal);
+
+    on_the_battlefield(&mut state, &registry, silence, of);
+    is_offered_cast_exactly(&state, &registry, spell, &[]);
+    cast_is_refused_as(&mut state, &registry, cast.expect("the engine offers the cast"));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    stony_silence_stops_its_controllers_sol_ring_from_paying_for_a_spell: stony_silence_and_a_spell_a_sol_ring_would_pay_for((0, 0));
+    stony_silence_stops_the_other_players_sol_ring_from_paying_for_a_spell: stony_silence_and_a_spell_a_sol_ring_would_pay_for((0, 1));
+}
+
+/// An activated ability of something that is no artifact.
+#[derive(Clone, Copy, PartialEq)]
+enum OfNoArtifact {
+    /// Avacynian Priest, "{1}, {T}: Tap target non-Human creature."
+    ACreature,
+    /// Stensia Bloodhall, "{3}{B}{R}, {T}: This land deals 2 damage to
+    /// target player or planeswalker."
+    ALand,
+    /// Forest: "{T}: Add {G}." (CR 305.6).
+    ALandsMana,
+    /// Avacyn's Pilgrim, "{T}: Add {W}."
+    ACreaturesMana,
+    /// A creature that carries a Blazing Torch: "Equipped creature has "{T},
+    /// Sacrifice Blazing Torch: Blazing Torch deals 2 damage to any
+    /// target."" The ability is the creature's (CR 113.3b, 604.2).
+    ACreatureWithABlazingTorch,
+}
+
+/// Stony Silence stops the abilities of artifacts and no others. The player
+/// `whose` names, in their own main phase, with a Stony Silence of the
+/// player `of` names on the battlefield and an instant card in their hand,
+/// is offered the ability `what` is of with the mana of its cost and
+/// activates it, at the other player or a 2/2 of theirs if it has a target;
+/// its cost is paid, and it does what it says: the Priest taps the
+/// creature, the Bloodhall and the Torch deal 2 damage to the other player,
+/// the Torch being sacrificed, and the Forest and the Pilgrim make one
+/// mana, on no stack (CR 605.3b).
+fn stony_silence_does_not_stop((what, of, whose): (OfNoArtifact, u8, u8)) {
+    let (mut registry, mut state, silence) = board(Box::new(StonySilence));
+    let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
+    on_the_battlefield(&mut state, &registry, silence, of);
+    a_card_of(&mut state, &mut registry, AN_INSTANT_CARD, whose, Zone::Hand);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    let mut torch = None;
+    let source = match what {
+        OfNoArtifact::ACreature => {
+            let card = registry.register(Box::new(AvacynianPriest));
+            on_the_battlefield(&mut state, &registry, card, whose)
+        }
+        OfNoArtifact::ALand => {
+            let card = registry.register(Box::new(StensiaBloodhall));
+            on_the_battlefield(&mut state, &registry, card, whose)
+        }
+        OfNoArtifact::ALandsMana => a_basic_land(&mut state, &mut registry, Basic::Forest, whose),
+        OfNoArtifact::ACreaturesMana => {
+            let card = registry.register(Box::new(AvacynsPilgrim));
+            on_the_battlefield(&mut state, &registry, card, whose)
+        }
+        OfNoArtifact::ACreatureWithABlazingTorch => {
+            let card = registry.register(Box::new(BlazingTorch));
+            let carried = on_the_battlefield(&mut state, &registry, card, whose);
+            let bearer = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+            assert!(state.attach(carried, bearer));
+            torch = Some(carried);
+            bearer
+        }
+    };
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    if matches!(what, OfNoArtifact::ALandsMana | OfNoArtifact::ACreaturesMana) {
+        let offered = the_activations_offered(&state, &registry, source);
+        assert!(offered.len() == 1 && matches!(offered[0], Action::ActivateManaAbility { .. }));
+        play(&mut state, &registry, &offered[0]);
+        std::mem::forget(offered);
+        expected.of(source).tapped = true;
+        expected.players[usize::from(whose)].mana = 1;
+        let kind = if what == OfNoArtifact::ALandsMana { ManaType::Green } else { ManaType::White };
+        assert!(state.players[usize::from(whose)].mana_pool.get(kind) == 1);
+        nothing_has_triggered(&state, &registry, &expected);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let (cost, target) = match what {
+        OfNoArtifact::ACreature => (oracle::ability_cost("Avacynian Priest", 0), Target::Object(theirs)),
+        OfNoArtifact::ALand => (oracle::ability_cost("Stensia Bloodhall", 1), Target::Player(other)),
+        _ => (oracle::ability_cost("Blazing Torch", 0), Target::Player(other)),
+    };
+    mana_for_symbols(&mut state, you, cost);
+    let ability = the_ability(&state, &registry, source, Some(&target)).expect("the engine offers the ability");
+    expected.of(source).tapped = true;
+    if let Some(torch) = torch {
+        expected.is_buried(torch, whose);
+    }
+    is_activated(&mut state, &registry, &mut expected, source, &ability);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if what == OfNoArtifact::ACreature {
+        expected.of(theirs).tapped = true;
+    } else {
+        expected.players[usize::from(other.0)].life -= 2;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, ability, target));
+}
+
+through_the_stack! {
+    stony_silence_does_not_stop_a_creatures_ability: stony_silence_does_not_stop((OfNoArtifact::ACreature, 0, 0));
+    stony_silence_does_not_stop_the_other_players_creatures_ability: stony_silence_does_not_stop((OfNoArtifact::ACreature, 0, 1));
+    stony_silence_does_not_stop_a_lands_ability: stony_silence_does_not_stop((OfNoArtifact::ALand, 0, 0));
+    stony_silence_does_not_stop_a_lands_mana_ability: stony_silence_does_not_stop((OfNoArtifact::ALandsMana, 0, 0));
+    stony_silence_does_not_stop_the_other_players_lands_mana_ability: stony_silence_does_not_stop((OfNoArtifact::ALandsMana, 0, 1));
+    stony_silence_does_not_stop_a_creatures_mana_ability: stony_silence_does_not_stop((OfNoArtifact::ACreaturesMana, 0, 0));
+    stony_silence_does_not_stop_the_ability_a_blazing_torch_gives_a_creature: stony_silence_does_not_stop((OfNoArtifact::ACreatureWithABlazingTorch, 0, 0));
+    stony_silence_does_not_stop_the_ability_a_blazing_torch_gives_the_other_players_creature: stony_silence_does_not_stop((OfNoArtifact::ACreatureWithABlazingTorch, 0, 1));
+}
+
+/// The ability of `gargoyle`, a Manor Gargoyle of the player with priority,
+/// "{1}: Until end of turn, this creature loses defender and gains flying.",
+/// is offered them for {1} and activated, and resolves: `expected` is
+/// changed to two effects more that last until end of turn.
+fn the_gargoyle_takes_wing(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, gargoyle: ObjectId) {
+    let you = state.priority_player.expect("someone has priority");
+    mana_for_symbols(state, you, oracle::ability_cost("Manor Gargoyle", 0));
+    let ability = the_ability(state, registry, gargoyle, None).expect("the engine offers the ability");
+    is_activated(state, registry, expected, gargoyle, &ability);
+    std::mem::forget(ability);
+    the_top_resolves(state, registry, expected);
+    expected.effects_until_end_of_turn += 2;
+    assert!(the_same(&everything(state, registry), expected));
+    assert!(state.has_keyword(gargoyle, crate::types::Keyword::Flying, registry) && !state.has_keyword(gargoyle, crate::types::Keyword::Defender, registry));
+}
+
+/// The ability of Manor Gargoyle, which the player `whose` names controls,
+/// from before Stony Silence to after it, in a main phase of the other
+/// player, who casts the Silence. In response, with the Silence on the
+/// stack and not yet the battlefield, the ability is offered and activated
+/// and resolves (CR 117.7, 604.2). The Silence resolves: it is offered no
+/// more, and played all the same nothing is done, but what it did stays
+/// done until end of turn: the Gargoyle has flying still. Its controller
+/// destroys the Silence with Naturalize, and the ability is offered and
+/// activated and resolves again.
+fn stony_silence_from_first_to_last(whose: u8) {
+    let (mut registry, mut state, silence) = board(Box::new(StonySilence));
+    let (you, by) = (PlayerId(whose), 1 - whose);
+    let gargoyle = registry.register(Box::new(ManorGargoyle));
+    let gargoyle = on_the_battlefield(&mut state, &registry, gargoyle, whose);
+    let naturalize = a_naturalize(&mut state, &mut registry, whose);
+    in_the_main_phase_of(&mut state, by);
+    let spell = holds(&mut state, &registry, silence, PlayerId(by));
+    let mut expected = everything(&state, &registry);
+
+    casts(&mut state, &registry, spell, Vec::new());
+    expected.of(spell).zone = Zone::Stack;
+    expected.stack = 1;
+    expected.players[usize::from(by)].mana = 0;
+    comes_to_have_priority(&mut state, &registry, you);
+    the_gargoyle_takes_wing(&mut state, &registry, &mut expected, gargoyle);
+    assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell));
+    comes_to_have_priority(&mut state, &registry, you);
+    mana_for_symbols(&mut state, you, oracle::ability_cost("Manor Gargoyle", 0));
+    let offered = the_activations_offered(&state, &registry, gargoyle);
+    state.players[usize::from(whose)].mana_pool.empty();
+    // The other player has passed: they pass too, and it resolves.
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    expected.stack = 0;
+    expected.priority = Some(PlayerId(by));
+    *expected.of(spell) = oracle::printed("Stony Silence").on_the_battlefield(*expected.of(spell), 0);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    comes_to_have_priority(&mut state, &registry, you);
+    mana_for_symbols(&mut state, you, oracle::ability_cost("Manor Gargoyle", 0));
+    is_activated_no_more(&mut state, &registry, gargoyle, &offered);
+    assert!(state.has_keyword(gargoyle, crate::types::Keyword::Flying, &registry));
+    state.players[usize::from(whose)].mana_pool.empty();
+    is_naturalized(&mut state, &mut registry, &mut expected, naturalize, spell, by);
+    comes_to_have_priority(&mut state, &registry, you);
+    the_gargoyle_takes_wing(&mut state, &registry, &mut expected, gargoyle);
+    std::mem::forget((registry, state, offered));
+}
+
+through_the_stack! {
+    stony_silence_stops_an_ability_from_when_it_enters_to_when_it_leaves: stony_silence_from_first_to_last(1);
+    stony_silence_of_the_second_player_stops_an_ability_from_when_it_enters_to_when_it_leaves: stony_silence_from_first_to_last(0);
 }
