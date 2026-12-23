@@ -936,7 +936,7 @@ through_the_stack! {
 /// (120.3e), and one of toughness 2 or less has been destroyed for it
 /// and is in its owner's graveyard by the time anyone has priority
 /// (704.5g).
-fn is_dealt_two(expected: &mut Everything, at: &Target) {
+pub(super) fn is_dealt_two(expected: &mut Everything, at: &Target) {
     match at {
         Target::Player(player) => expected.players[usize::from(player.0)].life -= 2,
         Target::Object(id) => {

@@ -85,7 +85,7 @@ fn is_used(state: &mut GameState, registry: &CardRegistry, expected: &mut Everyt
 
 /// A card of the player `whose` names in their hand, for them to answer
 /// with.
-fn an_answer(state: &mut GameState, registry: &mut CardRegistry, card: Box<dyn CardBehavior>, whose: u8) -> ObjectId {
+pub(super) fn an_answer(state: &mut GameState, registry: &mut CardRegistry, card: Box<dyn CardBehavior>, whose: u8) -> ObjectId {
     let card = registry.register(card);
     state.create_card(card, PlayerId(whose), Zone::Hand, registry)
 }
@@ -96,7 +96,7 @@ fn an_answer(state: &mut GameState, registry: &mut CardRegistry, card: Box<dyn C
 /// resolves first (CR 117.7). `expected` is changed to that spell
 /// resolved with the stack as it was under it; what the spell does is
 /// the row's to say.
-fn is_answered_with(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, (answer, name): (ObjectId, &str), target: ObjectId) {
+pub(super) fn is_answered_with(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, (answer, name): (ObjectId, &str), target: ObjectId) {
     let you = state.priority_player.expect("someone has priority");
     let (other, depth) = (1 - you.0, state.stack.len());
     comes_to_have_priority(state, registry, PlayerId(other));

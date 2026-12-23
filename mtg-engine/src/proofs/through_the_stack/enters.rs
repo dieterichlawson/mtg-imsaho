@@ -67,8 +67,15 @@ pub(super) fn is_cast_at_and_resolves(state: &mut GameState, registry: &CardRegi
 /// The engine asks the controller of `source` for the target of its
 /// trigger as the trigger is put on the stack (CR 603.3d), offering each
 /// of `options` and of `players` and nothing else, the trigger not yet
-/// there; they answer `target`.
+/// there and nothing else either; they answer `target`.
 pub(super) fn its_trigger_is_aimed(state: &mut GameState, registry: &CardRegistry, source: ObjectId, options: &[ObjectId], players: &[PlayerId], target: Target) {
+    assert!(state.stack.is_empty());
+    its_trigger_is_aimed_over_the_stack(state, registry, source, options, players, target);
+}
+
+/// The same ([`its_trigger_is_aimed`]), of a trigger that is to go on
+/// the stack over what is there, a spell that has been cast.
+pub(super) fn its_trigger_is_aimed_over_the_stack(state: &mut GameState, registry: &CardRegistry, source: ObjectId, options: &[ObjectId], players: &[PlayerId], target: Target) {
     let controller = state.get_object(source).expect("still an object").controller;
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, source: asked_of, choice: ResolutionChoiceKind::ChooseTarget { options: offered, optional, effect, .. } }) => {
@@ -84,7 +91,6 @@ pub(super) fn its_trigger_is_aimed(state: &mut GameState, registry: &CardRegistr
         }
         _ => panic!("the engine asks for the target of the trigger"),
     }
-    assert!(state.stack.is_empty());
     let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(target)) };
     play(state, registry, &answer);
     std::mem::forget(answer);

@@ -1154,7 +1154,7 @@ through_the_stack! {
 /// pool; and plays it. It is on the stack with that target, that mana is
 /// spent and the source is tapped (CR 602.2b, 601.2h), and nothing else
 /// has changed ([`is_activated`]). `expected` is changed to that.
-fn is_tapped_for(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize), target: Option<Target>) {
+pub(super) fn is_tapped_for(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize), target: Option<Target>) {
     let you = state.priority_player.expect("someone has priority");
     assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
     assert!(!state.get_object(source).expect("an object").tapped);
