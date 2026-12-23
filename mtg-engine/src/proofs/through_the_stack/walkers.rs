@@ -1580,12 +1580,13 @@ enum Meanwhile {
 /// chooses a card in hand without revealing it, then each other player in
 /// turn order does the same. Then all the chosen cards are discarded at the
 /// same time."): while anyone is still asked no card has left any hand, and
-/// after the last has answered each player has discarded the card they
-/// chose, their one card if they had one, and nothing if they had none
-/// (the same day's "You can activate Liliana’s first ability even if some
-/// or all players will be unable to discard a card."). It resolves so too
-/// with Liliana gone in response (113.7a). Nothing else of the game has
-/// changed.
+/// none that was chosen has been named to the player who is asked
+/// ([`is_named_to_all`]); they may not choose none; and after the last has
+/// answered each player has discarded the card they chose, their one card
+/// if they had one, and nothing if they had none (the same day's "You can
+/// activate Liliana’s first ability even if some or all players will be
+/// unable to discard a card."). It resolves so too with Liliana gone in
+/// response (113.7a). Nothing else of the game has changed.
 fn each_player_discards((hands, picks, between, whose): ((usize, usize), (usize, usize), Meanwhile, u8)) {
     let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
     let other = 1 - whose;
@@ -1632,6 +1633,16 @@ fn each_player_discards((hands, picks, between, whose): ((usize, usize), (usize,
         is_asked(&state, &registry, &mut expected);
         // Nothing of anyone else's is an answer.
         is_no_answer(&mut state, &registry, ResolvedChoice::ChosenCard(if who == whose && hands.1 > 0 { held[1][0] } else { liliana }));
+        if n == 3 {
+            // Nor is none.
+            is_no_answer(&mut state, &registry, ResolvedChoice::ChosenTarget(None));
+        }
+        #[cfg(not(kani))]
+        for (hand, n) in held.iter().zip([hands.0, hands.1]) {
+            for card in &hand[..n] {
+                assert!(!is_named_to_all(&state, *card));
+            }
+        }
         is_answered(&mut state, &registry, ResolvedChoice::ChosenCard(hand[pick]));
     }
     for (hand, (who, n, pick)) in held.iter().zip([(whose, hands.0, picks.0), (other, hands.1, picks.1)]) {
