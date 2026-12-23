@@ -25,7 +25,7 @@ use crate::cards::isd::{manor_skeleton::ManorSkeleton, skeletal_grimace::Skeleta
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 
 /// A 3/3 creature card that prints nothing else.
-const A_BRUTE: Plain = Plain { name: "Plain Brute", power: Some(3), toughness: Some(3), ..A_CREATURE };
+pub(super) const A_BRUTE: Plain = Plain { name: "Plain Brute", power: Some(3), toughness: Some(3), ..A_CREATURE };
 /// A 7/7 creature card with first strike that prints nothing else.
 const A_LANCER: Plain = Plain { name: "Plain Lancer", keywords: &[Keyword::FirstStrike], ..A_GIANT };
 

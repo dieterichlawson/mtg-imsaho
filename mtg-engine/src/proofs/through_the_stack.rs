@@ -8457,6 +8457,7 @@ mod short;
 mod snapcaster;
 mod steps;
 mod times;
+mod walkers;
 
 // The engine's own game loop playing each action, where the rows above
 // play the loop's body for one decision ([`played`]). Four rows to begin

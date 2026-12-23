@@ -908,7 +908,13 @@ enum Witch {
 /// as it was is not that, unless it has fewer than two cards, which no
 /// shuffle changes. `expected` is changed to that order.
 pub(super) fn is_shuffled(state: &mut GameState, expected: &mut Everything, whose: u8, cards: &[ObjectId]) {
-    let (began, after) = (crate::state::default_rng_seed(), state.rng_state);
+    is_shuffled_from(state, expected, whose, cards, crate::state::default_rng_seed());
+}
+
+/// The same with the random stream as it stood before the shuffle:
+/// `began`.
+pub(super) fn is_shuffled_from(state: &mut GameState, expected: &mut Everything, whose: u8, cards: &[ObjectId], began: u64) {
+    let after = state.rng_state;
     let mut order = [ObjectId(0); 6];
     order[..cards.len()].copy_from_slice(cards);
     state.rng_state = began;

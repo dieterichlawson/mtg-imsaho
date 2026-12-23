@@ -86,7 +86,7 @@ fn a_defence(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> D
 
 /// The engine has asked the active player for their attackers, and is
 /// answered `attacker` at the planeswalker `walker` (CR 508.1b).
-fn attacks_the_planeswalker_with(state: &mut GameState, registry: &CardRegistry, attacker: ObjectId, walker: ObjectId) {
+pub(super) fn attacks_the_planeswalker_with(state: &mut GameState, registry: &CardRegistry, attacker: ObjectId, walker: ObjectId) {
     assert!(state.step == Step::DeclareAttackers && matches!(state.awaiting_action, Some(AwaitingAction::DeclareAttackers)));
     assert!(state.priority_player == Some(state.active_player));
     let action = Action::DeclareAttackers { attackers: Vec::new(), planeswalker_attacks: vec![(attacker, walker)] };
@@ -1033,7 +1033,7 @@ through_the_stack! {
 
 /// A 0/6 creature card that prints nothing else: what it blocks or is
 /// blocked by takes no damage from it.
-const A_BARRIER: Plain = Plain { name: "Plain Barrier", power: Some(0), toughness: Some(6), ..A_CREATURE };
+pub(super) const A_BARRIER: Plain = Plain { name: "Plain Barrier", power: Some(0), toughness: Some(6), ..A_CREATURE };
 /// A 0/6 creature card with flying that prints nothing else.
 const A_KITE: Plain = Plain { name: "Plain Kite", keywords: &[Keyword::Flying], ..A_BARRIER };
 /// A 0/6 Human creature card that prints nothing else.
