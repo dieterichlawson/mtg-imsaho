@@ -12,6 +12,7 @@
 mod common;
 use common::*;
 use mtg_engine::actions::{Action, ResolvedChoice, Target};
+use mtg_engine::events::GameEvent;
 use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind};
 use mtg_engine::types::*;
 
@@ -82,13 +83,13 @@ fn moldgraf_exile_skipped_when_already_exiled_still_returns_creatures() {
 // card, put it onto the battlefield, then shuffle."
 // ---------------------------------------------------------------------------
 
-/// With no basic land to find, there is no decision left to represent — the
-/// only reachable answer was "decline" — so the search resolves as declined
-/// without a prompt: no search, no shuffle. An optional prompt whose option
-/// list is empty is a choice with nothing to choose, which the prompt
-/// invariant rejects (fuzz issues #153, #156 and nine more).
+/// "Its controller may search their library for a basic land card, put it onto
+/// the battlefield, then shuffle." With no basic land card there they may
+/// search all the same: that is a yes or a no, and a yes shuffles. Then
+/// nothing is asked of what to find, for a prompt with nothing to choose is
+/// one the prompt invariant rejects (fuzz issues #153, #156 and nine more).
 #[test]
-fn ghost_quarter_no_basics_resolves_as_declined_without_a_prompt() {
+fn ghost_quarter_no_basics_asks_whether_to_search_and_not_what_to_find() {
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
@@ -109,12 +110,23 @@ fn ghost_quarter_no_basics_resolves_as_declined_without_a_prompt() {
     activate_via_hooks(&mut state, &reg, quarter, 1, &[Target::Object(victim)]);
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
-    assert!(state.awaiting_action.is_none(),
-        "an empty 'may search' is auto-declined, not offered; got {:?}",
-        state.awaiting_action);
+    assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice {
+        player: P1, choice: ResolutionChoiceKind::YesNo { .. }, .. })),
+        "the land's controller is asked whether to search; got {:?}", state.awaiting_action);
+    let answer = |yes: bool| mtg_engine::engine::submit_action(&state, &Action::ResolveChoice {
+        choice: ResolvedChoice::YesNoDecision(yes),
+    }, &reg);
+    let shuffled = |s: &GameState| s.events.iter().any(|e| matches!(e, GameEvent::LibraryShuffled { player: P1 }));
+
+    let searched = answer(true);
+    assert!(searched.awaiting_action.is_none(), "there is nothing to find; got {:?}", searched.awaiting_action);
+    assert!(shuffled(&searched), "whoever searches shuffles, having found nothing");
+
+    let state = answer(false);
+    assert!(state.awaiting_action.is_none(), "a no is the end of it; got {:?}", state.awaiting_action);
     assert_eq!(state.get_object(victim).unwrap().zone, Zone::Graveyard,
         "the destroy half still happened");
-    assert_eq!(state.get_player(P1).library_order, library,
+    assert!(!shuffled(&state) && state.get_player(P1).library_order == library,
         "a player who declines to search does not shuffle");
     // The specific violation the fuzzer reported must be gone. (Not a full
     // check_settled: raw fixture objects don't carry the caches it audits.)
@@ -147,9 +159,10 @@ fn ghost_quarter_declining_the_search_does_not_shuffle() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     let state = mtg_engine::engine::submit_action(&state, &Action::ResolveChoice {
-        choice: ResolvedChoice::ChosenTarget(None),
+        choice: ResolvedChoice::YesNoDecision(false),
     }, &reg);
 
+    assert!(state.awaiting_action.is_none(), "a no is the end of it; got {:?}", state.awaiting_action);
     assert_eq!(state.get_player(P1).library_order, library,
         "declining means no search happened, so no shuffle");
     assert_eq!(state.get_object(victim).unwrap().zone, Zone::Graveyard,
@@ -284,7 +297,7 @@ fn a_target_that_stops_qualifying_makes_the_spell_fizzle() {
         state = cast_onto_stack(&state, &reg, spell, vec![Target::Object(creature)]);
 
         change(&mut state, creature);
-        state.events.clear();
+        state.forget_events();
         mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
         assert_eq!(state.get_object(creature).unwrap().zone, Zone::Battlefield,
@@ -321,7 +334,7 @@ fn rebuke_fizzles_when_its_target_stops_attacking() {
     let mut state = cast_onto_stack(&state, &reg, rebuke, vec![Target::Object(attacker)]);
 
     mtg_engine::destruction::remove_from_combat(&mut state, attacker);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert_eq!(state.get_object(attacker).unwrap().zone, Zone::Battlefield,
