@@ -93,7 +93,7 @@ pub(crate) fn bottom_cards(state: &mut GameState, cards: &[ObjectId], registry: 
             prompt.min, prompt.options);
         let (player, count) = (prompt.player, cards.len());
         // Move each card from hand to library and append to the bottom, in
-        // the order given (so `cards[0]` ends up bottom-most of the group).
+        // the order given (CR 401.4): the last named ends up bottom-most.
         for &card_id in cards {
             state.put_into_library(card_id, crate::state::LibraryPosition::Bottom, registry);
         }
