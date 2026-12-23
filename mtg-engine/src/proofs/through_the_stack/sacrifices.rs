@@ -369,7 +369,7 @@ fn travelers_amulet((how, whose): (Amulet, u8)) {
     the_top_resolves(&mut state, &registry, &mut expected);
 
     if how == Amulet::HasNoBasicLand {
-        is_shuffled(&state, &mut expected, whose, &library);
+        is_shuffled(&mut state, &mut expected, whose, &library);
         nothing_has_triggered(&state, &registry, &expected);
         std::mem::forget((registry, state));
         return;
@@ -407,9 +407,9 @@ fn travelers_amulet((how, whose): (Amulet, u8)) {
             }
             assert!(n == 3);
             expected.players[usize::from(whose)].library[3] = None;
-            is_shuffled(&state, &mut expected, whose, &left);
+            is_shuffled(&mut state, &mut expected, whose, &left);
         }
-        None => is_shuffled(&state, &mut expected, whose, &library),
+        None => is_shuffled(&mut state, &mut expected, whose, &library),
     }
     nothing_has_triggered(&state, &registry, &expected);
     std::mem::forget((registry, state));
@@ -1397,7 +1397,7 @@ fn ghost_quarter((how, whose): (Quarter, u8)) {
                 }
                 assert!(n == 3);
                 expected.players[usize::from(searcher)].library[3] = None;
-                is_shuffled(&state, &mut expected, searcher, &left);
+                is_shuffled(&mut state, &mut expected, searcher, &left);
             }
             nothing_has_triggered(&state, &registry, &expected);
         }

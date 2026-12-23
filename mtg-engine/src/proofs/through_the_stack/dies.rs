@@ -900,17 +900,26 @@ enum Witch {
     HasNoCurse,
 }
 
-/// The library of the player `whose` names holds exactly `cards`, in
-/// whatever order the engine's shuffle has left them (CR 701.24a).
-/// `expected` is changed to that order.
-pub(super) fn is_shuffled(state: &GameState, expected: &mut Everything, whose: u8, cards: &[ObjectId]) {
+/// The library of the player `whose` names is `cards`, given in the
+/// order they were in before, shuffled (CR 701.24a): they are in the
+/// order the engine's own shuffle gives them from the game's random
+/// stream as it stood when the game began, and the stream has moved on
+/// by the numbers that one shuffle takes and no others. A library left
+/// as it was is not that, unless it has fewer than two cards, which no
+/// shuffle changes. `expected` is changed to that order.
+pub(super) fn is_shuffled(state: &mut GameState, expected: &mut Everything, whose: u8, cards: &[ObjectId]) {
+    let (began, after) = (crate::state::default_rng_seed(), state.rng_state);
+    let mut order = [ObjectId(0); 6];
+    order[..cards.len()].copy_from_slice(cards);
+    state.rng_state = began;
+    state.shuffle(&mut order[..cards.len()]);
+    assert!(state.rng_state == after);
+    assert!(cards.len() < 2 || after != began);
     let library = &state.players[usize::from(whose)].library_order;
     assert!(library.len() == cards.len());
-    for id in cards {
-        assert!(library.contains(id));
-    }
     let seen = &mut expected.players[usize::from(whose)].library;
     for (i, id) in library.iter().enumerate() {
+        assert!(order[i] == *id);
         seen[i] = Some(*id);
     }
 }
@@ -980,7 +989,7 @@ fn bitterheart_witch((how, at, whose): (Witch, u8, u8)) {
             }
             _ => panic!("the engine offers the Curse"),
         }
-        is_shuffled(&state, &mut expected, whose, &library);
+        is_shuffled(&mut state, &mut expected, whose, &library);
         expected.asked = true;
         assert!(the_same(&everything(&state, &registry), &expected));
         expected.asked = false;
@@ -998,7 +1007,7 @@ fn bitterheart_witch((how, at, whose): (Witch, u8, u8)) {
             (seen.zone, seen.sick, seen.attached_to_player) = (Zone::Battlefield, true, Some(PlayerId(at)));
         }
     } else if how == Witch::HasNoCurse {
-        is_shuffled(&state, &mut expected, whose, &library);
+        is_shuffled(&mut state, &mut expected, whose, &library);
     }
     nothing_has_triggered(&state, &registry, &expected);
     std::mem::forget((registry, state));
