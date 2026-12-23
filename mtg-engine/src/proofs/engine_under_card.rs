@@ -4741,17 +4741,29 @@ fn bitterheart_witch(yes: bool) {
 /// ability resolving with two other cards in their library, the game's
 /// random numbers at `seed`: the Phantasm is on the battlefield under
 /// its owner again, and each of the other two is in their graveyard, if
-/// the shuffle put it above the Phantasm, or still their library.
-fn mirror_mad_phantasm(seed: u64) {
+/// the shuffle put it above the Phantasm, or still their library. Of a
+/// Phantasm that has died in response, if `gone`: it stays where it is and
+/// nothing is revealed, and the library is shuffled all the same (CR
+/// 701.24c), which the game's random numbers having moved on shows.
+fn mirror_mad_phantasm((seed, gone): (u64, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::mirror_mad_phantasm::MirrorMadPhantasm));
     let library = a_library(&mut state, blank, 0, 2);
     let phantasm = a_creature_of(&mut state, card, PlayerId(0), PlayerId(0));
     state.get_object_mut(phantasm).expect("just created").name = registry.printed_name(card, false).expect("its face").to_string();
     state.rng_state = seed;
+    if gone {
+        state.get_object_mut(phantasm).expect("just created").zone = Zone::Graveyard;
+    }
 
     registry.get(card).expect("registered").resolve_activated_ability(&mut state, phantasm, 0, &[], &registry);
 
     let o = state.get_object(phantasm).expect("still an object");
+    if gone {
+        assert!(o.zone == Zone::Graveyard && state.rng_state != seed);
+        assert!(state.players[0].library_order.len() == 2 && state.players[0].graveyard_order.is_empty());
+        std::mem::forget((registry, state));
+        return;
+    }
     assert!(o.zone == Zone::Battlefield && o.controller == PlayerId(0) && o.owner == PlayerId(0));
     let player = &state.players[0];
     assert!(player.graveyard_order.len() + player.library_order.len() == 2);
@@ -5383,6 +5395,7 @@ fn nevermore(_: ()) {
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::nevermore::Nevermore));
     registry.register(Box::new(crate::cards::forest::Forest));
+    let delver = registry.register(Box::new(crate::cards::isd::delver_of_secrets::DelverOfSecrets));
     let you = PlayerId(u8::from(kani::any::<bool>()));
     let nevermore = a_source(&mut state, card, you);
 
@@ -5397,7 +5410,6 @@ fn nevermore(_: ()) {
             assert!(options[3] == registry.printed_name(card, false).expect("its face"));
         }
         _ => panic!("its controller is asked for a card name"),
-    let delver = registry.register(Box::new(crate::cards::isd::delver_of_secrets::DelverOfSecrets));
     }
     std::mem::forget((registry, state));
 }
@@ -6686,8 +6698,9 @@ engine_under_card! {
     caravan_vigil_finds_no_basic_land_and_asks_nothing: caravan_vigil_finds_nothing(());
     bitterheart_witch_asked_and_answered_yes_attaches_a_curse_to_the_player: bitterheart_witch(true);
     bitterheart_witch_asked_and_answered_no_searches_nothing: bitterheart_witch(false);
-    mirror_mad_phantasm_returns_at_one_seed: mirror_mad_phantasm(SEED_FIRST);
-    mirror_mad_phantasm_returns_at_another_seed: mirror_mad_phantasm(SEED_SECOND);
+    mirror_mad_phantasm_returns_at_one_seed: mirror_mad_phantasm((SEED_FIRST, false));
+    mirror_mad_phantasm_returns_at_another_seed: mirror_mad_phantasm((SEED_SECOND, false));
+    mirror_mad_phantasm_gone_has_the_library_shuffled: mirror_mad_phantasm((SEED_FIRST, true));
     frightful_delusion_asks_to_pay_and_discards_nothing_from_an_empty_hand: frightful_delusion(0);
     frightful_delusion_asks_to_pay_and_discards_the_one_card: frightful_delusion(1);
     frightful_delusion_asks_to_pay_and_asks_which_of_two_cards: frightful_delusion(2);

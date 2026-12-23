@@ -66,17 +66,21 @@ impl CardBehavior for MirrorMadPhantasm {
     }
 
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
-        // The ability shuffles the Phantasm itself into its owner's library,
-        // so a Phantasm that already left the battlefield has nothing to do.
-        let Some(owner) = state.get_object(object_id).map(|o| o.owner) else { return };
-        if !crate::cards::helpers::still_on_battlefield(state, object_id) {
-            return;
+        // The owner of the Phantasm, or of the token it was.
+        let Some(owner) = state.as_last_known(object_id).map(|o| o.owner) else { return };
+        // A Phantasm that has left the battlefield is not shuffled in, but
+        // the library is shuffled all the same (CR 701.24c). Its owner did
+        // not do what "if that player does" asks about, so nothing is
+        // revealed.
+        let there = crate::cards::helpers::still_on_battlefield(state, object_id);
+        if there {
+            state.put_into_library(object_id, crate::state::LibraryPosition::Bottom, registry);
         }
-
-        state.put_into_library(object_id, crate::state::LibraryPosition::Bottom, registry);
-        {
-            
-            crate::cards::helpers::shuffle_library(state, owner);
+        crate::cards::helpers::shuffle_library(state, owner);
+        if !there {
+            state.log(crate::state::LogLevel::Event,
+                format!("Mirror-Mad Phantasm is gone: p{}'s library is shuffled without it", owner.0));
+            return;
         }
 
         state.log(crate::state::LogLevel::Event,

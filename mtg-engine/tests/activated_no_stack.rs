@@ -207,10 +207,11 @@ fn mirror_mad_phantasm_shuffles_and_digs_itself_back_out_on_resolution() {
          milled; library={library}, graveyard={graveyard}");
 }
 
-// Per Scryfall ruling on Mirror-Mad Phantasm: if the creature is no longer on
-// the battlefield when the ability resolves, it cannot be "shuffled into its
-// owner's library." The conditional "if that player does" is false, so no
-// reveal or mill occurs. The library should be unchanged.
+// If the creature is no longer on the battlefield when the ability resolves,
+// its owner does not shuffle it into their library: "if that player does" is
+// false, so nothing is revealed or milled. The library is shuffled all the
+// same (CR 701.24c: "that library is shuffled even if none of those objects
+// are in the zone they're expected to be in").
 #[test]
 fn mirror_mad_phantasm_source_removed_before_resolution() {
     let reg = registry();
