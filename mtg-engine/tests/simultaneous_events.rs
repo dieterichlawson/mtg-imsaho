@@ -119,6 +119,43 @@ fn divine_reckoning_spares_a_conditionally_indestructible_creature() {
         "the Overseer's Human was alive when 'destroy the rest' happened (CR 700.2c)");
 }
 
+/// Liliana of the Veil's "That player sacrifices all permanents in the pile
+/// of their choice" is one event too (CR 608.2f). Abattoir Ghoul's
+/// controller gains "life equal to that creature's toughness", its last
+/// known toughness before it died (its ruling of 2011-09-22), so a 0/4
+/// Human the Mayor of Avabruck makes a 1/5 is worth 5, whichever of the two
+/// is named first in the pile that is sacrificed.
+#[test]
+fn a_pile_is_sacrificed_at_once_whatever_order_it_is_named_in() {
+    let reg = registry();
+    for mayor_first in [true, false] {
+        let mut state = game_at_step(Step::PrecombatMain, P0);
+        let liliana = named_permanent(&mut state, &reg, "Liliana of the Veil", P0);
+        set_loyalty(&mut state, liliana, 7);
+        let ghoul = named_permanent(&mut state, &reg, "Abattoir Ghoul", P0);
+        let mayor = named_permanent(&mut state, &reg, "Mayor of Avabruck", P1);
+        let human = ready_creature(&mut state, P1, 0, 4);
+        state.get_object_mut(human).unwrap().subtypes = vec!["Human".into()];
+        mtg_engine::damage::deal_damage(&mut state, ghoul, mtg_engine::events::DamageTarget::Object(human), 3,
+            mtg_engine::damage::DamageKind::NonCombat, &reg);
+        assert_eq!(state.effective_toughness(human, &reg), Some(5), "test setup");
+
+        let mut state = mtg_engine::engine::submit_action(&state, &Action::ActivateLoyaltyAbility {
+            object_id: liliana, ability_index: 2, targets: vec![Target::Player(P1)],
+        }, &reg);
+        mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+        let pile = if mayor_first { vec![mayor, human] } else { vec![human, mayor] };
+        for choice in [ResolvedChoice::ChosenSubset(pile), ResolvedChoice::ChosenIndex(0, String::new())] {
+            state = mtg_engine::engine::submit_action(&state, &Action::ResolveChoice { choice }, &reg);
+        }
+        assert_eq!(state.get_object(human).map(|o| o.zone), Some(Zone::Graveyard));
+        mtg_engine::triggers::process_triggers(&mut state, &reg);
+
+        assert_eq!(state.get_player(P0).life, 25,
+            "the Human died a 1/5, the Mayor still there (mayor first: {mayor_first})");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // CR 101.4 — each player chooses, then it all happens at once.
 // ---------------------------------------------------------------------------
