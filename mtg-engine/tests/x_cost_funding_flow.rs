@@ -857,3 +857,78 @@ fn x_is_funded_from_a_land_before_a_mana_creature() {
     assert_eq!(response.taps.keys().collect::<Vec<_>>(), vec!["Plains"],
         "the land pays X and the Pilgrim stays untapped: {options:?}");
 }
+
+/// An answer to the X prompt that pays with what is not there (CR 118.3)
+/// is refused: the question stands, the card is where it was and nothing is
+/// tapped or spent, and an answer that can be paid then goes through. It
+/// used to panic, so a seat that sent one ended the program.
+#[test]
+fn an_x_that_cannot_be_paid_is_refused_and_asked_again() {
+    let registry = CardRegistry::with_all_cards();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let dp = spell_in_hand(&mut state, &registry, "Devil's Play", P0);
+    state.get_player_mut(P0).mana_pool.add(ManaType::Red, 1);
+    let mountains: Vec<_> = (0..3)
+        .map(|_| named_permanent(&mut state, &registry, "Mountain", P0))
+        .collect();
+    let _ = ready_creature(&mut state, P1, 2, 2);
+
+    let asked = cast_devils_play(&state, &registry, dp);
+    assert_eq!(extract_funding(&asked).max_x, 3);
+    let paying = |pool: u32, taps: &[(&str, u32)]| {
+        let mut response = FundingResponse::default();
+        if pool > 0 {
+            response.pool.insert(ManaType::Red, pool);
+        }
+        for (group, amount) in taps {
+            response.taps.insert((*group).into(), *amount);
+        }
+        Action::ResolveChoice { choice: ResolvedChoice::XFunding(response) }
+    };
+    for answer in [paying(4, &[]), paying(0, &[("Mountain", 4)]), paying(0, &[("Sol Ring", 2)]), paying(1, &[("Mountain", 3)])] {
+        let after = engine::submit_action(&asked, &answer, &registry);
+        assert_eq!(extract_funding(&after).max_x, 3, "the question stands after {answer:?}");
+        assert_eq!(after.get_object(dp).unwrap().zone, Zone::Hand);
+        assert!(after.stack.is_empty() && after.pending_spell_cast.is_some());
+        assert_eq!(after.get_player(P0).mana_pool.total(), 1);
+        assert!(mountains.iter().all(|m| !after.get_object(*m).unwrap().tapped));
+
+        let cast = engine::submit_action(&after, &paying(0, &[("Mountain", 2)]), &registry);
+        let spell = cast.get_object(dp).unwrap();
+        assert_eq!((spell.zone, spell.x_value), (Zone::Stack, Some(2)), "and can be answered after {answer:?}");
+    }
+}
+
+/// The same of an ability's X: Kessig Wolf Run, "{X}{R}{G}, {T}: Target
+/// creature gets +X/+0 and gains trample until end of turn."
+#[test]
+fn an_abilitys_x_that_cannot_be_paid_is_refused_and_asked_again() {
+    let registry = CardRegistry::with_all_cards();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let run = named_permanent(&mut state, &registry, "Kessig Wolf Run", P0);
+    let _ = ready_creature(&mut state, P0, 2, 2);
+    for (kind, n) in [(ManaType::Red, 1), (ManaType::Green, 1), (ManaType::Colorless, 2)] {
+        state.get_player_mut(P0).mana_pool.add(kind, n);
+    }
+    let legal = engine::legal_actions(&state, &registry);
+    let pump = legal.actions.iter()
+        .find(|a| matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == run))
+        .expect("Kessig Wolf Run can be activated");
+    let asked = engine::submit_action(&state, pump, &registry);
+    assert_eq!(extract_funding(&asked).max_x, 2);
+    let paying = |n: u32| {
+        let mut response = FundingResponse::default();
+        response.pool.insert(ManaType::Colorless, n);
+        Action::ResolveChoice { choice: ResolvedChoice::XFunding(response) }
+    };
+
+    let after = engine::submit_action(&asked, &paying(3), &registry);
+    assert_eq!(extract_funding(&after).max_x, 2, "the question stands");
+    assert!(after.stack.is_empty() && !after.get_object(run).unwrap().tapped);
+    assert_eq!(after.get_player(P0).mana_pool.total(), 4);
+
+    let activated = engine::submit_action(&after, &paying(2), &registry);
+    assert_eq!(activated.stack.len(), 1);
+    assert!(activated.get_object(run).unwrap().tapped);
+    assert_eq!(activated.get_player(P0).mana_pool.total(), 0);
+}

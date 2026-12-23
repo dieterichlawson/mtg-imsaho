@@ -586,11 +586,19 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                  ResolvedChoice::XFunding(response)) => {
                     let player = state.priority_player
                         .unwrap_or(state.active_player);
-                    // Validate the response shape. For X-funding this
-                    // should be impossible-by-construction with the
-                    // string-enum schema, but validate defensively.
-                    crate::funding::validate(response, options)
-                        .expect("ChooseXFunding response must be valid (player implementations should pre-validate)");
+                    // An answer that is not one the prompt offers (more
+                    // mana than there is, a source that is not among them)
+                    // pays for nothing: a player can't pay a cost without
+                    // the resources to pay it fully (CR 118.3). It is
+                    // refused and the question left standing, as every
+                    // other is. It used to be an `expect`, so that a seat
+                    // sending one, a browser's or a socket's, ended the
+                    // program and not only its own answer.
+                    if let Err(why) = crate::funding::validate(response, options) {
+                        state.log(LogLevel::Debug, format!("choice refused, {why} (CR 118.3)"));
+                        state.awaiting_action = awaiting;
+                        return Applied::ReturnNow;
+                    }
 
                     if *is_ability {
                         let pending = state.pending_ability_effect.take()
