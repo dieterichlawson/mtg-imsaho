@@ -32,7 +32,7 @@ fn cast_then_move_target(
 ) {
     *state = cast_onto_stack(state, reg, spell, vec![Target::Object(target)]);
     state.move_object(target, moved_to, reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(state, reg);
 }
 
@@ -147,7 +147,7 @@ fn maw_of_the_mire_gains_the_life_when_it_does_resolve() {
     let maw = castable_spell(&mut state, &reg, "Maw of the Mire", P0);
     let life_before = state.get_player(P0).life;
     state = cast_onto_stack(&state, &reg, maw, vec![Target::Object(forest)]);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(resolved(&state, maw), "the target was still legal");
@@ -191,7 +191,7 @@ fn a_spell_that_keeps_its_target_resolves() {
     let creature = ready_creature(&mut state, P1, 3, 3);
     let bolt = castable_spell(&mut state, &reg, "Lightning Bolt", P0);
     state = cast_onto_stack(&state, &reg, bolt, vec![Target::Object(creature)]);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(resolved(&state, bolt), "the target never became illegal");
@@ -210,7 +210,7 @@ fn a_spell_with_nothing_that_can_become_illegal_always_resolves() {
     stock_library(&mut state, &reg, P0, 5);
     let div = castable_spell(&mut state, &reg, "Divination", P0);
     state = cast_onto_stack(&state, &reg, div, vec![]);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
     assert!(resolved(&state, div), "a spell with no targets has none to lose");
     assert_eq!(state.objects_in_zone(Zone::Hand, P0).len(), 2, "and it drew its two cards");
@@ -219,7 +219,7 @@ fn a_spell_with_nothing_that_can_become_illegal_always_resolves() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let bolt = castable_spell(&mut state, &reg, "Lightning Bolt", P0);
     state = cast_onto_stack(&state, &reg, bolt, vec![Target::Player(P1)]);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
     assert!(resolved(&state, bolt), "a player does not stop being a legal target");
     assert_eq!(state.get_player(P1).life, 17, "and took the 3 damage");
@@ -243,7 +243,7 @@ fn a_multi_target_spell_is_countered_only_when_every_target_is_illegal() {
     let dread = castable_spell(&mut state, &reg, "Feeling of Dread", P0);
     state = cast_onto_stack(&state, &reg, dread, vec![Target::Object(a), Target::Object(b)]);
     state.move_object(a, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(resolved(&state, dread), "one legal target left, so the spell resolves");
@@ -258,7 +258,7 @@ fn a_multi_target_spell_is_countered_only_when_every_target_is_illegal() {
     state = cast_onto_stack(&state, &reg, dread, vec![Target::Object(a), Target::Object(b)]);
     state.move_object(a, Zone::Graveyard, &reg);
     state.move_object(b, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, dread), "no legal target left, so it is countered");
@@ -330,7 +330,7 @@ fn lost_in_the_mist_counters_or_bounces_whichever_target_survives() {
     // The permanent leaves: the counter half still happens.
     let (mut state, litm, bears, creature) = setup(&reg);
     state.move_object(creature, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
     assert!(resolved(&state, litm), "the spell half is still legal");
     assert_eq!(state.get_object(bears).unwrap().zone, Zone::Graveyard,
@@ -340,7 +340,7 @@ fn lost_in_the_mist_counters_or_bounces_whichever_target_survives() {
     let (mut state, litm, bears, creature) = setup(&reg);
     state.stack.retain(|e| e.as_spell() != Some(bears));
     state.move_object(bears, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
     assert!(resolved(&state, litm), "the permanent half is still legal");
     assert_eq!(state.get_object(creature).unwrap().zone, Zone::Hand,
@@ -353,7 +353,7 @@ fn lost_in_the_mist_counters_or_bounces_whichever_target_survives() {
     state.stack.retain(|e| e.as_spell() != Some(bears));
     state.move_object(bears, Zone::Graveyard, &reg);
     state.move_object(creature, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
     assert!(!resolved(&state, litm), "neither target is legal, so it is countered");
     assert_eq!(state.get_object(litm).unwrap().zone, Zone::Graveyard);
@@ -382,7 +382,7 @@ fn a_fizzled_flashback_spell_is_still_exiled() {
         "test setup: this is the flashback cast, not a cast from hand");
 
     state.move_object(creature, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, geistflame), "the target is gone, so it is countered");
@@ -413,7 +413,7 @@ fn counterspell_is_countered_when_its_target_has_left_the_stack() {
     // The Bolt leaves the stack before the Counterspell resolves.
     state.stack.retain(|e| e.as_spell() != Some(bolt));
     state.move_object(bolt, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, counter),
@@ -451,7 +451,7 @@ fn a_fizzling_dissipate_goes_to_the_graveyard_and_exiles_nothing() {
     // the graveyard by the time Dissipate resolves.
     state.stack.retain(|e| e.as_spell() != Some(bears));
     state.move_object(bears, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, dissipate),
@@ -615,7 +615,7 @@ fn a_target_creature_that_stopped_being_a_creature_is_no_longer_legal() {
         state.get_object_mut(creature).unwrap().toughness = None;
         assert!(!state.is_creature(creature, &reg), "test precondition");
 
-        state.events.clear();
+        state.forget_events();
         mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
         assert!(!resolved(&state, spell),
@@ -648,7 +648,7 @@ fn rangers_guile_counters_removal_by_granting_hexproof() {
     assert!(state.has_keyword(creature, Keyword::Hexproof, &reg),
         "test precondition: the Guile resolved and granted hexproof");
 
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, removal),
@@ -951,7 +951,7 @@ fn a_spell_whose_only_target_gained_protection_from_it_is_countered() {
     });
     assert!(state.has_protection_from(creature, spell, &reg),
         "test precondition: the creature has protection from the instant");
-    state.events.clear();
+    state.forget_events();
 
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
@@ -976,7 +976,7 @@ fn a_target_that_left_and_came_back_is_a_new_object_and_counters_the_spell() {
     state.move_object(creature, Zone::Graveyard, &reg);
     state.move_object(creature, Zone::Battlefield, &reg);
     assert_eq!(state.get_object(creature).unwrap().zone, Zone::Battlefield, "test precondition");
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, spell), "its target is a new object, so it is countered (CR 400.7, 608.2b)");

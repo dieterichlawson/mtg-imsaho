@@ -422,7 +422,7 @@ fn rage_thrower_triggers_when_it_dies_alongside_another_creature() {
     // Both lethally damaged, so one SBA pass takes both.
     state.get_object_mut(thrower).unwrap().damage_marked = 2; // it is a 4/2
     state.get_object_mut(victim).unwrap().damage_marked = 2;
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
     assert_eq!(state.get_object(thrower).unwrap().zone, Zone::Graveyard,
         "test setup: the Thrower died too");
@@ -782,7 +782,7 @@ fn a_stolen_falkenrath_noble_dying_beside_a_creature_triggers_for_its_controller
     let noble = named_permanent(&mut state, &reg, "Falkenrath Noble", P1);
     state.get_object_mut(noble).unwrap().controller = P0;
     let bears = named_permanent(&mut state, &reg, "Grizzly Bears", P0);
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     state.get_object_mut(noble).unwrap().damage_marked = 2;
     state.get_object_mut(bears).unwrap().damage_marked = 2;
@@ -1005,7 +1005,7 @@ fn murder_of_crows_presents_draw_choice() {
     state.get_object_mut(lib_card).unwrap().name = "Library Card".into();
     state.get_player_mut(P0).library_order.push(lib_card);
 
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);
@@ -1044,7 +1044,7 @@ fn crows_death_trigger(
     let victim = ready_creature(&mut state, P1, 1, 1);
     state.get_object_mut(victim).unwrap().damage_marked = 2;
 
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     check_state_based_actions(&mut state, reg);
     triggers::process_triggers(&mut state, reg);
@@ -1091,7 +1091,7 @@ fn murder_of_crows_taken_in_response_still_asks_and_draws_for_its_controller() {
     stock_library(&mut state, &reg, P1, 1);
     let victim = ready_creature(&mut state, P1, 1, 1);
     state.get_object_mut(victim).unwrap().damage_marked = 2;
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     check_state_based_actions(&mut state, &reg);
     triggers::collect_triggers(&mut state, &reg);
@@ -1210,7 +1210,7 @@ fn murder_of_crows_does_not_trigger_on_its_own_death() {
     state.get_player_mut(P0).library_order.push(lib);
 
     state.get_object_mut(crows).unwrap().damage_marked = 4;
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);

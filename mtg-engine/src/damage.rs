@@ -921,7 +921,7 @@ fn perform_on_player(
 /// battlefield (CR 702.2e, 702.15c).
 fn source_has(state: &GameState, source: ObjectId, keyword: Keyword, registry: &CardRegistry) -> bool {
     state.departed_source(source)
-        .map_or_else(|| state.has_keyword(source, keyword, registry), |was| was.keywords.contains(&keyword))
+        .map_or_else(|| state.has_keyword(source, keyword, registry), |was| was.had_keyword(keyword))
 }
 
 /// Lifelink: the source's controller gains life equal to the damage dealt

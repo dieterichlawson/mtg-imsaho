@@ -299,7 +299,7 @@ fn fiend_hunter_returns_exiled_on_death() {
 
     // Now kill the Fiend Hunter.
     state.get_object_mut(fh).unwrap().damage_marked = 3;
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);
@@ -357,7 +357,7 @@ fn fiend_hunter_does_not_return_an_exiled_token() {
 
     // Now the Hunter leaves.
     state.get_object_mut(hunter).unwrap().damage_marked = 99;
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);
@@ -439,7 +439,7 @@ fn fiend_hunter_returns_a_new_object() {
 
     // The Hunter leaves; the creature comes back as a new object.
     state.get_object_mut(hunter).unwrap().damage_marked = 99;
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);
@@ -1260,7 +1260,7 @@ fn pitchburn_devils_choice_with_targets() {
     let blocker = ready_creature(&mut state, P1, 4, 4);
 
     // Kill Pitchburn Devils.
-    state.events.clear();
+    state.forget_events();
     state.get_object_mut(pd).unwrap().damage_marked = 3;
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);

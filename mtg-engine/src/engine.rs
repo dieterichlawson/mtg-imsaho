@@ -611,9 +611,7 @@ pub(crate) fn submit_action_inner(state: &GameState, action: &Action, registry: 
 /// What an action does to the game it is played on, short of
 /// [`submit_action_on`]'s bookkeeping for the game's end.
 fn apply_action(state: &mut GameState, action: &Action, registry: &CardRegistry) {
-    state.events.clear();
-    state.sba_check_starts.clear();
-    state.trigger_event_index = 0;
+    state.forget_events();
 
     let applied = match action {
         Action::PassPriority => actions::simple::pass_priority(state, registry),

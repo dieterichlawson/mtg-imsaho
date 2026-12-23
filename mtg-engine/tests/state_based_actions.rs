@@ -303,7 +303,7 @@ fn bug_angelic_overseer_sba_ordering() {
     }
 
     // Clear events so we can track death order.
-    state.events.clear();
+    state.forget_events();
 
     // Run SBAs with registry.
     // Per MTG rules 704.3: SBAs are checked simultaneously.

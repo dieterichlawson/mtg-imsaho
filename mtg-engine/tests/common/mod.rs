@@ -869,7 +869,7 @@ pub fn stock_library_with(
 pub fn kill_by_damage(state: &mut GameState, registry: &CardRegistry, id: ObjectId) {
     let lethal = state.effective_toughness(id, registry).unwrap_or(1).max(1) as u32;
     state.get_object_mut(id).expect("creature to kill").damage_marked = lethal;
-    state.events.clear();
+    state.forget_events();
     mtg_engine::sba::check_state_based_actions(state, registry);
     // A token that dies ceases to exist in the same SBA pass (CR 111.7), so
     // "it is gone" and "it is in the graveyard" are both success.

@@ -22,7 +22,7 @@ fn triggers_placed_on_stack_not_immediately_resolved() {
     let mob = named_permanent(&mut state, &reg, "Unruly Mob", P0);
     let victim = ready_creature(&mut state, P0, 1, 1);
     state.get_object_mut(victim).unwrap().damage_marked = 2;
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
 
     // SBAs kill the creature
@@ -61,7 +61,7 @@ fn resolve_top_of_stack_handles_single_trigger() {
     let v2 = ready_creature(&mut state, P0, 1, 1);
     state.get_object_mut(v1).unwrap().damage_marked = 2;
     state.get_object_mut(v2).unwrap().damage_marked = 2;
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
 
     check_state_based_actions(&mut state, &reg);

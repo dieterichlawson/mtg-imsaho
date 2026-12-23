@@ -1042,7 +1042,7 @@ fn memorys_journey_resolves_on_the_player_alone() {
 
     let journey = castable_spell(&mut state, &reg, "Memory's Journey", P0);
     let mut state = cast_onto_stack(&state, &reg, journey, vec![Target::Player(P0)]);
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(state.events.iter().any(|e| matches!(e,

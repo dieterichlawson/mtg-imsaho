@@ -138,7 +138,7 @@ fn the_blockers_prompt_is_raised_on_a_declared_attack() {
     let blocker = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
     state.step = Step::DeclareAttackers;
     submit_declare_attackers(&mut state, &[(attacker, P1)], &reg);
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     state.step = Step::DeclareBlockers;
     state.awaiting_action = Some(AwaitingAction::DeclareBlockers { defending_player: P1 });
@@ -819,7 +819,7 @@ fn the_combat_damage_division_prompt_divides_one_attackers_damage() {
     submit_declare_blockers(&mut state, P1, &[(first, attacker), (second, attacker)], &reg);
     state.awaiting_action = None;
     state.step = Step::CombatDamage;
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     state.priority_player = Some(P0);
 

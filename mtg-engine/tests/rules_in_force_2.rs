@@ -48,7 +48,7 @@ fn settled(s: &GameState) -> bool { s.stack.is_empty() && s.awaiting_action.is_n
 /// first, a target that may be the opponent is the opponent, a "you may" is
 /// declined, and anything else fails the test, naming the question.
 fn play(state: &mut GameState, reg: &CardRegistry, script: Vec<(PlayerId, Do)>, stop: impl Fn(&GameState) -> bool) {
-    state.events.clear();
+    state.forget_events();
     state.observe_every_submit = true;
     let mut script: VecDeque<(PlayerId, Do)> = script.into();
     let mut asked = 0;

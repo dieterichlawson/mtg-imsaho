@@ -1155,7 +1155,7 @@ fn dies_trigger_has_correct_info() {
 
     // Kill via lethal damage.
     state.get_object_mut(creature).unwrap().damage_marked = 5;
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
 
     // Find the CreatureDied event.
@@ -1296,7 +1296,7 @@ fn a_collected_trigger_carries_its_own_abilitys_text() {
     let card_id = reg.get_id_by_name("Fiend Hunter").unwrap();
     let hunter = state.create_object(card_id, P0, Zone::Hand, None, None);
     state.get_object_mut(hunter).unwrap().name = "Fiend Hunter".into();
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
 
     state.move_object(hunter, Zone::Battlefield, &reg);
@@ -1505,7 +1505,7 @@ fn a_transformed_cards_trigger_carries_its_own_faces_text() {
     mtg_engine::cards::helpers::apply_transform(&mut state, youth, &reg);
     assert_eq!(state.name_of(youth, &reg), "Unholy Fiend", "test precondition");
 
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     state.events.push(mtg_engine::events::GameEvent::StepStarted { step: Step::EndStep });
     mtg_engine::triggers::collect_triggers(&mut state, &reg);

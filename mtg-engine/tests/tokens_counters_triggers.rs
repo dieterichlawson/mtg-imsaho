@@ -218,16 +218,16 @@ fn entering_the_battlefield_is_announced_and_other_moves_are_not() {
         matches!(e, mtg_engine::events::GameEvent::EnteredBattlefield { object, .. } if *object == id));
 
     let card = state.create_object(CardId(99), P0, Zone::Hand, Some(2), Some(2));
-    state.events.clear();
+    state.forget_events();
     state.move_object(card, Zone::Battlefield, &reg);
     assert!(entered(&state, card), "a card arriving on the battlefield");
 
     let other = state.create_object(CardId(99), P0, Zone::Hand, Some(2), Some(2));
-    state.events.clear();
+    state.forget_events();
     state.move_object(other, Zone::Graveyard, &reg);
     assert!(!entered(&state, other), "hand to graveyard is not entering the battlefield");
 
-    state.events.clear();
+    state.forget_events();
     let token = state.create_token("Spirit", P0, 1, 1, vec![], vec![CardType::Creature], vec![], &reg)[0];
     assert!(entered(&state, token),
         "a token arrives on the battlefield without moving from anywhere, and \
@@ -264,7 +264,7 @@ fn dying_token_emits_creature_died() {
     let token = state.create_token("Spirit", P0, 1, 1, vec![], vec![CardType::Creature], vec![], &reg)[0];
     state.get_object_mut(token).unwrap().damage_marked = 1;
 
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
 
     let died = state.events.iter().any(|e|

@@ -243,7 +243,7 @@ fn olivia_puts_nothing_on_the_stack_when_she_leaves() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
     assert_eq!(state.get_object(victim).unwrap().controller, P0, "test precondition");
 
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     mtg_engine::destruction::try_destroy(&mut state, olivia, &reg);
     mtg_engine::sba::check_state_based_actions(&mut state, &reg);
@@ -320,7 +320,7 @@ fn a_lifelinker_that_goes_home_after_its_damage_gained_life_for_the_thief() {
     state.step = Step::CombatDamage;
     attacks_blocked_by(&mut state, attacker, P1, &[olivia, vampire]);
     state.combat.as_mut().unwrap().chosen_damage.insert(attacker, vec![(olivia, 3)]);
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     let p1_life = state.players[1].life;
 
@@ -362,7 +362,7 @@ fn a_blocker_that_goes_home_after_being_hit_was_blocking_when_it_was_hit() {
     state.step = Step::CombatDamage;
     attacks_blocked_by(&mut state, attacker, P1, &[olivia, vampire]);
     state.combat.as_mut().unwrap().chosen_damage.insert(attacker, vec![(olivia, 3)]);
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
 
     mtg_engine::combat::deal_combat_damage(&mut state, &reg);

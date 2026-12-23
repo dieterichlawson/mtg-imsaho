@@ -355,14 +355,14 @@ fn tapping_an_already_tapped_permanent_is_not_an_event() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let creature = ready_creature(&mut state, P0, 2, 2);
 
-    state.events.clear();
+    state.forget_events();
     state.tap(creature);
     assert!(state.get_object(creature).unwrap().tapped);
     assert_eq!(
         state.events.iter().filter(|e| matches!(e, GameEvent::Tapped { object } if *object == creature)).count(),
         1, "tapping an untapped permanent is one Tapped event");
 
-    state.events.clear();
+    state.forget_events();
     state.tap(creature);
     assert!(state.get_object(creature).unwrap().tapped, "it stays tapped");
     assert!(!state.events.iter().any(|e| matches!(e, GameEvent::Tapped { .. })),
@@ -380,7 +380,7 @@ fn a_permanent_that_arrives_tapped_is_not_tapped_by_anything() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let creature = ready_creature(&mut state, P0, 2, 2);
 
-    state.events.clear();
+    state.forget_events();
     state.arrives_tapped(creature);
     assert!(state.get_object(creature).unwrap().tapped, "it is tapped");
     assert!(!state.events.iter().any(|e| matches!(e, GameEvent::Tapped { .. })),

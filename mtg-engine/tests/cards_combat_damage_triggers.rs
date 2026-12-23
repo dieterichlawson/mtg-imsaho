@@ -114,7 +114,7 @@ fn abattoir_ghoul_gains_the_toughness_the_creature_died_with() {
     state.until_end_of_turn.push(mtg_engine::state::TemporaryEffect::ModifyPT {
         target: victim, power_mod: -5, toughness_mod: -5,
     });
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);
 
@@ -152,7 +152,7 @@ fn abattoir_ghoul_still_gains_life_after_the_victim_regenerated() {
 
     // It dies later the same turn, to something else.
     state.get_object_mut(victim).unwrap().damage_marked = 3;
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);
 
@@ -183,7 +183,7 @@ fn abattoir_ghoul_gains_nothing_from_a_creature_damaged_on_an_earlier_turn() {
     let life_before = state.get_player(P0).life;
 
     state.get_object_mut(victim).unwrap().damage_marked = 3;
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);
 
@@ -220,7 +220,7 @@ fn abattoir_ghouls_record_of_a_regenerated_creature_still_ends_with_the_turn() {
     let life_before = state.get_player(P0).life;
 
     state.get_object_mut(victim).unwrap().damage_marked = 3;
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
     triggers::process_triggers(&mut state, &reg);
 
@@ -828,7 +828,7 @@ fn curiosity_offers_its_draw_when_its_creature_dies_with_the_damage() {
 
     // The damage to the opponent, and the creature dying of what its
     // blocker dealt it at the same time, the Aura going with it.
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     state.events.push(mtg_engine::events::GameEvent::CombatDamageDealt {
         source: creature,

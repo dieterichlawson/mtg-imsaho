@@ -153,7 +153,7 @@ fn mulch_emits_creature_card_milled() {
     }
     let spell = castable_spell(&mut state, &reg, "Mulch", P0);
 
-    state.events.clear();
+    state.forget_events();
     let state = cast_and_resolve(&state, &reg, spell, vec![]);
 
     assert!(milled_creature_events(&state) > 0,
@@ -174,7 +174,7 @@ fn cellar_door_emits_creature_card_milled() {
     card_in_library(&mut state, &reg, "Walking Corpse", P1);
     state.get_player_mut(P0).mana_pool.add(ManaType::Colorless, 3);
 
-    state.events.clear();
+    state.forget_events();
     activate_via_hooks(&mut state, &reg, door, 0, &[Target::Player(P1)]);
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
@@ -226,7 +226,7 @@ fn heretics_punishment_emits_creature_card_milled() {
     }
     state.get_player_mut(P0).mana_pool.add(ManaType::Red, 4);
 
-    state.events.clear();
+    state.forget_events();
     activate_via_hooks(&mut state, &reg, punishment, 0, &[Target::Player(P1)]);
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
@@ -251,7 +251,7 @@ fn forbidden_alchemy_emits_creature_card_milled_for_the_rest() {
 
     let state = cast_and_resolve(&state, &reg, spell, vec![]);
     let mut state = state;
-    state.events.clear();
+    state.forget_events();
     let state = mtg_engine::engine::submit_action(&state, &Action::ResolveChoice {
         choice: ResolvedChoice::ChosenCard(library[0]),
     }, &reg);
@@ -283,7 +283,7 @@ fn trepanation_blade_emits_creature_card_milled() {
     card_in_library(&mut state, &reg, "Walking Corpse", P1);
     card_in_library(&mut state, &reg, "Forest", P1);
 
-    state.events.clear();
+    state.forget_events();
     reg.get(state.get_object(blade).unwrap().card_id).unwrap().on_attacks(
         &mut state, blade,
         mtg_engine::cards::AttackInfo { attacker, defending_player: P1 },
@@ -302,7 +302,7 @@ fn move_object_emits_creature_card_milled_for_any_library_to_graveyard_move() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let card = card_in_library(&mut state, &reg, "Walking Corpse", P1);
 
-    state.events.clear();
+    state.forget_events();
     state.move_object(card, Zone::Graveyard, &reg);
 
     assert_eq!(milled_creature_events(&state), 1,
@@ -392,7 +392,7 @@ fn undead_alchemist_dying_after_the_mill_still_exiles_and_makes_a_zombie() {
     let theirs = card_in_library(&mut state, &reg, "Walking Corpse", P1);
 
     // The mill, then the Alchemist dying of the damage dealt beside it.
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     state.move_object(theirs, Zone::Graveyard, &reg);
     state.get_object_mut(alchemist).unwrap().damage_marked = 2;
@@ -423,7 +423,7 @@ fn undead_alchemist_does_not_watch_its_own_controllers_mill() {
     let theirs = card_in_library(&mut state, &reg, "Walking Corpse", P1);
 
     // P0, who controls the Alchemist, mills their own creature card.
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     state.move_object(mine, Zone::Graveyard, &reg);
     mtg_engine::triggers::process_triggers(&mut state, &reg);
@@ -433,7 +433,7 @@ fn undead_alchemist_does_not_watch_its_own_controllers_mill() {
     assert_eq!(zombie_tokens(&state, &reg), 0, "and no Zombie was made");
 
     // The same mill, one library over, is the one it watches.
-    state.events.clear();
+    state.forget_events();
     state.trigger_event_index = 0;
     state.move_object(theirs, Zone::Graveyard, &reg);
     mtg_engine::triggers::process_triggers(&mut state, &reg);

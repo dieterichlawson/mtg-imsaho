@@ -4669,6 +4669,18 @@ impl GameState {
         of(stacked).or_else(|| of(stacked.checked_sub(1)?))
     }
 
+    /// As an action begins, nothing has happened yet: no event, no check that
+    /// began among them, none of them already asked what it triggers.
+    ///
+    /// The three go together. With the events cleared and nothing else, the
+    /// place `trigger_event_index` keeps among them is past what comes next,
+    /// and that triggers nothing.
+    pub fn forget_events(&mut self) {
+        self.events.clear();
+        self.sba_check_starts.clear();
+        self.trigger_event_index = 0;
+    }
+
     /// The card whose ability is asking, when what is resolving asks its
     /// player something and is answered: the one the ability went on the
     /// stack as (CR 113.7a), and for a spell, or a permanent entering, the
@@ -6401,6 +6413,12 @@ pub struct Departed {
 }
 
 impl Departed {
+    /// Whether it had `keyword`, printed or given, as it left.
+    #[must_use]
+    pub fn had_keyword(&self, keyword: crate::types::Keyword) -> bool {
+        self.keywords.contains(&keyword)
+    }
+
     /// [`GameState::matches_filter`] of what it was. It is not attacking or
     /// blocking: it left combat with the battlefield (CR 506.4).
     fn matches(&self, state: &GameState, filter: &crate::types::CreatureFilter, by: ObjectId, by_controller: PlayerId) -> bool {

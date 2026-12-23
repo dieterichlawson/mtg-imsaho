@@ -3900,7 +3900,7 @@ fn a_horde_entering_from_the_graveyard_counts_the_graveyard_it_leaves() {
         named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P0);
     }
     let horde = named_card_in_graveyard(&mut state, &reg, "Unbreathing Horde", P0);
-    state.events.clear();
+    state.forget_events();
 
     state.move_object(horde, Zone::Battlefield, &reg);
 
@@ -3932,7 +3932,7 @@ fn a_horde_entering_under_another_player_counts_that_players_zombies() {
     for _ in 0..2 {
         named_permanent(&mut state, &reg, "Walking Corpse", P0);
     }
-    state.events.clear();
+    state.forget_events();
 
     // Grimoire of the Dead's "under your control".
     state.move_object_under_control(horde, Zone::Battlefield, P0, &reg);

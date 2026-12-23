@@ -18,7 +18,7 @@ fn destroying_a_creature_that_already_died_does_nothing() {
     let noble = named_permanent(&mut state, &reg, "Falkenrath Noble", P0);
     kill_by_damage(&mut state, &reg, noble);
     assert_eq!(state.get_object(noble).unwrap().zone, Zone::Graveyard, "test precondition");
-    state.events.clear();
+    state.forget_events();
     state.creature_died_this_turn = false;
 
     assert_eq!(try_destroy(&mut state, noble, &reg), DestroyResult::NotAPermanent);
@@ -37,7 +37,7 @@ fn a_simultaneous_destruction_skips_what_is_not_on_the_battlefield() {
     let dead = named_permanent(&mut state, &reg, "Grizzly Bears", P0);
     let alive = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
     state.move_object(dead, Zone::Graveyard, &reg);
-    state.events.clear();
+    state.forget_events();
 
     let results = try_destroy_all(&mut state, &[dead, alive], &reg);
 

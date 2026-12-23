@@ -45,7 +45,7 @@ fn move_object_under_control_emits_the_new_controller() {
     assert_eq!(state.get_object(corpse).unwrap().controller, P0,
         "test precondition: the card carries a stale controller");
 
-    state.events.clear();
+    state.forget_events();
     state.move_object_under_control(corpse, Zone::Battlefield, P1, &reg);
 
     assert_eq!(entered_controller(&state, corpse), Some(P1),
@@ -62,7 +62,7 @@ fn plain_move_object_is_unchanged() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let corpse = named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P1);
 
-    state.events.clear();
+    state.forget_events();
     state.move_object(corpse, Zone::Battlefield, &reg);
 
     assert_eq!(entered_controller(&state, corpse), Some(P1));
@@ -85,7 +85,7 @@ fn fiend_hunter_returns_the_creature_to_its_owner() {
     // While exiled it still carries a stale controller from a steal effect.
     state.get_object_mut(victim).unwrap().controller = P0;
 
-    state.events.clear();
+    state.forget_events();
     let behavior = reg.get(state.get_object(hunter).unwrap().card_id).unwrap();
     behavior.on_leave_battlefield(&mut state, hunter, &reg);
 

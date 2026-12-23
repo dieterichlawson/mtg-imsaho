@@ -45,7 +45,7 @@ impl Game {
 
     /// Setup done: nothing that placing the board queued is an event of the game.
     fn start(&mut self) {
-        self.state.events.clear();
+        self.state.forget_events();
         self.state.pending_triggers.clear();
         self.state.creature_died_this_turn = false;
         self.settle();

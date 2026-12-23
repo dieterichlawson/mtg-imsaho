@@ -217,14 +217,14 @@ fn untapping_an_untapped_permanent_emits_nothing() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let c = ready_creature(&mut state, P0, 2, 2);
 
-    state.events.clear();
+    state.forget_events();
     state.untap(c);
     assert!(!state.events.iter().any(|e| matches!(e,
         mtg_engine::events::GameEvent::Untapped { object } if *object == c)),
         "an untapped permanent does not untap again — no event");
 
     state.tap(c);
-    state.events.clear();
+    state.forget_events();
     state.untap(c);
     assert!(state.events.iter().any(|e| matches!(e,
         mtg_engine::events::GameEvent::Untapped { object } if *object == c)),
@@ -244,7 +244,7 @@ fn untapping_a_card_off_the_battlefield_does_nothing() {
     state.get_object_mut(c).unwrap().zone = Zone::Graveyard;
     state.get_object_mut(c).unwrap().tapped = true;
 
-    state.events.clear();
+    state.forget_events();
     assert!(!state.untap(c), "a card in a graveyard is not a permanent, and does not untap");
     assert!(state.events.is_empty(), "nothing untapped, nothing announced");
 }
@@ -260,7 +260,7 @@ fn discarding_a_card_not_in_a_hand_does_nothing() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let c = ready_creature(&mut state, P0, 2, 2);
 
-    state.events.clear();
+    state.forget_events();
     state.discard_card(c, &registry);
     assert_eq!(state.get_object(c).unwrap().zone, Zone::Battlefield, "a permanent is not discarded");
     assert!(state.events.is_empty(), "nothing discarded, nothing announced");
@@ -311,7 +311,7 @@ fn control_of_a_card_off_the_battlefield_does_not_change() {
     let c = ready_creature(&mut state, P0, 2, 2);
     state.get_object_mut(c).unwrap().zone = Zone::Graveyard;
 
-    state.events.clear();
+    state.forget_events();
     state.change_control(c, P1);
     assert_eq!(state.get_object(c).unwrap().controller, P0, "its owner is its controller");
     assert!(state.events.is_empty(), "no control changed, none announced");

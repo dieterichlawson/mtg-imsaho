@@ -114,7 +114,7 @@ fn non_active_player_triggers_resolve_first() {
     let p0_life_before = state.get_player(P0).life;
     let p1_life_before = state.get_player(P1).life;
 
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
     process_triggers_with_choices(&mut state, &reg);
 
@@ -170,7 +170,7 @@ fn same_player_multiple_triggers_all_fire() {
 
     let p1_life_before = state.get_player(P1).life;
 
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
     process_triggers_with_choices(&mut state, &reg);
 
@@ -210,7 +210,7 @@ fn apnap_lifo_order_with_life_totals() {
 
     state.get_player_mut(P1).life = 2;
 
-    state.events.clear();
+    state.forget_events();
     check_state_based_actions(&mut state, &reg);
     process_triggers_with_choices(&mut state, &reg);
 

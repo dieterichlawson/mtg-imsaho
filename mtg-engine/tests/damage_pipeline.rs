@@ -216,7 +216,7 @@ fn zero_damage_is_not_damage() {
     let source = ready_creature(&mut state, P0, 2, 2);
     let target = ready_creature(&mut state, P1, 3, 3);
 
-    state.events.clear();
+    state.forget_events();
     deal_damage(&mut state, source, DamageTarget::Object(target), 0, DamageKind::NonCombat, &reg);
 
     assert_eq!(state.get_object(target).unwrap().damage_marked, 0);
@@ -240,7 +240,7 @@ fn zero_damage_is_not_damage() {
         },
         &reg,
     );
-    state.events.clear();
+    state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert_eq!(state.get_object(victim).unwrap().damage_marked, 0);
