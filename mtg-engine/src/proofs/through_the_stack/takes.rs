@@ -12,21 +12,25 @@
 //! other way. `scripts/kani/claims.tsv` has each row against the lines it
 //! is of.
 
-use super::abilities::{comes_to_have_priority, the_top_resolves};
+use super::abilities::{comes_to_have_priority, has_priority_in_a_main_phase_of, the_top_resolves};
 use super::combat::a_creature_of;
-use super::enters::{in_the_main_phase_of, its_trigger_is_aimed, its_trigger_is_on_the_stack, A_CREATURE};
-use super::lords::{an_answer, is_used};
-use super::steps::{nothing_has_triggered, on_the_battlefield};
+use super::combat::has_counters_more;
+use super::enters::{in_the_graveyard, in_the_main_phase_of, its_trigger_is_aimed, its_trigger_is_on_the_stack, A_CREATURE, A_ZOMBIE};
+use super::lords::{an_answer, is_offered_exactly, is_refused, is_used, the_activation};
+use super::sacrifices::discards;
+use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
+use super::walkers::{is_no_answer, AN_AUTOMATON};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
-    butchers_cleaver::ButchersCleaver, cackling_counterpart::CacklingCounterpart, fiend_hunter::FiendHunter, grasp_of_phantoms::GraspOfPhantoms,
-    grimoire_of_the_dead::GrimoireOfTheDead, moan_of_the_unhallowed::MoanOfTheUnhallowed, silent_departure::SilentDeparture,
-    spectral_flight::SpectralFlight, unburial_rites::UnburialRites,
+    butchers_cleaver::ButchersCleaver, cackling_counterpart::CacklingCounterpart, daybreak_ranger::DaybreakRanger, diregraf_ghoul::DiregrafGhoul,
+    fiend_hunter::FiendHunter, grasp_of_phantoms::GraspOfPhantoms, grimoire_of_the_dead::GrimoireOfTheDead, moan_of_the_unhallowed::MoanOfTheUnhallowed,
+    naturalize::Naturalize, purify_the_grave::PurifyTheGrave, silent_departure::SilentDeparture, spectral_flight::SpectralFlight,
+    unbreathing_horde::UnbreathingHorde, unburial_rites::UnburialRites, village_bell_ringer::VillageBellRinger,
 };
 use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt, swords_to_plowshares::SwordsToPlowshares};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
-use crate::types::CounterType;
+use crate::types::{Color, CounterType};
 
 // ---------------------------------------------------------------------
 // What the rows of this module play
@@ -729,4 +733,500 @@ through_the_stack! {
     fiend_hunter_of_the_second_player_brought_back_before_its_first_ability_resolves_never_exiled_the_creature: fiend_hunter_is_replaced_before_it_exiles(1);
     fiend_hunter_copied_by_a_token_that_is_destroyed_returns_what_the_token_exiled: a_token_fiend_hunter(0);
     fiend_hunter_copied_by_a_token_of_the_second_players_returns_what_the_token_exiled: a_token_fiend_hunter(1);
+}
+
+// ---------------------------------------------------------------------
+// Grimoire of the Dead
+// ---------------------------------------------------------------------
+
+/// The permanent `id` has the characteristics of a card the Oracle or a
+/// plain card prints, `name` and `printed`, and is of the creature type
+/// `also` "in addition to its other types" (CR 205.1b), once whether or
+/// not it prints it; it is of exactly `colours`. Its power and toughness
+/// are for the row to say, by what is seen of it.
+fn is_printed_and(state: &GameState, registry: &CardRegistry, id: ObjectId, (name, printed): (&str, Printed), also: &str, colours: &[Color]) {
+    let (its_name, its_colours, subtypes) = (state.name_of(id, registry), state.colors_of(id, registry), state.subtypes_of(id, registry));
+    assert!(its_name == name && state.is_legendary(id, registry) == printed.legendary);
+    for t in [CardType::Land, CardType::Creature, CardType::Instant, CardType::Sorcery, CardType::Enchantment, CardType::Artifact, CardType::Planeswalker] {
+        assert!(state.has_card_type(id, t, registry) == printed.types.contains(&t));
+    }
+    assert!(subtypes.len() == printed.subtypes.len() + usize::from(!printed.subtypes.contains(&also)));
+    assert!(subtypes.iter().any(|s| s == also));
+    for subtype in printed.subtypes {
+        assert!(subtypes.iter().any(|s| s == subtype));
+    }
+    for k in Keyword::ALL {
+        assert!(state.has_keyword(id, k, registry) == printed.keywords.contains(&k));
+    }
+    assert!(its_colours.len() == colours.len());
+    for colour in colours {
+        assert!(its_colours.contains(colour));
+    }
+    std::mem::forget((its_name, its_colours, subtypes));
+}
+
+/// How a row of [`grimoire_is_studied`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Study {
+    InItsControllersTurn,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The turn its controller casts it, for the {4} it costs.
+    TheTurnItIsCast,
+    /// The other player destroys it with Naturalize in response.
+    TheGrimoireIsDestroyedInResponse,
+    /// The {1} is not in the pool.
+    NotForNoMana,
+    NotTapped,
+    NotWithNoCardInHand,
+}
+
+/// Grimoire of the Dead, "{1}, {T}, Discard a card: Put a study counter on
+/// Grimoire of the Dead.", on the battlefield under the player `whose`
+/// names with `studied` study counters, a creature card, a sorcery card
+/// and an instant card in their hand, the first `cards` of them, and a
+/// card in the other player's hand.
+///
+/// Its controller has priority with {1} in their pool and is offered the
+/// ability, and the other one too where it has three counters. Played, the
+/// Grimoire is tapped, the mana spent and a card of theirs in their
+/// graveyard before anyone else may do anything: the discard is a cost (CR
+/// 118.1, 601.2h, 701.9a). Which card is theirs to choose: with more than
+/// one the engine asks them, offering their own cards and no other, does
+/// not take the other player's card for an answer, and discards the one
+/// `discards` names. Each player passes and it resolves: the Grimoire has
+/// one study counter more, and nothing else of the game has changed.
+///
+/// It is no creature, and may be tapped for a cost the turn it is cast
+/// (302.6 is of creatures). Destroyed in response, the cost stays paid and
+/// no counter goes anywhere.
+///
+/// The ability is not offered, and answered with all the same is not
+/// played, with no mana, with the Grimoire tapped, and with no card in
+/// hand, the cost then not one that can be paid (601.2h).
+fn grimoire_is_studied((how, cards, discards_the, studied, whose): (Study, usize, usize, u32, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GrimoireOfTheDead));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let grimoire = if how == Study::TheTurnItIsCast {
+        state.create_card(card, you, Zone::Hand, &registry)
+    } else {
+        on_the_battlefield(&mut state, &registry, card, whose)
+    };
+    if studied > 0 {
+        state.get_object_mut(grimoire).expect("just created").counters.insert(CounterType::Study, studied);
+    }
+    let mut hand = [grimoire; 3];
+    for (slot, plain) in hand.iter_mut().zip([A_CREATURE, A_SORCERY_CARD, AN_INSTANT_CARD]).take(cards) {
+        *slot = a_card_of(&mut state, &mut registry, plain, whose, Zone::Hand);
+    }
+    let theirs = a_card_of(&mut state, &mut registry, A_CREATURE, other, Zone::Hand);
+    let naturalize = an_answer(&mut state, &mut registry, Box::new(Naturalize), other);
+    let offered: &[usize] = if studied >= 3 { &[0, 1] } else { &[0] };
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Study::InTheOtherPlayersTurn { other } else { whose });
+    if matches!(how, Study::NotForNoMana | Study::NotTapped | Study::NotWithNoCardInHand) {
+        mana_for_symbols(&mut state, you, oracle::ability_cost(GRIMOIRE, 0));
+        if cards > 0 {
+            is_offered_exactly(&state, &registry, grimoire, offered);
+        }
+        if how == Study::NotForNoMana {
+            state.players[usize::from(whose)].mana_pool.empty();
+        }
+        if how == Study::NotTapped {
+            state.get_object_mut(grimoire).expect("still an object").tapped = true;
+        }
+        is_refused(&mut state, &registry, grimoire, 0, &[]);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let mut expected = everything(&state, &registry);
+    if how == Study::TheTurnItIsCast {
+        let printed = oracle::printed(GRIMOIRE);
+        mana_for_symbols(&mut state, you, printed.cost);
+        cast_and_resolve(&mut state, &registry, grimoire, Vec::new());
+        is_there(&mut expected, grimoire, printed, whose);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+
+    mana_for_symbols(&mut state, you, oracle::ability_cost(GRIMOIRE, 0));
+    is_offered_exactly(&state, &registry, grimoire, offered);
+    expected.of(grimoire).tapped = true;
+    let discarded = hand[discards_the];
+    if cards == 1 {
+        state.players[usize::from(whose)].mana_pool.empty();
+        expected.is_buried(discarded, whose);
+        is_used(&mut state, &registry, &mut expected, grimoire, (GRIMOIRE, 0));
+    } else {
+        let ability = the_activation(grimoire, 0);
+        play(&mut state, &registry, &ability);
+        std::mem::forget(ability);
+        expected.stack = 1;
+        is_no_answer(&mut state, &registry, ResolvedChoice::ChosenCard(theirs));
+        discards(&mut state, &registry, &mut expected, grimoire, you, (&hand[..cards], 1), discarded);
+    }
+    assert!(state.stack.len() == 1 && state.awaiting_action.is_none() && state.priority_player == Some(you));
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    if how == Study::TheGrimoireIsDestroyedInResponse {
+        is_cast_by(&mut state, &registry, &mut expected, other, (naturalize, "Naturalize"), vec![Target::Object(grimoire)]);
+        expected.is_buried(grimoire, whose);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let counters = &state.get_object(grimoire).expect("still an object").counters;
+    if how == Study::TheGrimoireIsDestroyedInResponse {
+        assert!(counters.is_empty());
+    } else {
+        expected.of(grimoire).counters += 1;
+        assert!(counters.get(&CounterType::Study).copied() == Some(studied + 1) && counters.len() == 1);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    grimoire_of_the_dead_is_given_a_study_counter_for_its_controllers_only_card: grimoire_is_studied((Study::InItsControllersTurn, 1, 0, 0, 0));
+    grimoire_of_the_dead_of_the_second_player_is_given_a_study_counter_for_their_only_card: grimoire_is_studied((Study::InItsControllersTurn, 1, 0, 1, 1));
+    grimoire_of_the_dead_is_given_a_study_counter_for_the_first_of_two_cards: grimoire_is_studied((Study::InItsControllersTurn, 2, 0, 1, 0));
+    grimoire_of_the_dead_is_given_a_study_counter_for_the_last_of_three_cards: grimoire_is_studied((Study::InItsControllersTurn, 3, 2, 2, 0));
+    grimoire_of_the_dead_of_the_second_player_is_given_a_study_counter_for_the_second_of_three_cards: grimoire_is_studied((Study::InItsControllersTurn, 3, 1, 0, 1));
+    grimoire_of_the_dead_with_three_study_counters_is_given_a_fourth: grimoire_is_studied((Study::InItsControllersTurn, 2, 1, 3, 0));
+    grimoire_of_the_dead_is_given_a_study_counter_in_the_other_players_turn: grimoire_is_studied((Study::InTheOtherPlayersTurn, 2, 0, 0, 0));
+    grimoire_of_the_dead_of_the_second_player_is_given_a_study_counter_in_the_other_players_turn: grimoire_is_studied((Study::InTheOtherPlayersTurn, 1, 0, 2, 1));
+    grimoire_of_the_dead_is_given_a_study_counter_the_turn_it_is_cast: grimoire_is_studied((Study::TheTurnItIsCast, 2, 1, 0, 0));
+    grimoire_of_the_dead_destroyed_in_response_leaves_the_card_discarded: grimoire_is_studied((Study::TheGrimoireIsDestroyedInResponse, 2, 0, 1, 0));
+    grimoire_of_the_dead_of_the_second_player_destroyed_in_response_leaves_the_card_discarded: grimoire_is_studied((Study::TheGrimoireIsDestroyedInResponse, 1, 0, 0, 1));
+    grimoire_of_the_dead_is_given_no_study_counter_for_no_mana: grimoire_is_studied((Study::NotForNoMana, 2, 0, 0, 0));
+    grimoire_of_the_dead_is_given_no_study_counter_tapped: grimoire_is_studied((Study::NotTapped, 2, 0, 0, 0));
+    grimoire_of_the_dead_is_given_no_study_counter_with_no_card_to_discard: grimoire_is_studied((Study::NotWithNoCardInHand, 0, 0, 0, 0));
+    grimoire_of_the_dead_of_the_second_player_is_given_no_study_counter_with_no_card_to_discard: grimoire_is_studied((Study::NotWithNoCardInHand, 0, 0, 2, 1));
+}
+
+/// A 2/2 creature card for {1}{B}, black and a Zombie as it is printed,
+/// that prints nothing else.
+const A_GHOUL: Plain = Plain { name: "Plain Ghoul", cost: Some(ONE_AND_BLACK), subtypes: &["Zombie"], ..A_CREATURE };
+/// A land card that prints nothing.
+const A_LAND: Plain = Plain { name: "Plain Land", cost: None, types: &[CardType::Land], power: None, toughness: None, ..A_CREATURE };
+
+/// `id`, a creature card in its owner's graveyard, is on the battlefield
+/// under the player `under` names, new there, as a card that prints
+/// `printed` is ([`is_there`]). `expected` is changed to that.
+fn has_risen(expected: &mut Everything, id: ObjectId, printed: Printed, under: u8) {
+    let owner = expected.of(id).owner;
+    expected.leaves_the_graveyard(id, owner.0);
+    is_there(expected, id, printed, under);
+}
+
+/// The player with priority uses the second ability of `grimoire`, which
+/// has `studied` study counters: "{T}, Remove three study counters from
+/// Grimoire of the Dead and sacrifice it: Put all creature cards from all
+/// graveyards onto the battlefield under your control." It costs no mana;
+/// all of what it does cost is paid as it is activated (CR 601.2h): the
+/// Grimoire is in its owner's graveyard, an object with no counters
+/// (400.7), and the ability is on the stack without it (113.7a), with
+/// nothing yet put anywhere. `expected` is changed to that.
+fn the_dead_are_called(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, grimoire: ObjectId) {
+    let owner = expected.of(grimoire).owner;
+    expected.is_buried(grimoire, owner.0);
+    is_used(state, registry, expected, grimoire, (GRIMOIRE, 1));
+    assert!(state.get_object(grimoire).expect("still an object").counters.is_empty());
+}
+
+/// Grimoire of the Dead, `owner`'s card, on the battlefield under the
+/// player `whose` names with `studied` study counters on it.
+fn a_grimoire(state: &mut GameState, registry: &CardRegistry, card: CardId, studied: u32, (owner, whose): (u8, u8)) -> ObjectId {
+    let grimoire = on_the_battlefield(state, registry, card, owner);
+    let o = state.get_object_mut(grimoire).expect("just created");
+    o.controller = PlayerId(whose);
+    o.counters.insert(CounterType::Study, studied);
+    grimoire
+}
+
+/// How a row of [`grimoire_raises`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Raise {
+    InItsControllersTurn,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// In the other player's end step, and the turn ends.
+    AndTheTurnEnds,
+    /// The other player's Lightning Bolt destroys a creature of the
+    /// Grimoire's controller's with the ability on the stack.
+    ACreatureDiesInResponse,
+    /// The other player exiles the first card of the Grimoire's
+    /// controller's graveyard with Purify the Grave, with the ability on
+    /// the stack.
+    ACardIsExiledInResponse,
+}
+
+/// Grimoire of the Dead, `owner`'s card, on the battlefield under the
+/// player `whose` names with `studied` study counters, three or more:
+/// "{T}, Remove three study counters from Grimoire of the Dead and
+/// sacrifice it: Put all creature cards from all graveyards onto the
+/// battlefield under your control. They're black Zombies in addition to
+/// their other colors and types."
+///
+/// In their controller's graveyard are the cards `yours`, in the order
+/// they were put there, and in the other player's `theirs`, each given
+/// with the colours it will have, its own and black, if it is a creature
+/// card. On the battlefield each player has a 2/2, and in each hand and in
+/// exile is a creature card.
+///
+/// The ability costs what [`the_dead_are_called`] says, and no more
+/// counters than three make it do no more. Resolved, each creature card of
+/// both graveyards is on the battlefield under the player who activated
+/// it, whoever owns it (CR 110.2a), new there this turn and as printed:
+/// among them one with another type besides (the ruling of 2011-09-22:
+/// ""Creature cards" includes each card with the type creature, even if it
+/// has additional types, such as artifact."). Each is black as well as its
+/// own colours and a Zombie as well as its own types, and one that is
+/// either already is that once (105.3, 205.1b, 611.2e). A card that is no
+/// creature card stays where it was, as do the cards in hands and in exile;
+/// the creatures that were there already are what they were; and the
+/// Grimoire is in its owner's graveyard. With no creature card in any
+/// graveyard nothing happens.
+///
+/// Which cards those are is asked as it resolves (608.2h): a creature that
+/// died in response rises, and a card exiled in response does not. What
+/// they are has no end: in the next turn they are black Zombies yet.
+fn grimoire_raises((yours, theirs, studied, how, (owner, whose)): (&'static [(Plain, &'static [Color])], &'static [(Plain, &'static [Color])], u32, Raise, (u8, u8))) {
+    let (mut registry, mut state, card) = board(Box::new(GrimoireOfTheDead));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let grimoire = a_grimoire(&mut state, &registry, card, studied, (owner, whose));
+    let mine = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let beside = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    let mut dead: [Option<(ObjectId, Plain, &'static [Color])>; 7] = [None; 7];
+    let mut n = 0;
+    for (cards, whose) in [(yours, whose), (theirs, other)] {
+        for (plain, colours) in cards {
+            dead[n] = Some((in_the_graveyard(&mut state, &mut registry, *plain, whose), *plain, *colours));
+            n += 1;
+        }
+    }
+    a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand);
+    a_card_of(&mut state, &mut registry, A_CREATURE, other, Zone::Hand);
+    a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Exile);
+    let bolt = an_answer(&mut state, &mut registry, Box::new(LightningBolt), other);
+    let purify = an_answer(&mut state, &mut registry, Box::new(PurifyTheGrave), other);
+    if how == Raise::AndTheTurnEnds {
+        before_the_turn_of(&mut state, whose);
+        comes_to_have_priority(&mut state, &registry, you);
+    } else {
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Raise::InTheOtherPlayersTurn { other } else { whose });
+    }
+    let mut expected = everything(&state, &registry);
+
+    is_offered_exactly(&state, &registry, grimoire, &[1]);
+    the_dead_are_called(&mut state, &registry, &mut expected, grimoire);
+    if how == Raise::ACreatureDiesInResponse {
+        is_cast_by(&mut state, &registry, &mut expected, other, (bolt, "Lightning Bolt"), vec![Target::Object(mine)]);
+        has_died(&mut expected, mine);
+        assert!(the_same(&everything(&state, &registry), &expected));
+        dead[n] = Some((mine, A_CREATURE, &[Color::Black]));
+    }
+    if how == Raise::ACardIsExiledInResponse {
+        let (exiled, ..) = dead[0].take().expect("a card there");
+        is_cast_by(&mut state, &registry, &mut expected, other, (purify, "Purify the Grave"), vec![Target::Object(exiled)]);
+        expected.leaves_the_graveyard(exiled, whose);
+        expected.goes_to(exiled, Zone::Exile);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+
+    the_top_resolves(&mut state, &registry, &mut expected);
+    for (id, plain, _) in dead.iter().flatten() {
+        if plain.types.contains(&CardType::Creature) {
+            has_risen(&mut expected, *id, what_it_prints(*plain), whose);
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    if how == Raise::AndTheTurnEnds {
+        the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+    for (id, plain, colours) in dead.iter().flatten() {
+        if plain.types.contains(&CardType::Creature) {
+            is_printed_and(&state, &registry, *id, (plain.name, what_it_prints(*plain)), "Zombie", colours);
+        }
+    }
+    has_what_is_printed(&state, &registry, beside, what_it_prints(A_CREATURE));
+    std::mem::forget((registry, state));
+}
+
+const JUST_BLACK: &[Color] = &[Color::Black];
+const AND_BLACK: &[Color] = &[Color::White, Color::Blue, Color::Black];
+
+through_the_stack! {
+    grimoire_of_the_dead_raises_a_creature_card_of_each_graveyard: grimoire_raises((&[(A_CREATURE, JUST_BLACK)], &[(A_WINGED_CREATURE_CARD, AND_BLACK)], 3, Raise::InItsControllersTurn, (0, 0)));
+    grimoire_of_the_dead_of_the_second_player_raises_a_creature_card_of_each_graveyard: grimoire_raises((&[(A_WINGED_CREATURE_CARD, AND_BLACK)], &[(A_CREATURE, JUST_BLACK)], 3, Raise::InItsControllersTurn, (1, 1)));
+    grimoire_of_the_dead_raises_every_creature_card_and_leaves_the_rest: grimoire_raises((&[(A_SORCERY_CARD, &[]), (A_ZOMBIE, JUST_BLACK), (A_LAND, &[]), (AN_AUTOMATON, JUST_BLACK)],
+        &[(A_GHOUL, JUST_BLACK), (AN_INSTANT_CARD, &[]), (A_WINGED_CREATURE_CARD, AND_BLACK)], 4, Raise::InItsControllersTurn, (0, 0)));
+    grimoire_of_the_dead_raises_the_other_players_creature_cards_alone: grimoire_raises((&[(A_LAND, &[])], &[(AN_AUTOMATON, JUST_BLACK), (A_CREATURE, JUST_BLACK)], 5, Raise::InItsControllersTurn, (0, 0)));
+    grimoire_of_the_dead_raises_nothing_from_empty_graveyards: grimoire_raises((&[], &[], 3, Raise::InItsControllersTurn, (0, 0)));
+    grimoire_of_the_dead_raises_nothing_from_graveyards_with_no_creature_card: grimoire_raises((&[(A_SORCERY_CARD, &[])], &[(A_LAND, &[])], 3, Raise::InItsControllersTurn, (1, 1)));
+    grimoire_of_the_dead_raises_the_dead_in_the_other_players_turn: grimoire_raises((&[(A_CREATURE, JUST_BLACK)], &[(A_GHOUL, JUST_BLACK)], 3, Raise::InTheOtherPlayersTurn, (0, 0)));
+    grimoire_of_the_dead_of_the_second_player_raises_the_dead_in_the_other_players_turn: grimoire_raises((&[(A_CREATURE, JUST_BLACK)], &[(A_CREATURE, JUST_BLACK)], 3, Raise::InTheOtherPlayersTurn, (1, 1)));
+    grimoire_of_the_dead_raises_the_dead_as_black_zombies_past_the_end_of_the_turn: grimoire_raises((&[(A_CREATURE, JUST_BLACK)], &[(A_WINGED_CREATURE_CARD, AND_BLACK)], 3, Raise::AndTheTurnEnds, (0, 0)));
+    grimoire_of_the_dead_raises_a_creature_that_dies_in_response: grimoire_raises((&[(A_LAND, &[])], &[(A_CREATURE, JUST_BLACK)], 3, Raise::ACreatureDiesInResponse, (0, 0)));
+    grimoire_of_the_dead_raises_no_card_exiled_in_response: grimoire_raises((&[(A_CREATURE, JUST_BLACK), (A_ZOMBIE, JUST_BLACK)], &[(A_CREATURE, JUST_BLACK)], 3, Raise::ACardIsExiledInResponse, (0, 0)));
+    grimoire_of_the_dead_that_the_other_player_owns_raises_the_dead_under_its_controller: grimoire_raises((&[(A_CREATURE, JUST_BLACK)], &[(A_CREATURE, JUST_BLACK)], 3, Raise::InItsControllersTurn, (1, 0)));
+}
+
+/// Grimoire of the Dead raises nothing with two study counters on it, or
+/// tapped with three (`tapped`), a creature card in each graveyard: its
+/// cost cannot be paid (CR 602.2b, 601.2h; "Remove three study counters",
+/// 118.3), the ability is not offered, and answered with it all the same
+/// the engine does nothing.
+fn grimoire_raises_nothing((studied, tapped, whose): (u32, bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GrimoireOfTheDead));
+    let grimoire = a_grimoire(&mut state, &registry, card, studied, (whose, whose));
+    state.get_object_mut(grimoire).expect("just created").tapped = tapped;
+    in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
+    in_the_graveyard(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    in_the_main_phase_of(&mut state, whose);
+    is_refused(&mut state, &registry, grimoire, 1, &[]);
+    std::mem::forget((registry, state));
+}
+
+/// A creature Grimoire of the Dead raised for the player `whose` names,
+/// `owner`'s card, in `owner`'s main phase, dies again: `owner` destroys it
+/// with Lightning Bolt, and it is in `owner`'s graveyard. It is a new
+/// object there with no memory of what it was (CR 400.7), the card it is
+/// printed as: of its own colours and types, no Zombie and not black.
+///
+/// `owner` returns it to the battlefield with Unburial Rites ("Return
+/// target creature card from your graveyard to the battlefield."): it is
+/// under its owner's control, and is as printed there too.
+fn grimoire_raises_one_that_dies_again((owner, whose): (u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GrimoireOfTheDead));
+    let grimoire = a_grimoire(&mut state, &registry, card, 3, (whose, whose));
+    let raised = in_the_graveyard(&mut state, &mut registry, A_CREATURE, owner);
+    let bolt = an_answer(&mut state, &mut registry, Box::new(LightningBolt), owner);
+    let rites = an_answer(&mut state, &mut registry, Box::new(UnburialRites), owner);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), owner);
+    let mut expected = everything(&state, &registry);
+    let printed = what_it_prints(A_CREATURE);
+    let is_as_printed = |state: &GameState| {
+        let (colours, subtypes) = (state.colors_of(raised, &registry), state.subtypes_of(raised, &registry));
+        assert!(colours.is_empty() && subtypes.is_empty());
+        std::mem::forget((colours, subtypes));
+    };
+
+    the_dead_are_called(&mut state, &registry, &mut expected, grimoire);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    has_risen(&mut expected, raised, printed, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_printed_and(&state, &registry, raised, (A_CREATURE.name, printed), "Zombie", JUST_BLACK);
+
+    is_cast_by(&mut state, &registry, &mut expected, owner, (bolt, "Lightning Bolt"), vec![Target::Object(raised)]);
+    has_died(&mut expected, raised);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_as_printed(&state);
+    is_cast_by(&mut state, &registry, &mut expected, owner, (rites, "Unburial Rites"), vec![Target::Object(raised)]);
+    has_risen(&mut expected, raised, printed, owner);
+    nothing_has_triggered(&state, &registry, &expected);
+    has_what_is_printed(&state, &registry, raised, printed);
+    is_as_printed(&state);
+    std::mem::forget((registry, state));
+}
+
+/// A creature card with something to say of how it enters, or with two
+/// faces, for Grimoire of the Dead to raise.
+#[derive(Clone, Copy, PartialEq)]
+enum Riser {
+    /// "This creature enters tapped."
+    DiregrafGhoul,
+    /// "This creature enters with a +1/+1 counter on it for each other
+    /// Zombie you control and each Zombie card in your graveyard."
+    UnbreathingHorde,
+    /// "When this creature enters, untap all creatures you control."
+    VillageBellRinger,
+    /// Daybreak Ranger, whose other face is Nightfall Predator.
+    DaybreakRanger,
+}
+
+/// Grimoire of the Dead raises for the player `whose` names a creature
+/// card of `owner`'s that does something as it enters, or that has two
+/// faces, out of a graveyard with a plain creature card and a plain Zombie
+/// card in it too, there being a creature card and a Zombie card in the
+/// other graveyard besides. The Grimoire's controller has a tapped Zombie
+/// on the battlefield, and the other player a tapped creature.
+///
+/// Diregraf Ghoul enters tapped (CR 603.6d, 614.1d). Unbreathing Horde
+/// enters with a +1/+1 counter for the Zombie its controller has there and
+/// one for each Zombie card in its controller's graveyard as it enters:
+/// its controller is the Grimoire's, whoever owns it, and the cards are
+/// all still in the graveyard it leaves, the Horde among them if that is
+/// its controller's (its ruling of 2011-09-22: "If Unbreathing Horde
+/// enters from a graveyard, it will count itself when determining how many
+/// +1/+1 counters it enters with."); the plain creature card is no Zombie
+/// card. Village Bell-Ringer's ability triggers as it enters (603.6a), is
+/// its controller's, and untaps that player's creatures and no other.
+/// Daybreak Ranger enters with its front face up. Each is a black Zombie
+/// in addition to its own colours and types.
+fn grimoire_raises_a((what, owner, whose): (Riser, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GrimoireOfTheDead));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let grimoire = a_grimoire(&mut state, &registry, card, 3, (whose, whose));
+    let tapped = a_creature_of(&mut state, &mut registry, A_ZOMBIE, whose);
+    let beside = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    for id in [tapped, beside] {
+        state.get_object_mut(id).expect("just created").tapped = true;
+    }
+    let (riser, name, colours): (Box<dyn CardBehavior>, _, &[Color]) = match what {
+        Riser::DiregrafGhoul => (Box::new(DiregrafGhoul), "Diregraf Ghoul", JUST_BLACK),
+        Riser::UnbreathingHorde => (Box::new(UnbreathingHorde), "Unbreathing Horde", JUST_BLACK),
+        Riser::VillageBellRinger => (Box::new(VillageBellRinger), "Village Bell-Ringer", &[Color::White, Color::Black]),
+        Riser::DaybreakRanger => (Box::new(DaybreakRanger), "Daybreak Ranger", &[Color::Green, Color::Black]),
+    };
+    let riser = registry.register(riser);
+    let riser = state.create_card(riser, PlayerId(owner), Zone::Graveyard, &registry);
+    state.players[usize::from(owner)].graveyard_order.push(riser);
+    let mut beside_it = [None; 4];
+    for (n, (plain, whose)) in [(A_CREATURE, whose), (A_ZOMBIE, whose), (A_CREATURE, other), (A_ZOMBIE, other)].into_iter().enumerate() {
+        beside_it[n] = Some((in_the_graveyard(&mut state, &mut registry, plain, whose), plain));
+    }
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    the_dead_are_called(&mut state, &registry, &mut expected, grimoire);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let printed = oracle::printed(name);
+    has_risen(&mut expected, riser, printed, whose);
+    for (id, plain) in beside_it.into_iter().flatten() {
+        has_risen(&mut expected, id, what_it_prints(plain), whose);
+    }
+    match what {
+        Riser::DiregrafGhoul => expected.of(riser).tapped = true,
+        Riser::UnbreathingHorde => {
+            // The Zombie on the battlefield, the plain Zombie card, and
+            // itself if it was in that graveyard.
+            has_counters_more(&state, &mut expected, riser, 2 + u32::from(owner == whose));
+        }
+        Riser::VillageBellRinger => {
+            expected.stack = 1;
+            the_top_is_a_trigger_of(&state, riser, None, 1);
+            assert!(the_same(&everything(&state, &registry), &expected));
+            the_top_resolves(&mut state, &registry, &mut expected);
+            expected.of(tapped).tapped = false;
+        }
+        Riser::DaybreakRanger => {}
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    is_printed_and(&state, &registry, riser, (name, printed), "Zombie", colours);
+    assert!(state.get_object(riser).expect("still an object").controller == you);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    grimoire_of_the_dead_raises_nothing_with_two_study_counters: grimoire_raises_nothing((2, false, 0));
+    grimoire_of_the_dead_of_the_second_player_raises_nothing_with_two_study_counters: grimoire_raises_nothing((2, false, 1));
+    grimoire_of_the_dead_raises_nothing_tapped: grimoire_raises_nothing((3, true, 0));
+    grimoire_of_the_dead_raises_its_controllers_card_that_is_as_printed_once_it_has_died_again: grimoire_raises_one_that_dies_again((0, 0));
+    grimoire_of_the_dead_raises_the_other_players_card_that_is_as_printed_once_it_has_died_again: grimoire_raises_one_that_dies_again((1, 0));
+    grimoire_of_the_dead_of_the_second_player_raises_a_card_that_is_as_printed_once_it_has_died_again: grimoire_raises_one_that_dies_again((0, 1));
+    grimoire_of_the_dead_raises_diregraf_ghoul_tapped: grimoire_raises_a((Riser::DiregrafGhoul, 0, 0));
+    grimoire_of_the_dead_raises_unbreathing_horde_with_counters_for_its_controllers_graveyard: grimoire_raises_a((Riser::UnbreathingHorde, 0, 0));
+    grimoire_of_the_dead_raises_the_other_players_unbreathing_horde_with_counters_for_its_new_controllers_graveyard: grimoire_raises_a((Riser::UnbreathingHorde, 1, 0));
+    grimoire_of_the_dead_raises_the_other_players_village_bell_ringer_which_untaps_its_new_controllers_creatures: grimoire_raises_a((Riser::VillageBellRinger, 1, 0));
+    grimoire_of_the_dead_of_the_second_player_raises_village_bell_ringer_which_untaps_their_creatures: grimoire_raises_a((Riser::VillageBellRinger, 1, 1));
+    grimoire_of_the_dead_raises_daybreak_ranger_with_its_front_face_up: grimoire_raises_a((Riser::DaybreakRanger, 1, 0));
 }
