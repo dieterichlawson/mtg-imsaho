@@ -196,6 +196,10 @@ a_sorcery_at! { 1
     creeping_renaissance_is_not_cast_in_the_other_players_turn: creeping_renaissance(((0, "Creature"), FIRST));
     // creeping_renaissance_flashed_back_returns_the_creature_cards_and_is_exiled
     creeping_renaissance_is_not_flashed_back_in_the_other_players_turn: creeping_renaissance(((0, "Creature"), FLASHBACK));
+    // devils_play_for_three_takes_three_life_from_the_other_player
+    devils_play_is_not_cast_in_the_other_players_turn: devils_play(((3, 3), Struck::ThePlayer(1), FIRST));
+    // devils_play_flashed_back_for_three_takes_three_life_and_is_exiled
+    devils_play_is_not_flashed_back_in_the_other_players_turn: devils_play(((3, 3), Struck::ThePlayer(1), FLASHBACK));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_in_the_other_players_turn: draws((Box::new(Divination), 2, 3, FIRST));
     // divine_reckoning_destroys_each_creature_but_the_one_each_player_names
@@ -283,6 +287,10 @@ a_sorcery_at! { 2
     creeping_renaissance_is_not_cast_in_its_casters_upkeep: creeping_renaissance(((0, "Creature"), FIRST));
     // creeping_renaissance_flashed_back_returns_the_creature_cards_and_is_exiled
     creeping_renaissance_is_not_flashed_back_in_its_casters_upkeep: creeping_renaissance(((0, "Creature"), FLASHBACK));
+    // devils_play_for_three_takes_three_life_from_the_other_player
+    devils_play_is_not_cast_in_its_casters_upkeep: devils_play(((3, 3), Struck::ThePlayer(1), FIRST));
+    // devils_play_flashed_back_for_three_takes_three_life_and_is_exiled
+    devils_play_is_not_flashed_back_in_its_casters_upkeep: devils_play(((3, 3), Struck::ThePlayer(1), FLASHBACK));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_in_its_casters_upkeep: draws((Box::new(Divination), 2, 3, FIRST));
     // divine_reckoning_destroys_each_creature_but_the_one_each_player_names
@@ -351,7 +359,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 166 rows for 59 cards. Cards with rows by hand and none here, and why:
+// 170 rows for 60 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn

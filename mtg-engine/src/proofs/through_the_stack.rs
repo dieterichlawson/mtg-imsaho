@@ -360,29 +360,35 @@ const SECOND: Cast = Cast { by: 1, flashback: false };
 const FLASHBACK: Cast = Cast { by: 0, flashback: true };
 
 /// The mana a cost of these symbols asks for, in `player`'s pool: each
-/// coloured pip as that colour, generic mana as colourless.
+/// coloured pip as that colour, generic mana as colourless. For {X} there
+/// is none: how much it is, is announced as the spell is cast (CR 107.3a),
+/// and the row that announces it gives the mana for it.
 fn mana_for_symbols(state: &mut GameState, player: PlayerId, symbols: &[ManaSymbol]) {
     let pool = &mut state.players[usize::from(player.0)].mana_pool;
     for symbol in symbols {
         match *symbol {
             ManaSymbol::Colored(c) => pool.add(ManaType::from(c), 1),
             ManaSymbol::Generic(n) => pool.add(ManaType::Colorless, n),
+            ManaSymbol::X => {}
             _ => panic!("a cost of coloured and generic mana"),
         }
     }
 }
 
 /// The same less one mana: one of the first generic symbol's, or, of a
-/// cost with no generic mana in it, the first symbol's.
+/// cost with no generic mana in it but what is for {X}, the first coloured
+/// symbol's.
 fn mana_for_one_less(state: &mut GameState, player: PlayerId, symbols: &[ManaSymbol]) {
     let generic = symbols.iter().position(|s| matches!(s, ManaSymbol::Generic(_)));
+    let coloured = symbols.iter().position(|s| matches!(s, ManaSymbol::Colored(_)));
     let pool = &mut state.players[usize::from(player.0)].mana_pool;
     for (i, symbol) in symbols.iter().enumerate() {
         match *symbol {
             ManaSymbol::Generic(n) if generic == Some(i) => pool.add(ManaType::Colorless, n - 1),
             ManaSymbol::Generic(n) => pool.add(ManaType::Colorless, n),
-            ManaSymbol::Colored(_) if generic.is_none() && i == 0 => {}
+            ManaSymbol::Colored(_) if generic.is_none() && coloured == Some(i) => {}
             ManaSymbol::Colored(c) => pool.add(ManaType::from(c), 1),
+            ManaSymbol::X => {}
             _ => panic!("a cost of coloured and generic mana"),
         }
     }
@@ -5381,6 +5387,434 @@ through_the_stack! {
     ghoulcallers_chant_does_not_take_the_same_zombie_card_twice: ghoulcallers_chant((Chant::NotTheSameZombieCardTwice, FIRST));
     ghoulcallers_chant_does_not_take_no_card: ghoulcallers_chant((Chant::NotNoCard, FIRST));
     ghoulcallers_chant_is_not_cast_with_no_creature_card_in_its_casters_graveyard: ghoulcallers_chant((Chant::NotWithNoCreatureCard, FIRST));
+}
+
+use crate::cards::isd::devils_play::DevilsPlay;
+
+/// The player with priority is offered `spell`, a spell with one target,
+/// at each of `targets` and at nothing else (CR 115.1, 601.2c).
+fn is_offered_at_exactly(state: &mut GameState, registry: &CardRegistry, spell: ObjectId, targets: &[Target]) {
+    to_the_next_decision(state, registry);
+    let legal = crate::engine::legal_actions(state, registry);
+    let mut offered = 0;
+    for action in &legal.actions {
+        if let Action::CastSpell { object_id, targets: at, .. } = action {
+            if *object_id == spell {
+                assert!(at.len() == 1 && targets.contains(&at[0]));
+                offered += 1;
+            }
+        }
+    }
+    for target in targets {
+        assert!(legal.actions.iter().any(|action| matches!(action, Action::CastSpell { object_id, targets: at, .. } if *object_id == spell && at.first() == Some(target))));
+    }
+    assert!(offered == targets.len());
+    std::mem::forget(legal);
+}
+
+/// The engine asks the player with priority for the X of `spell`, whose
+/// cast is begun: any amount to `most`, which is the mana they have
+/// beside the rest of its cost (CR 107.3a, 601.2b). Nothing has been paid
+/// and the card is where it was, the whole game being as `before` but
+/// for the question.
+fn is_asked_for_x(state: &GameState, registry: &CardRegistry, spell: ObjectId, most: u32, before: &Everything) {
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseXFunding { options, source_id, is_ability, .. } }) => {
+            assert!(Some(*player) == state.priority_player && *source == spell && *source_id == spell && !*is_ability);
+            assert!(options.max_announceable_x() == most);
+        }
+        _ => panic!("the engine asks its caster for X"),
+    }
+    assert!(the_same(&everything(state, registry), &Everything { asked: true, ..*before }));
+}
+
+/// X announced as `x`, paid for with so much mana of the type `kind`
+/// from the pool.
+fn x_as(x: u32, kind: ManaType) -> Action {
+    let mut paid = crate::funding::FundingResponse::default();
+    paid.pool.insert(kind, x);
+    Action::ResolveChoice { choice: crate::actions::ResolvedChoice::XFunding(paid) }
+}
+
+/// `spell`, a card with {X} in its cost, cast at `targets` by the player
+/// with priority with X announced as `x`, their pool being the mana of
+/// the rest of its cost and `most` more, that of the type `kind`. With
+/// no mana beside the rest of the cost X can only be 0, and nothing is
+/// asked; with some, they are asked for it ([`is_asked_for_x`]). Then the
+/// spell is the top of the stack, X is `x`, what is left in the pool is
+/// the mana X did not take, and its caster still has priority (CR 601.2h,
+/// 601.2i, 117.3c).
+fn casts_for_x(state: &mut GameState, registry: &CardRegistry, spell: ObjectId, targets: Vec<Target>, (x, most, kind): (u32, u32, ManaType)) {
+    let caster = state.priority_player.expect("the caster has priority");
+    let (before, depth) = (everything(state, registry), state.stack.len());
+    let cast = the_cast(state, registry, spell, targets);
+    play(state, registry, &cast);
+    std::mem::forget(cast);
+    if most > 0 {
+        is_asked_for_x(state, registry, spell, most, &before);
+        let answer = x_as(x, kind);
+        play(state, registry, &answer);
+        std::mem::forget(answer);
+    }
+    is_cast_for_x(state, spell, caster, depth, x);
+    let pool = &state.players[usize::from(caster.0)].mana_pool;
+    assert!(pool.get(kind) == most - x && pool.total() == most - x);
+}
+
+/// `spell` has just been cast by `caster` with X as `x`: it is the top of
+/// the stack, one entry more than `depth`, and its caster has priority.
+fn is_cast_for_x(state: &GameState, spell: ObjectId, caster: PlayerId, depth: usize, x: u32) {
+    assert!(state.awaiting_action.is_none() && state.priority_player == Some(caster));
+    let o = state.get_object(spell).expect("still an object");
+    assert!(o.zone == Zone::Stack && o.x_value == Some(x));
+    assert!(state.stack.len() == depth + 1 && state.stack[depth].as_spell() == Some(spell));
+}
+
+/// What Devil's Play is aimed at in a row of [`devils_play`]: each of the
+/// player named, or theirs.
+#[derive(Clone, Copy, PartialEq)]
+enum Struck {
+    ThePlayer(u8),
+    /// A creature, with so much damage marked on it already.
+    ACreature(u8, Permanent, u32),
+    /// A planeswalker, with so many loyalty counters.
+    APlaneswalker(u8, u32),
+}
+
+/// Devil's Play, "Devil's Play deals X damage to any target.", {X}{R},
+/// and "Flashback {X}{R}{R}{R}", cast with X as `x` by a player with
+/// `most` colourless mana beside the red mana of its cost, and resolved.
+/// Each player has a creature and a planeswalker besides.
+///
+/// The value of X is announced as the spell is cast (CR 107.3a), and is
+/// the damage dealt: that much life lost by a player (120.3a), marked on
+/// a creature (120.3e), which dies of it if that comes to its toughness
+/// (704.5g), or taken in loyalty from a planeswalker (120.3c), which is
+/// put into its owner's graveyard with none left (704.5i). An X of 0
+/// deals no damage (120.8). On the stack the spell is red and of no other
+/// colour (202.2). The whole game after is the game before with that done,
+/// the mana of the cost spent and the rest of it left, and the spell
+/// resolved, into exile if it was cast with flashback (702.34a): nothing
+/// else.
+fn devils_play(((x, most), at, cast): ((u32, u32), Struck, Cast)) {
+    let (mut registry, mut state, card) = board(Box::new(DevilsPlay));
+    for whose in 0..2u8 {
+        a_permanent(&mut state, &mut registry, Permanent::Creature, (whose, whose));
+        a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (whose, whose));
+    }
+    let struck = match at {
+        Struck::ThePlayer(_) => None,
+        Struck::ACreature(whose, what, marked) => {
+            let id = a_permanent(&mut state, &mut registry, what, (whose, whose));
+            state.get_object_mut(id).expect("just created").damage_marked = marked;
+            Some(id)
+        }
+        Struck::APlaneswalker(whose, loyalty) => {
+            let id = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (whose, whose));
+            state.get_object_mut(id).expect("just created").counters.insert(crate::types::CounterType::Loyalty, loyalty);
+            Some(id)
+        }
+    };
+    let target = match (at, struck) {
+        (Struck::ThePlayer(who), _) => Target::Player(PlayerId(who)),
+        (_, Some(id)) => Target::Object(id),
+        _ => panic!("a target"),
+    };
+    let spell = a_spell(&mut state, &registry, card, cast);
+    state.players[usize::from(cast.by)].mana_pool.add(ManaType::Colorless, most);
+    let mut expected = everything(&state, &registry);
+
+    casts_for_x(&mut state, &registry, spell, vec![target], (x, most, ManaType::Colorless));
+    let colours = state.colors_of(spell, &registry);
+    assert!(colours == [crate::types::Color::Red]);
+    std::mem::forget(colours);
+    assert!(state.stack.len() == 1);
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+
+    expected.has_resolved(spell, cast, state.active_player);
+    expected.players[usize::from(cast.by)].mana = most - x;
+    match (at, struck) {
+        (Struck::ACreature(whose, what, marked), Some(id)) => {
+            if marked + x >= if what == Permanent::Stout { 6 } else { 2 } {
+                expected.is_buried(id, whose);
+                expected.a_creature_died = true;
+            } else {
+                expected.of(id).damage = marked + x;
+            }
+        }
+        (Struck::APlaneswalker(whose, loyalty), Some(id)) => {
+            if x >= loyalty {
+                expected.is_buried(id, whose);
+            } else {
+                expected.of(id).counters = loyalty - x;
+            }
+        }
+        (Struck::ThePlayer(who), _) => expected.players[usize::from(who)].life -= i32::try_from(x).expect("small"),
+        _ => panic!("a target"),
+    }
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+/// What the other player answers Devil's Play with, in a row of
+/// [`devils_play_answered`].
+#[derive(Clone, Copy, PartialEq)]
+enum Reply {
+    /// They destroy the creature it is aimed at, which is theirs (Doom
+    /// Blade).
+    Destroys,
+    /// They give that creature hexproof (Ranger's Guile, "Target creature
+    /// you control gets +1/+1 and gains hexproof until end of turn.").
+    GivesHexproof,
+    /// They counter it (Counterspell).
+    Counters,
+}
+
+/// Devil's Play cast with X as 2 at the other player's 2/2, which that
+/// player answers. With the creature destroyed, or with hexproof, which
+/// has it no target for a spell of an opponent's (CR 702.11b), its only
+/// target is an illegal one as it would resolve: it does not resolve and
+/// deals no damage (608.2b), and the creature with hexproof is there, a
+/// 3/3 until end of turn. Countered, none of its effects occur (701.6a).
+/// Each way the card is put into its owner's graveyard, or exiled if it
+/// was cast with flashback (702.34a; ruling of 2021-03-19: "A spell cast
+/// using flashback will always be exiled afterward, whether it resolves,
+/// is countered, or leaves the stack in some other way.").
+fn devils_play_answered((reply, cast): (Reply, Cast)) {
+    let (mut registry, mut state, card) = board(Box::new(DevilsPlay));
+    let other = 1 - cast.by;
+    let answer = registry.register(match reply {
+        Reply::Destroys => Box::new(DoomBlade) as Box<dyn CardBehavior>,
+        Reply::GivesHexproof => Box::new(RangersGuile),
+        Reply::Counters => Box::new(Counterspell),
+    });
+    let creature = a_permanent(&mut state, &mut registry, Permanent::Creature, (other, other));
+    let spell = a_spell(&mut state, &registry, card, cast);
+    state.players[usize::from(cast.by)].mana_pool.add(ManaType::Colorless, 2);
+    let response = holds(&mut state, &registry, answer, PlayerId(other));
+    let mut expected = everything(&state, &registry);
+
+    casts_for_x(&mut state, &registry, spell, vec![Target::Object(creature)], (2, 2, ManaType::Colorless));
+    play(&mut state, &registry, &Action::PassPriority);
+    assert!(state.priority_player == Some(PlayerId(other)));
+    casts(&mut state, &registry, response, vec![Target::Object(if reply == Reply::Counters { spell } else { creature })]);
+    all_pass(&mut state, &registry);
+    if reply == Reply::Counters {
+        // The spell countered goes where it goes as the counter resolves,
+        // before the counter goes to its own graveyard.
+        expected.has_resolved(spell, cast, state.active_player);
+        expected.is_buried(response, other);
+    } else {
+        assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell));
+        all_pass(&mut state, &registry);
+        if reply == Reply::Destroys {
+            expected.is_buried(creature, other);
+            expected.a_creature_died = true;
+        } else {
+            let grown = expected.of(creature);
+            (grown.power_now, grown.toughness_now) = (Some(3), Some(3));
+            expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+        }
+        expected.is_buried(response, other);
+        expected.has_resolved(spell, cast, state.active_player);
+    }
+    expected.players[usize::from(other)].mana = 0;
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+/// How a row of [`devils_play_paid_for`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Paid {
+    /// X as 2, with red mana.
+    WithRedMana,
+    /// X as 2, by tapping lands.
+    WithThreeMountains,
+    /// X as 3 with two mana to pay it.
+    NotForMoreThanThereIs,
+}
+
+/// Devil's Play cast at the other player, and what pays for its X (CR
+/// 107.4b: "Generic mana in costs can be paid with any type of mana.").
+///
+/// With three red mana in the pool, or three Mountains and an empty
+/// pool, X is any amount to 2, the mana left when {R} is paid. Paid for
+/// with the lands, the engine offers the cast with the tapping that pays
+/// for it (605.3a), and each Mountain is tapped once the spell is cast and
+/// not before.
+///
+/// With two mana beside the {R}, an X of 3 is not taken: a player cannot
+/// pay a cost without the resources to pay it fully (118.3). The question
+/// stands, nothing is paid, and the cast goes on from an answer of 2.
+fn devils_play_paid_for((how, by): (Paid, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(DevilsPlay));
+    let (caster, other) = (PlayerId(by), 1 - by);
+    let mut mountains = [None; 3];
+    if how == Paid::WithThreeMountains {
+        let mountain = registry.register(Box::new(crate::cards::mountain::Mountain));
+        for slot in &mut mountains {
+            *slot = Some(state.create_card(mountain, caster, Zone::Battlefield, &registry));
+        }
+    }
+    let spell = a_spell(&mut state, &registry, card, Cast { by, flashback: false });
+    let kind = if how == Paid::WithRedMana { ManaType::Red } else { ManaType::Colorless };
+    if how == Paid::WithThreeMountains {
+        state.players[usize::from(by)].mana_pool.empty();
+    } else {
+        state.players[usize::from(by)].mana_pool.add(kind, 2);
+    }
+    let mut expected = everything(&state, &registry);
+
+    match how {
+        Paid::WithRedMana => casts_for_x(&mut state, &registry, spell, vec![Target::Player(PlayerId(other))], (2, 2, kind)),
+        Paid::WithThreeMountains => {
+            let legal = crate::engine::legal_actions(&state, &registry);
+            let mut cast = None;
+            for action in &legal.actions {
+                if let Action::CastSpell { object_id, targets, .. } = action {
+                    if *object_id == spell && targets.len() == 1 && targets[0] == Target::Player(PlayerId(other)) {
+                        cast = Some(action.clone());
+                    }
+                }
+            }
+            std::mem::forget(legal);
+            let cast = cast.expect("the engine offers the cast");
+            play(&mut state, &registry, &cast);
+            std::mem::forget(cast);
+            is_asked_for_x(&state, &registry, spell, 2, &expected);
+            let mut tapped = crate::funding::FundingResponse::default();
+            tapped.taps.insert("Mountain".into(), 2);
+            let answer = Action::ResolveChoice { choice: crate::actions::ResolvedChoice::XFunding(tapped) };
+            play(&mut state, &registry, &answer);
+            std::mem::forget(answer);
+            is_cast_for_x(&state, spell, caster, 0, 2);
+            for id in mountains.iter().flatten() {
+                expected.of(*id).tapped = true;
+            }
+        }
+        Paid::NotForMoreThanThereIs => {
+            let cast = the_cast(&state, &registry, spell, vec![Target::Player(PlayerId(other))]);
+            play(&mut state, &registry, &cast);
+            std::mem::forget(cast);
+            is_asked_for_x(&state, &registry, spell, 2, &expected);
+            let answer = x_as(3, kind);
+            play(&mut state, &registry, &answer);
+            std::mem::forget(answer);
+            is_asked_for_x(&state, &registry, spell, 2, &expected);
+            let answer = x_as(2, kind);
+            play(&mut state, &registry, &answer);
+            std::mem::forget(answer);
+            is_cast_for_x(&state, spell, caster, 0, 2);
+        }
+    }
+    assert!(state.players[usize::from(by)].mana_pool.total() == 0);
+    all_pass(&mut state, &registry);
+
+    expected.players[usize::from(other)].life -= 2;
+    expected.has_resolved(spell, Cast { by, flashback: false }, state.active_player);
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+/// Devil's Play, "any target": with a permanent of each kind of each
+/// player's on the battlefield, a creature card in each player's
+/// graveyard, and the mana of its cost, the engine offers its caster the
+/// cast at each creature, at each planeswalker and at each player, and at
+/// nothing else (CR 115.4: "These targets may be creatures, players,
+/// planeswalkers, or battles. Other game objects, such as noncreature
+/// artifacts or spells, can't be chosen.").
+fn devils_play_is_aimed(cast: Cast) {
+    let (mut registry, mut state, card) = board(Box::new(DevilsPlay));
+    let mut targets = Vec::with_capacity(6);
+    for whose in 0..2u8 {
+        targets.push(Target::Player(PlayerId(whose)));
+        for what in [Permanent::Creature, Permanent::Planeswalker, Permanent::Artifact, Permanent::Enchantment, Permanent::Land] {
+            let id = a_permanent(&mut state, &mut registry, what, (whose, whose));
+            if matches!(what, Permanent::Creature | Permanent::Planeswalker) {
+                targets.push(Target::Object(id));
+            }
+        }
+        a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, true);
+    }
+    let spell = a_spell(&mut state, &registry, card, cast);
+    is_offered_at_exactly(&mut state, &registry, spell, &targets);
+    std::mem::forget((registry, state, targets));
+}
+
+/// Devil's Play cast from its caster's hand with X as 2 at the other
+/// player, and, once it has resolved and before the other player has done
+/// anything, cast again from their graveyard with flashback with X as 1
+/// (ruling of 2021-03-19: "If a card with flashback is put into your
+/// graveyard during your turn, you can cast it if it's legal to do so
+/// before any other player can take any actions."): the other player has
+/// lost 2 life and then 1 more, and the card is in exile.
+fn devils_play_twice(by: u8) {
+    let (registry, mut state, card) = board(Box::new(DevilsPlay));
+    let (once, again) = (Cast { by, flashback: false }, Cast { by, flashback: true });
+    let other = 1 - by;
+    let spell = a_spell(&mut state, &registry, card, once);
+    state.players[usize::from(by)].mana_pool.add(ManaType::Colorless, 2);
+    let mut expected = everything(&state, &registry);
+    casts_for_x(&mut state, &registry, spell, vec![Target::Player(PlayerId(other))], (2, 2, ManaType::Colorless));
+    all_pass(&mut state, &registry);
+    expected.has_resolved(spell, once, state.active_player);
+    expected.players[usize::from(other)].life -= 2;
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    mana_to_cast(&mut state, PlayerId(by), card, oracle::flashback_cost("Devil's Play"));
+    state.players[usize::from(by)].mana_pool.add(ManaType::Colorless, 1);
+    casts_for_x(&mut state, &registry, spell, vec![Target::Player(PlayerId(other))], (1, 1, ManaType::Colorless));
+    all_pass(&mut state, &registry);
+    expected.has_resolved(spell, again, state.active_player);
+    expected.players[usize::from(other)].life -= 1;
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    devils_play_for_three_takes_three_life_from_the_other_player: devils_play(((3, 3), Struck::ThePlayer(1), FIRST));
+    devils_play_cast_by_the_second_player_takes_three_life_from_the_first: devils_play(((3, 3), Struck::ThePlayer(0), SECOND));
+    devils_play_for_two_takes_two_life_from_its_caster: devils_play(((2, 2), Struck::ThePlayer(0), FIRST));
+    devils_play_for_one_takes_one_life_from_the_other_player: devils_play(((1, 1), Struck::ThePlayer(1), FIRST));
+    devils_play_for_none_with_no_mana_beside_the_red_takes_no_life: devils_play(((0, 0), Struck::ThePlayer(1), FIRST));
+    devils_play_for_none_with_three_mana_beside_the_red_takes_no_life_and_leaves_them: devils_play(((0, 3), Struck::ThePlayer(1), FIRST));
+    devils_play_for_two_with_four_mana_beside_the_red_takes_two_life_and_leaves_two_mana: devils_play(((2, 4), Struck::ThePlayer(1), FIRST));
+    devils_play_for_two_destroys_the_other_players_small_creature: devils_play(((2, 2), Struck::ACreature(1, Permanent::Creature, 0), FIRST));
+    devils_play_cast_by_the_second_player_destroys_the_first_players_small_creature: devils_play(((2, 2), Struck::ACreature(0, Permanent::Creature, 0), SECOND));
+    devils_play_for_one_marks_one_on_a_small_creature: devils_play(((1, 1), Struck::ACreature(1, Permanent::Creature, 0), FIRST));
+    devils_play_for_one_destroys_your_own_creature_with_a_point_of_damage_already: devils_play(((1, 1), Struck::ACreature(0, Permanent::Creature, 1), FIRST));
+    devils_play_for_none_leaves_a_creature_with_a_point_of_damage_as_it_is: devils_play(((0, 0), Struck::ACreature(1, Permanent::Creature, 1), FIRST));
+    devils_play_for_five_marks_five_on_a_stout_creature: devils_play(((5, 5), Struck::ACreature(1, Permanent::Stout, 0), FIRST));
+    devils_play_for_six_destroys_a_stout_creature: devils_play(((6, 6), Struck::ACreature(1, Permanent::Stout, 0), FIRST));
+    devils_play_for_two_takes_two_loyalty_of_three: devils_play(((2, 2), Struck::APlaneswalker(1, 3), FIRST));
+    devils_play_for_three_takes_the_last_three_loyalty_of_your_own_planeswalker: devils_play(((3, 3), Struck::APlaneswalker(0, 3), FIRST));
+    devils_play_for_five_takes_all_of_three_loyalty: devils_play(((5, 5), Struck::APlaneswalker(1, 3), FIRST));
+    devils_play_flashed_back_for_three_takes_three_life_and_is_exiled: devils_play(((3, 3), Struck::ThePlayer(1), FLASHBACK));
+    devils_play_flashed_back_by_the_second_player_takes_two_life_from_the_first: devils_play(((2, 2), Struck::ThePlayer(0), Cast { by: 1, flashback: true }));
+    devils_play_flashed_back_for_none_takes_no_life_and_is_exiled: devils_play(((0, 0), Struck::ThePlayer(1), FLASHBACK));
+    devils_play_flashed_back_for_two_destroys_a_small_creature_and_is_exiled: devils_play(((2, 2), Struck::ACreature(1, Permanent::Creature, 0), FLASHBACK));
+    devils_play_flashed_back_for_one_of_three_mana_takes_one_loyalty_and_leaves_two_mana: devils_play(((1, 3), Struck::APlaneswalker(1, 3), FLASHBACK));
+    devils_play_is_paid_for_with_red_mana: devils_play_paid_for((Paid::WithRedMana, 0));
+    devils_play_is_paid_for_by_tapping_three_mountains: devils_play_paid_for((Paid::WithThreeMountains, 0));
+    devils_play_cast_by_the_second_player_is_paid_for_by_tapping_their_mountains: devils_play_paid_for((Paid::WithThreeMountains, 1));
+    devils_play_does_not_take_an_x_of_more_than_the_mana_there_is: devils_play_paid_for((Paid::NotForMoreThanThereIs, 0));
+    devils_play_does_nothing_once_its_target_is_gone: devils_play_answered((Reply::Destroys, FIRST));
+    devils_play_does_nothing_to_a_creature_given_hexproof_in_response: devils_play_answered((Reply::GivesHexproof, FIRST));
+    devils_play_does_nothing_once_it_is_countered: devils_play_answered((Reply::Counters, FIRST));
+    devils_play_flashed_back_does_nothing_once_its_target_is_gone_and_is_exiled: devils_play_answered((Reply::Destroys, FLASHBACK));
+    devils_play_flashed_back_does_nothing_once_it_is_countered_and_is_exiled: devils_play_answered((Reply::Counters, FLASHBACK));
+    devils_play_is_offered_at_each_creature_planeswalker_and_player_and_at_nothing_else: devils_play_is_aimed(FIRST);
+    devils_play_flashed_back_is_offered_at_the_same_targets_and_no_others: devils_play_is_aimed(FLASHBACK);
+    devils_play_cast_from_the_hand_is_flashed_back_as_soon_as_it_has_resolved: devils_play_twice(0);
+    devils_play_is_not_cast_at_an_artifact: is_not_cast_at((Box::new(DevilsPlay), Permanent::Artifact, FIRST, 1));
+    devils_play_is_not_cast_at_an_enchantment: is_not_cast_at((Box::new(DevilsPlay), Permanent::Enchantment, FIRST, 1));
+    devils_play_is_not_cast_at_a_land: is_not_cast_at((Box::new(DevilsPlay), Permanent::Land, FIRST, 1));
+    devils_play_is_not_cast_at_a_creature_card_in_a_graveyard: is_not_cast_at_the_card((Box::new(DevilsPlay), Zone::Graveyard, true, FIRST, 1));
 }
 
 mod abilities;

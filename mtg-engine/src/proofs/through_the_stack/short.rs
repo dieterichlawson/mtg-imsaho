@@ -40,6 +40,10 @@ one_mana_short! {
     desperate_ravings_is_not_cast_for_one_mana_less: desperate_ravings((3, 1, (0, 2), FIRST));
     // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
     desperate_ravings_is_not_flashed_back_for_one_mana_less: desperate_ravings((3, 1, (0, 2), FLASHBACK));
+    // devils_play_for_three_takes_three_life_from_the_other_player
+    devils_play_is_not_cast_for_one_mana_less: devils_play(((3, 3), Struck::ThePlayer(1), FIRST));
+    // devils_play_flashed_back_for_three_takes_three_life_and_is_exiled
+    devils_play_is_not_flashed_back_for_one_mana_less: devils_play(((3, 3), Struck::ThePlayer(1), FLASHBACK));
     // dissipate_counters_the_first_players_spell_and_exiles_it
     dissipate_is_not_cast_for_one_mana_less: counters((Box::new(Dissipate), Countered::Exiled, 0, 1, false));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
@@ -184,4 +188,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 87 rows for 63 cards, 24 of them with a flashback row.
+// 89 rows for 64 cards, 25 of them with a flashback row.
