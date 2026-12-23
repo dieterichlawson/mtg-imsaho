@@ -680,7 +680,7 @@ mtg-engine/src/combat.rs: replace && with || in queue_damage_step
 mtg-engine/src/combat.rs: replace match guard walker_still_there with true in queue_damage_step
 mtg-engine/src/combat.rs: replace || with && in queue_damage_step
 mtg-engine/src/damage.rs: replace && with || in apply_chosen_effect
-mtg-engine/src/damage.rs: replace += with *= in process_pending_damage
+mtg-engine/src/damage.rs: replace += with *= in settle_pending_damage
 mtg-engine/src/damage.rs: replace == with != in effect_label
 mtg-engine/src/damage.rs: replace > with == in same_outcome_in_every_order
 mtg-engine/src/damage.rs: replace > with >= in same_outcome_in_every_order

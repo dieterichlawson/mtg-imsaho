@@ -7,7 +7,7 @@
 use super::{player_ok, Violations};
 use crate::actions::Target;
 use crate::cards::CardRegistry;
-use crate::ids::ObjectId;
+use crate::ids::{ObjectId, PlayerId};
 use crate::state::{AwaitingAction, GameState, OPENING_HAND_SIZE, PendingEffect, ResolutionChoiceKind};
 use crate::types::{CardType, ManaSymbol, Step, Zone};
 
@@ -564,11 +564,18 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
                 }
                 seen.push(e);
             }
-            match state.pending_damage.iter().find(|p| !p.settled) {
+            // CR 616.1, 101.4: the active player's choices come first, and
+            // a player's in the order the damage was queued.
+            let waits_for = |p: PlayerId| state.pending_damage.iter()
+                .find(|d| !d.settled && crate::damage::affected_player(state, &d.target) == p);
+            if player != state.active_player && waits_for(state.active_player).is_some() {
+                v.push(format!("{w} asks p{} with the active player's damage unsettled", player.0));
+            }
+            match waits_for(player) {
                 None => v.push(format!("{w} with no damage waiting to be dealt")),
                 Some(p) => {
                     if p.source != *event_source || p.target != *target || p.amount != *amount || p.kind != *kind {
-                        v.push(format!("{w} describes {}'s {} damage but the queue's next event is {}'s {}",
+                        v.push(format!("{w} describes {}'s {} damage but the player's next event is {}'s {}",
                             event_source.0, amount, p.source.0, p.amount));
                     }
                     let applicable = crate::damage::applicable_effects(state, p, registry);

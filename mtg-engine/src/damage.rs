@@ -191,15 +191,34 @@ fn no_damage_line(state: &mut GameState, source: ObjectId, target: &DamageTarget
 /// Alchemists, a Flail on a creature that Ghostly Possession is already
 /// shielding — nothing is asked and the effects apply in a fixed order.
 ///
+/// Where both players have such a choice to make about damage dealt at the
+/// same time, the active player makes all of theirs first (CR 616.1, 101.4).
+///
 /// Once every queued event is settled, all of it is dealt, in the order it
 /// was queued.
 pub fn process_pending_damage(state: &mut GameState, registry: &CardRegistry) {
+    settle_pending_damage(state, Some(state.active_player), registry);
+    settle_pending_damage(state, None, registry);
+    if effect_choice_is_open(state) {
+        return;
+    }
+    let ready = std::mem::take(&mut state.pending_damage);
+    for pd in ready {
+        perform(state, pd, registry);
+    }
+}
+
+/// Settle the queued events, in the order they were queued, up to the first
+/// whose affected player has to be asked: every event, or those one player
+/// is the affected player of (`whose`).
+fn settle_pending_damage(state: &mut GameState, whose: Option<PlayerId>, registry: &CardRegistry) {
     let mut i = 0;
     while i < state.pending_damage.len() {
         if effect_choice_is_open(state) {
             return;
         }
-        if state.pending_damage[i].settled {
+        let pd = &state.pending_damage[i];
+        if pd.settled || whose.is_some_and(|p| affected_player(state, &pd.target) != p) {
             i += 1;
             continue;
         }
@@ -244,13 +263,6 @@ pub fn process_pending_damage(state: &mut GameState, registry: &CardRegistry) {
         ask_affected_player(state, &pd, effects, registry);
         return;
     }
-    if effect_choice_is_open(state) {
-        return;
-    }
-    let ready = std::mem::take(&mut state.pending_damage);
-    for pd in ready {
-        perform(state, pd, registry);
-    }
 }
 
 /// Apply the effect the affected player chose for the event a
@@ -269,7 +281,10 @@ pub fn apply_chosen_effect(
     effect: &DamageEffect,
     registry: &CardRegistry,
 ) {
-    let position = state.pending_damage.iter().position(|p| !p.settled);
+    // The one asked about: a player's events are settled in the order they
+    // were queued, whatever of the other player's still waits.
+    let position = state.pending_damage.iter()
+        .position(|p| !p.settled && affected_player(state, &p.target) == chooser);
     let matches = position.is_some_and(|i| {
         let p = &state.pending_damage[i];
         p.source == event.source && p.target == event.target
@@ -755,7 +770,8 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
             // blocker's damage used to take a counter of its own.
             //
             // Only what lies after `index`: every event before it is
-            // settled, which one this effect applies to never is.
+            // settled, which one this effect applies to never is, or the
+            // other player's, whose creatures this is none of.
             let mut k = index;
             while k < state.pending_damage.len() {
                 if !applicable_effects(state, &state.pending_damage[k], registry).contains(effect) {

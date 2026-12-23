@@ -108,6 +108,7 @@ fn queueing(queued: bool, to: Option<PlayerId>) {
 // cannot see the end of a queue whose length it leaves open (an amount of
 // 0 is never queued), went on past it twice more.
 // loop bound: damage::process_pending_damage 2 nothing_prevents
+// loop bound: damage::settle_pending_damage 2 nothing_prevents
 
 /// `damage::perform`: an event's damage dealt (CR 120.3). To a player, that
 /// much life lost (120.3a); to a planeswalker, that many loyalty counters

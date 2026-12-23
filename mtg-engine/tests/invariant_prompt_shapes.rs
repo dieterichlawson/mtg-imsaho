@@ -1327,13 +1327,13 @@ fn a_damage_effect_prompt_is_the_affected_players_choice_among_applicable_effect
     }
     flags(&s, &reg, "for damage from #");
 
-    // The event the prompt describes is the one at the front of the queue.
+    // The event the prompt describes is that player's first in the queue.
     let mut s = state.clone();
     if let Some(AwaitingAction::ResolutionChoice {
         choice: ResolutionChoiceKind::ChooseDamageEffect { amount, .. }, .. }) = &mut s.awaiting_action {
         *amount += 1;
     }
-    flags(&s, &reg, "but the queue's next event is");
+    flags(&s, &reg, "but the player's next event is");
 
     // ... in every particular and not only in its amount. A prompt naming a
     // different source describes an event that is not the one waiting, and
@@ -1345,7 +1345,14 @@ fn a_damage_effect_prompt_is_the_affected_players_choice_among_applicable_effect
         choice: ResolutionChoiceKind::ChooseDamageEffect { source, .. }, .. }) = &mut s.awaiting_action {
         *source = ObjectId(4242);
     }
-    flags(&s, &reg, "but the queue's next event is");
+    flags(&s, &reg, "but the player's next event is");
+
+    // The active player makes their choices about simultaneous damage first
+    // (CR 616.1, 101.4).
+    let mut s = state.clone();
+    let theirs = s.pending_damage[0].clone();
+    s.pending_damage.push(mtg_engine::damage::PendingDamage { target: mtg_engine::events::DamageTarget::Player(P0), ..theirs });
+    flags(&s, &reg, "with the active player's damage unsettled");
 
     // A prompt with no event behind it is a prompt about nothing.
     let mut s = state.clone();

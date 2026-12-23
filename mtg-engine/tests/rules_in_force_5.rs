@@ -696,6 +696,59 @@ fn is_the_grimaces(g: &Game, action: &Action, host: ObjectId) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// CR 616.1: "If two or more players have to make these choices at the same
+// time, choices are made in APNAP order (see rule 101.4)."
+// ---------------------------------------------------------------------------
+
+/// Two attackers of p0's under Ghostly Possession, a Bears and a Horde, the
+/// Bears blocked by a Horde of p1's and the Horde by p1's Bears: each player
+/// has a Horde whose damage two effects would prevent. Who is asked, in order.
+fn who_chooses_first(bears_first: bool) -> Vec<PlayerId> {
+    let mut g = Game::new(Step::PrecombatMain, P0);
+    let (bears, horde) = if bears_first {
+        let b = g.put("Grizzly Bears", P0);
+        (b, g.put("Unbreathing Horde", P0))
+    } else {
+        let h = g.put("Unbreathing Horde", P0);
+        (g.put("Grizzly Bears", P0), h)
+    };
+    let their_horde = g.put("Unbreathing Horde", P1);
+    let their_bears = g.put("Grizzly Bears", P1);
+    for h in [horde, their_horde] { g.state.add_counters(h, CounterType::PlusOnePlusOne, 3); }
+    for c in [bears, horde] {
+        let aura = g.put("Ghostly Possession", P0);
+        g.state.get_object_mut(aura).unwrap().attached_to = Some(c);
+    }
+    // They fly, enchanted: the blockers do too.
+    for c in [their_horde, their_bears] {
+        let aura = g.put("Spectral Flight", P1);
+        g.state.get_object_mut(aura).unwrap().attached_to = Some(c);
+    }
+    g.start();
+    g.attack(&[bears, horde]);
+    g.block(&[(their_horde, bears), (their_bears, horde)]);
+    while g.state.step == Step::DeclareBlockers && g.state.awaiting_action.is_none() { g.pass(); }
+    let mut asked = vec![];
+    while let Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseDamageEffect { options, description, .. }, .. }) = g.state.awaiting_action.clone() {
+        println!("p{} is asked: {description} {options:?}", player.0);
+        asked.push(player);
+        // Unbreathing Horde's own effect, for its counter.
+        let i = options.iter().position(|o| o.contains("counter")).expect("the Horde's");
+        g.answer(ResolvedChoice::ChosenIndex(i, options[i].clone()));
+    }
+    for h in [horde, their_horde] {
+        assert_eq!(counters_of(&g.state, h, CounterType::PlusOnePlusOne), 2, "{}", g.log());
+    }
+    asked
+}
+
+#[test]
+fn the_active_player_chooses_first_among_effects_on_simultaneous_damage() {
+    assert_eq!(who_chooses_first(false), [P0, P1]);
+    assert_eq!(who_chooses_first(true), [P0, P1], "CR 616.1, 101.4");
+}
+
+// ---------------------------------------------------------------------------
 // CR 704.5a: "If a player has 0 or less life, that player loses the game."
 // ---------------------------------------------------------------------------
 

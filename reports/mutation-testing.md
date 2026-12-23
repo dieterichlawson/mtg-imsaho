@@ -1498,10 +1498,10 @@ Accepted:
   the prompt is open (the checker's "damage left waiting" clause, tested in
   `damage_effect_choice`). The match is a guard for a state that cannot be
   built. Equivalent on reachable states (bucket 1).
-- `process_pending_damage` `+=` -> `*=` (the `effects.is_empty()` arm): the
-  entry has just been marked settled, so the next pass steps over it with
-  the other, unmutated `+= 1`. One extra iteration, the same result.
-  Equivalent (bucket 6).
+- `process_pending_damage` `+=` -> `*=` (the `effects.is_empty()` arm, now in
+  `settle_pending_damage`): the entry has just been marked settled, so the
+  next pass steps over it with the other, unmutated `+= 1`. One extra
+  iteration, the same result. Equivalent (bucket 6).
 - `effect_label` `==` -> `!=`: "your protection" vs "p1's protection" in an
   option label. Display wording (bucket 5).
 - `same_outcome_in_every_order` `>` -> `==` / `>=` at 7: the cap past which
