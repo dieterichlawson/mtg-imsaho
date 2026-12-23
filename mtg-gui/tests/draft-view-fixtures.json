@@ -3215,7 +3215,7 @@
         "line": "Deranged Assistant {1}{U} | Creature — Human Wizard 1/1 [common]",
         "name": "Deranged Assistant",
         "rarity": "common",
-        "text": "{T}, Mill a card: Add {C}. (To mill a card, put the top card of your library into your graveyard.)"
+        "text": "{T}, Mill a card: Add {C}. (Activate only as an instant. To mill a card, put the top card of your library into your graveyard.)"
       },
       {
         "colors": [],
@@ -3244,7 +3244,7 @@
       },
       {
         "colors": [],
-        "line": "Grimoire of the Dead {4} | Legendary Artifact [mythic]",
+        "line": "Grimoire of the Dead {4} | Legendary Artifact — Book [mythic]",
         "name": "Grimoire of the Dead",
         "rarity": "mythic",
         "text": "{1}, {T}, Discard a card: Put a study counter on Grimoire of the Dead.\n{T}, Remove three study counters from Grimoire of the Dead and sacrifice it: Put all creature cards from all graveyards onto the battlefield under your control. They're black Zombies in addition to their other colors and types."
