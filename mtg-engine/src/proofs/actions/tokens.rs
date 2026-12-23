@@ -265,7 +265,7 @@ impl crate::cards::CardBehavior for Twin {
 /// Nothing else changes, and nothing is held if none are made. For either
 /// player's card, made for either player. (The tokens entering with the
 /// answers is played by `tests/enters_as_copy.rs` and
-/// `tests/rules_in_force.rs`, not proved here.)
+/// `tests/rules_in_force_1.rs`, not proved here.)
 fn waiting_for_the_choice() {
     let mut registry = CardRegistry::new();
     let twin = registry.register(Box::new(Twin));

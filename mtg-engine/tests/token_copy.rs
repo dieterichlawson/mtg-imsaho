@@ -185,7 +185,7 @@ fn a_token_copy_of_an_ordinary_creature_is_granted_nothing() {
 /// A clone that enters as a copy of another clone. The ability survives twice
 /// over: its own copy effect gives it, and it is among the copiable values of
 /// what it copies (CR 707.9a). What copies one by an effect that gives
-/// nothing, Essence of the Wild's, is in `tests/rules_in_force.rs`.
+/// nothing, Essence of the Wild's, is in `tests/rules_in_force_1.rs`.
 #[test]
 fn a_clone_of_a_clone_still_has_the_granted_ability() {
     let reg = registry();
