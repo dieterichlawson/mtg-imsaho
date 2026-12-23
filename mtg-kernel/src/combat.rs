@@ -1,6 +1,6 @@
 //! Dividing a blocked attacker's combat damage among its blockers, proved
-//! against CR 510.1c-d for every power, every number of blockers and every
-//! lethal amount.
+//! against CR 510.1c and 702.19b for every power, every number of blockers
+//! and every lethal amount.
 //!
 //! The rules in force ask for no order: "If two or more creatures are
 //! blocking it, it assigns its combat damage to those creatures divided as

@@ -583,7 +583,7 @@ pub fn check_settled(state: &GameState, registry: &CardRegistry) -> Vec<String> 
             state.pending_damage.len()));
     }
 
-    // The attacking player's division of combat damage (CR 510.1c-d) lives
+    // The attacking player's division of combat damage (CR 510.1c) lives
     // only across the prompts that build it: the step that asked consumes
     // it when it queues its damage. An answer still held at any other
     // decision would be spent by the next damage step, against blockers and
