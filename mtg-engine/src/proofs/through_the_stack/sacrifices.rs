@@ -272,7 +272,7 @@ through_the_stack! {
 
 /// What a card in a row's library is.
 #[derive(Clone, Copy, PartialEq)]
-enum InLibrary {
+pub(super) enum InLibrary {
     ACreatureCard,
     AForest,
     AnIsland,
@@ -282,7 +282,7 @@ enum InLibrary {
 
 /// A card of the kind `what` on the bottom of the library of the player
 /// `whose` names.
-fn in_the_library(state: &mut GameState, registry: &mut CardRegistry, whose: u8, what: InLibrary) -> ObjectId {
+pub(super) fn in_the_library(state: &mut GameState, registry: &mut CardRegistry, whose: u8, what: InLibrary) -> ObjectId {
     let id = match what {
         InLibrary::ACreatureCard => a_card_of(state, registry, A_CREATURE, whose, Zone::Library),
         InLibrary::ALandThatIsNotBasic => a_card_of(state, registry, Permanent::Land.card(), whose, Zone::Library),

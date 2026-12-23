@@ -4418,7 +4418,7 @@ through_the_stack! {
     tribute_to_hunger_is_not_cast_at_its_caster: tribute_to_hunger((Tribute::NotAtItsCaster, FIRST));
 }
 
-use crate::cards::isd::{desperate_ravings::DesperateRavings, forbidden_alchemy::ForbiddenAlchemy};
+use crate::cards::isd::{army_of_the_damned::ArmyOfTheDamned, caravan_vigil::CaravanVigil, desperate_ravings::DesperateRavings, forbidden_alchemy::ForbiddenAlchemy};
 
 /// Desperate Ravings, "Draw two cards, then discard a card at random.",
 /// cast and resolved by its caster, who has `held` other cards in hand
@@ -4597,6 +4597,181 @@ through_the_stack! {
     forbidden_alchemy_takes_nothing_from_an_empty_library: forbidden_alchemy((0, 0, FIRST));
     forbidden_alchemy_flashed_back_puts_the_card_named_into_hand_and_is_exiled: forbidden_alchemy((5, 1, FLASHBACK));
     forbidden_alchemy_is_not_answered_with_the_fifth_card: forbidden_alchemy((5, 4, FIRST));
+}
+
+/// Army of the Damned, "Create thirteen tapped 2/2 black Zombie
+/// creature tokens.", cast and resolved by its caster on a board with a
+/// creature of each player's.
+///
+/// The whole game after is the game before with thirteen new permanents
+/// under its caster, who owns them (CR 111.2), each a token, a 2/2
+/// black Zombie creature with no keyword, tapped, and come under their
+/// control this turn; and the spell resolved: nothing else, the two
+/// creatures as they were and no fourteenth token.
+fn army_of_the_damned(cast: Cast) {
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(ArmyOfTheDamned));
+    a_permanent(&mut state, &mut registry, Permanent::Creature, (0, 0));
+    a_permanent(&mut state, &mut registry, Permanent::Creature, (1, 1));
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    cast_and_resolve(&mut state, &registry, spell, Vec::new());
+
+    dies::are_new_tokens(&state, &registry, &mut expected, (spell, 13, by), (2, 2), crate::types::Color::Black, "Zombie", &[]);
+    for k in 1..=13 {
+        expected.of(ObjectId(spell.0 + k)).tapped = true;
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    army_of_the_damned_makes_thirteen_tapped_zombies: army_of_the_damned(FIRST);
+    army_of_the_damned_cast_by_the_second_player_makes_them_thirteen_tapped_zombies: army_of_the_damned(SECOND);
+    army_of_the_damned_flashed_back_makes_thirteen_tapped_zombies_and_is_exiled: army_of_the_damned(FLASHBACK);
+}
+
+/// What the caster of a row of [`caravan_vigil`] does with the search.
+#[derive(Clone, Copy, PartialEq)]
+enum Vigil {
+    TakesTheForest,
+    TakesTheIsland,
+    /// Searches and takes nothing, though basic land cards are there.
+    TakesNothing,
+    /// Searches a library with no basic land card in it.
+    HasNoBasicLand,
+}
+
+/// Caravan Vigil, "Search your library for a basic land card, reveal
+/// it, put it into your hand, then shuffle." and "Morbid — You may put
+/// that card onto the battlefield instead of putting it into your hand
+/// if a creature died this turn.", cast and resolved by its caster.
+/// Their library is a creature card, a Forest, a land card that is not
+/// basic and an Island, or two creature cards and two land cards that
+/// are not basic (`HasNoBasicLand`); the other player's is one card. A
+/// creature has died this turn if `died` says anything.
+///
+/// As it resolves the engine asks its caster which card, offering the
+/// Forest and the Island and nothing else, and to take none (CR
+/// 701.23b: a player searching for a card of a stated quality "isn't
+/// required to find" it). With no creature dead, the card they name is
+/// in their hand, the other three are their library in whatever order
+/// the shuffle has left them (701.24a), and the spell has resolved:
+/// nothing else of the game has changed. Taking none, or with no basic
+/// land card to offer (nothing is asked then), the library is its four
+/// cards, shuffled.
+///
+/// After a death the engine asks them besides, once the card is named
+/// and before it has moved, a yes or a no. A yes puts it onto the
+/// battlefield under them, untapped; it has come under their control
+/// this turn and is no land played (CR 305.4): their land play is
+/// still theirs. A no puts it into their hand (ruling of 2011-09-22:
+/// "You can choose to put the basic land card into your hand even if a
+/// creature died the turn you cast Caravan Vigil."). Either way the
+/// library is shuffled. Naming no card they are asked nothing more.
+fn caravan_vigil((how, died, cast): (Vigil, Option<bool>, Cast)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
+    use sacrifices::{in_the_library, InLibrary};
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(CaravanVigil));
+    let kinds = if how == Vigil::HasNoBasicLand {
+        [InLibrary::ACreatureCard, InLibrary::ALandThatIsNotBasic, InLibrary::ACreatureCard, InLibrary::ALandThatIsNotBasic]
+    } else {
+        [InLibrary::ACreatureCard, InLibrary::AForest, InLibrary::ALandThatIsNotBasic, InLibrary::AnIsland]
+    };
+    let mut library = [ObjectId(0); 4];
+    for (slot, what) in library.iter_mut().zip(kinds) {
+        *slot = in_the_library(&mut state, &mut registry, by, what);
+    }
+    let (forest, island) = (library[1], library[3]);
+    a_library(&mut state, &mut registry, 1 - by, 1);
+    state.creature_died_this_turn = died.is_some();
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    casts(&mut state, &registry, spell, Vec::new());
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty());
+
+    let mut found = None;
+    if how != Vigil::HasNoBasicLand {
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::CardEffect { source_id, .. }, .. } }) => {
+                assert!(*player == PlayerId(by) && *source == spell && *source_id == spell && *optional);
+                assert!(options.len() == 2 && options.contains(&Target::Object(forest)) && options.contains(&Target::Object(island)));
+            }
+            _ => panic!("the engine asks its caster which basic land card"),
+        }
+        found = match how {
+            Vigil::TakesTheForest => Some(forest),
+            Vigil::TakesTheIsland => Some(island),
+            _ => None,
+        };
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(found.map(Target::Object)) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        to_the_next_decision(&mut state, &registry);
+    }
+    if let (Some(found), Some(yes)) = (found, died) {
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::YesNo { source_card, .. } }) => {
+                assert!(*player == PlayerId(by) && *source == spell && *source_card == spell);
+            }
+            _ => panic!("the engine asks its caster whether onto the battlefield"),
+        }
+        // The card has not moved before the answer, and nothing is
+        // shuffled yet.
+        assert!(state.get_object(found).expect("still an object").zone == Zone::Library);
+        assert!(state.players[usize::from(by)].library_order == library);
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::YesNoDecision(yes) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        to_the_next_decision(&mut state, &registry);
+    }
+    match found {
+        Some(found) => {
+            if died == Some(true) {
+                let seen = expected.of(found);
+                (seen.zone, seen.sick) = (Zone::Battlefield, true);
+            } else {
+                expected.of(found).zone = Zone::Hand;
+            }
+            let mut left = [spell; 3];
+            let mut n = 0;
+            for id in library {
+                if id != found {
+                    left[n] = id;
+                    n += 1;
+                }
+            }
+            assert!(n == 3);
+            expected.players[usize::from(by)].library[3] = None;
+            dies::is_shuffled(&mut state, &mut expected, by, &left);
+        }
+        None => dies::is_shuffled(&mut state, &mut expected, by, &library),
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none() && state.stack.is_empty());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    caravan_vigil_puts_the_forest_its_caster_names_into_hand_and_shuffles: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
+    caravan_vigil_cast_by_the_second_player_puts_the_forest_they_name_into_their_hand: caravan_vigil((Vigil::TakesTheForest, None, SECOND));
+    caravan_vigil_puts_the_island_its_caster_names_into_hand: caravan_vigil((Vigil::TakesTheIsland, None, FIRST));
+    caravan_vigil_finds_nothing_if_its_caster_names_no_card_and_shuffles: caravan_vigil((Vigil::TakesNothing, None, FIRST));
+    caravan_vigil_with_no_basic_land_card_in_the_library_asks_nothing_and_shuffles: caravan_vigil((Vigil::HasNoBasicLand, None, FIRST));
+    caravan_vigil_after_a_death_puts_the_forest_onto_the_battlefield_if_its_caster_says_so: caravan_vigil((Vigil::TakesTheForest, Some(true), FIRST));
+    caravan_vigil_after_a_death_puts_the_island_onto_the_battlefield_if_its_caster_says_so: caravan_vigil((Vigil::TakesTheIsland, Some(true), FIRST));
+    caravan_vigil_after_a_death_cast_by_the_second_player_puts_the_forest_onto_the_battlefield_under_them: caravan_vigil((Vigil::TakesTheForest, Some(true), SECOND));
+    caravan_vigil_after_a_death_puts_the_forest_into_hand_if_its_caster_says_no: caravan_vigil((Vigil::TakesTheForest, Some(false), FIRST));
+    caravan_vigil_after_a_death_finds_nothing_if_its_caster_names_no_card: caravan_vigil((Vigil::TakesNothing, Some(true), FIRST));
+    caravan_vigil_after_a_death_with_no_basic_land_card_in_the_library_asks_nothing: caravan_vigil((Vigil::HasNoBasicLand, Some(true), FIRST));
 }
 
 mod abilities;

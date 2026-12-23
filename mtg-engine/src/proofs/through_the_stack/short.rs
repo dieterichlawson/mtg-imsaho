@@ -14,6 +14,10 @@ one_mana_short! {
     ancient_grudge_is_not_cast_for_one_mana_less: destroys((Box::new(AncientGrudge), Permanent::Artifact, FIRST, (1, 1), Guard::Nothing));
     // ancient_grudge_flashed_back_destroys_an_artifact_and_is_exiled
     ancient_grudge_is_not_flashed_back_for_one_mana_less: destroys((Box::new(AncientGrudge), Permanent::Artifact, FLASHBACK, (1, 1), Guard::Nothing));
+    // army_of_the_damned_makes_thirteen_tapped_zombies
+    army_of_the_damned_is_not_cast_for_one_mana_less: army_of_the_damned(FIRST);
+    // army_of_the_damned_flashed_back_makes_thirteen_tapped_zombies_and_is_exiled
+    army_of_the_damned_is_not_flashed_back_for_one_mana_less: army_of_the_damned(FLASHBACK);
     // blasphemous_act_with_no_creature_costs_all_nine
     blasphemous_act_is_not_cast_for_one_mana_less: blasphemous_act((0, FIRST));
     // bramblecrush_destroys_the_second_players_artifact
@@ -24,6 +28,8 @@ one_mana_short! {
     bump_in_the_night_is_not_cast_for_one_mana_less: bump_in_the_night(FIRST);
     // bump_in_the_night_flashed_back_takes_three_life_and_is_exiled
     bump_in_the_night_is_not_flashed_back_for_one_mana_less: bump_in_the_night(FLASHBACK);
+    // caravan_vigil_puts_the_forest_its_caster_names_into_hand_and_shuffles
+    caravan_vigil_is_not_cast_for_one_mana_less: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
     // counterspell_counters_the_first_players_spell
     counterspell_is_not_cast_for_one_mana_less: counters((Box::new(Counterspell), Countered::Buried, 0, 1, false));
     // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
@@ -164,4 +170,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 77 rows for 57 cards, 20 of them with a flashback row.
+// 80 rows for 59 cards, 21 of them with a flashback row.

@@ -170,6 +170,10 @@ an_instant_at! { 2
 }
 
 a_sorcery_at! { 1
+    // army_of_the_damned_makes_thirteen_tapped_zombies
+    army_of_the_damned_is_not_cast_in_the_other_players_turn: army_of_the_damned(FIRST);
+    // army_of_the_damned_flashed_back_makes_thirteen_tapped_zombies_and_is_exiled
+    army_of_the_damned_is_not_flashed_back_in_the_other_players_turn: army_of_the_damned(FLASHBACK);
     // blasphemous_act_with_no_creature_costs_all_nine
     blasphemous_act_is_not_cast_in_the_other_players_turn: blasphemous_act((0, FIRST));
     // bramblecrush_destroys_the_second_players_artifact
@@ -178,6 +182,8 @@ a_sorcery_at! { 1
     bump_in_the_night_is_not_cast_in_the_other_players_turn: bump_in_the_night(FIRST);
     // bump_in_the_night_flashed_back_takes_three_life_and_is_exiled
     bump_in_the_night_is_not_flashed_back_in_the_other_players_turn: bump_in_the_night(FLASHBACK);
+    // caravan_vigil_puts_the_forest_its_caster_names_into_hand_and_shuffles
+    caravan_vigil_is_not_cast_in_the_other_players_turn: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_in_the_other_players_turn: draws((Box::new(Divination), 2, 3, FIRST));
     // grasp_of_phantoms_puts_the_other_players_creature_on_their_library_of_two
@@ -241,6 +247,10 @@ a_sorcery_at! { 1
 }
 
 a_sorcery_at! { 2
+    // army_of_the_damned_makes_thirteen_tapped_zombies
+    army_of_the_damned_is_not_cast_in_its_casters_upkeep: army_of_the_damned(FIRST);
+    // army_of_the_damned_flashed_back_makes_thirteen_tapped_zombies_and_is_exiled
+    army_of_the_damned_is_not_flashed_back_in_its_casters_upkeep: army_of_the_damned(FLASHBACK);
     // blasphemous_act_with_no_creature_costs_all_nine
     blasphemous_act_is_not_cast_in_its_casters_upkeep: blasphemous_act((0, FIRST));
     // bramblecrush_destroys_the_second_players_artifact
@@ -249,6 +259,8 @@ a_sorcery_at! { 2
     bump_in_the_night_is_not_cast_in_its_casters_upkeep: bump_in_the_night(FIRST);
     // bump_in_the_night_flashed_back_takes_three_life_and_is_exiled
     bump_in_the_night_is_not_flashed_back_in_its_casters_upkeep: bump_in_the_night(FLASHBACK);
+    // caravan_vigil_puts_the_forest_its_caster_names_into_hand_and_shuffles
+    caravan_vigil_is_not_cast_in_its_casters_upkeep: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_in_its_casters_upkeep: draws((Box::new(Divination), 2, 3, FIRST));
     // grasp_of_phantoms_puts_the_other_players_creature_on_their_library_of_two
@@ -311,7 +323,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 146 rows for 53 cards. Cards with rows by hand and none here, and why:
+// 152 rows for 55 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn
