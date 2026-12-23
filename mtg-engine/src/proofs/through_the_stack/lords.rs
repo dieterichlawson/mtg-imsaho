@@ -1919,3 +1919,48 @@ through_the_stack! {
     ludevics_abomination_may_assign_all_its_damage_to_its_blocker: ludevics_abomination_attacks((Meets::ACreatureThatIsAssignedAll, 0));
     ludevics_test_subject_with_four_counters_does_not_attack: ludevics_test_subject_stays_at_home(0);
 }
+
+// ---------------------------------------------------------------------
+// Who may use them
+// ---------------------------------------------------------------------
+
+/// `card`, whose front face the Oracle names `name` and prints
+/// `abilities` activated abilities on, is under the control of the player
+/// `whose` names and the other player's card, beside four Vampires of its
+/// controller's and with two +1/+1 counters on it. "Only an object's
+/// controller (or its owner, if it doesn't have a controller) can
+/// activate its activated ability unless the object specifically says
+/// otherwise." (CR 602.2): its owner, with priority in their own main
+/// phase and the mana of each ability's cost in their pool, is offered
+/// none of them, and played all the same nothing changes. They pass, and
+/// its controller, with that mana, is offered every one.
+fn is_used_by_its_controller_alone((card, name, abilities, whose): (Box<dyn CardBehavior>, &'static str, usize, u8)) {
+    let (mut registry, mut state, card) = board(card);
+    let (controller, owner) = (PlayerId(whose), PlayerId(1 - whose));
+    let it = on_the_battlefield(&mut state, &registry, card, owner.0);
+    let o = state.get_object_mut(it).expect("just created");
+    o.controller = controller;
+    o.counters.insert(CounterType::PlusOnePlusOne, 2);
+    for _ in 0..4 {
+        a_creature_of(&mut state, &mut registry, A_VAMPIRE, controller.0);
+    }
+    has_priority_in_a_main_phase_of(&mut state, &registry, owner, owner.0);
+    for n in 0..abilities {
+        mana_for_symbols(&mut state, owner, oracle::ability_cost(name, n));
+        is_refused(&mut state, &registry, it, n, &[]);
+        state.players[usize::from(owner.0)].mana_pool.empty();
+    }
+    comes_to_have_priority(&mut state, &registry, controller);
+    mana_for_symbols(&mut state, controller, oracle::ability_cost(name, abilities - 1));
+    is_offered_exactly(&state, &registry, it, &[0, 1][..abilities]);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    bloodline_keeper_is_not_used_by_its_owner_while_the_other_player_controls_it: is_used_by_its_controller_alone((Box::new(BloodlineKeeper), KEEPER, 2, 0));
+    bloodline_keeper_of_the_second_player_is_not_used_by_its_owner_while_they_control_it: is_used_by_its_controller_alone((Box::new(BloodlineKeeper), KEEPER, 2, 1));
+    mikaeus_the_lunarch_is_not_used_by_his_owner_while_the_other_player_controls_him: is_used_by_its_controller_alone((Box::new(MikaeusTheLunarch), MIKAEUS, 2, 0));
+    mikaeus_the_lunarch_of_the_second_player_is_not_used_by_his_owner_while_they_control_him: is_used_by_its_controller_alone((Box::new(MikaeusTheLunarch), MIKAEUS, 2, 1));
+    ludevics_test_subject_is_not_used_by_its_owner_while_the_other_player_controls_it: is_used_by_its_controller_alone((Box::new(LudevicsTestSubject), EGG, 1, 0));
+    ludevics_test_subject_of_the_second_player_is_not_used_by_its_owner_while_they_control_it: is_used_by_its_controller_alone((Box::new(LudevicsTestSubject), EGG, 1, 1));
+}
