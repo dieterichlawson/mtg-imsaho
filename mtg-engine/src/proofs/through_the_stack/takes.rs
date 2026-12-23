@@ -12,24 +12,27 @@
 //! other way. `scripts/kani/claims.tsv` has each row against the lines it
 //! is of.
 
-use super::abilities::{comes_to_have_priority, has_priority_in_a_main_phase_of, the_top_resolves};
-use super::combat::a_creature_of;
-use super::combat::has_counters_more;
-use super::enters::{in_the_graveyard, in_the_main_phase_of, its_trigger_is_aimed, its_trigger_is_on_the_stack, A_CREATURE, A_ZOMBIE};
-use super::lords::{an_answer, is_offered_exactly, is_refused, is_used, the_activation};
+use super::abilities::{comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, is_aimed_only_at, is_not_activated, the_ability, the_top_resolves};
+use super::abilities::{Refused, A_BRUTE};
+use super::combat::{a_creature_of, at_the_beginning_of_combat_of};
+use super::combat::{has_counters_more, is_declared_an_attacker, A_WHELP};
+use super::enters::{in_the_graveyard, in_the_main_phase_of, its_trigger_is_aimed, its_trigger_is_on_the_stack, A_CREATURE, A_VAMPIRE, A_ZOMBIE};
+use super::lords::{an_answer, changes_size, is_offered_exactly, is_refused, is_used, the_activation};
+use super::rules::{is_attacking, the_step_ends};
 use super::sacrifices::discards;
-use super::steps::{before_the_turn_of, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
-use super::walkers::{is_no_answer, AN_AUTOMATON};
+use super::steps::{before_the_turn_of, in_the_second_main_phase_of, nothing_has_triggered, on_the_battlefield, the_end_step_begins, the_upkeep_begins};
+use super::walkers::{is_no_answer, AN_AUTOMATON, A_HERMIT};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
-    butchers_cleaver::ButchersCleaver, cackling_counterpart::CacklingCounterpart, daybreak_ranger::DaybreakRanger, diregraf_ghoul::DiregrafGhoul,
-    fiend_hunter::FiendHunter, grasp_of_phantoms::GraspOfPhantoms, grimoire_of_the_dead::GrimoireOfTheDead, moan_of_the_unhallowed::MoanOfTheUnhallowed,
-    naturalize::Naturalize, purify_the_grave::PurifyTheGrave, silent_departure::SilentDeparture, spectral_flight::SpectralFlight,
+    bloodline_keeper::BloodlineKeeper, butchers_cleaver::ButchersCleaver, cackling_counterpart::CacklingCounterpart, daybreak_ranger::DaybreakRanger,
+    diregraf_ghoul::DiregrafGhoul, fiend_hunter::FiendHunter, grasp_of_phantoms::GraspOfPhantoms, grimoire_of_the_dead::GrimoireOfTheDead,
+    moan_of_the_unhallowed::MoanOfTheUnhallowed, naturalize::Naturalize, olivia_voldaren::OliviaVoldaren, purify_the_grave::PurifyTheGrave,
+    rangers_guile::RangersGuile, silent_departure::SilentDeparture, spectral_flight::SpectralFlight, traitorous_blood::TraitorousBlood,
     unbreathing_horde::UnbreathingHorde, unburial_rites::UnburialRites, village_bell_ringer::VillageBellRinger,
 };
 use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt, swords_to_plowshares::SwordsToPlowshares};
-use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
+use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, CounterType};
 
 // ---------------------------------------------------------------------
@@ -1229,4 +1232,682 @@ through_the_stack! {
     grimoire_of_the_dead_raises_the_other_players_village_bell_ringer_which_untaps_its_new_controllers_creatures: grimoire_raises_a((Riser::VillageBellRinger, 1, 0));
     grimoire_of_the_dead_of_the_second_player_raises_village_bell_ringer_which_untaps_their_creatures: grimoire_raises_a((Riser::VillageBellRinger, 1, 1));
     grimoire_of_the_dead_raises_daybreak_ranger_with_its_front_face_up: grimoire_raises_a((Riser::DaybreakRanger, 1, 0));
+}
+
+// ---------------------------------------------------------------------
+// Olivia Voldaren
+// ---------------------------------------------------------------------
+
+const OLIVIA: &str = "Olivia Voldaren";
+/// "{1}{R}: Olivia Voldaren deals 1 damage to another target creature.
+/// That creature becomes a Vampire in addition to its other types. Put a
+/// +1/+1 counter on Olivia Voldaren."
+const BITES: usize = 0;
+/// "{3}{B}{B}: Gain control of target Vampire for as long as you control
+/// Olivia Voldaren."
+const TAKES: usize = 1;
+
+/// The player with priority uses the `n`th ability of `source`, whose face
+/// that is up the Oracle names `name`, at `target`, for the mana of its
+/// printed cost: the engine offers it there, and it is on the stack with
+/// that target, the mana spent, and nothing else changed but what
+/// `expected` says already, which is the rest of its cost. `expected` is
+/// changed to that.
+fn is_used_at(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, source: ObjectId, (name, n): (&str, usize), target: ObjectId) {
+    let you = state.priority_player.expect("someone has priority");
+    assert!(state.players[usize::from(you.0)].mana_pool.total() == 0);
+    mana_for_symbols(state, you, oracle::ability_cost(name, n));
+    let target = Target::Object(target);
+    let ability = the_ability(state, registry, source, Some(&target)).expect("the engine offers the ability");
+    is_activated(state, registry, expected, source, &ability);
+    std::mem::forget((ability, target));
+}
+
+/// "{1}{R}: ..." of `olivia`, aimed at `bitten`, has resolved: the creature
+/// has 1 damage more marked on it (CR 120.3e), or, with 1 toughness, has
+/// died of it (704.5g), and Olivia has a +1/+1 counter more. `expected` is
+/// changed to that.
+fn has_bitten(state: &GameState, expected: &mut Everything, olivia: ObjectId, bitten: ObjectId) {
+    let seen = expected.of(bitten);
+    seen.damage += 1;
+    if seen.toughness_now.is_some_and(|t| i64::from(t) <= i64::from(seen.damage)) {
+        has_died(expected, bitten);
+    }
+    has_counters_more(state, expected, olivia, 1);
+}
+
+/// `id` is under the player `under` names, who did not control it, and so
+/// is new there this turn (CR 302.6); whatever else it is, it still is.
+/// `expected` is changed to that.
+fn is_under(expected: &mut Everything, id: ObjectId, under: u8) {
+    let seen = expected.of(id);
+    *seen = Seen { controller: PlayerId(under), sick: true, ..*seen };
+}
+
+/// How a row of [`olivia_bites`] or of [`olivia_takes`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Hers {
+    InHerControllersTurn,
+    /// In the other player's main phase, the other player having passed.
+    InTheOtherPlayersTurn,
+    /// The turn she comes under her controller's control: neither ability
+    /// has {T} in its cost (CR 302.6).
+    TheTurnSheArrives,
+    /// Used, and once it has resolved used at the same creature again.
+    Twice,
+    /// In the other player's end step, and the turn ends.
+    AndTheTurnEnds,
+    /// The other player destroys the target with Doom Blade in response.
+    TheTargetIsDestroyedInResponse,
+    /// The other player gives the target, their creature, hexproof with
+    /// Ranger's Guile in response: "Target creature you control gets +1/+1
+    /// and gains hexproof until end of turn."
+    TheTargetGainsHexproofInResponse,
+    /// The other player destroys her with Lightning Bolt in response.
+    SheIsDestroyedInResponse,
+    /// The same, and her controller answers in turn with Grimoire of the
+    /// Dead, which brings her back before the ability resolves.
+    SheIsBroughtBackInResponse,
+    NotForOneManaLess,
+    NotForManaOfNoColour,
+}
+
+/// What the other player and her controller answer an ability of Olivia's
+/// with.
+struct Answers {
+    blade: ObjectId,
+    guile: ObjectId,
+    bolt: ObjectId,
+    grimoire: ObjectId,
+}
+
+/// The cards a row of Olivia's is answered with: Doom Blade, Ranger's
+/// Guile and Lightning Bolt in the other player's hand, and Grimoire of
+/// the Dead with three study counters on the battlefield under her
+/// controller, the player `whose` names.
+fn answers_to_her(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> Answers {
+    let other = 1 - whose;
+    let grimoire = registry.register(Box::new(GrimoireOfTheDead));
+    Answers {
+        blade: an_answer(state, registry, Box::new(DoomBlade), other),
+        guile: an_answer(state, registry, Box::new(RangersGuile), other),
+        bolt: an_answer(state, registry, Box::new(LightningBolt), other),
+        grimoire: a_grimoire(state, registry, grimoire, 3, (whose, whose)),
+    }
+}
+
+/// With an ability of `olivia`, whose controller the player `whose` names,
+/// on the stack aimed at `target`, the players answer it as `how` says, if
+/// it says so, and each answer resolves first. `expected` is changed to
+/// that.
+fn is_answered(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, (olivia, whose): (ObjectId, u8), target: ObjectId, (how, with): (Hers, &Answers)) {
+    let other = 1 - whose;
+    match how {
+        Hers::TheTargetIsDestroyedInResponse => {
+            is_doom_bladed(state, registry, expected, (with.blade, other), target);
+        }
+        Hers::TheTargetGainsHexproofInResponse => {
+            is_cast_by(state, registry, expected, other, (with.guile, "Ranger's Guile"), vec![Target::Object(target)]);
+            changes_size(expected, target, 1);
+            // The effects the engine keeps until end of turn are its own;
+            // the keyword they give is asked of the engine.
+            expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+            assert!(state.has_keyword(target, Keyword::Hexproof, registry));
+        }
+        Hers::SheIsDestroyedInResponse | Hers::SheIsBroughtBackInResponse => {
+            is_cast_by(state, registry, expected, other, (with.bolt, "Lightning Bolt"), vec![Target::Object(olivia)]);
+            has_died(expected, olivia);
+            if how == Hers::SheIsBroughtBackInResponse {
+                assert!(the_same(&everything(state, registry), expected));
+                comes_to_have_priority(state, registry, PlayerId(whose));
+                the_dead_are_called(state, registry, expected, with.grimoire);
+                the_top_resolves(state, registry, expected);
+                has_risen(expected, olivia, oracle::printed(OLIVIA), whose);
+            }
+        }
+        _ => return,
+    }
+    assert!(state.stack.len() == 1 && state.awaiting_action.is_none());
+    assert!(the_same(&everything(state, registry), expected));
+}
+
+/// Olivia Voldaren, a 3/3, "{1}{R}: Olivia Voldaren deals 1 damage to
+/// another target creature. That creature becomes a Vampire in addition to
+/// its other types. Put a +1/+1 counter on Olivia Voldaren.", on the
+/// battlefield under the player `whose` names; `bitten` is a creature of
+/// the other player's or, `its_theirs` being false, of her controller's,
+/// with the colours it prints, and a plain creature of the other player's
+/// is beside it.
+///
+/// Her controller has priority with the mana of that cost in their pool,
+/// and uses the ability at the creature: it is on the stack and nothing of
+/// it has happened. Each player passes and it resolves in the order it is
+/// written (CR 608.2c): the creature has 1 damage marked on it, is a
+/// Vampire as well as what it was, once if it was one, with its name, its
+/// other types, its colours and its keywords as they were, and she has a
+/// +1/+1 counter. One of toughness 1 is dead of it before anyone has
+/// priority, a card in its owner's graveyard that is no Vampire (400.7),
+/// and she has her counter all the same. The creature beside it is as it
+/// was. Used at it again, there is another of each, and it is a Vampire
+/// once. The turn ended, the damage is gone (514.2); that it is a Vampire
+/// is not, having no end, and nor is her counter.
+///
+/// The target gone in response, or one she may no longer target, the
+/// ability does not resolve (608.2b), and she has no counter either.
+/// Herself gone, the damage is dealt by what she last was (113.7a: "The
+/// source can still perform the action even though it no longer exists."),
+/// and the creature becomes a Vampire; the counter goes nowhere, and not on
+/// the Olivia Voldaren who has been brought back meanwhile, a new object
+/// (400.7).
+///
+/// The ability is not offered, and played all the same does nothing, for a
+/// mana less or with no red mana.
+fn olivia_bites((bitten, colours, its_theirs, how, whose): (Plain, &'static [Color], bool, Hers, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let printed = what_it_prints(bitten);
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let target = a_creature_of(&mut state, &mut registry, bitten, if its_theirs { other } else { whose });
+    let beside = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    let with = answers_to_her(&mut state, &mut registry, whose);
+    if how == Hers::TheTurnSheArrives {
+        state.get_object_mut(olivia).expect("just created").summoning_sick = true;
+    }
+    if how == Hers::AndTheTurnEnds {
+        before_the_turn_of(&mut state, whose);
+        comes_to_have_priority(&mut state, &registry, you);
+    } else {
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Hers::InTheOtherPlayersTurn { other } else { whose });
+    }
+    if matches!(how, Hers::NotForOneManaLess | Hers::NotForManaOfNoColour) {
+        let why = if how == Hers::NotForOneManaLess { Refused::ForOneManaLess } else { Refused::ForManaOfNoColour };
+        is_not_activated(&mut state, &registry, olivia, (OLIVIA, BITES), Some(Target::Object(target)), why);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let mut expected = everything(&state, &registry);
+
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, BITES), target);
+    is_answered(&mut state, &registry, &mut expected, (olivia, whose), target, (how, &with));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let is_bitten = match how {
+        Hers::TheTargetIsDestroyedInResponse | Hers::TheTargetGainsHexproofInResponse => false,
+        Hers::SheIsDestroyedInResponse | Hers::SheIsBroughtBackInResponse => {
+            expected.of(target).damage += 1;
+            assert!(state.get_object(olivia).expect("still an object").counters.is_empty());
+            true
+        }
+        _ => {
+            has_bitten(&state, &mut expected, olivia, target);
+            true
+        }
+    };
+    nothing_has_triggered(&state, &registry, &expected);
+    if how == Hers::Twice {
+        is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, BITES), target);
+        the_top_resolves(&mut state, &registry, &mut expected);
+        has_bitten(&state, &mut expected, olivia, target);
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+    if how == Hers::AndTheTurnEnds {
+        the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+        expected.of(target).damage = 0;
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+
+    if is_bitten && expected.of(target).zone == Zone::Battlefield {
+        is_printed_and(&state, &registry, target, (bitten.name, printed), "Vampire", colours);
+    } else {
+        // In a graveyard, or not bitten: of the types it prints.
+        let subtypes = state.subtypes_of(target, &registry);
+        assert!(subtypes.len() == printed.subtypes.len());
+        for subtype in printed.subtypes {
+            assert!(subtypes.iter().any(|s| s == subtype));
+        }
+        std::mem::forget(subtypes);
+    }
+    has_what_is_printed(&state, &registry, beside, what_it_prints(A_CREATURE));
+    std::mem::forget((registry, state));
+}
+
+const THEIRS: bool = true;
+const YOURS: bool = false;
+const WHITE_AND_BLUE: &[Color] = &[Color::White, Color::Blue];
+
+through_the_stack! {
+    olivia_voldaren_makes_a_vampire_of_the_other_players_creature: olivia_bites((A_BRUTE, &[], THEIRS, Hers::InHerControllersTurn, 0));
+    olivia_voldaren_of_the_second_player_makes_a_vampire_of_the_other_players_creature: olivia_bites((A_WINGED_CREATURE_CARD, WHITE_AND_BLUE, THEIRS, Hers::InHerControllersTurn, 1));
+    olivia_voldaren_makes_a_vampire_of_her_controllers_own_creature: olivia_bites((A_WINGED_CREATURE_CARD, WHITE_AND_BLUE, YOURS, Hers::InHerControllersTurn, 0));
+    olivia_voldaren_bites_a_creature_that_is_a_vampire_already: olivia_bites((A_VAMPIRE, &[], THEIRS, Hers::InHerControllersTurn, 0));
+    olivia_voldaren_kills_a_creature_of_toughness_one_and_has_her_counter: olivia_bites((A_WHELP, &[], THEIRS, Hers::InHerControllersTurn, 0));
+    olivia_voldaren_of_the_second_player_kills_a_creature_of_toughness_one_and_has_her_counter: olivia_bites((A_WHELP, &[], THEIRS, Hers::InHerControllersTurn, 1));
+    olivia_voldaren_makes_a_vampire_in_the_other_players_turn: olivia_bites((A_BRUTE, &[], THEIRS, Hers::InTheOtherPlayersTurn, 0));
+    olivia_voldaren_makes_a_vampire_the_turn_she_arrives: olivia_bites((A_BRUTE, &[], THEIRS, Hers::TheTurnSheArrives, 0));
+    olivia_voldaren_bites_the_same_creature_twice: olivia_bites((A_BRUTE, &[], THEIRS, Hers::Twice, 0));
+    olivia_voldaren_kills_a_creature_with_her_second_bite: olivia_bites((A_CREATURE, &[], THEIRS, Hers::Twice, 1));
+    olivia_voldaren_makes_a_vampire_past_the_end_of_the_turn: olivia_bites((A_BRUTE, &[], THEIRS, Hers::AndTheTurnEnds, 0));
+    olivia_voldaren_has_no_counter_for_a_target_destroyed_in_response: olivia_bites((A_BRUTE, &[], THEIRS, Hers::TheTargetIsDestroyedInResponse, 0));
+    olivia_voldaren_has_no_counter_for_a_target_that_gains_hexproof_in_response: olivia_bites((A_BRUTE, &[], THEIRS, Hers::TheTargetGainsHexproofInResponse, 0));
+    olivia_voldaren_destroyed_in_response_makes_a_vampire_all_the_same: olivia_bites((A_BRUTE, &[], THEIRS, Hers::SheIsDestroyedInResponse, 0));
+    olivia_voldaren_of_the_second_player_destroyed_in_response_makes_a_vampire_all_the_same: olivia_bites((A_BRUTE, &[], THEIRS, Hers::SheIsDestroyedInResponse, 1));
+    olivia_voldaren_brought_back_in_response_has_no_counter: olivia_bites((A_BRUTE, &[], THEIRS, Hers::SheIsBroughtBackInResponse, 0));
+    olivia_voldaren_makes_no_vampire_for_one_mana_less: olivia_bites((A_BRUTE, &[], THEIRS, Hers::NotForOneManaLess, 0));
+    olivia_voldaren_makes_no_vampire_for_mana_of_no_colour: olivia_bites((A_BRUTE, &[], THEIRS, Hers::NotForManaOfNoColour, 0));
+}
+
+/// What each ability of Olivia Voldaren's may be aimed at (CR 115.1,
+/// 602.2b, 601.2c). On the battlefield, each player has a plain creature
+/// and a Vampire, and the other player an artifact, a creature with
+/// hexproof and a Vampire with it; in their graveyard is a Vampire card.
+///
+/// "another target creature": every creature there but herself, whosever
+/// it is, and not one of the other player's that has hexproof (702.11b).
+/// "target Vampire": every Vampire on the battlefield, her controller's
+/// own and herself among them, and no creature that is none; a Vampire
+/// card in a graveyard is not a Vampire (109.2). Neither at a player or at
+/// a permanent that is no creature.
+fn olivia_is_aimed_only_as_she_says((n, whose): (usize, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let other = 1 - whose;
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let mut there = [olivia; 4];
+    for (slot, (plain, whose)) in there.iter_mut().zip([(A_CREATURE, whose), (A_CREATURE, other), (A_VAMPIRE, whose), (A_VAMPIRE, other)]) {
+        *slot = a_creature_of(&mut state, &mut registry, plain, whose);
+    }
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (other, other));
+    let hermit = a_creature_of(&mut state, &mut registry, A_HERMIT, other);
+    let hidden = a_creature_of(&mut state, &mut registry, A_HIDDEN_VAMPIRE, other);
+    let buried = in_the_graveyard(&mut state, &mut registry, A_VAMPIRE, other);
+    in_the_main_phase_of(&mut state, whose);
+    let it = Target::Object;
+    let (you, them) = (Target::Player(PlayerId(whose)), Target::Player(PlayerId(other)));
+    if n == BITES {
+        is_aimed_only_at(&mut state, &registry, olivia, (OLIVIA, n), &there.map(it), &[it(olivia), it(artifact), it(hermit), it(hidden), it(buried), you, them]);
+    } else {
+        is_aimed_only_at(&mut state, &registry, olivia, (OLIVIA, n), &[it(olivia), it(there[2]), it(there[3])],
+            &[it(there[0]), it(there[1]), it(artifact), it(hermit), it(hidden), it(buried), you, them]);
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Olivia Voldaren bites a 1/1 of her controller's with Lord of Lineage
+/// beside them, "Other Vampire creatures you control get +2/+2." (the
+/// ruling of 2017-03-14: "If Olivia Voldaren deals lethal damage to a
+/// creature with its first activated ability, that creature will become a
+/// Vampire before dying."): the damage is dealt and the creature becomes a
+/// Vampire in the one resolution, and whether it dies is asked after (CR
+/// 704.3, 704.4). It is a 3/3 with 1 damage marked on it, and lives. She
+/// is a 6/6 with the Lord's +2/+2 and her counter.
+fn olivia_bites_one_that_lives_as_a_vampire(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let lord = registry.register(Box::new(BloodlineKeeper));
+    let lord = on_the_battlefield(&mut state, &registry, lord, whose);
+    state.get_object_mut(lord).expect("just created").is_transformed = true;
+    let whelp = a_creature_of(&mut state, &mut registry, A_WHELP, whose);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    assert!(expected.of(olivia).power_now == Some(5) && expected.of(whelp).power_now == Some(1));
+
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, BITES), whelp);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    expected.of(whelp).damage = 1;
+    changes_size(&mut expected, whelp, 2);
+    has_counters_more(&state, &mut expected, olivia, 1);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_printed_and(&state, &registry, whelp, (A_WHELP.name, what_it_prints(A_WHELP)), "Vampire", &[]);
+    std::mem::forget((registry, state));
+}
+
+/// Olivia Voldaren bites the other player's Unbreathing Horde with two
+/// +1/+1 counters: "If this creature would be dealt damage, prevent that
+/// damage and remove a +1/+1 counter from it." No damage is marked on it
+/// (CR 615.6), it has a counter fewer, and what the rest of her ability
+/// says does not hang on the damage: it is a Vampire as well as a Zombie,
+/// and she has her counter.
+fn olivia_bites_the_horde(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let horde = registry.register(Box::new(UnbreathingHorde));
+    let horde = on_the_battlefield(&mut state, &registry, horde, 1 - whose);
+    state.get_object_mut(horde).expect("just created").counters.insert(CounterType::PlusOnePlusOne, 2);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, BITES), horde);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    expected.of(horde).counters = 1;
+    changes_size(&mut expected, horde, -1);
+    has_counters_more(&state, &mut expected, olivia, 1);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_printed_and(&state, &registry, horde, ("Unbreathing Horde", oracle::printed("Unbreathing Horde")), "Vampire", JUST_BLACK);
+    std::mem::forget((registry, state));
+}
+
+/// A 2/2 Vampire creature card with hexproof that prints nothing else.
+const A_HIDDEN_VAMPIRE: Plain = Plain { name: "Plain Hidden Vampire", subtypes: &["Vampire"], keywords: &[Keyword::Hexproof], ..A_CREATURE };
+
+/// Olivia Voldaren, "{3}{B}{B}: Gain control of target Vampire for as long
+/// as you control Olivia Voldaren.", on the battlefield under the player
+/// `whose` names. The other player has a 2/2 Vampire, tapped, with 1
+/// damage marked on it, and a second Vampire beside it.
+///
+/// Her controller has priority with the mana of that cost in their pool,
+/// and uses the ability at the first: it is on the stack, and the Vampire
+/// still the other player's. Each player passes and it resolves: they
+/// control the Vampire (CR 613.1b), which is still its owner's, tapped and
+/// damaged as it was, and new to them this turn (302.6). The second is as
+/// it was. The turn ends, and they control it yet; it untaps with their
+/// permanents. Used at it again, nothing is other than it was.
+///
+/// The target gone in response, or one she may no longer target, the
+/// ability does not resolve (608.2b). Herself gone before it does, "for as
+/// long as you control Olivia Voldaren" has never started, and the effect
+/// does nothing (611.2b); nor does it for the Olivia Voldaren who has been
+/// brought back meanwhile, who is a new object (400.7).
+///
+/// The ability is not offered, and played all the same does nothing, for a
+/// mana less or with no black mana.
+fn olivia_takes((how, whose): (Hers, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let vampire = a_creature_of(&mut state, &mut registry, A_VAMPIRE, other);
+    let o = state.get_object_mut(vampire).expect("just created");
+    o.tapped = true;
+    o.damage_marked = 1;
+    a_creature_of(&mut state, &mut registry, A_VAMPIRE, other);
+    let with = answers_to_her(&mut state, &mut registry, whose);
+    if how == Hers::TheTurnSheArrives {
+        state.get_object_mut(olivia).expect("just created").summoning_sick = true;
+    }
+    if how == Hers::AndTheTurnEnds {
+        before_the_turn_of(&mut state, whose);
+        comes_to_have_priority(&mut state, &registry, you);
+    } else {
+        has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Hers::InTheOtherPlayersTurn { other } else { whose });
+    }
+    if matches!(how, Hers::NotForOneManaLess | Hers::NotForManaOfNoColour) {
+        let why = if how == Hers::NotForOneManaLess { Refused::ForOneManaLess } else { Refused::ForManaOfNoColour };
+        is_not_activated(&mut state, &registry, olivia, (OLIVIA, TAKES), Some(Target::Object(vampire)), why);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let mut expected = everything(&state, &registry);
+
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, TAKES), vampire);
+    is_answered(&mut state, &registry, &mut expected, (olivia, whose), vampire, (how, &with));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if matches!(how, Hers::InHerControllersTurn | Hers::InTheOtherPlayersTurn | Hers::TheTurnSheArrives | Hers::Twice | Hers::AndTheTurnEnds) {
+        is_under(&mut expected, vampire, whose);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    if how == Hers::Twice {
+        is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, TAKES), vampire);
+        the_top_resolves(&mut state, &registry, &mut expected);
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+    if how == Hers::AndTheTurnEnds {
+        the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+        expected.of(vampire).damage = 0;
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+    std::mem::forget((registry, state));
+}
+
+/// How her controller comes to control Olivia Voldaren no more, or she
+/// what she took, in a row of [`olivia_no_longer_holds`].
+#[derive(Clone, Copy, PartialEq)]
+enum Lost {
+    /// The other player destroys her with Lightning Bolt.
+    SheIsDestroyed,
+    /// Her controller returns her to her owner's hand with Silent
+    /// Departure.
+    SheIsReturnedToHand,
+    /// The other player gains control of her with Traitorous Blood, "Gain
+    /// control of target creature until end of turn. Untap it. It gains
+    /// trample and haste until end of turn.", and the turn ends.
+    SheIsTakenForATurn,
+}
+
+/// Olivia Voldaren has made a Vampire of the other player's plain creature
+/// with her first ability, and taken it and their own Vampire with her
+/// second, both for the player `whose` names, and that player controls her
+/// no more: "for as long as you control Olivia Voldaren" is over (CR
+/// 611.2b), and both creatures are the other player's again before anyone
+/// has priority, new to them this turn (302.6). The one she made a Vampire
+/// is a Vampire yet: that has no end.
+///
+/// Taken from them with Traitorous Blood, in the other player's second
+/// main phase, she is her controller's again when that turn ends (514.2).
+/// What she held is not: the duration ended, and it does not begin again.
+fn olivia_no_longer_holds((how, whose): (Lost, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let made = a_creature_of(&mut state, &mut registry, A_BRUTE, other);
+    let vampire = a_creature_of(&mut state, &mut registry, A_VAMPIRE, other);
+    let (by, name, spell): (_, _, Box<dyn CardBehavior>) = match how {
+        // Two, for a 4/4.
+        Lost::SheIsDestroyed => (other, "Lightning Bolt", Box::new(LightningBolt)),
+        Lost::SheIsReturnedToHand => (whose, "Silent Departure", Box::new(SilentDeparture)),
+        Lost::SheIsTakenForATurn => (other, "Traitorous Blood", Box::new(TraitorousBlood)),
+    };
+    let spell = an_answer(&mut state, &mut registry, spell, by);
+    let another = an_answer(&mut state, &mut registry, Box::new(LightningBolt), other);
+    if how == Lost::SheIsTakenForATurn {
+        in_the_second_main_phase_of(&mut state, other);
+        comes_to_have_priority(&mut state, &registry, you);
+    } else {
+        in_the_main_phase_of(&mut state, whose);
+    }
+    let mut expected = everything(&state, &registry);
+
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, BITES), made);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    has_bitten(&state, &mut expected, olivia, made);
+    for taken in [made, vampire] {
+        comes_to_have_priority(&mut state, &registry, you);
+        is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, TAKES), taken);
+        the_top_resolves(&mut state, &registry, &mut expected);
+        is_under(&mut expected, taken, whose);
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+
+    is_cast_by(&mut state, &registry, &mut expected, by, (spell, name), vec![Target::Object(olivia)]);
+    match how {
+        Lost::SheIsDestroyed => {
+            expected.of(olivia).damage = 3;
+            nothing_has_triggered(&state, &registry, &expected);
+            is_cast_by(&mut state, &registry, &mut expected, other, (another, name), vec![Target::Object(olivia)]);
+            has_died(&mut expected, olivia);
+        }
+        Lost::SheIsReturnedToHand => expected.goes_to(olivia, Zone::Hand),
+        Lost::SheIsTakenForATurn => {
+            is_under(&mut expected, olivia, other);
+            expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+        }
+    }
+    is_under(&mut expected, made, other);
+    is_under(&mut expected, vampire, other);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_printed_and(&state, &registry, made, (A_BRUTE.name, what_it_prints(A_BRUTE)), "Vampire", &[]);
+
+    if how == Lost::SheIsTakenForATurn {
+        the_end_step_begins(&mut state, &registry, &mut expected);
+        is_under(&mut expected, olivia, whose);
+        expected.effects_until_end_of_turn = 0;
+        expected.of(made).damage = 0;
+        the_upkeep_begins(&mut state, &registry, &mut expected, whose);
+        nothing_has_triggered(&state, &registry, &expected);
+        is_printed_and(&state, &registry, made, (A_BRUTE.name, what_it_prints(A_BRUTE)), "Vampire", &[]);
+    }
+    std::mem::forget((registry, state));
+}
+
+/// Olivia Voldaren's second ability at a Vampire her controller, the
+/// player `whose` names, already controls: a Vampire of their own, or
+/// herself (`herself`), who is one. Both may be targeted, and it resolves
+/// with nothing in the game other than it was: neither has come under
+/// anyone's control who did not have it (CR 302.6).
+fn olivia_takes_her_own((herself, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let vampire = a_creature_of(&mut state, &mut registry, A_VAMPIRE, whose);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, TAKES), if herself { olivia } else { vampire });
+    the_top_resolves(&mut state, &registry, &mut expected);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// The player `whose` names has gained control of the other player's Vampire
+/// until end of turn with Traitorous Blood, and uses Olivia Voldaren's
+/// second ability at it. Nothing changes: it is theirs already. But they
+/// have it by two effects now, the later the one for as long as they control
+/// Olivia (CR 613.7), and as the turn ends and the first is over it is
+/// theirs yet. Olivia is destroyed in the other player's upkeep, and the
+/// Vampire is the other player's again.
+fn olivia_takes_what_is_borrowed(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let other = 1 - whose;
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let vampire = a_creature_of(&mut state, &mut registry, A_VAMPIRE, other);
+    let blood = an_answer(&mut state, &mut registry, Box::new(TraitorousBlood), whose);
+    let bolt = an_answer(&mut state, &mut registry, Box::new(LightningBolt), other);
+    in_the_second_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_cast_by(&mut state, &registry, &mut expected, whose, (blood, "Traitorous Blood"), vec![Target::Object(vampire)]);
+    is_under(&mut expected, vampire, whose);
+    expected.effects_until_end_of_turn = state.until_end_of_turn.len();
+    nothing_has_triggered(&state, &registry, &expected);
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, TAKES), vampire);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    nothing_has_triggered(&state, &registry, &expected);
+
+    the_end_step_begins(&mut state, &registry, &mut expected);
+    expected.effects_until_end_of_turn = 0;
+    the_upkeep_begins(&mut state, &registry, &mut expected, other);
+    nothing_has_triggered(&state, &registry, &expected);
+    is_cast_by(&mut state, &registry, &mut expected, other, (bolt, "Lightning Bolt"), vec![Target::Object(olivia)]);
+    has_died(&mut expected, olivia);
+    is_under(&mut expected, vampire, other);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// Olivia Voldaren takes a Vampire of the other player's that is attacking
+/// the player `whose` names, her controller: its controller changes, and it
+/// is removed from combat (CR 506.4). It is still tapped. A creature having
+/// been declared as an attacker, the declare blockers and combat damage steps
+/// come all the same (508.8), with nothing attacking and no blockers asked
+/// for, and no damage is dealt.
+fn olivia_takes_an_attacker(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let vampire = a_creature_of(&mut state, &mut registry, A_VAMPIRE, other);
+    at_the_beginning_of_combat_of(&mut state, other);
+    let mut expected = everything(&state, &registry);
+
+    is_declared_an_attacker(&mut state, &registry, &mut expected, vampire);
+    comes_to_have_priority(&mut state, &registry, you);
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, TAKES), vampire);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    is_under(&mut expected, vampire, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    assert!(!is_attacking(&state, vampire));
+    for step in [Step::DeclareBlockers, Step::CombatDamage, Step::EndCombat] {
+        the_step_ends(&mut state, &registry, step);
+        to_the_next_decision(&mut state, &registry);
+        expected.step = step;
+        nothing_has_triggered(&state, &registry, &expected);
+    }
+    std::mem::forget((registry, state));
+}
+
+/// In response to Olivia Voldaren's second ability, aimed at a Vampire of
+/// theirs, the other player takes her with an Olivia Voldaren of their own
+/// (the ruling of 2017-03-14: "If you activate Olivia Voldaren's last
+/// ability, and before that ability resolves you lose control of Olivia
+/// Voldaren, the ability will resolve with no effect. You won't gain
+/// control of the targeted Vampire.").
+///
+/// They then control two legendary permanents of that name, and keep their
+/// own: the first is put into its owner's graveyard (CR 704.5j). Her
+/// ability resolves for the player `whose` names, who controls no Olivia
+/// Voldaren, and does nothing: the Vampire is the other player's, untapped
+/// and not new to them.
+fn olivia_is_taken_by_another_olivia(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
+    let other = 1 - whose;
+    let olivia = on_the_battlefield(&mut state, &registry, card, whose);
+    let theirs = on_the_battlefield(&mut state, &registry, card, other);
+    let vampire = a_creature_of(&mut state, &mut registry, A_VAMPIRE, other);
+    in_the_main_phase_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used_at(&mut state, &registry, &mut expected, olivia, (OLIVIA, TAKES), vampire);
+    comes_to_have_priority(&mut state, &registry, PlayerId(other));
+    is_used_at(&mut state, &registry, &mut expected, theirs, (OLIVIA, TAKES), olivia);
+    play(&mut state, &registry, &Action::PassPriority);
+    play(&mut state, &registry, &Action::PassPriority);
+    to_the_next_decision(&mut state, &registry);
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect, .. }, .. }) => {
+            assert!(*player == PlayerId(other) && !*optional && matches!(effect, PendingEffect::LegendRuleKeep { .. }));
+            assert!(options.len() == 2 && options.contains(&Target::Object(olivia)) && options.contains(&Target::Object(theirs)));
+        }
+        _ => panic!("the engine asks which of the two they keep"),
+    }
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(theirs))) };
+    play(&mut state, &registry, &answer);
+    std::mem::forget(answer);
+    to_the_next_decision(&mut state, &registry);
+    has_died(&mut expected, olivia);
+    expected.stack = 1;
+    expected.priority = Some(state.active_player);
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    the_top_resolves(&mut state, &registry, &mut expected);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    olivia_voldaren_bites_only_another_creature: olivia_is_aimed_only_as_she_says((BITES, 0));
+    olivia_voldaren_of_the_second_player_bites_only_another_creature: olivia_is_aimed_only_as_she_says((BITES, 1));
+    olivia_voldaren_takes_only_a_vampire: olivia_is_aimed_only_as_she_says((TAKES, 0));
+    olivia_voldaren_of_the_second_player_takes_only_a_vampire: olivia_is_aimed_only_as_she_says((TAKES, 1));
+    olivia_voldaren_bites_a_creature_that_lives_as_a_vampire_of_the_lord_of_lineages: olivia_bites_one_that_lives_as_a_vampire(0);
+    olivia_voldaren_makes_a_vampire_of_a_creature_her_damage_to_is_prevented: olivia_bites_the_horde(0);
+    olivia_voldaren_takes_the_other_players_vampire: olivia_takes((Hers::InHerControllersTurn, 0));
+    olivia_voldaren_of_the_second_player_takes_the_other_players_vampire: olivia_takes((Hers::InHerControllersTurn, 1));
+    olivia_voldaren_takes_a_vampire_in_the_other_players_turn: olivia_takes((Hers::InTheOtherPlayersTurn, 0));
+    olivia_voldaren_of_the_second_player_takes_a_vampire_in_the_other_players_turn: olivia_takes((Hers::InTheOtherPlayersTurn, 1));
+    olivia_voldaren_takes_a_vampire_the_turn_she_arrives: olivia_takes((Hers::TheTurnSheArrives, 0));
+    olivia_voldaren_takes_the_same_vampire_twice: olivia_takes((Hers::Twice, 0));
+    olivia_voldaren_takes_a_vampire_past_the_end_of_the_turn: olivia_takes((Hers::AndTheTurnEnds, 0));
+    olivia_voldaren_of_the_second_player_takes_a_vampire_past_the_end_of_the_turn: olivia_takes((Hers::AndTheTurnEnds, 1));
+    olivia_voldaren_takes_no_vampire_destroyed_in_response: olivia_takes((Hers::TheTargetIsDestroyedInResponse, 0));
+    olivia_voldaren_takes_no_vampire_that_gains_hexproof_in_response: olivia_takes((Hers::TheTargetGainsHexproofInResponse, 0));
+    olivia_voldaren_destroyed_in_response_takes_nothing: olivia_takes((Hers::SheIsDestroyedInResponse, 0));
+    olivia_voldaren_of_the_second_player_destroyed_in_response_takes_nothing: olivia_takes((Hers::SheIsDestroyedInResponse, 1));
+    olivia_voldaren_brought_back_in_response_takes_nothing: olivia_takes((Hers::SheIsBroughtBackInResponse, 0));
+    olivia_voldaren_takes_no_vampire_for_one_mana_less: olivia_takes((Hers::NotForOneManaLess, 0));
+    olivia_voldaren_takes_no_vampire_for_mana_of_no_colour: olivia_takes((Hers::NotForManaOfNoColour, 0));
+    olivia_voldaren_destroyed_gives_back_what_she_took: olivia_no_longer_holds((Lost::SheIsDestroyed, 0));
+    olivia_voldaren_of_the_second_player_destroyed_gives_back_what_she_took: olivia_no_longer_holds((Lost::SheIsDestroyed, 1));
+    olivia_voldaren_returned_to_hand_gives_back_what_she_took: olivia_no_longer_holds((Lost::SheIsReturnedToHand, 0));
+    olivia_voldaren_taken_for_a_turn_gives_back_what_she_took_for_good: olivia_no_longer_holds((Lost::SheIsTakenForATurn, 0));
+    olivia_voldaren_of_the_second_player_taken_for_a_turn_gives_back_what_she_took_for_good: olivia_no_longer_holds((Lost::SheIsTakenForATurn, 1));
+    olivia_voldaren_takes_her_controllers_own_vampire: olivia_takes_her_own((false, 0));
+    olivia_voldaren_takes_herself: olivia_takes_her_own((true, 0));
+    olivia_voldaren_takes_past_the_end_of_the_turn_a_vampire_borrowed_for_it: olivia_takes_what_is_borrowed(0);
+    olivia_voldaren_of_the_second_player_takes_past_the_end_of_the_turn_a_vampire_borrowed_for_it: olivia_takes_what_is_borrowed(1);
+    olivia_voldaren_takes_an_attacking_vampire_out_of_combat: olivia_takes_an_attacker(0);
+    olivia_voldaren_of_the_second_player_takes_an_attacking_vampire_out_of_combat: olivia_takes_an_attacker(1);
+    olivia_voldaren_taken_in_response_takes_nothing: olivia_is_taken_by_another_olivia(0);
 }
