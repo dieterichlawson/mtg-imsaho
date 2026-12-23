@@ -28,6 +28,10 @@ one_mana_short! {
     bump_in_the_night_is_not_cast_for_one_mana_less: bump_in_the_night(FIRST);
     // bump_in_the_night_flashed_back_takes_three_life_and_is_exiled
     bump_in_the_night_is_not_flashed_back_for_one_mana_less: bump_in_the_night(FLASHBACK);
+    // cackling_counterpart_makes_a_token_that_is_your_creature
+    cackling_counterpart_is_not_cast_for_one_mana_less: cackling_counterpart((Original::AsPrinted, FIRST));
+    // cackling_counterpart_flashed_back_makes_a_token_and_is_exiled
+    cackling_counterpart_is_not_flashed_back_for_one_mana_less: cackling_counterpart((Original::AsPrinted, FLASHBACK));
     // caravan_vigil_puts_the_forest_its_caster_names_into_hand_and_shuffles
     caravan_vigil_is_not_cast_for_one_mana_less: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
     // counterspell_counters_the_first_players_spell
@@ -190,4 +194,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 90 rows for 65 cards, 25 of them with a flashback row.
+// 92 rows for 66 cards, 26 of them with a flashback row.

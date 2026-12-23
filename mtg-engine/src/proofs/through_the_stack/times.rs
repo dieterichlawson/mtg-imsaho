@@ -16,6 +16,10 @@ an_instant_at! { 1
     ancient_grudge_is_flashed_back_in_the_other_players_turn: destroys((Box::new(AncientGrudge), Permanent::Artifact, FLASHBACK, (1, 1), Guard::Nothing));
     // brimstone_volley_destroys_the_other_players_small_creature
     brimstone_volley_is_cast_in_the_other_players_turn: damages_a_creature((Box::new(BrimstoneVolley), Amount::Morbid { died: false }, (Permanent::Creature, 0), FIRST, 1));
+    // cackling_counterpart_makes_a_token_that_is_your_creature
+    cackling_counterpart_is_cast_in_the_other_players_turn: cackling_counterpart((Original::AsPrinted, FIRST));
+    // cackling_counterpart_flashed_back_makes_a_token_and_is_exiled
+    cackling_counterpart_is_flashed_back_in_the_other_players_turn: cackling_counterpart((Original::AsPrinted, FLASHBACK));
     // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
     desperate_ravings_is_cast_in_the_other_players_turn: desperate_ravings((3, 1, (0, 2), FIRST));
     // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
@@ -101,6 +105,10 @@ an_instant_at! { 2
     ancient_grudge_is_flashed_back_in_its_casters_upkeep: destroys((Box::new(AncientGrudge), Permanent::Artifact, FLASHBACK, (1, 1), Guard::Nothing));
     // brimstone_volley_destroys_the_other_players_small_creature
     brimstone_volley_is_cast_in_its_casters_upkeep: damages_a_creature((Box::new(BrimstoneVolley), Amount::Morbid { died: false }, (Permanent::Creature, 0), FIRST, 1));
+    // cackling_counterpart_makes_a_token_that_is_your_creature
+    cackling_counterpart_is_cast_in_its_casters_upkeep: cackling_counterpart((Original::AsPrinted, FIRST));
+    // cackling_counterpart_flashed_back_makes_a_token_and_is_exiled
+    cackling_counterpart_is_flashed_back_in_its_casters_upkeep: cackling_counterpart((Original::AsPrinted, FLASHBACK));
     // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
     desperate_ravings_is_cast_in_its_casters_upkeep: desperate_ravings((3, 1, (0, 2), FIRST));
     // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
@@ -359,7 +367,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 170 rows for 60 cards. Cards with rows by hand and none here, and why:
+// 174 rows for 61 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - frightful_delusion: cast in response to the other player's spell, in their turn
