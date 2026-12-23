@@ -10,7 +10,7 @@
 
 use super::dies::are_new_tokens;
 use super::enters::{its_trigger_is_aimed, its_trigger_is_on_the_stack, its_trigger_resolves, A_CREATURE, A_HUMAN, A_STOUT_CREATURE, A_VAMPIRE, A_WEREWOLF, A_ZOMBIE};
-use super::rules::{attacks_with, blocks_with, is_attacking, is_blocking, the_damage_is_divided, the_step_ends};
+use super::rules::{attacks_with, blocks_with, is_assigned, is_attacking, is_blocking, the_damage_is_divided, the_step_ends, Asked};
 use super::steps::{a_curse_on, before_the_turn_of, is_asked_whether, its_trigger_resolves_as_far_as_it_asks, its_trigger_waits, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
 use crate::actions::{CombatPrompt, ResolvedChoice};
@@ -1640,17 +1640,17 @@ enum Pack {
 /// A Werewolf of the Terror's controller, the Terror among them, has
 /// menace, and the engine's offer says it can't be blocked by fewer
 /// than two creatures (CR 702.111b). One blocker declared is left out
-/// (509.1b) and the attacker is unblocked; two block it, and the
-/// engine asks the attacking player for the order of the two (509.2),
-/// which is the order they were made in. A creature that is no
+/// (509.1b) and the attacker is unblocked; two block it. A creature that is no
 /// Werewolf, the other player's Werewolf, and the Outlaw with its
 /// front face up have no menace, and one creature blocks each.
 ///
 /// Combat damage is dealt, in two steps where the attacker has first
 /// strike or double strike (510.4): the attacker's power, twice over
 /// for the Terror's double strike (702.4b), to the defending player
-/// where it is unblocked, and marked on the first blocker where it is
-/// blocked, which is never lethal to a 0/7. Nothing else of the game
+/// where it is unblocked, and marked on the one blocker where it has
+/// one. Where it has two the engine asks its controller in each step how
+/// it is divided, any of it to the first (510.1c), who is assigned 1 and
+/// the second the rest, never lethal to a 0/7. Nothing else of the game
 /// has changed.
 fn terror_of_kruin_pass((who, blockers, whose): (Pack, usize, u8)) {
     let (mut registry, mut state, card) = board(Box::new(KruinOutlaw));
@@ -1681,13 +1681,6 @@ fn terror_of_kruin_pass((who, blockers, whose): (Pack, usize, u8)) {
     let declared = [(walls[0], attacker), (walls[1], attacker)];
     let blocks = Action::DeclareBlockers { assignments: declared[..blockers].to_vec() };
     play(&mut state, &registry, &blocks);
-    if blocked && blockers == 2 {
-        assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseDamageAssignmentOrder { .. } })
-            if *player == PlayerId(active) && *source == attacker));
-        let order = Action::ResolveChoice { choice: ResolvedChoice::ChosenOrder(vec![0, 1]) };
-        play(&mut state, &registry, &order);
-        std::mem::forget(order);
-    }
     to_the_next_decision(&mut state, &registry);
     for (k, wall) in walls.iter().enumerate() {
         assert!(is_blocking(&state, *wall, attacker) == (blocked && k < blockers));
@@ -1695,16 +1688,23 @@ fn terror_of_kruin_pass((who, blockers, whose): (Pack, usize, u8)) {
     expected.step = Step::DeclareBlockers;
     nothing_has_triggered(&state, &registry, &expected);
 
-    combat_damage_is_dealt(&mut state, &registry, &mut expected);
-    if matches!(who, Pack::TheTerror | Pack::TheFrontFace) {
-        // A second combat damage step, for the creatures that did not
-        // deal theirs in the first and for double strike (CR 510.4).
+    // A second combat damage step, for the creatures that did not deal
+    // theirs in the first and for double strike (CR 510.4).
+    let steps = if matches!(who, Pack::TheTerror | Pack::TheFrontFace) { 2 } else { 1 };
+    let all = u32::try_from(power).expect("a power of 0 or more");
+    for step in 0..steps {
         the_step_ends(&mut state, &registry, Step::CombatDamage);
+        if blocked && blockers == 2 {
+            is_assigned(&mut state, &registry, attacker, walls[0], Asked { least: 0, most: all, lethal: 7 - step, assigns: 1 });
+        }
         to_the_next_decision(&mut state, &registry);
     }
+    expected.step = Step::CombatDamage;
     let dealt = if who == Pack::TheTerror { 2 * power } else { power };
     if blocked {
-        expected.of(walls[0]).damage += u32::try_from(dealt).expect("a power of 0 or more");
+        let to_the_first = if blockers == 2 { steps } else { u32::try_from(dealt).expect("a power of 0 or more") };
+        expected.of(walls[0]).damage += to_the_first;
+        expected.of(walls[1]).damage += u32::try_from(dealt).expect("a power of 0 or more") - to_the_first;
     } else {
         expected.players[usize::from(1 - active)].life -= dealt;
     }
@@ -2377,9 +2377,9 @@ fn unbreathing_horde((how, counters, whose): (Horde, u32, u8)) {
             nothing_has_triggered(&state, &registry, &expected);
         }
         Horde::IsBlockedByTwo => {
-            // A 2/2 Horde: its 2 is lethal damage to the first of the
-            // two, and the engine has nothing to ask of how it is
-            // divided.
+            // A 2/2 Horde: the engine asks how its 2 is divided, any of
+            // it to the first of the two (CR 510.1c), who is assigned
+            // both: lethal damage.
             assert!(counters == 2);
             let blockers = [a_creature_of(&mut state, &mut registry, A_CREATURE, them), a_creature_of(&mut state, &mut registry, A_CREATURE, them)];
             at_the_beginning_of_combat_of(&mut state, active);
@@ -2388,20 +2388,19 @@ fn unbreathing_horde((how, counters, whose): (Horde, u32, u8)) {
             the_step_ends(&mut state, &registry, Step::DeclareBlockers);
             let blocks = Action::DeclareBlockers { assignments: vec![(blockers[0], horde), (blockers[1], horde)] };
             play(&mut state, &registry, &blocks);
-            assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseDamageAssignmentOrder { .. } })
-                if *player == PlayerId(active) && *source == horde));
-            let order = Action::ResolveChoice { choice: ResolvedChoice::ChosenOrder(vec![0, 1]) };
-            play(&mut state, &registry, &order);
             to_the_next_decision(&mut state, &registry);
             assert!(is_blocking(&state, blockers[0], horde) && is_blocking(&state, blockers[1], horde));
             expected.step = Step::DeclareBlockers;
             nothing_has_triggered(&state, &registry, &expected);
-            combat_damage_is_dealt(&mut state, &registry, &mut expected);
+            the_step_ends(&mut state, &registry, Step::CombatDamage);
+            is_assigned(&mut state, &registry, horde, blockers[0], Asked { least: 0, most: 2, lethal: 2, assigns: 2 });
+            to_the_next_decision(&mut state, &registry);
+            expected.step = Step::CombatDamage;
             expected.is_buried(blockers[0], them);
             expected.a_creature_died = true;
             fewer(&mut expected, size - 1);
             nothing_has_triggered(&state, &registry, &expected);
-            std::mem::forget((blocks, order));
+            std::mem::forget(blocks);
         }
         Horde::BlocksTheHound => {
             assert!(counters == 3);

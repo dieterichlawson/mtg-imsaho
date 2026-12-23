@@ -53,10 +53,11 @@ pub const STALLED_DECISIONS: u32 = 100;
 ///   progress.
 ///
 /// Everything else a player can see belongs here, and the list has grown
-/// twice by being wrong: combat, because a damage-assignment order is a
-/// decision that touches nothing else and the engine re-asks it once per
+/// twice by being wrong: combat, because dividing an attacker's damage is a
+/// decision that touches nothing else and the engine asks it once per
 /// blocker, so two gang blocks read as a hundred identical decisions and
-/// killed a live game at turn 29 (#509); and the object characteristics
+/// killed a live game at turn 29 (#509, over the order the rules then asked
+/// for); and the object characteristics
 /// above, because a werewolf flipping — a different name, different power
 /// and toughness, different abilities — was scored as "nothing moved"
 /// (#560). The maps are ordered, so the hash is the same on every replay of
@@ -109,14 +110,14 @@ pub fn progress_fingerprint(state: &GameState) -> u64 {
         o.regeneration_shields.hash(&mut h);
     }
     // Combat is state a decision can move without moving anything above it.
-    // Announcing a damage assignment order (CR 509.2) touches nothing but
-    // `combat`, and the engine re-raises that prompt once per blocker still
-    // to be placed — so a board with two big gang blocks produced a hundred
-    // legitimate, accepted, progressing decisions that every one of the
-    // fields above read as identical, and the run was killed at turn 29
-    // with a diagnosis that was the opposite of what happened (#509).
+    // Assigning an attacker's damage to one of its blockers (CR 510.1c)
+    // touches nothing but `combat` until the last is assigned some, and the
+    // engine asks once per blocker — so a board with two big gang blocks is
+    // a hundred legitimate, accepted, progressing decisions that every one
+    // of the fields above reads as identical, and a run was killed at turn
+    // 29 with a diagnosis that was the opposite of what happened (#509).
     //
-    // All of it, not just the orders: every repeated prompt that lives in
+    // All of it, not just the amounts: every repeated prompt that lives in
     // `combat` alone has the same hole. The maps are ordered, so the hash
     // is the same on every replay of a seeded game (#402).
     state.combat.is_some().hash(&mut h);
@@ -133,9 +134,9 @@ pub fn progress_fingerprint(state: &GameState) -> u64 {
             attacker.hash(&mut h);
             blockers.hash(&mut h);
         }
-        for (attacker, order) in &combat.damage_assignment_order {
+        for (attacker, amounts) in &combat.chosen_damage {
             attacker.hash(&mut h);
-            order.hash(&mut h);
+            amounts.hash(&mut h);
         }
         for attacker in &combat.blocked_attackers {
             attacker.hash(&mut h);
@@ -323,19 +324,19 @@ mod tests {
         }
     }
 
-    /// Issue #509: announcing a damage assignment order (CR 509.2) moves
-    /// nothing outside `state.combat`, and the engine raises that prompt
-    /// once per blocker still to be placed. A token-flood board therefore
-    /// produced one long run of legitimate, accepted, progressing decisions
-    /// that the fingerprint scored as "changed nothing" — 91 placements
-    /// across two gang-blocked attackers plus the 11 already made when the
-    /// hundredth was reached, and the run was killed at turn 29 with a
-    /// diagnosis that was the opposite of what had happened.
+    /// Issue #509: assigning an attacker's damage to one of its blockers
+    /// (CR 510.1c) moves nothing outside `state.combat` until the last is
+    /// assigned some, and the engine asks once per blocker. A token-flood
+    /// board therefore is one long run of legitimate, accepted, progressing
+    /// decisions that a fingerprint blind to combat scores as "changed
+    /// nothing": a run was killed at turn 29 that way, over the order of
+    /// blockers the rules then asked for, with a diagnosis that was the
+    /// opposite of what had happened.
     ///
     /// Far more than `STALLED_DECISIONS` of them here, so that a fingerprint
     /// blind to combat cannot pass this by accident.
     #[test]
-    fn placing_blockers_in_the_damage_assignment_order_is_progress() {
+    fn assigning_damage_to_one_blocker_after_another_is_progress() {
         let (mut state, _registry) = game();
         let mut combat = mtg_engine::state::CombatState {
             any_attackers_declared: true,
@@ -353,17 +354,17 @@ mod tests {
         state.combat = Some(combat);
 
         let mut watchdog = ProgressWatchdog::new();
-        let mut placed = 0;
+        let mut assigned = 0;
         for (attacker, blockers) in &gangs {
             for blocker in blockers {
                 assert!(!watchdog.observe(&state),
-                    "killed a game that was moving, after {placed} placements");
+                    "killed a game that was moving, after {assigned} answers");
                 state.combat.as_mut().expect("combat")
-                    .damage_assignment_order.entry(*attacker).or_default().push(*blocker);
-                placed += 1;
+                    .chosen_damage.entry(*attacker).or_default().push((*blocker, 0));
+                assigned += 1;
             }
         }
-        assert!(placed > STALLED_DECISIONS as usize, "{placed} is not enough to prove it");
+        assert!(assigned > STALLED_DECISIONS as usize, "{assigned} is not enough to prove it");
         assert_eq!(watchdog.stalled_decisions(), 0);
 
         // And the watchdog still does its job in combat: a seat that really

@@ -131,8 +131,8 @@ fn an_offer_says_whether_it_is_empty_or_an_observed_pass() {
         "a pass the engine explains is a decision the seat sees, not the loop's own pass");
 
     let mut prompted = LegalActions::observed_pass();
-    prompted.resolution_prompt = Some(ResolutionChoiceKind::ChooseDamageAssignmentOrder {
-        description: String::new(), attacker: ObjectId(1), remaining: vec![], options: vec![],
+    prompted.resolution_prompt = Some(ResolutionChoiceKind::ChooseCardType {
+        description: String::new(), controller: P0, options: vec![],
     });
     assert!(!prompted.is_observed_pass());
 }

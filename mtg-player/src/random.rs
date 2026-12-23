@@ -41,10 +41,10 @@ const BLOCK_CHANCE: f64 = 0.5;
 /// How often this seat puts two or more blockers on one attacker, when it
 /// has that many that legally can.
 ///
-/// Without this a gang block — and the CR 509.2 damage-ordering prompt
-/// that only a gang block raises, and the legal side of CR 509.1b — is
-/// reached by coincidence or not at all. See the comment at the
-/// declaration.
+/// Without this a gang block — and the division of combat damage among two
+/// blockers (CR 510.1c) that only a gang block raises, and the legal side
+/// of CR 509.1b — is reached by coincidence or not at all. See the comment
+/// at the declaration.
 const GANG_BLOCK_CHANCE: f64 = 0.25;
 
 /// How often this seat names a block the rules refuse anyway.
@@ -280,20 +280,17 @@ impl<R: Rng> Player for RandomPlayer<R> {
             return Action::ResolveChoice { choice: ResolvedChoice::ChosenObjectSet(chosen) };
         }
 
-        // An ordering prompt (CR 603.3b triggers, CR 509.2 blockers) is
+        // An ordering prompt (CR 603.3b, triggers) is
         // answered two ways by the seats people and models sit at: the
         // CLI, the LLM seat and the page all send the whole order at once
         // as `ChosenOrder`, while `legal.actions` enumerates only "this one
         // next". Answering only from the list left the whole-order engine
-        // path — the permutation check, lifting the group out of its queue,
-        // `log_completed_order` — to the unit tests, and no fuzz game
-        // reached it (issue #665). Roll the shape, then roll the order.
+        // path — the permutation check, lifting the group out of its
+        // queue — to the unit tests, and no fuzz game reached it (issue
+        // #665). Roll the shape, then roll the order.
         let ordering_len = match legal.resolution_prompt.as_ref() {
             Some(mtg_engine::state::ResolutionChoiceKind::ChooseTriggerOrder { options, .. }) =>
                 Some(options.len()),
-            Some(mtg_engine::state::ResolutionChoiceKind::ChooseDamageAssignmentOrder {
-                remaining, ..
-            }) => Some(remaining.len()),
             _ => None,
         };
         if let Some(n) = ordering_len.filter(|&n| n > 1) {
@@ -307,11 +304,12 @@ impl<R: Rng> Player for RandomPlayer<R> {
             }
         }
 
-        // Dividing combat damage among blockers (CR 510.1c-d): roll the
-        // amount uniformly over everything the prompt allows. Index 0 is
-        // exactly lethal — the division the engine makes without asking —
-        // so a seat that answered the minimum would never reach an
-        // over-assignment, or a trampler holding its damage back (#637).
+        // Dividing combat damage among blockers (CR 510.1c): roll the
+        // amount uniformly over everything the prompt allows, from none to
+        // all that is left. A seat that answered with the least would put
+        // every point on the last blocker, and one that answered with
+        // lethal would never leave a blocker short of it, over-assign, or
+        // hold a trampler's damage back (#637).
         if let Some(mtg_engine::state::ResolutionChoiceKind::AssignCombatDamage {
             options, ..
         }) = legal.resolution_prompt.as_ref()
@@ -527,9 +525,9 @@ impl<R: Rng> RandomPlayer<R> {
                 // Two blockers landing on one attacker used to need two
                 // independent uniform picks to coincide, so a gang block
                 // was reached by luck or not at all — 7 of 57 non-empty
-                // declarations in 40 seeded games, and those same 7 were
-                // every `ChooseDamageAssignmentOrder` prompt in the sample
-                // (CR 509.2, issue #497). The legal side of CR 509.1b
+                // declarations in 40 seeded games, and a gang is what the
+                // attacking player's division of damage is asked about
+                // (CR 510.1c, issue #497). The legal side of CR 509.1b
                 // needs it too: declaring 2+ on a menace attacker and
                 // having the block STAND is the case the accidental
                 // version never produced, while it kept producing the
@@ -639,8 +637,8 @@ mod tests {
     /// only the state after the drop), and it could never satisfy a menace
     /// minimum on purpose. Two blockers landed on one attacker only when
     /// two independent uniform picks coincided, so the LEGAL side of CR
-    /// 509.1b, and the CR 509.2 ordering prompt that only a gang block
-    /// raises, rode entirely on coincidence.
+    /// 509.1b, and the division of combat damage that only a gang block
+    /// raises (CR 510.1c), rode entirely on coincidence.
     #[test]
     fn a_random_seat_reads_legal_blocks_and_can_satisfy_a_minimum() {
         let prompt = blockers_prompt();

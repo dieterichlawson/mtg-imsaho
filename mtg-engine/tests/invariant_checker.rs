@@ -717,12 +717,6 @@ fn every_kind_of_empty_prompt_is_flagged() {
             indices: vec![],
             details: vec![],
         }),
-        ("a damage assignment order", K::ChooseDamageAssignmentOrder {
-            description: "order".into(),
-            attacker: src,
-            remaining: vec![],
-            options: vec![],
-        }),
         ("a pile division", K::DividePermanentsIntoPiles {
             description: "divide".into(),
             permanents: vec![],

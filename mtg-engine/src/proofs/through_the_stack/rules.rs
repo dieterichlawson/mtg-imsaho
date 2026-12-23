@@ -22,8 +22,9 @@
 //! And the turn around a combat: its end, the cleanup and untap steps no
 //! player has priority in, the draw, and the hand a player keeps.
 //!
-//! What is not here yet: a planeswalker attacked, more than two blockers
-//! on an attacker, and the phases of a turn in their whole order.
+//! What is not here yet: more than two blockers on an attacker (how the
+//! damage is divided among any number is `mtg_kernel::combat::divide`'s
+//! proof), and the phases of a turn in their whole order.
 
 use super::*;
 use crate::actions::ResolvedChoice;
@@ -46,8 +47,11 @@ struct Fighter {
 
 const A_BEAR: Fighter = Fighter { power: 2, toughness: 2, keywords: &[], black: false, artifact: false, tapped: false, sick: false };
 const A_WALL: Fighter = Fighter { power: 2, toughness: 6, ..A_BEAR };
+const A_FOUR_FOUR: Fighter = Fighter { power: 4, toughness: 4, ..A_BEAR };
 /// A 4/4 with trample.
-const A_TRAMPLER: Fighter = Fighter { power: 4, toughness: 4, keywords: &[Keyword::Trample], ..A_BEAR };
+const A_TRAMPLER: Fighter = Fighter { keywords: &[Keyword::Trample], ..A_FOUR_FOUR };
+/// A 5/5 with trample.
+const A_BIG_TRAMPLER: Fighter = Fighter { power: 5, toughness: 5, ..A_TRAMPLER };
 
 /// A 2/2 with `keywords`.
 const fn with(keywords: &'static [Keyword]) -> Fighter {
@@ -317,52 +321,120 @@ pub(super) fn the_damage_is_divided(state: &mut GameState, registry: &CardRegist
     }
 }
 
-/// The first player's `attacker` attacks and the second player declares
-/// two 2/2 creatures as blocking it. Unless the attacker has a keyword
-/// that forbids it they both block (CR 509.1a), and the engine asks the
-/// attacking player for the order damage is assigned to them in (509.2),
-/// which is `first` and then the other. Combat damage is then dealt: the
-/// attacker's to the first in the order up to lethal damage and the rest
-/// to the second (510.1c), `more` than lethal to the first if the engine
-/// asks; each blocker's to the attacker (510.1d). The game is then as
-/// `outcome` says, its `blocker` the fate of the one first in the order
-/// and `second` the other's, and nothing else of it has changed.
-fn a_double_block((attacker, first, more, outcome, second): (Fighter, usize, Option<usize>, Outcome, Fate)) {
+/// A question of how an attacker's combat damage is divided (CR 510.1c),
+/// and its answer: the least and the most of it the blocker asked of may
+/// be assigned, how much is lethal damage to that blocker (702.19b), and
+/// how much the attacking player assigns it.
+#[derive(Clone, Copy)]
+pub(super) struct Asked {
+    pub(super) least: u32,
+    pub(super) most: u32,
+    pub(super) lethal: u32,
+    pub(super) assigns: u32,
+}
+
+/// From none to `most` of the damage, `lethal` of it lethal: what may be
+/// assigned to a blocker with another still to be assigned any.
+pub(super) const fn any_of(most: u32, lethal: u32, assigns: u32) -> Option<Asked> {
+    Some(Asked { least: 0, most, lethal, assigns })
+}
+
+/// From `lethal` to `most` of the damage: what may be assigned to the last
+/// blocker of a creature with trample, the rest going past it.
+pub(super) const fn at_least(lethal: u32, most: u32, assigns: u32) -> Option<Asked> {
+    Some(Asked { least: lethal, most, lethal, assigns })
+}
+
+/// The engine is asking the attacking player how much of `attacker`'s
+/// combat damage is assigned to `blocker`, exactly as `asked` says, with
+/// an amount to choose for each from the least to the most, and is
+/// answered.
+pub(super) fn is_assigned(state: &mut GameState, registry: &CardRegistry, attacker: ObjectId, blocker: ObjectId, asked: Asked) {
+    assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, source,
+        choice: ResolutionChoiceKind::AssignCombatDamage { attacker: a, blocker: b, min, max, lethal, options, .. } })
+        if *player == state.active_player && *source == attacker && *a == attacker && *b == blocker
+            && (*min, *max, *lethal) == (asked.least, asked.most, asked.lethal)
+            && options.len() == (asked.most - asked.least + 1) as usize));
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex((asked.assigns - asked.least) as usize, String::new()) };
+    play(state, registry, &answer);
+    std::mem::forget(answer);
+}
+
+/// Two creatures that block one attacker, and what comes of it.
+#[derive(Clone, Copy)]
+struct DoubleBlock {
+    attacker: Fighter,
+    blockers: [Fighter; 2],
+    /// The damage marked on each blocker already as the combat begins.
+    marked: [u32; 2],
+    /// What the engine asks about each blocker, in each combat damage
+    /// step: nothing where the rules leave nothing to choose.
+    asks: [[Option<Asked>; 2]; 2],
+    /// The life the defending player has lost.
+    to_the_player: i32,
+    /// What has become of the attacker, and of each blocker.
+    fates: [Fate; 3],
+}
+
+/// `attacker` blocked by two 2/2 creatures with no damage marked on them,
+/// its damage dealt in one combat damage step.
+const fn by_two_bears(attacker: Fighter, asks: [Option<Asked>; 2], to_the_player: i32, fates: [Fate; 3]) -> DoubleBlock {
+    DoubleBlock { attacker, blockers: [A_BEAR; 2], marked: [0; 2], asks: [asks, [None; 2]], to_the_player, fates }
+}
+
+/// The first player's attacker attacks and the second player declares two
+/// creatures as blocking it. Unless the attacker has a keyword that
+/// forbids it they both block (CR 509.1a), and nothing is asked before
+/// the active player has priority (509.2): neither blocker is before the
+/// other. As combat damage is assigned the engine asks the attacking
+/// player how much of the attacker's goes to the first, any amount of it
+/// (510.1c: "divided as its controller chooses among them"), and the
+/// second is assigned the rest. With trample the second is asked of too,
+/// if the first was assigned lethal damage and there is more left than is
+/// lethal to the second: at least that, and the rest to the defending
+/// player; with less than lethal damage assigned to either, no damage is
+/// assigned to the player (702.19b). What is lethal counts the damage
+/// already marked on the blocker (702.19b), and is one damage from a
+/// source with deathtouch (702.2c). Each blocker's damage is dealt to the
+/// attacker (510.1d) at the same time (510.2); an attacker with double
+/// strike has its damage divided again in the second step (510.4). The
+/// game is then as the row says and nothing else of it has changed.
+fn a_double_block(row: DoubleBlock) {
     let (mut registry, mut state) = a_table();
-    let attacking = a_fighter(&mut state, &mut registry, 0, attacker);
-    let blockers = [a_fighter(&mut state, &mut registry, 1, A_BEAR), a_fighter(&mut state, &mut registry, 1, A_BEAR)];
+    let attacking = a_fighter(&mut state, &mut registry, 0, row.attacker);
+    let blockers = [a_fighter(&mut state, &mut registry, 1, row.blockers[0]), a_fighter(&mut state, &mut registry, 1, row.blockers[1])];
+    for (b, marked) in blockers.into_iter().zip(row.marked) {
+        state.get_object_mut(b).expect("just created").damage_marked = marked;
+    }
     at_the_beginning_of_combat(&mut state);
     let mut expected = everything(&state, &registry);
 
     the_step_ends(&mut state, &registry, Step::DeclareAttackers);
     attacks_with(&mut state, &registry, &[attacking]);
     the_step_ends(&mut state, &registry, Step::DeclareBlockers);
-    // The two blocks, and the question of their order that follows them.
-    assert!(matches!(state.awaiting_action, Some(AwaitingAction::DeclareBlockers { defending_player }) if defending_player == PlayerId(1)));
-    let blocks = Action::DeclareBlockers { assignments: vec![(blockers[0], attacking), (blockers[1], attacking)] };
-    play(&mut state, &registry, &blocks);
+    blocks_with(&mut state, &registry, &[(blockers[0], attacking), (blockers[1], attacking)]);
     assert!(is_blocking(&state, blockers[0], attacking) && is_blocking(&state, blockers[1], attacking));
-    assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseDamageAssignmentOrder { .. } })
-        if *player == PlayerId(0) && *source == attacking));
-    let order = Action::ResolveChoice { choice: ResolvedChoice::ChosenOrder(vec![first, 1 - first]) };
-    play(&mut state, &registry, &order);
-    assert!(state.awaiting_action.is_none() && state.priority_player == Some(PlayerId(0)));
 
-    the_step_ends(&mut state, &registry, Step::CombatDamage);
-    the_damage_is_divided(&mut state, &registry, attacking, more);
-    to_the_next_decision(&mut state, &registry);
+    let strikes_twice = row.attacker.keywords.contains(&Keyword::DoubleStrike);
+    for asks in &row.asks[..if strikes_twice { 2 } else { 1 }] {
+        the_step_ends(&mut state, &registry, Step::CombatDamage);
+        for (b, ask) in blockers.into_iter().zip(asks) {
+            if let Some(asked) = *ask {
+                is_assigned(&mut state, &registry, attacking, b, asked);
+            }
+        }
+        assert!(state.awaiting_action.is_none());
+        to_the_next_decision(&mut state, &registry);
+    }
 
     assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.pending_damage.is_empty());
     expected.step = Step::CombatDamage;
-    expected.players[1].life -= outcome.to_the_player;
-    expected.players[0].life += outcome.gained;
+    expected.players[1].life -= row.to_the_player;
     expected.of(attacking).tapped = true;
-    let mut fates = [(attacking, 0u8, outcome.attacker), (blockers[first], 1, outcome.blocker), (blockers[1 - first], 1, second)];
-    // Dead together, each to its owner's graveyard, the second player's
-    // two in the order the engine has them (CR 404.3: their owner's to
+    // The dead go each to its owner's graveyard, the second player's two
+    // in the order the engine has them (CR 404.3: their owner's to
     // choose, and the engine's choice is the order of its objects).
-    fates[1..].sort_by_key(|(id, _, _)| id.0);
-    for (id, owner, fate) in fates {
+    for ((id, owner), fate) in [(attacking, 0), (blockers[0], 1), (blockers[1], 1)].into_iter().zip(row.fates) {
         match fate {
             Fate::Marked(damage) => expected.of(id).damage = damage,
             Fate::Dead => {
@@ -373,7 +445,99 @@ fn a_double_block((attacker, first, more, outcome, second): (Fighter, usize, Opt
     }
     expected.effects_until_end_of_turn = state.until_end_of_turn.len();
     assert!(the_same(&everything(&state, &registry), &expected));
-    std::mem::forget((registry, state, blocks, order));
+    std::mem::forget((registry, state));
+}
+
+/// The first player's two 2/2 creatures attack and two 2/2 creatures of
+/// the second player's block each. The attacking player announces how the
+/// combat damage of each attacker is assigned (CR 510.1) before any is
+/// dealt (510.2): the engine asks of the one's first blocker and then of
+/// the other's, any of the 2 each, with no damage marked on any creature
+/// yet. All of the one's goes to its first blocker and none of the
+/// other's, so its second is assigned it: those two blockers die, the
+/// other two are unhurt, and each attacker, dealt 2 by each creature
+/// blocking it, dies. Nothing else of the game has changed.
+fn two_double_blocks((): ()) {
+    let (mut registry, mut state) = a_table();
+    let attackers = [a_fighter(&mut state, &mut registry, 0, A_BEAR), a_fighter(&mut state, &mut registry, 0, A_BEAR)];
+    let mut blockers = [ObjectId(0); 4];
+    for b in &mut blockers {
+        *b = a_fighter(&mut state, &mut registry, 1, A_BEAR);
+    }
+    at_the_beginning_of_combat(&mut state);
+    let mut expected = everything(&state, &registry);
+
+    the_step_ends(&mut state, &registry, Step::DeclareAttackers);
+    attacks_with(&mut state, &registry, &attackers);
+    the_step_ends(&mut state, &registry, Step::DeclareBlockers);
+    blocks_with(&mut state, &registry, &[(blockers[0], attackers[0]), (blockers[1], attackers[0]), (blockers[2], attackers[1]), (blockers[3], attackers[1])]);
+    the_step_ends(&mut state, &registry, Step::CombatDamage);
+    is_assigned(&mut state, &registry, attackers[0], blockers[0], Asked { least: 0, most: 2, lethal: 2, assigns: 2 });
+    for id in attackers.into_iter().chain(blockers) {
+        let o = state.get_object(id).expect("a creature in combat");
+        assert!(o.zone == Zone::Battlefield && o.damage_marked == 0);
+    }
+    is_assigned(&mut state, &registry, attackers[1], blockers[2], Asked { least: 0, most: 2, lethal: 2, assigns: 0 });
+    to_the_next_decision(&mut state, &registry);
+
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.pending_damage.is_empty());
+    expected.step = Step::CombatDamage;
+    expected.a_creature_died = true;
+    for a in attackers {
+        expected.is_buried(a, 0);
+    }
+    expected.is_buried(blockers[0], 1);
+    expected.is_buried(blockers[3], 1);
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+/// The first player's 5/5 with trample and double strike attacks the
+/// second player's planeswalker, which has three loyalty counters, and is
+/// blocked by a 2/2 with indestructible. In the first combat damage step
+/// `first` of its 5 is assigned to the blocker, at least 2, and the rest
+/// to the planeswalker (CR 702.19b). In the second its damage is assigned
+/// again (510.4). With the planeswalker still there the engine asks again
+/// (`again`): the blocker has lethal damage marked on it, so none of the 5
+/// need be assigned it. With the planeswalker gone the attacker is
+/// attacking neither it nor any player (506.4c): nothing is asked, all 5
+/// go to the blocker, and none to the player (702.19f). `loyalty` is what
+/// the planeswalker has left, none if it is in its owner's graveyard, and
+/// `marked` the damage marked on the blocker.
+fn a_trampler_at_a_planeswalker((first, again, loyalty, marked): (u32, Option<Asked>, Option<u32>, u32)) {
+    let (mut registry, mut state) = a_table();
+    let attacker = a_fighter(&mut state, &mut registry, 0, Fighter { power: 5, toughness: 5, keywords: &[Keyword::Trample, Keyword::DoubleStrike], ..A_BEAR });
+    let blocker = a_fighter(&mut state, &mut registry, 1, with(&[Keyword::Indestructible]));
+    let walker = a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (1, 1));
+    at_the_beginning_of_combat(&mut state);
+    let mut expected = everything(&state, &registry);
+
+    the_step_ends(&mut state, &registry, Step::DeclareAttackers);
+    let attack = Action::DeclareAttackers { attackers: Vec::new(), planeswalker_attacks: vec![(attacker, walker)] };
+    play(&mut state, &registry, &attack);
+    the_step_ends(&mut state, &registry, Step::DeclareBlockers);
+    blocks_with(&mut state, &registry, &[(blocker, attacker)]);
+    the_step_ends(&mut state, &registry, Step::CombatDamage);
+    is_assigned(&mut state, &registry, attacker, blocker, Asked { least: 2, most: 5, lethal: 2, assigns: first });
+    to_the_next_decision(&mut state, &registry);
+    the_step_ends(&mut state, &registry, Step::CombatDamage);
+    if let Some(asked) = again {
+        is_assigned(&mut state, &registry, attacker, blocker, asked);
+    }
+    assert!(state.awaiting_action.is_none());
+    to_the_next_decision(&mut state, &registry);
+
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none() && state.pending_damage.is_empty());
+    expected.step = Step::CombatDamage;
+    expected.of(attacker).tapped = true;
+    expected.of(attacker).damage = 2;
+    expected.of(blocker).damage = marked;
+    match loyalty {
+        Some(left) => expected.of(walker).counters = left,
+        None => expected.is_buried(walker, 1),
+    }
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state, attack));
 }
 
 /// The first player's attacker with menace attacks and the second player
@@ -458,10 +622,52 @@ through_the_stack! {
     trample_assigns_nothing_to_the_player_past_a_blocker_it_cannot_kill: a_combat((A_TRAMPLER, Some(A_WALL), None, Outcome { to_the_player: 0, gained: 0, attacker: Fate::Marked(2), blocker: Fate::Marked(4) }));
     trample_with_deathtouch_assigns_one_damage_to_its_blocker: a_combat((Fighter { keywords: &[Keyword::Trample, Keyword::Deathtouch], ..A_TRAMPLER }, Some(A_WALL), Some(0), Outcome { to_the_player: 3, gained: 0, attacker: Fate::Marked(2), blocker: Fate::Dead }));
     combat_without_trample_a_blocked_attacker_deals_nothing_to_the_player: a_combat((Fighter { keywords: &[], ..A_TRAMPLER }, Some(A_BEAR), None, Outcome { to_the_player: 0, gained: 0, attacker: Fate::Marked(2), blocker: Fate::Dead }));
-    combat_two_blockers_are_dealt_damage_in_the_order_chosen: a_double_block((A_BEAR, 1, None, Outcome { to_the_player: 0, gained: 0, attacker: Fate::Dead, blocker: Fate::Dead }, UNHURT));
-    combat_damage_past_lethal_goes_to_the_next_blocker_in_the_order: a_double_block((Fighter { keywords: &[], ..A_TRAMPLER }, 0, Some(0), Outcome { to_the_player: 0, gained: 0, attacker: Fate::Dead, blocker: Fate::Dead }, Fate::Dead));
-    menace_is_blocked_by_two_creatures: a_double_block((with(&[Keyword::Menace]), 0, None, Outcome { to_the_player: 0, gained: 0, attacker: Fate::Dead, blocker: Fate::Dead }, UNHURT));
+    trample_at_a_planeswalker_that_is_gone_deals_all_its_damage_to_its_blocker: a_trampler_at_a_planeswalker((2, None, None, 7));
+    trample_at_a_planeswalker_still_there_is_divided_again_in_the_second_step: a_trampler_at_a_planeswalker((3, any_of(5, 0, 5), Some(1), 8));
+}
+
+// How an attacker's damage is divided among the creatures blocking it (CR
+// 510.1c): as its controller chooses, lethal or not and in no order.
+through_the_stack! {
+    combat_all_of_an_attackers_damage_may_go_to_the_first_of_two_blockers: a_double_block(by_two_bears(A_BEAR, [any_of(2, 2, 2), None], 0, [Fate::Dead, Fate::Dead, UNHURT]));
+    combat_all_of_an_attackers_damage_may_go_to_the_second_of_two_blockers: a_double_block(by_two_bears(A_BEAR, [any_of(2, 2, 0), None], 0, [Fate::Dead, UNHURT, Fate::Dead]));
+    combat_less_than_lethal_damage_may_be_assigned_to_each_of_two_blockers: a_double_block(by_two_bears(A_BEAR, [any_of(2, 2, 1), None], 0, [Fate::Dead, Fate::Marked(1), Fate::Marked(1)]));
+    combat_lethal_damage_may_be_assigned_to_each_of_two_blockers: a_double_block(by_two_bears(A_FOUR_FOUR, [any_of(4, 2, 2), None], 0, [Fate::Dead, Fate::Dead, Fate::Dead]));
+    combat_more_than_lethal_damage_to_one_blocker_leaves_the_other_less: a_double_block(by_two_bears(A_FOUR_FOUR, [any_of(4, 2, 3), None], 0, [Fate::Dead, Fate::Dead, Fate::Marked(1)]));
+    combat_damage_of_two_attackers_is_divided_before_any_is_dealt: two_double_blocks(());
+    deathtouch_divided_between_two_blockers_destroys_each: a_double_block(DoubleBlock {
+        blockers: [A_WALL; 2],
+        ..by_two_bears(with(&[Keyword::Deathtouch]), [any_of(2, 1, 1), None], 0, [Fate::Dead, Fate::Dead, Fate::Dead])
+    });
+    double_strike_divides_its_damage_among_two_blockers_in_each_step: a_double_block(DoubleBlock {
+        asks: [[any_of(2, 2, 1), None], [any_of(2, 1, 1), None]],
+        ..by_two_bears(with(&[Keyword::DoubleStrike]), [None; 2], 0, [Fate::Dead, Fate::Dead, Fate::Dead])
+    });
+    menace_is_blocked_by_two_creatures: a_double_block(by_two_bears(with(&[Keyword::Menace]), [any_of(2, 2, 2), None], 0, [Fate::Dead, Fate::Dead, UNHURT]));
     menace_is_not_blocked_by_one_creature: menace_is_not_blocked_by_one(());
+}
+
+// Trample over two blockers (CR 702.19b): damage to the player only once
+// each has been assigned lethal damage.
+through_the_stack! {
+    trample_over_two_blockers_deals_the_rest_to_the_player_once_each_has_lethal: a_double_block(by_two_bears(A_BIG_TRAMPLER, [any_of(5, 2, 2), at_least(2, 3, 2)], 1, [Fate::Marked(4), Fate::Dead, Fate::Dead]));
+    trample_over_two_blockers_may_deal_the_rest_to_the_second: a_double_block(by_two_bears(A_BIG_TRAMPLER, [any_of(5, 2, 2), at_least(2, 3, 3)], 0, [Fate::Marked(4), Fate::Dead, Fate::Dead]));
+    trample_over_two_blockers_may_deal_the_rest_to_the_first: a_double_block(by_two_bears(A_BIG_TRAMPLER, [any_of(5, 2, 3), None], 0, [Fate::Marked(4), Fate::Dead, Fate::Dead]));
+    trample_over_two_blockers_deals_nothing_to_the_player_with_less_than_lethal_to_the_first: a_double_block(by_two_bears(A_BIG_TRAMPLER, [any_of(5, 2, 1), None], 0, [Fate::Marked(4), Fate::Marked(1), Fate::Dead]));
+    trample_over_two_blockers_deals_nothing_to_the_player_with_less_than_lethal_to_the_second: a_double_block(by_two_bears(A_BIG_TRAMPLER, [any_of(5, 2, 4), None], 0, [Fate::Marked(4), Fate::Dead, Fate::Marked(1)]));
+    trample_counts_the_damage_already_marked_on_a_blocker: a_double_block(DoubleBlock {
+        marked: [1, 1],
+        ..by_two_bears(A_BIG_TRAMPLER, [any_of(5, 1, 1), at_least(1, 4, 1)], 3, [Fate::Marked(4), Fate::Dead, Fate::Dead])
+    });
+    trample_needs_no_damage_on_a_blocker_with_lethal_damage_marked: a_double_block(DoubleBlock {
+        blockers: [with(&[Keyword::Indestructible]), A_BEAR],
+        marked: [2, 0],
+        ..by_two_bears(A_BIG_TRAMPLER, [any_of(5, 0, 0), at_least(2, 5, 2)], 3, [Fate::Marked(4), Fate::Marked(2), Fate::Dead])
+    });
+    trample_with_deathtouch_needs_one_damage_on_each_of_two_blockers: a_double_block(DoubleBlock {
+        blockers: [A_WALL; 2],
+        ..by_two_bears(Fighter { keywords: &[Keyword::Trample, Keyword::Deathtouch], ..A_BIG_TRAMPLER }, [any_of(5, 1, 1), at_least(1, 4, 1)], 3, [Fate::Marked(4), Fate::Dead, Fate::Dead])
+    });
 }
 
 /// The first player's end step, each player passing with the stack

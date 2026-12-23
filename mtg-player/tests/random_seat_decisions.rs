@@ -93,21 +93,23 @@ fn copies_of_a_targeted_spell_in_hand_are_one_decision() {
 /// through arms of its own. The random seat answered only from
 /// `legal.actions`, which enumerates "this one next", so no fuzz game
 /// reached the whole-order path. It now rolls both shapes, and the order
-/// it sends is one the engine accepts (CR 509.2).
+/// it sends is one the engine accepts (CR 603.3b).
 #[test]
 fn an_ordering_prompt_is_sometimes_answered_with_the_whole_order() {
     use mtg_engine::actions::ResolvedChoice;
     use mtg_engine::engine::submit_action;
-    let reg = registry();
-    let mut state = game_at_step(Step::DeclareBlockers, P0);
-    let attacker = ready_creature(&mut state, P0, 3, 3);
-    let blockers: Vec<_> = (0..4).map(|_| ready_creature(&mut state, P1, 1, 1)).collect();
-    submit_declare_attackers(&mut state, &[(attacker, P1)], &reg);
-    let pairs: Vec<_> = blockers.iter().map(|&b| (b, attacker)).collect();
-    submit_declare_blockers(&mut state, P1, &pairs, &reg);
+    use mtg_engine::state::ResolutionChoiceKind;
+    let (mut state, reg) = main_phase();
+    for _ in 0..4 {
+        named_permanent(&mut state, &reg, "Unruly Mob", P0);
+    }
+    let victim = ready_creature(&mut state, P0, 1, 1);
+    kill_by_damage(&mut state, &reg, victim);
+    mtg_engine::triggers::collect_triggers(&mut state, &reg);
     let legal = legal_actions(&state, &reg);
-    assert!(matches!(legal.resolution_prompt,
-        Some(mtg_engine::state::ResolutionChoiceKind::ChooseDamageAssignmentOrder { .. })), "{:?}", legal.resolution_prompt);
+    let Some(ResolutionChoiceKind::ChooseTriggerOrder { details, .. }) = legal.resolution_prompt.clone()
+    else { panic!("four triggers of one death are ordered: {:?}", legal.resolution_prompt) };
+    assert_eq!(details.len(), 4);
 
     let view = GameView::for_player(&state, P0, &reg);
     let mut seat = RandomPlayer::with_seed("r", 1);
@@ -119,11 +121,10 @@ fn an_ordering_prompt_is_sometimes_answered_with_the_whole_order() {
             Action::ResolveChoice { choice: ResolvedChoice::ChosenOrder(order) } => {
                 whole += 1;
                 let after = submit_action(&state, &answer, &reg);
-                let placed = after.combat.as_ref()
-                    .and_then(|c| c.damage_assignment_order.get(&attacker))
-                    .cloned().unwrap_or_default();
-                let expected: Vec<_> = order.iter().map(|&i| blockers[i]).collect();
-                assert_eq!(placed, expected, "the engine took the order {order:?} as sent");
+                let put: Vec<_> = after.stack.iter()
+                    .filter_map(|e| e.as_trigger().map(mtg_engine::triggers::PendingTrigger::source_object)).collect();
+                let expected: Vec<_> = order.iter().map(|&i| details[i].source).collect();
+                assert_eq!(put, expected, "the engine took the order {order:?} as sent");
             }
             other => panic!("an ordering answer, not {other:?}"),
         }
@@ -168,14 +169,13 @@ fn a_modal_set_is_answered_one_mode_at_a_time() {
     assert!(two > 150, "mode two is one of two modes, not a 1-in-28 accident: {modes:?}");
 }
 
-/// Issue #637: dividing combat damage among blockers (CR 510.1c-d) is
-/// rolled over the whole range, not answered with the minimum. Index 0 is
-/// exactly lethal — the division the engine makes without asking — so a
-/// seat that took it would never put more than lethal on a blocker, and
-/// the fuzzer would never reach the over-assignment the prompt exists for.
+/// Issue #637: dividing combat damage among blockers (CR 510.1c) is rolled
+/// over the whole range, from none of it to all, not answered with the
+/// minimum or with lethal, the division the engine makes without asking.
+/// A seat that took either would never reach a blocker short of lethal
+/// damage beside one that has it, nor an over-assignment.
 #[test]
 fn a_combat_damage_division_is_rolled_over_its_whole_range() {
-    use mtg_engine::actions::ResolvedChoice;
     use mtg_engine::engine::submit_action;
     let reg = registry();
     let mut state = game_at_step(Step::DeclareBlockers, P0);
@@ -184,13 +184,12 @@ fn a_combat_damage_division_is_rolled_over_its_whole_range() {
     let second = ready_creature(&mut state, P1, 1, 2);
     submit_declare_attackers(&mut state, &[(attacker, P1)], &reg);
     submit_declare_blockers(&mut state, P1, &[(first, attacker), (second, attacker)], &reg);
-    state = submit_action(&state, &Action::ResolveChoice { choice: ResolvedChoice::ChosenOrder(vec![0, 1]) }, &reg);
     state.priority_player = None;
     mtg_engine::engine::advance_step(&mut state, &reg);
     let legal = legal_actions(&state, &reg);
     let Some(mtg_engine::state::ResolutionChoiceKind::AssignCombatDamage { min, max, .. }) = legal.resolution_prompt
     else { panic!("the damage step asks for the division: {:?}", legal.resolution_prompt) };
-    assert_eq!((min, max), (2, 6));
+    assert_eq!((min, max), (0, 6));
 
     let view = GameView::for_player(&state, P0, &reg);
     let mut seat = RandomPlayer::with_seed("r", 3);
@@ -199,12 +198,14 @@ fn a_combat_damage_division_is_rolled_over_its_whole_range() {
         let answer = seat.choose_action(&view, &legal);
         let after = submit_action(&state, &answer, &reg);
         assert!(after.awaiting_action.is_none(), "the engine took {answer:?}: {:?}", after.awaiting_action);
-        *seen.entry(after.get_object(first).unwrap().damage_marked).or_default() += 1;
+        let (on_first, on_second) = (after.get_object(first).unwrap().damage_marked, after.get_object(second).unwrap().damage_marked);
+        assert_eq!(on_first + on_second, 6, "all of it is assigned");
+        *seen.entry(on_first).or_default() += 1;
     }
-    assert_eq!(seen.keys().copied().collect::<Vec<_>>(), (2..=6).collect::<Vec<_>>(),
-        "every amount from lethal to all of it is reached: {seen:?}");
+    assert_eq!(seen.keys().copied().collect::<Vec<_>>(), (0..=6).collect::<Vec<_>>(),
+        "every amount from none to all of it is reached: {seen:?}");
     for (amount, n) in &seen {
-        assert!(about(*n as f64 / 2000.0, 0.2), "{amount} is one of five amounts, drawn {n}/2000: {seen:?}");
+        assert!(about(*n as f64 / 2000.0, 1.0 / 7.0), "{amount} is one of seven amounts, drawn {n}/2000: {seen:?}");
     }
 }
 

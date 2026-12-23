@@ -479,47 +479,11 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
                 v.push("pay-or-not prompt with an unannounced X".into());
             }
         }
-        K::ChooseDamageAssignmentOrder { attacker, remaining, options, .. } => {
-            let w = "damage-assignment-order prompt";
-            // CR 509.2: the order is announced by the attacking player, over
-            // the creatures blocking one of their attackers, and only where
-            // there is something to choose between.
-            if remaining.len() != options.len() || remaining.len() < 2 {
-                v.push(format!("{w} with {} options for {} blockers", options.len(), remaining.len()));
-            }
-            if player != state.active_player {
-                v.push(format!("{w} asks p{}, not the attacking player p{}",
-                    player.0, state.active_player.0));
-            }
-            if source != *attacker {
-                v.push(format!("{w} sourced at #{} while ordering #{}'s blockers",
-                    source.0, attacker.0));
-            }
-            match state.combat.as_ref() {
-                None => v.push(format!("{w} outside combat")),
-                Some(c) => {
-                    if !c.attackers.contains_key(attacker) {
-                        v.push(format!("{w} for #{} which is not attacking", attacker.0));
-                    }
-                    let assigned = c.blocker_assignments.get(attacker);
-                    let placed = c.damage_assignment_order.get(attacker);
-                    for b in remaining {
-                        if !assigned.is_some_and(|v2| v2.contains(b)) {
-                            v.push(format!("{w} offers #{} which is not blocking #{}", b.0, attacker.0));
-                        }
-                        if placed.is_some_and(|o| o.contains(b)) {
-                            v.push(format!("{w} re-offers #{} which already has a place in the order", b.0));
-                        }
-                    }
-                }
-            }
-            distinct(remaining, w, v);
-        }
-        K::AssignCombatDamage { attacker, blocker, min, max, options, .. } => {
+        K::AssignCombatDamage { attacker, blocker, min, max, lethal, options, .. } => {
             let w = "combat-damage division prompt";
-            // CR 510.1c-d: the attacking player divides one attacker's
+            // CR 510.1c: the attacking player divides one attacker's
             // damage, a blocker at a time, and is asked only where the
-            // amount is theirs to choose: more than lethal is left.
+            // amount is theirs to choose.
             if min >= max {
                 v.push(format!("{w} offers {min}..={max}, which is no choice"));
             }
@@ -553,6 +517,30 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
             let power = state.effective_power(*attacker, registry).unwrap_or(0).max(0);
             if i64::from(*max) > i64::from(power) {
                 v.push(format!("{w} offers up to {max} from a {power}-power attacker"));
+            }
+            // The least is none while another blocker is still to be
+            // assigned some (CR 510.1c: divided as its controller chooses),
+            // and lethal at the last, which only a trampler whose blockers
+            // were all assigned lethal damage is asked about (CR 702.19b).
+            // The prompt of an older save (`lethal` 0, `min` not) asked for
+            // lethal at every blocker, which these rules allow too.
+            if let Some(c) = state.combat.as_ref().filter(|_| *lethal > 0 || *min == 0) {
+                let chosen = c.chosen_damage.get(attacker).map_or(&[][..], Vec::as_slice);
+                let assigned: u32 = chosen.iter().map(|&(_, a)| a).sum();
+                if i64::from(*max) + i64::from(assigned) != i64::from(power) {
+                    v.push(format!("{w} offers up to {max} with {assigned} of {power} assigned"));
+                }
+                let last = !c.blocker_assignments.get(attacker).into_iter().flatten().any(|b| {
+                    b != blocker && on_battlefield(state, *b) && !chosen.iter().any(|(x, _)| x == b)
+                });
+                let tramples = state.has_keyword(*attacker, crate::types::Keyword::Trample, registry);
+                if last && !tramples {
+                    v.push(format!("{w} asks about the last blocker of an attacker without trample"));
+                }
+                if *min != if last { *lethal } else { 0 } {
+                    v.push(format!("{w} offers from {min} with {lethal} lethal, {} the last blocker",
+                        if last { "at" } else { "before" }));
+                }
             }
         }
         K::ChooseDamageEffect { effects, options, source: event_source, target, amount, kind, .. } => {

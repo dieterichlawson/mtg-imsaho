@@ -1,18 +1,30 @@
-//! CR 510.1c-d: the attacking player divides a blocked attacker's combat
-//! damage among its blockers (issue #637). Each blocker must be assigned
-//! lethal damage before the next is assigned any, but the attacker may put
-//! more than lethal on an earlier blocker, and a trampler may send nothing
-//! past its blockers. The engine used to make that division itself.
+//! CR 510.1c: a creature blocked by two or more "assigns its combat damage
+//! to those creatures divided as its controller chooses among them" (issues
+//! #637, #982). Any amounts will do, lethal or not, and no blocker comes
+//! before another; only trample asks for lethal damage, to every blocker,
+//! before any goes past them (CR 702.19b). The engine used to make the
+//! division itself, and then to hold the player to an order of the blockers
+//! that the rules no longer have.
 
 mod common;
 
 use common::*;
 use mtg_engine::actions::{Action, ResolvedChoice};
 use mtg_engine::cards::CardRegistry;
-use mtg_engine::combat::divide_combat_damage;
+use mtg_engine::combat::{default_assignment, divide_combat_damage};
 use mtg_engine::ids::{ObjectId, PlayerId};
 use mtg_engine::state::{AwaitingAction, GameState, ResolutionChoiceKind};
 use mtg_engine::types::*;
+
+/// The open division prompt's (min, max, lethal).
+fn bounds(state: &GameState) -> Option<(u32, u32, u32)> {
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice {
+            choice: ResolutionChoiceKind::AssignCombatDamage { min, max, lethal, .. }, ..
+        }) => Some((*min, *max, *lethal)),
+        _ => None,
+    }
+}
 
 /// The open division prompt: (player, blocker, min, max, options, first-strike step).
 fn division_prompt(state: &GameState) -> Option<(PlayerId, ObjectId, u32, u32, Vec<String>, bool)> {
@@ -35,8 +47,8 @@ fn assign(state: &GameState, amount: u32, registry: &CardRegistry) -> GameState 
     }, registry)
 }
 
-/// A P0 attacker of `power` blocked by P1 creatures of `toughnesses`, in
-/// that damage assignment order, at the start of the combat damage step.
+/// A P0 attacker of `power` blocked by P1 creatures of `toughnesses`, as
+/// the declare blockers step ends.
 fn blocked(power: i32, toughnesses: &[i32], keywords: &[Keyword], registry: &CardRegistry)
     -> (GameState, ObjectId, Vec<ObjectId>)
 {
@@ -49,12 +61,7 @@ fn blocked(power: i32, toughnesses: &[i32], keywords: &[Keyword], registry: &Car
     submit_declare_attackers(&mut state, &[(attacker, P1)], registry);
     let blocks: Vec<(ObjectId, ObjectId)> = blockers.iter().map(|&b| (b, attacker)).collect();
     submit_declare_blockers(&mut state, P1, &blocks, registry);
-    if blockers.len() > 1 {
-        state = mtg_engine::engine::submit_action(&state, &Action::ResolveChoice {
-            choice: ResolvedChoice::ChosenOrder((0..blockers.len()).collect()),
-        }, registry);
-    }
-    assert!(state.awaiting_action.is_none(), "blocks and order settled: {:?}", state.awaiting_action);
+    assert!(state.awaiting_action.is_none(), "nothing is asked of a declared block: {:?}", state.awaiting_action);
     state.priority_player = None;
     (state, attacker, blockers)
 }
@@ -78,81 +85,240 @@ fn marked(state: &GameState, id: ObjectId) -> u32 {
     state.get_object(id).map_or(0, |o| o.damage_marked)
 }
 
-/// The issue's case: a 5-power attacker double-blocked by two 2-toughness
-/// creatures has one damage to spare, and it is the attacking player's to
-/// place. Asked at the first blocker, with lethal as the least.
+/// Two or more blockers on one attacker are no question as they are
+/// declared: the next thing that happens is the active player getting
+/// priority (CR 509.2). The rules once had the attacking player announce an
+/// order for the blockers there.
 #[test]
-fn a_surplus_over_two_blockers_is_the_attacking_players_to_place() {
+fn a_double_block_asks_nothing_before_damage() {
     let reg = registry();
-    let (mut state, _, blockers) = blocked(5, &[2, 2], &[], &reg);
-    enter_damage_step(&mut state, &reg);
+    let mut state = game_at_step(Step::DeclareBlockers, P0);
+    let attacker = ready_creature(&mut state, P0, 3, 3);
+    let blockers = [ready_creature(&mut state, P1, 1, 1), ready_creature(&mut state, P1, 3, 3)];
+    submit_declare_attackers(&mut state, &[(attacker, P1)], &reg);
+    submit_declare_blockers(&mut state, P1, &[(blockers[0], attacker), (blockers[1], attacker)], &reg);
+    assert!(state.awaiting_action.is_none(), "{:?}", state.awaiting_action);
+    assert_eq!(state.priority_player, Some(P0));
+}
 
-    let (player, blocker, min, max, options, first_strike) = division_prompt(&state)
-        .expect("the combat damage step asks how to divide the surplus");
+/// A 5-power attacker double-blocked by two 2-toughness creatures: its 5
+/// damage is the attacking player's to divide between them in each of the
+/// six ways there are (CR 510.1c), asked as how much goes to the first.
+#[test]
+fn damage_over_two_blockers_is_divided_as_the_attacking_player_chooses() {
+    let reg = registry();
+    let (mut asked, _, blockers) = blocked(5, &[2, 2], &[], &reg);
+    enter_damage_step(&mut asked, &reg);
+
+    let (player, blocker, min, max, options, first_strike) = division_prompt(&asked)
+        .expect("the combat damage step asks how to divide the damage");
     assert_eq!(player, P0, "the attacking player divides the damage (CR 510.1c)");
-    assert_eq!(blocker, blockers[0], "asked in damage assignment order");
-    assert_eq!((min, max), (2, 5), "at least lethal, at most everything");
-    assert_eq!(options.len(), 4);
+    assert_eq!(blocker, blockers[0]);
+    assert_eq!((min, max), (0, 5), "from none of it to all of it");
+    assert_eq!(bounds(&asked), Some((0, 5, 2)), "2 is lethal");
+    assert_eq!(options.len(), 6);
     assert!(!first_strike);
-    assert_combat_settled(&state, &reg);
-    assert_eq!(marked(&state, blockers[0]), 0, "nothing is dealt while the division is open");
+    assert_combat_settled(&asked, &reg);
+    assert_eq!(marked(&asked, blockers[0]), 0, "nothing is dealt while the division is open");
 
-    // All five on the first: the second blocker gets nothing and lives.
-    let state = assign(&state, 5, &reg);
-    assert!(division_prompt(&state).is_none(), "nothing is left to divide");
-    assert_eq!(marked(&state, blockers[0]), 5);
-    assert_eq!(marked(&state, blockers[1]), 0, "over-assigning the first blocker is legal (CR 510.1c)");
-    assert!(state.game_log.iter().any(|e| e.message.contains("assigned 5 of")),
-        "the division is logged");
-    assert_combat_settled(&state, &reg);
-}
-
-/// Index 0 is today's answer, so a seat answering with the minimum changes
-/// nothing: lethal to the first, the rest to the second.
-#[test]
-fn the_default_answer_is_exactly_lethal_then_forward() {
-    let reg = registry();
-    let (mut state, _, blockers) = blocked(5, &[2, 2], &[], &reg);
-    enter_damage_step(&mut state, &reg);
-    let state = assign(&state, 2, &reg);
-    assert!(division_prompt(&state).is_none(), "the last blocker without trample takes the rest");
-    assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (2, 3));
-}
-
-/// More than lethal for the first blocker is a question even when it is no
-/// more than the blockers' total lethal. 4 power against two 2-toughness
-/// blockers may go 2-2, 3-1 or 4-0 (CR 510.1c: the second blocker may be
-/// assigned damage once the first has lethal, and need not be); the engine
-/// used to assign 2-2 silently, as if it were the only division, and the
-/// completeness proof in `mtg-kernel` found the two it never offered.
-#[test]
-fn more_than_the_first_blockers_lethal_is_a_question_even_short_of_the_total() {
-    let reg = registry();
-    for (answer, want) in [(2, (2, 2)), (3, (3, 1)), (4, (4, 0))] {
-        let (mut state, _, blockers) = blocked(4, &[2, 2], &[], &reg);
-        enter_damage_step(&mut state, &reg);
-        let (_, blocker, min, max, _, _) = division_prompt(&state).expect("4 power over a lethal of 2 is a choice");
-        assert_eq!((blocker, min, max), (blockers[0], 2, 4));
-        let state = assign(&state, answer, &reg);
+    for first in 0..=5 {
+        let state = assign(&asked, first, &reg);
         assert!(division_prompt(&state).is_none(), "the last blocker without trample takes the rest");
-        assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), want);
+        assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (first, 5 - first));
+        assert!(state.game_log.iter().any(|e| e.message.contains(&format!("assigned {first} of"))),
+            "the division is logged");
+        assert_eq!(state.players[1].life, 20, "none of it goes past the blockers without trample");
+        assert_combat_settled(&state, &reg);
     }
 }
 
-/// No choice, no question: nothing left over after the first blocker's
-/// lethal, or a lone blocker without trample, which takes everything.
+/// Damage short of lethal to any blocker is divided too: 3 power over a
+/// 5-toughness creature and a 1-toughness one may all be spent on either,
+/// or be split without killing the larger.
+#[test]
+fn a_blocker_may_be_assigned_less_than_lethal_and_the_next_still_some() {
+    let reg = registry();
+    let (mut asked, _, blockers) = blocked(3, &[5, 1], &[], &reg);
+    enter_damage_step(&mut asked, &reg);
+    assert_eq!(bounds(&asked), Some((0, 3, 5)), "lethal may be more than there is");
+    for first in 0..=3 {
+        let state = assign(&asked, first, &reg);
+        assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (first, 3 - first));
+    }
+}
+
+/// Three blockers are two questions, each of what is left, and the last
+/// takes the rest.
+#[test]
+fn each_blocker_but_the_last_is_asked_about() {
+    let reg = registry();
+    let (mut state, _, blockers) = blocked(6, &[2, 3, 4], &[], &reg);
+    enter_damage_step(&mut state, &reg);
+    assert_eq!(bounds(&state), Some((0, 6, 2)));
+    let state = assign(&state, 1, &reg);
+    assert_eq!(division_prompt(&state).expect("the second blocker").1, blockers[1]);
+    assert_eq!(bounds(&state), Some((0, 5, 3)));
+    assert_combat_settled(&state, &reg);
+    let state = assign(&state, 0, &reg);
+    assert!(division_prompt(&state).is_none());
+    assert_eq!(blockers.iter().map(|&b| marked(&state, b)).collect::<Vec<_>>(), [1, 0, 5]);
+    // With all of it on the first there is nothing left to ask about.
+    let (mut state, _, blockers) = blocked(6, &[2, 3, 4], &[], &reg);
+    enter_damage_step(&mut state, &reg);
+    let state = assign(&state, 6, &reg);
+    assert!(division_prompt(&state).is_none());
+    assert_eq!(blockers.iter().map(|&b| marked(&state, b)).collect::<Vec<_>>(), [6, 0, 0]);
+}
+
+/// The amount a seat assigns when it takes the ordinary play is the one
+/// the engine gives a blocker nobody is asked about: lethal, or all that is
+/// left where that is less, or the least a trampler's last blocker may be
+/// assigned. A prompt saved before it said what is lethal had that as its
+/// least.
+#[test]
+fn the_default_is_lethal_or_the_nearest_to_it() {
+    let reg = registry();
+    let (mut state, _, blockers) = blocked(5, &[2, 2], &[], &reg);
+    enter_damage_step(&mut state, &reg);
+    let (min, max, lethal) = bounds(&state).expect("asked");
+    assert_eq!(default_assignment(min, max, lethal), 2);
+    let unasked = divide_combat_damage(5, &[(blockers[0], 2), (blockers[1], 2)], false, &[]);
+    assert_eq!(unasked.to_blockers, [(blockers[0], 2), (blockers[1], 3)]);
+    assert_eq!(default_assignment(0, 3, 5), 3, "all that is left");
+    assert_eq!(default_assignment(0, 3, 0), 0, "lethal damage is marked already");
+    assert_eq!(default_assignment(2, 5, 2), 2, "a trampler's last blocker");
+    assert_eq!(default_assignment(2, 5, 0), 2, "a prompt from an older save");
+}
+
+/// No choice, no question: a lone blocker without trample takes everything
+/// (CR 510.1c), and a creature with no power assigns nothing (CR 510.1a).
 #[test]
 fn no_choice_is_no_question() {
     let reg = registry();
-    let (mut state, _, blockers) = blocked(2, &[2, 2], &[], &reg);
-    enter_damage_step(&mut state, &reg);
-    assert!(division_prompt(&state).is_none(), "exactly lethal for the first and nothing left");
-    assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (2, 0));
-
     let (mut state, _, blockers) = blocked(5, &[2], &[], &reg);
     enter_damage_step(&mut state, &reg);
     assert!(division_prompt(&state).is_none(), "a lone blocker without trample is no choice");
     assert_eq!(marked(&state, blockers[0]), 5);
+
+    let (mut state, _, blockers) = blocked(0, &[2, 2], &[Keyword::Trample], &reg);
+    enter_damage_step(&mut state, &reg);
+    assert!(division_prompt(&state).is_none(), "nothing to divide");
+    assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (0, 0));
+}
+
+/// Each attacker's damage is asked about before any is dealt: the player
+/// announces how all their attackers assign theirs (CR 510.1), and it is
+/// dealt at the same time (CR 510.2).
+#[test]
+fn every_attackers_division_is_asked_before_any_damage_is_dealt() {
+    let reg = registry();
+    let mut state = game_at_step(Step::DeclareBlockers, P0);
+    let attackers = [ready_creature(&mut state, P0, 2, 9), ready_creature(&mut state, P0, 3, 9)];
+    let blockers: Vec<ObjectId> = (0..4).map(|_| ready_creature(&mut state, P1, 1, 9)).collect();
+    submit_declare_attackers(&mut state, &[(attackers[0], P1), (attackers[1], P1)], &reg);
+    submit_declare_blockers(&mut state, P1, &[(blockers[0], attackers[0]), (blockers[2], attackers[1]),
+        (blockers[1], attackers[0]), (blockers[3], attackers[1])], &reg);
+    state.priority_player = None;
+    enter_damage_step(&mut state, &reg);
+    assert_eq!((division_prompt(&state).expect("the first attacker's").1, bounds(&state)), (blockers[0], Some((0, 2, 9))));
+    let state = assign(&state, 1, &reg);
+    assert_eq!((division_prompt(&state).expect("the second attacker's").1, bounds(&state)), (blockers[2], Some((0, 3, 9))));
+    assert!(attackers.iter().chain(&blockers).all(|&c| marked(&state, c) == 0), "nothing dealt yet");
+    let state = assign(&state, 0, &reg);
+    assert_eq!(blockers.iter().map(|&b| marked(&state, b)).collect::<Vec<_>>(), [1, 1, 0, 3]);
+    assert_eq!(attackers.map(|a| marked(&state, a)), [2, 2], "each blocker's 1, at the same time");
+}
+
+/// A blocker that leaves combat before damage is assigned none of it (CR
+/// 510.1c: the creatures blocking it), and the one left takes it all,
+/// without a question.
+#[test]
+fn a_blocker_that_leaves_combat_is_not_asked_about() {
+    let reg = registry();
+    let (mut state, _, blockers) = blocked(4, &[1, 3], &[], &reg);
+    state.move_object(blockers[0], Zone::Graveyard, &reg);
+    enter_damage_step(&mut state, &reg);
+    assert!(division_prompt(&state).is_none());
+    assert_eq!(marked(&state, blockers[1]), 4);
+}
+
+/// CR 702.19b over two blockers: once each has been assigned lethal damage
+/// the rest may go to the player, to the last of them or some to each; with
+/// either short of lethal none goes to the player, and nothing more is
+/// asked.
+#[test]
+fn a_trampler_needs_lethal_on_every_blocker_before_any_goes_past() {
+    let reg = registry();
+    let (mut asked, _, blockers) = blocked(6, &[2, 2], &[Keyword::Trample], &reg);
+    enter_damage_step(&mut asked, &reg);
+    assert_eq!(bounds(&asked), Some((0, 6, 2)));
+    for first in 0..=6 {
+        let state = assign(&asked, first, &reg);
+        if (2..4).contains(&first) {
+            // Lethal to the first, and more than lethal to the second left.
+            assert_eq!(division_prompt(&state).expect("the last blocker of a trampler").1, blockers[1]);
+            assert_eq!(bounds(&state), Some((2, 6 - first, 2)));
+            assert_combat_settled(&state, &reg);
+            for second in 2..=6 - first {
+                let state = assign(&state, second, &reg);
+                assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (first, second));
+                assert_eq!(state.players[1].life, 20 - (6 - first - second) as i32);
+            }
+        } else {
+            assert!(division_prompt(&state).is_none(), "{first} to the first leaves nothing to choose");
+            assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (first, 6 - first));
+            assert_eq!(state.players[1].life, 20, "none past a blocker short of lethal damage");
+        }
+    }
+}
+
+/// What is lethal counts the damage marked already (CR 702.19b), and is one
+/// damage from a source with deathtouch (CR 702.2c), none where the blocker
+/// has lethal damage marked on it as it is.
+#[test]
+fn lethal_counts_marked_damage_and_deathtouch() {
+    let reg = registry();
+    for (keywords, marks, want) in [
+        (&[Keyword::Trample][..], [3, 0], [(0, 6, 1), (4, 5, 4)]),
+        (&[Keyword::Trample][..], [4, 1], [(0, 6, 0), (3, 6, 3)]),
+        (&[Keyword::Trample, Keyword::Deathtouch][..], [0, 3], [(0, 6, 1), (1, 5, 1)]),
+        (&[Keyword::Trample, Keyword::Deathtouch][..], [4, 0], [(0, 6, 0), (1, 6, 1)]),
+    ] {
+        let (mut state, _, blockers) = blocked(6, &[4, 4], keywords, &reg);
+        for (&b, mark) in blockers.iter().zip(marks) {
+            let o = state.get_object_mut(b).unwrap();
+            o.damage_marked = mark;
+            o.keywords.push(Keyword::Indestructible);
+        }
+        enter_damage_step(&mut state, &reg);
+        assert_eq!(bounds(&state), Some(want[0]), "{keywords:?} over {marks:?}");
+        let state = assign(&state, want[0].2, &reg);
+        assert_eq!(bounds(&state), Some(want[1]), "{keywords:?} over {marks:?}, the second");
+    }
+}
+
+/// A trampler sent at a planeswalker that has left the battlefield is
+/// attacking nothing (CR 506.4c), and none of its damage can be assigned to
+/// the player (CR 702.19f): all of it goes to its blocker, or is divided
+/// among them, and nothing is asked about what would go past.
+#[test]
+fn a_trampler_with_nothing_to_attack_spends_it_all_on_its_blockers() {
+    let reg = registry();
+    for toughnesses in [&[2][..], &[2, 2][..]] {
+        let (mut state, attacker, blockers) = blocked(6, toughnesses, &[Keyword::Trample], &reg);
+        let walker = named_permanent(&mut state, &reg, "Liliana of the Veil", P1);
+        state.combat.as_mut().unwrap().planeswalker_defenders.insert(attacker, walker);
+        state.move_object(walker, Zone::Graveyard, &reg);
+        enter_damage_step(&mut state, &reg);
+        if blockers.len() == 2 {
+            assert_eq!(bounds(&state), Some((0, 6, 2)));
+            assert!(!division_description(&state).contains("CR 702.19b"), "{}", division_description(&state));
+            state = assign(&state, 3, &reg);
+        }
+        assert!(division_prompt(&state).is_none(), "nothing may go past: {:?}", state.awaiting_action);
+        assert_eq!(blockers.iter().map(|&b| marked(&state, b)).sum::<u32>(), 6);
+        assert_eq!(state.players[1].life, 20);
+    }
 }
 
 /// CR 702.19b: a trampler may assign more than lethal to its blocker and
@@ -178,12 +344,13 @@ fn a_trampler_may_keep_its_damage_on_the_blocker() {
 #[test]
 fn an_amount_outside_the_range_is_refused() {
     let reg = registry();
-    let (mut state, ..) = blocked(5, &[2, 2], &[], &reg);
+    let (mut state, _, blockers) = blocked(5, &[2, 2], &[], &reg);
     enter_damage_step(&mut state, &reg);
     let refused = mtg_engine::engine::submit_action(&state, &Action::ResolveChoice {
-        choice: ResolvedChoice::ChosenIndex(4, "6".into()),
+        choice: ResolvedChoice::ChosenIndex(6, "6".into()),
     }, &reg);
-    assert!(division_prompt(&refused).is_some(), "the prompt is still open");
+    assert_eq!(bounds(&refused), Some((0, 5, 2)), "the prompt is still open");
+    assert!(refused.combat.as_ref().unwrap().chosen_damage.get(&blockers[0]).is_none());
 }
 
 /// Each damage step divides its own damage, against what is already
@@ -192,20 +359,27 @@ fn an_amount_outside_the_range_is_refused() {
 #[test]
 fn each_damage_step_asks_its_own_division() {
     let reg = registry();
-    let (mut state, _, blockers) = blocked(5, &[2, 2], &[Keyword::DoubleStrike], &reg);
+    let (mut state, _, blockers) = blocked(5, &[9, 9], &[Keyword::DoubleStrike], &reg);
     enter_damage_step(&mut state, &reg);
-    let (_, blocker, min, max, _, first_strike) = division_prompt(&state)
+    let (_, blocker, _, _, _, first_strike) = division_prompt(&state)
         .expect("the first-strike step asks");
     assert!(first_strike);
-    assert_eq!((blocker, min, max), (blockers[0], 2, 5));
-    let state = assign(&state, 2, &reg);
+    assert_eq!((blocker, bounds(&state)), (blockers[0], Some((0, 5, 9))));
+    let mut state = assign(&state, 2, &reg);
     assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (2, 3));
     assert!(state.combat.as_ref().unwrap().chosen_damage.is_empty(), "the step spent its answers");
 
+    state.priority_player = None;
+    mtg_engine::engine::advance_step(&mut state, &reg);
+    let (_, blocker, _, _, _, first_strike) = division_prompt(&state).expect("and so does the regular step");
+    assert!(!first_strike);
+    assert_eq!((blocker, bounds(&state)), (blockers[0], Some((0, 5, 7))), "against the 2 marked on it");
+    let state = assign(&state, 0, &reg);
+    assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (2, 8));
 }
 
 /// The regular step's lethal counts what the first-strike step marked
-/// (CR 510.1c, 510.4): a 4-power double-striking trampler blocked by a
+/// (CR 702.19b, 510.4): a 4-power double-striking trampler blocked by a
 /// 6-toughness creature has no surplus in the first step, and 2 of it to
 /// place in the second.
 #[test]
@@ -229,14 +403,14 @@ fn the_regular_step_measures_lethal_against_damage_already_marked() {
 }
 
 /// The division, over every small board: whatever the attacking player
-/// chooses, CR 510.1c holds — no blocker is assigned damage while an
-/// earlier one is short of lethal, all the power is assigned somewhere,
-/// and only a trampler sends any past its blockers — and every division
-/// the rules allow is one the player can choose. With nothing chosen, the
-/// division is exactly lethal and forward. (`mtg-kernel` proves all of this
-/// for every size; this checks the engine's call into it.)
+/// chooses, the rules hold — all the power is assigned somewhere (CR
+/// 510.1c), and only a trampler sends any past its blockers, each of them
+/// assigned lethal damage (CR 702.19b) — and every division the rules allow
+/// is one the player can choose. With nothing chosen, each blocker gets
+/// lethal and the rest goes forward. (`mtg-kernel` proves all of this for
+/// every size; this checks the engine's call into it.)
 #[test]
-fn every_division_obeys_cr_510_1c() {
+fn every_division_is_one_the_rules_allow_and_each_can_be_chosen() {
     let ids: Vec<ObjectId> = (1..=3).map(ObjectId).collect();
     for power in 0..=7u32 {
         for n in 0..=3usize {
@@ -251,21 +425,26 @@ fn every_division_obeys_cr_510_1c() {
     }
 }
 
-/// CR 510.1c-d, stated directly: is `amounts` (with `overflow` past the
-/// blockers) a legal division of `power`?
+/// CR 510.1c and 702.19b, stated directly: is `amounts` (with `overflow`
+/// past the blockers) a legal division of `power`?
 fn is_legal(power: u32, blockers: &[(ObjectId, u32)], trample: bool, amounts: &[u32], overflow: u32) -> bool {
     let assigned: u32 = amounts.iter().sum();
     let total_ok = if blockers.is_empty() && !trample { assigned + overflow == 0 } else { assigned + overflow == power };
-    let order_ok = (0..amounts.len()).all(|k| amounts[k] == 0 || (0..k).all(|j| amounts[j] >= blockers[j].1));
     let overflow_ok = overflow == 0 || (trample && amounts.iter().zip(blockers).all(|(&a, &(_, l))| a >= l));
-    total_ok && order_ok && overflow_ok
+    total_ok && overflow_ok
 }
 
 fn check_division(power: u32, blockers: &[(ObjectId, u32)], trample: bool) {
     let what = format!("power {power}, lethals {blockers:?}, trample {trample}");
-    let choice = !blockers.is_empty() && (trample || blockers.len() >= 2) && power > blockers[0].1;
+    // Among two or more blockers any damage at all is a choice; over one,
+    // only a trampler's damage past lethal.
+    let choice = power > 0 && match blockers {
+        [] => false,
+        [(_, lethal)] => trample && power > *lethal,
+        _ => true,
+    };
 
-    // The default: exactly lethal, the rest forward.
+    // The default: exactly lethal, or all that is left, the rest forward.
     let d = divide_combat_damage(power, blockers, trample, &[]);
     let mut left = power;
     for (k, (&(b, lethal), &(db, amount))) in blockers.iter().zip(&d.to_blockers).enumerate() {
@@ -273,6 +452,10 @@ fn check_division(power: u32, blockers: &[(ObjectId, u32)], trample: bool) {
         let want = if k + 1 == blockers.len() && !trample { left } else { left.min(lethal) };
         assert_eq!(amount, want, "default for blocker {k}: {what}");
         left -= amount;
+    }
+    if let Some((b, min, max)) = d.open {
+        assert_eq!(b, blockers[0].0, "the first blocker is asked about first: {what}");
+        assert_eq!((min, max), (if blockers.len() == 1 { blockers[0].1 } else { 0 }, power), "{what}");
     }
     assert_eq!(d.open.is_some(), choice, "asked iff there is a choice: {what}");
 
@@ -338,65 +521,106 @@ fn an_attacker_without_first_strike_divides_only_in_the_regular_step() {
 
     state.priority_player = None;
     mtg_engine::engine::advance_step(&mut state, &reg);
-    let (_, blocker, min, max, _, first_strike) = division_prompt(&state)
+    let (_, blocker, _, _, _, first_strike) = division_prompt(&state)
         .expect("the regular step asks the division");
     assert!(!first_strike);
-    assert_eq!((blocker, min, max), (blockers[0], 2, 5));
+    assert_eq!((blocker, bounds(&state)), (blockers[0], Some((0, 5, 2))));
 }
 
-/// The question says where a surplus goes: on to the next blocker in the
-/// order, and past the last one to what a trampler attacks. The least
-/// amount, and only it, is the lethal row.
+/// The question is the whole of what a seat reads: whose damage and how
+/// much, that it is divided as its controller chooses, which amounts are
+/// lethal, where the rest goes with what is lethal there, and with trample
+/// what the defending player's share needs. Each option says whether it is
+/// lethal and what it leaves.
 #[test]
-fn the_division_prompt_names_where_the_rest_goes() {
+fn the_division_prompt_says_what_each_amount_means() {
     let reg = registry();
-    let (mut state, _, blockers) = blocked(6, &[2, 2, 2], &[], &reg);
-    enter_damage_step(&mut state, &reg);
-    let (_, blocker, min, _, options, _) = division_prompt(&state).expect("a surplus to place");
-    assert_eq!(blocker, blockers[0]);
-    let next = state.obj_name(blockers[1]);
-    let description = division_description(&state);
-    assert!(description.ends_with(&format!("the rest goes on to {next}")),
-        "the rest goes to the second blocker: {description}");
-    assert!(options.iter().all(|o| o.ends_with(&format!("on to {next}"))), "{options:?}");
-    for (amount, option) in (min..).zip(&options) {
-        assert_eq!(option.contains("(lethal)"), amount == min, "{options:?}");
-    }
-
-    let (mut state, _, _) = blocked(5, &[2], &[Keyword::Trample], &reg);
-    enter_damage_step(&mut state, &reg);
-    let description = division_description(&state);
-    assert!(description.ends_with("the rest goes on to p1"),
-        "past its last blocker a trampler's rest goes to the defending player: {description}");
-}
-
-/// Two blockers that read the same in the order prompt are told apart by
-/// their ids; a blocker whose label is already unique is not cluttered
-/// with one. Every label carries the P/T it is ordered by.
-#[test]
-fn only_blockers_that_read_alike_carry_an_id_in_the_order_prompt() {
-    let reg = registry();
-    let mut state = game_at_step(Step::DeclareBlockers, P0);
-    let attacker = ready_creature(&mut state, P0, 6, 6);
-    let twins = [ready_creature(&mut state, P1, 2, 2), ready_creature(&mut state, P1, 2, 2)];
-    let odd = ready_creature(&mut state, P1, 1, 3);
-    for &b in &twins {
-        state.get_object_mut(b).unwrap().name = "Twin".into();
-    }
-    state.get_object_mut(odd).unwrap().name = "Odd".into();
-    submit_declare_attackers(&mut state, &[(attacker, P1)], &reg);
-    submit_declare_blockers(&mut state, P1, &[(twins[0], attacker), (twins[1], attacker), (odd, attacker)], &reg);
-    let (remaining, options) = match &state.awaiting_action {
-        Some(AwaitingAction::ResolutionChoice {
-            choice: ResolutionChoiceKind::ChooseDamageAssignmentOrder { remaining, options, .. }, ..
-        }) => (remaining.clone(), options.clone()),
-        other => panic!("three blockers are an order to announce: {other:?}"),
+    let named = |state: &mut GameState, id: ObjectId, name: &str| state.get_object_mut(id).unwrap().name = name.into();
+    let over = |power, toughnesses: &[i32], keywords: &[Keyword]| {
+        let (mut state, attacker, blockers) = blocked(power, toughnesses, keywords, &reg);
+        named(&mut state, attacker, "Boar");
+        for (&b, name) in blockers.iter().zip(["Ant", "Bee", "Cub", "Doe", "Elk"]) {
+            named(&mut state, b, name);
+        }
+        enter_damage_step(&mut state, &reg);
+        let ids: Vec<String> = std::iter::once(attacker).chain(blockers).map(|id| state.obj_name(id)).collect();
+        (state, ids)
     };
-    for (id, label) in remaining.iter().zip(&options) {
-        if *id == odd {
-            assert_eq!(label, "Odd 1/3", "a unique label needs no id: {options:?}");
-        } else {
-            assert_eq!(label, &format!("Twin 2/2 [#{}]", id.0), "{options:?}");
+
+    let (state, ids) = over(4, &[2, 3], &[]);
+    let [boar, ant, bee] = &ids[..] else { panic!("{ids:?}") };
+    assert_eq!(division_description(&state), format!(
+        "Combat damage from {boar} (4 power, CR 510.1c), divided among its blockers as you choose: how much of the 4 left goes to {ant}? \
+         Any amount from 0 to 4, 2 or more is lethal; the rest goes on to {bee} (lethal: 3)"));
+    let (_, _, _, _, options, _) = division_prompt(&state).expect("asked");
+    assert_eq!(options, [
+        format!("0 to {ant}, 4 on to {bee}"), format!("1 to {ant}, 3 on to {bee}"), format!("2 to {ant} (lethal), 2 on to {bee}"),
+        format!("3 to {ant} (lethal), 1 on to {bee}"), format!("4 to {ant} (lethal), 0 on to {bee}"),
+    ]);
+
+    // Lethal is more than there is, and a third blocker is named with what
+    // is lethal to it.
+    let (state, ids) = over(2, &[5, 1, 3], &[]);
+    let description = division_description(&state);
+    assert!(description.ends_with(&format!("Any amount from 0 to 2, lethal would be 5; the rest goes on to {} (lethal: 1), then {} (lethal: 3)", ids[2], ids[3])),
+        "{description}");
+
+    // Trample: what the player's share needs, then the last blocker, where
+    // the least is lethal and the rest tramples over.
+    let (state, ids) = over(6, &[2, 2], &[Keyword::Trample]);
+    let description = division_description(&state);
+    assert!(description.ends_with(&format!(
+        "the rest goes on to {} (lethal: 2), then p1 by trample, only if every blocker is assigned lethal damage (CR 702.19b)", ids[2])), "{description}");
+    let last = division_description(&assign(&state, 3, &reg));
+    assert_eq!(last, format!("Combat damage from {} (6 power, CR 510.1c): how much of the 3 left goes to {}? At least 2 (lethal), at most 3; the rest goes on to p1", ids[0], ids[2]));
+
+    // Once a blocker is short of lethal, that none tramples over.
+    let (state, ids) = over(6, &[2, 2, 2], &[Keyword::Trample]);
+    let description = division_description(&assign(&state, 1, &reg));
+    assert!(description.ends_with(&format!(
+        "the rest goes on to {} (lethal: 2); none tramples over to p1, a blocker having been assigned less than lethal damage (CR 702.19b)", ids[3])), "{description}");
+}
+
+/// The question stays one line however many block: the next blocker by
+/// name, and those after it by number, with what is lethal to them all.
+#[test]
+fn a_question_among_many_blockers_is_no_longer_than_among_a_few() {
+    let reg = registry();
+    let length = |n: usize| {
+        let (mut state, attacker, blockers) = blocked(9, &vec![2; n], &[Keyword::Trample], &reg);
+        for id in blockers.into_iter().chain([attacker]) {
+            state.get_object_mut(id).unwrap().name = "Spirit".into();
+        }
+        enter_damage_step(&mut state, &reg);
+        let description = division_description(&state);
+        assert!(!description.contains("  ") && !description.contains('\n') && description.trim() == description, "{description:?}");
+        assert!(description.contains(&format!("then {} more blockers (lethal: {} in all)", n - 2, 2 * (n - 2))), "{description}");
+        let (_, _, _, _, options, _) = division_prompt(&state).expect("asked");
+        assert_eq!(options.len(), 10, "one amount of one blocker each, not one division each");
+        description.len()
+    };
+    assert!(length(12) <= length(4) + 8, "{} and {}", length(4), length(12));
+}
+
+/// Lethal damage counts "damage from other creatures that's being assigned
+/// during the same combat damage step" (CR 702.19b), and a blocker of two
+/// attackers has its own damage divided (CR 510.1d). Neither can arise
+/// while no card in the pool lets a creature block more than one attacker,
+/// which is what the engine relies on: a card that does needs both.
+#[test]
+fn no_card_lets_a_creature_block_two_attackers() {
+    let reg = registry();
+    let mut read = 0;
+    for name in reg.all_names() {
+        let id = reg.get_id_by_name(name).expect("a name of the registry");
+        let card = reg.get(id).expect("registered");
+        for face in std::iter::once(card.card_data()).chain(card.back_face_data()) {
+            read += 1;
+            let text = face.oracle_text.to_lowercase();
+            for more in ["block an additional", "block any number", "block up to", "block two", "additional creature each combat"] {
+                assert!(!text.contains(more), "{name} says {more:?}: count what other attackers assign its blockers, and ask how it divides its own damage");
+            }
         }
     }
+    assert!(read > 250, "the pool was read: {read} faces");
 }

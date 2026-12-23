@@ -802,61 +802,11 @@ fn the_pile_prompts_are_about_battlefield_permanents() {
     flags(&s, &reg, "is not on the battlefield (CR 700.3c)");
 }
 
-/// CR 509.2: the damage assignment order is announced by the attacking
-/// player, over the creatures blocking one of their attackers, and only
-/// where there is something to choose between.
-#[test]
-fn the_damage_assignment_order_prompt_orders_one_attackers_blockers() {
-    let (mut state, reg) = base();
-    let attacker = named_permanent(&mut state, &reg, "Grizzly Bears", P0);
-    let first = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
-    let second = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
-    state.step = Step::DeclareAttackers;
-    submit_declare_attackers(&mut state, &[(attacker, P1)], &reg);
-    state.step = Step::DeclareBlockers;
-    submit_declare_blockers(&mut state, P1, &[(first, attacker), (second, attacker)], &reg);
-    state.events.clear();
-    state.trigger_event_index = 0;
-    state.priority_player = Some(P0);
-
-    let order = |source: ObjectId, attacker: ObjectId, remaining: Vec<ObjectId>,
-                 options: Vec<String>, who: PlayerId| AwaitingAction::ResolutionChoice {
-        player: who, source,
-        choice: ResolutionChoiceKind::ChooseDamageAssignmentOrder {
-            description: "d".into(), attacker, remaining, options } };
-
-    let both = || vec![first, second];
-    let labels = || vec!["a".into(), "b".into()];
-
-    let mut s = state.clone();
-    s.awaiting_action = Some(order(attacker, attacker, both(), labels(), P0));
-    quiet_about(&s, &reg, "damage-assignment-order prompt");
-
-    // One blocker is not an order to choose.
-    let mut s = state.clone();
-    s.awaiting_action = Some(order(attacker, attacker, vec![first], vec!["a".into()], P0));
-    flags(&s, &reg, "with 1 options for 1 blockers");
-
-    // The defending player does not announce it.
-    let mut s = state.clone();
-    s.awaiting_action = Some(order(attacker, attacker, both(), labels(), P1));
-    flags(&s, &reg, "not the attacking player p0");
-
-    // The prompt's source is the attacker being ordered.
-    let mut s = state.clone();
-    s.awaiting_action = Some(order(first, attacker, both(), labels(), P0));
-    flags(&s, &reg, "while ordering #");
-
-    // Something that is not blocking that attacker.
-    let mut s = state.clone();
-    let bystander = named_permanent(&mut s, &reg, "Grizzly Bears", P1);
-    s.awaiting_action = Some(order(attacker, attacker, vec![first, bystander], labels(), P0));
-    flags(&s, &reg, "which is not blocking #");
-}
-
-/// CR 510.1c-d: the combat damage division is the attacking player's, about
+/// CR 510.1c: the combat damage division is the attacking player's, about
 /// a blocker of the attacker being divided, in the combat damage step, and
-/// only where more than lethal is left to place (issue #637).
+/// only where the amount is theirs to choose (issue #637): from none to all
+/// that is left while another blocker is still to be assigned some, and at
+/// the last only from a trampler, from lethal (CR 702.19b).
 #[test]
 fn the_combat_damage_division_prompt_divides_one_attackers_damage() {
     let (mut state, reg) = base();
@@ -873,51 +823,78 @@ fn the_combat_damage_division_prompt_divides_one_attackers_damage() {
     state.trigger_event_index = 0;
     state.priority_player = Some(P0);
 
-    let divide = |source: ObjectId, blocker: ObjectId, min: u32, max: u32, n: usize, who: PlayerId|
+    let divide = |source: ObjectId, blocker: ObjectId, (min, max, lethal): (u32, u32, u32), n: usize, who: PlayerId|
         AwaitingAction::ResolutionChoice {
             player: who, source,
             choice: ResolutionChoiceKind::AssignCombatDamage {
-                description: "d".into(), attacker, blocker, min, max,
+                description: "d".into(), attacker, blocker, min, max, lethal,
                 options: (0..n).map(|i| i.to_string()).collect(), first_strike_only: false } };
 
     let mut s = state.clone();
-    s.awaiting_action = Some(divide(attacker, first, 1, 2, 2, P0));
+    s.awaiting_action = Some(divide(attacker, first, (0, 2, 2), 3, P0));
     quiet_about(&s, &reg, "combat-damage division prompt");
 
     let mut s = state.clone();
-    s.awaiting_action = Some(divide(attacker, first, 2, 2, 1, P0));
+    s.awaiting_action = Some(divide(attacker, first, (2, 2, 2), 1, P0));
     flags(&s, &reg, "which is no choice");
 
     let mut s = state.clone();
-    s.awaiting_action = Some(divide(attacker, first, 1, 2, 3, P0));
-    flags(&s, &reg, "with 3 options for the amounts 1..=2");
+    s.awaiting_action = Some(divide(attacker, first, (0, 2, 2), 2, P0));
+    flags(&s, &reg, "with 2 options for the amounts 0..=2");
 
     let mut s = state.clone();
-    s.awaiting_action = Some(divide(attacker, first, 1, 2, 2, P1));
+    s.awaiting_action = Some(divide(attacker, first, (0, 2, 2), 3, P1));
     flags(&s, &reg, "not the attacking player p0");
 
     let mut s = state.clone();
-    s.awaiting_action = Some(divide(first, first, 1, 2, 2, P0));
+    s.awaiting_action = Some(divide(first, first, (0, 2, 2), 3, P0));
     flags(&s, &reg, "while dividing #");
 
     let mut s = state.clone();
-    s.awaiting_action = Some(divide(attacker, first, 1, 3, 3, P0));
+    s.awaiting_action = Some(divide(attacker, first, (0, 3, 2), 4, P0));
     flags(&s, &reg, "from a 2-power attacker");
 
     let mut s = state.clone();
     s.step = Step::DeclareBlockers;
-    s.awaiting_action = Some(divide(attacker, first, 1, 2, 2, P0));
+    s.awaiting_action = Some(divide(attacker, first, (0, 2, 2), 3, P0));
     flags(&s, &reg, "outside the combat damage step");
 
     let mut s = state.clone();
     let bystander = named_permanent(&mut s, &reg, "Grizzly Bears", P1);
-    s.awaiting_action = Some(divide(attacker, bystander, 1, 2, 2, P0));
+    s.awaiting_action = Some(divide(attacker, bystander, (0, 2, 2), 3, P0));
     flags(&s, &reg, "which is not blocking #");
+
+    // All of it is offered, and what is assigned already is not.
+    let mut s = state.clone();
+    s.awaiting_action = Some(divide(attacker, first, (0, 1, 2), 2, P0));
+    flags(&s, &reg, "offers up to 1 with 0 of 2 assigned");
+
+    // No blocker needs lethal damage for the other to be assigned some.
+    let mut s = state.clone();
+    s.awaiting_action = Some(divide(attacker, first, (1, 2, 1), 2, P0));
+    flags(&s, &reg, "offers from 1 with 1 lethal, before the last blocker");
+
+    // The last blocker takes what is left, except from a trampler, and then
+    // it is assigned at least lethal damage.
+    let mut s = state.clone();
+    s.combat.as_mut().unwrap().chosen_damage.insert(attacker, vec![(second, 0)]);
+    s.awaiting_action = Some(divide(attacker, first, (1, 2, 1), 2, P0));
+    flags(&s, &reg, "the last blocker of an attacker without trample");
+    grant_keyword(&mut s, attacker, Keyword::Trample);
+    quiet_about(&s, &reg, "combat-damage division prompt");
+    s.awaiting_action = Some(divide(attacker, first, (0, 2, 1), 3, P0));
+    flags(&s, &reg, "offers from 0 with 1 lethal, at the last blocker");
+
+    // A prompt from a save older than `lethal`, which had lethal as its
+    // least at every blocker: an amount these rules allow too.
+    let mut s = state.clone();
+    s.awaiting_action = Some(divide(attacker, first, (1, 2, 0), 2, P0));
+    quiet_about(&s, &reg, "combat-damage division prompt");
 
     // An answer already given is not asked again.
     let mut s = state.clone();
     s.combat.as_mut().unwrap().chosen_damage.insert(attacker, vec![(first, 2)]);
-    s.awaiting_action = Some(divide(attacker, first, 1, 2, 2, P0));
+    s.awaiting_action = Some(divide(attacker, first, (0, 2, 2), 3, P0));
     flags(&s, &reg, "already assigned");
 
     // And a division held with no prompt open is a leak into the next step.

@@ -458,9 +458,9 @@ pub fn schema_violation(schema: &serde_json::Value, answer: &serde_json::Value) 
 /// `parse_order_response` — whose contract is a strict permutation —
 /// refused each of them and substituted the order as listed, leaving one
 /// MALFORMED line behind. That substitution is a strategic decision made
-/// for the seat: a damage assignment order decides which blocker dies
-/// (CR 510.1c), and the prompt's own rule text says to put the blocker you
-/// most want dead first (#547).
+/// for the seat: the order of its triggers is the order they resolve in
+/// (CR 603.3b), and the prompt's own rule text says which end resolves
+/// first (#547).
 ///
 /// `minItems`/`maxItems` is how every other index-array prompt in the
 /// harness bounds itself — `mark_indices` and the mulligan-bottom prompt
@@ -490,9 +490,9 @@ pub fn ordering_schema(n: usize) -> serde_json::Value {
     })
 }
 
-/// The schema a combat damage division is answered through (CR 510.1c-d,
-/// issue #637): `amount`, one integer from `min` (lethal) to `max` (all the
-/// damage left). The amount itself, not an index into a list of them: the
+/// The schema a combat damage division is answered through (CR 510.1c,
+/// issue #637): `amount`, one integer from `min` to `max` (all the damage
+/// left). The amount itself, not an index into a list of them: the
 /// question is "how much", and an index the model has to offset by `min`
 /// is one more place to be wrong.
 #[must_use]
@@ -506,7 +506,7 @@ pub fn damage_amount_schema(min: u32, max: u32) -> serde_json::Value {
                 "type": "integer",
                 "enum": amounts,
                 // The prompt names the range, for the same reason.
-                "description": "Damage assigned to this blocker, from lethal to all that is left"
+                "description": "Damage assigned to this blocker, in the range the prompt gives"
             }
         },
         "required": ["thoughts", "amount"]
@@ -1693,7 +1693,7 @@ Boards group lands (`2x Forest (1 tapped)`); any other permanent is `Name (#id) 
 ## Playing
 
 - Reason only from what the prompt lists: a keyword not printed after the P/T is not there; a card not in view is unknown.
-- Blocked creatures trade by current P/T; first strike deals its damage first; an attacker assigns lethal to one blocker before the next. Chump the highest-power attacker, not the smallest.
+- Blocked creatures trade by current P/T; first strike deals its damage first; an attacker blocked by several divides its damage among them as its controller likes. Chump the highest-power attacker, not the smallest.
 - Let combat damage resolve before casting a "creature died this turn" effect.
 - Behind on board and life, look for a line that changes the race — an equip, an aura, a trick — rather than passing to topdeck.
 - Concede only when no play of yours survives the opponent's next turn: count its damage through your best blocks (a chump stops a creature without trample), and the turns until a library runs out. An opponent may not find its best line.
@@ -4721,16 +4721,16 @@ impl LlmPlayer {
     }
 
     /// Divide combat damage: how much of what is left goes to one blocker
-    /// (CR 510.1c-d). Answered as the amount, mapped back onto the
-    /// prompt's `ChosenIndex` (index `i` is `min + i`).
-    fn choose_damage_amount(&mut self, view: &GameView, description: &str, min: u32, max: u32,
+    /// (CR 510.1c). Answered as the amount, mapped back onto the prompt's
+    /// `ChosenIndex` (index `i` is `min + i`). The engine's description is
+    /// the whole question: the range, which amounts are lethal, where the
+    /// rest goes, and what trample needs.
+    fn choose_damage_amount(&mut self, view: &GameView, description: &str, min: u32, max: u32, lethal: u32,
                             options: &[String]) -> Action {
         use mtg_engine::actions::ResolvedChoice;
         let description = Self::generic_player_rewrite(description, view.you);
         let action_text = format!(
-            "{description}\n\
-             Each blocker must be assigned lethal damage before the next is assigned any, \
-             but you may assign it more (CR 510.1c). Whatever you do not assign here goes on.\n\n\
+            "{description}.\n\n\
              Respond with `amount`: an integer from {min} to {max}.");
         let prompt = self.build_prompt(view, &action_text);
         let schema = damage_amount_schema(min, max);
@@ -4738,12 +4738,14 @@ impl LlmPlayer {
         let amount = match Self::parse_damage_amount(&response["amount"], min, max) {
             Some(a) => a,
             None => {
-                // Lethal is a legal answer, and it is the division the
-                // engine makes when nobody is asked (#399).
+                // Lethal, or all that is left where that is less, is a
+                // legal answer, and it is the division the engine makes
+                // when nobody is asked (#399).
+                let default = mtg_engine::combat::default_assignment(min, max, lethal);
                 self.log_rejected(&format!(
-                    "amount response was not an integer in {min}..={max}: {}; assigning lethal ({min})",
-                    response["amount"]));
-                min
+                    "amount response was not an integer in {min}..={max}: {}; assigning {default}, {}",
+                    response["amount"], if default >= lethal { "lethal" } else { "all that is left" }));
+                default
             }
         };
         self.log("CHOSE", &format!("amount {amount}"));
@@ -5639,23 +5641,15 @@ impl LlmPlayer {
                 "The first index you list goes on the stack FIRST and so resolves LAST; the last you list resolves FIRST (CR 603.3b). \
                  Put the trigger you want to resolve first at the END of the list.");
         }
-        if let Some(mtg_engine::state::ResolutionChoiceKind::ChooseDamageAssignmentOrder {
-            description, options, ..
-        }) = legal.resolution_prompt.as_ref()
-        {
-            return self.choose_ordering(view, description, options,
-                "The first index you list is assigned damage FIRST and must be assigned lethal damage before the next gets any (CR 510.1c). \
-                 Put the blocker you most want dead first.");
-        }
 
         // How much of an attacker's damage goes to one blocker (CR
-        // 510.1c-d): one integer, asked as the amount it is (#637).
+        // 510.1c): one integer, asked as the amount it is (#637).
         if let Some(mtg_engine::state::ResolutionChoiceKind::AssignCombatDamage {
-            description, min, max, options, ..
+            description, min, max, lethal, options, ..
         }) = legal.resolution_prompt.as_ref()
         {
-            let (description, min, max, options) = (description.clone(), *min, *max, options.clone());
-            return self.choose_damage_amount(view, &description, min, max, &options);
+            let (description, min, max, lethal, options) = (description.clone(), *min, *max, *lethal, options.clone());
+            return self.choose_damage_amount(view, &description, min, max, lethal, &options);
         }
 
         // Nobody answers their own spell: while everything on the stack is
@@ -7931,45 +7925,58 @@ pub(crate) mod tests {
 
     /// Issue #637: the division prompt is asked as the amount, and the
     /// answer goes back as the prompt's index (`amount - min`). An answer
-    /// outside the range is refused and lethal — the engine's own default —
-    /// is assigned instead, with a REJECTED line.
+    /// outside the range is refused and the engine's own default (lethal,
+    /// or all that is left where that is less) is assigned instead, with a
+    /// REJECTED line. The engine's question is the whole of it: which
+    /// amounts are lethal and where the rest goes, and no lethal minimum
+    /// (CR 510.1c).
     #[test]
     fn a_combat_damage_division_is_answered_as_the_amount() {
         let (state, registry) = view_for_contract_test();
         let view = GameView::for_player(&state, mtg_engine::ids::PlayerId(0), &registry);
-        let options: Vec<String> = (2..=5).map(|a| format!("{a} to Bear")).collect();
-        let legal = mtg_engine::engine::LegalActions {
-            actions: options.iter().enumerate().map(|(i, o)| Action::ResolveChoice {
-                choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, o.clone()) }).collect(),
-            combat_prompt: None,
-            castable_spells: Vec::new(),
-            activatable_abilities: Vec::new(),
-            context: Some("Combat damage from Boar".to_string()),
-            resolution_prompt: Some(mtg_engine::state::ResolutionChoiceKind::AssignCombatDamage {
-                description: "Combat damage from Boar (5 power, CR 510.1c): how much goes to Bear?".into(),
-                attacker: ObjectId(1), blocker: ObjectId(2), min: 2, max: 5,
-                options: options.clone(), first_strike_only: false,
-            }),
-            set_prompt: None,
-            mana_ability_copies: vec![],
+        let legal = |lethal: u32| {
+            let options: Vec<String> = (0..=5).map(|a| format!("{a} to Bear")).collect();
+            mtg_engine::engine::LegalActions {
+                actions: options.iter().enumerate().map(|(i, o)| Action::ResolveChoice {
+                    choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, o.clone()) }).collect(),
+                combat_prompt: None,
+                castable_spells: Vec::new(),
+                activatable_abilities: Vec::new(),
+                context: Some("Combat damage from Boar".to_string()),
+                resolution_prompt: Some(mtg_engine::state::ResolutionChoiceKind::AssignCombatDamage {
+                    description: format!("Combat damage from Boar (5 power, CR 510.1c), divided among its blockers as you choose: \
+                        how much of the 5 left goes to Bear? Any amount from 0 to 5, {lethal} or more is lethal; \
+                        the rest goes on to Cub (lethal: 3)"),
+                    attacker: ObjectId(1), blocker: ObjectId(2), min: 0, max: 5, lethal,
+                    options, first_strike_only: false,
+                }),
+                set_prompt: None,
+                mana_ability_copies: vec![],
+            }
         };
 
-        let (mut player, prompts) = scripted_player(vec![serde_json::json!({"amount": 4})]);
-        match player.choose_action(&view, &legal) {
-            Action::ResolveChoice { choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, label) } => {
-                assert_eq!((i, label.as_str()), (2, "4 to Bear"), "amount 4 is index 2 of 2..=5");
+        for amount in [4, 0] {
+            let (mut player, prompts) = scripted_player(vec![serde_json::json!({"amount": amount})]);
+            match player.choose_action(&view, &legal(2)) {
+                Action::ResolveChoice { choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, label) } => {
+                    assert_eq!((i, label), (amount, format!("{amount} to Bear")));
+                }
+                other => panic!("expected the division's index, got {other:?}"),
             }
-            other => panic!("expected the division's index, got {other:?}"),
+            let asked = prompts.borrow();
+            assert_eq!(asked.len(), 1, "one question, not a menu walk");
+            assert!(asked[0].contains("an integer from 0 to 5"), "{}", asked[0]);
+            assert!(asked[0].contains("2 or more is lethal"), "{}", asked[0]);
+            assert!(!asked[0].contains("before the next"), "no blocker comes before another (CR 510.1c): {}", asked[0]);
         }
-        let asked = prompts.borrow();
-        assert_eq!(asked.len(), 1, "one question, not a menu walk");
-        assert!(asked[0].contains("an integer from 2 to 5"), "{}", asked[0]);
-        drop(asked);
 
-        let (mut player, _) = scripted_player(vec![serde_json::json!({"amount": 9})]);
-        assert!(matches!(player.choose_action(&view, &legal), Action::ResolveChoice {
-            choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(0, _) }),
-            "an out-of-range amount assigns lethal");
+        for (lethal, want) in [(2, 2), (7, 5)] {
+            let (mut player, _) = scripted_player(vec![serde_json::json!({"amount": 9})]);
+            let answer = player.choose_action(&view, &legal(lethal));
+            assert!(matches!(answer, Action::ResolveChoice {
+                choice: mtg_engine::actions::ResolvedChoice::ChosenIndex(i, _) } if i == want),
+                "an out-of-range amount assigns {want} where {lethal} is lethal, not {answer:?}");
+        }
     }
 
     /// And a confirmed concede still concedes.

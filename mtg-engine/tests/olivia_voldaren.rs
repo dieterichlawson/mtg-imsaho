@@ -315,11 +315,11 @@ fn a_lifelinker_that_goes_home_after_its_damage_gained_life_for_the_thief() {
     assert_eq!(state.get_object(vampire).unwrap().controller, P1, "stolen");
 
     // P0 attacks with a 3/3; Olivia and the stolen Vampire block it, and
-    // Olivia takes the damage first.
+    // Olivia is assigned all of its damage.
     let attacker = ready_creature(&mut state, P0, 3, 3);
     state.step = Step::CombatDamage;
     attacks_blocked_by(&mut state, attacker, P1, &[olivia, vampire]);
-    state.combat.as_mut().unwrap().damage_assignment_order.insert(attacker, vec![olivia, vampire]);
+    state.combat.as_mut().unwrap().chosen_damage.insert(attacker, vec![(olivia, 3)]);
     state.events.clear();
     state.trigger_event_index = 0;
     let p1_life = state.players[1].life;
@@ -356,13 +356,12 @@ fn a_blocker_that_goes_home_after_being_hit_was_blocking_when_it_was_hit() {
     assert_eq!(state.get_object(vampire).unwrap().controller, P1, "stolen");
 
     // P0 attacks with a 4/5; Olivia (3/3) and the stolen Vampire block it,
-    // Olivia first in the order, so she takes lethal and the Vampire the
-    // remaining 1 — and the attacker survives their 4, so it is still in
+    // and P0 assigns her lethal and the Vampire the remaining 1 — and the attacker survives their 4, so it is still in
     // combat when the checker looks.
     let attacker = ready_creature(&mut state, P0, 4, 5);
     state.step = Step::CombatDamage;
     attacks_blocked_by(&mut state, attacker, P1, &[olivia, vampire]);
-    state.combat.as_mut().unwrap().damage_assignment_order.insert(attacker, vec![olivia, vampire]);
+    state.combat.as_mut().unwrap().chosen_damage.insert(attacker, vec![(olivia, 3)]);
     state.events.clear();
     state.trigger_event_index = 0;
 

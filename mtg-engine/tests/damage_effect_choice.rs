@@ -516,7 +516,6 @@ fn one_counter_answers_for_all_the_damage_a_horde_is_dealt_at_once() {
     let first = ready_creature(&mut state, P1, 1, 1);
     let second = ready_creature(&mut state, P1, 1, 1);
     attacks_blocked_by(&mut state, horde, P1, &[first, second]);
-    state.combat.as_mut().unwrap().damage_assignment_order.insert(horde, vec![first, second]);
 
     mtg_engine::combat::deal_combat_damage(&mut state, &reg);
     let (_, options, _) = effect_prompt(&state).expect("the Possession and the counter are a choice");

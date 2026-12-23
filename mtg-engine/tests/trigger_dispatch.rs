@@ -742,10 +742,13 @@ fn two_block_triggers_of_one_source_are_ordered_by_their_controller() {
                 None => {}
             }
             match (&legal.resolution_prompt, &s.awaiting_action) {
-                // The damage assignment order (CR 509.2), the blockers as
-                // they are offered: it is not what this test is about.
-                (Some(ResolutionChoiceKind::ChooseDamageAssignmentOrder { options, .. }), _) =>
-                    Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex(0, options[0].clone()) },
+                // How the Hound's damage is divided (CR 510.1c), lethal to
+                // the first and the rest to the other: it is not what this
+                // test is about.
+                (Some(ResolutionChoiceKind::AssignCombatDamage { min, max, lethal, options, .. }), _) => {
+                    let i = (mtg_engine::combat::default_assignment(*min, *max, *lethal) - min) as usize;
+                    Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex(i, options[i].clone()) }
+                }
                 (Some(ResolutionChoiceKind::ChooseTriggerOrder { options, .. }), Some(AwaitingAction::ResolutionChoice { player, .. })) => {
                     assert_eq!(*player, P0, "the Hound's controller orders its triggers");
                     assert_eq!(options.len(), 2, "one trigger for each blocker: {options:?}");

@@ -7857,13 +7857,12 @@ fn play_from(state: &GameState, registry: &CardRegistry, spell: Option<ObjectId>
             };
         }
         // Who is asked, on behalf of what, for the test to read back
-        // ([`questions_asked`]); and a combat's damage, which is the
-        // attacking player's to order and assign (CR 509.2, 510.1), and
-        // only the active player attacks.
+        // ([`questions_asked`]); and an attacker's combat damage, which is
+        // the attacking player's to divide (CR 510.1c), and only the
+        // active player attacks.
         if let (Some(prompt), Some(AwaitingAction::ResolutionChoice { player, source, .. })) = (&legal.resolution_prompt, &s.awaiting_action) {
             let kind = format!("{prompt:?}").split([' ', '{', '(']).next().unwrap_or_default().to_string();
-            if matches!(prompt, ResolutionChoiceKind::AssignCombatDamage { .. } | ResolutionChoiceKind::ChooseDamageAssignmentOrder { .. })
-                && *player != s.active_player
+            if matches!(prompt, ResolutionChoiceKind::AssignCombatDamage { .. }) && *player != s.active_player
             {
                 trouble = Some(format!("the engine asked p{} the {kind} of p{}'s attack", player.0, s.active_player.0));
                 return Action::AbandonGame;
@@ -7996,10 +7995,8 @@ fn play_from(state: &GameState, registry: &CardRegistry, spell: Option<ObjectId>
                     }
                 };
             }
-            // The order triggers go on the stack (CR 603.3b), and the
-            // order an attacker's blockers are assigned damage (509.2).
-            Some(ResolutionChoiceKind::ChooseTriggerOrder { options, .. })
-            | Some(ResolutionChoiceKind::ChooseDamageAssignmentOrder { options, .. }) => {
+            // The order triggers go on the stack (CR 603.3b).
+            Some(ResolutionChoiceKind::ChooseTriggerOrder { options, .. }) => {
                 return match script.next() {
                     Some(Answer::Order(order)) => Action::ResolveChoice { choice: ResolvedChoice::ChosenOrder(order.clone()) },
                     Some(other) => {
@@ -11110,11 +11107,12 @@ fn protected(to: &Model, source: &Model) -> bool {
 /// Every way a combat in which `a` attacks the opponent, blocked by
 /// `blocker` or not, can end, as CR 510 deals its damage: a first-strike
 /// step when either has first strike or double strike (510.4), damage
-/// dealt at once in each step, a trampler assigning lethal damage to its
-/// blocker and as much of the rest as it likes to the player (702.19b-c,
-/// lethal being 1 from a deathtouch source, 702.2c), a blocked creature
-/// whose blocker is gone dealing no damage unless it tramples (509.1h,
-/// 702.19e), damage protection prevents not dealt (702.16e), lifelink
+/// dealt at once in each step, that of a creature blocked by two or more
+/// divided among them in any way its controller chooses (510.1c), a
+/// trampler assigning any to the player only once each blocker has been
+/// assigned lethal damage (702.19b, any being lethal from a deathtouch
+/// source, 702.2c), a blocked creature whose blocker is gone dealing no
+/// damage unless it tramples (510.1c, 702.19d), damage protection prevents not dealt (702.16e), lifelink
 /// gaining its controller what it dealt (702.15b), and state-based actions
 /// after each step, deathtouch damage lethal (704.5h). Then each
 /// "whenever this creature deals combat damage to a player" that the step
@@ -11324,9 +11322,9 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
         .chain(w.permanents.iter().filter(|(_, m)| m.controller == P1 && m.types.iter().any(|t| t == "planeswalker")).map(|(id, _)| Target::Object(*id)))
         .collect();
     let tokens_attacking = entered_attacking(&w);
-    let mut starts = vec![w];
+    let mut worlds = vec![w];
     for id in tokens_attacking {
-        starts = starts.into_iter()
+        worlds = worlds.into_iter()
             .flat_map(|s| defenders.iter().map(move |d| {
                 let mut s = s.clone();
                 s.permanents.get_mut(&id).expect("attacking").attacks = Some(d.clone());
@@ -11334,21 +11332,6 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
             }))
             .collect();
     }
-    // The damage assignment order the attacking player announces for each
-    // attacker's blockers, each it may, standing for both damage steps (CR
-    // 509.2, 510.4): each world goes with its orders, one for each attack.
-    let mut orders: Vec<Vec<Vec<ObjectId>>> = vec![Vec::new()];
-    for attack in attacks {
-        let theirs: Vec<Vec<ObjectId>> = permutations(attack.blockers.len()).into_iter()
-            .map(|order| order.into_iter().map(|i| attack.blockers[i]).collect())
-            .collect();
-        orders = orders.into_iter()
-            .flat_map(|so_far| theirs.iter().map(move |o| [so_far.clone(), vec![o.clone()]].concat()))
-            .collect();
-    }
-    let mut worlds: Vec<(World, Vec<Vec<ObjectId>>)> = starts.iter()
-        .flat_map(|w| orders.iter().map(move |o| (w.clone(), o.clone())))
-        .collect();
     for &step in steps {
         // Who deals damage in this step: in a first-strike step, first and
         // double strikers; in the regular step after one, whoever has not
@@ -11360,12 +11343,12 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
             None => true,
         };
         let mut next = Vec::new();
-        for (w, orders) in worlds {
+        for w in worlds {
             let power = |m: &Model| u32::try_from(w.pt_of(m).0.unwrap_or(0).max(0)).expect("non-negative");
             // Each branch is one assignment: (recipient, amount, source),
             // every attacker's ways of dividing its damage taken together.
             let mut branches: Vec<Vec<(Target, u32, Src)>> = vec![Vec::new()];
-            for (attack, order) in attacks.iter().zip(&orders) {
+            for attack in attacks {
                 let (a, defender) = (attack.attacker, &attack.defender);
                 let mut own: Vec<Vec<(Target, u32, Src)>> = vec![Vec::new()];
                 if let Some(am) = w.permanents.get(&a).filter(|m| !m.out_of_combat && deals(m) && power(m) > 0) {
@@ -11381,22 +11364,25 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
                             own[0].push((defender.clone(), n, Src::Permanent(a)));
                         }
                     } else {
-                        // The blockers still there, in the order announced,
-                        // and what is lethal to each: 1 from a deathtouch
-                        // source (702.2c), else its toughness less the
-                        // damage it has.
-                        let there: Vec<(ObjectId, u32)> = order.iter()
-                            .filter_map(|b| w.permanents.get(b).filter(|bm| !bm.out_of_combat).map(|bm| (*b, if has(am, Keyword::Deathtouch) {
-                                1
-                            } else {
-                                u32::try_from(w.pt_of(bm).1.unwrap_or(0).max(0)).expect("non-negative").saturating_sub(bm.damage)
-                            })))
+                        // The blockers still there, and what more is
+                        // lethal to each: its toughness less the damage it
+                        // has (CR 120.6, 702.19b), any at all where that
+                        // is not yet none and its source has deathtouch
+                        // (702.2c).
+                        let there: Vec<(ObjectId, u32)> = attack.blockers.iter()
+                            .filter_map(|b| w.permanents.get(b).filter(|bm| !bm.out_of_combat).map(|bm| {
+                                let short = u32::try_from(w.pt_of(bm).1.unwrap_or(0).max(0)).expect("non-negative").saturating_sub(bm.damage);
+                                (*b, if has(am, Keyword::Deathtouch) { short.min(1) } else { short })
+                            }))
                             .collect();
                         let lethal: Vec<u32> = there.iter().map(|(_, l)| *l).collect();
-                        own = divisions(n, &lethal, has(am, Keyword::Trample)).into_iter()
+                        // Past its blockers a trampler has only what it is
+                        // attacking to assign damage to (702.19b): nothing,
+                        // once its planeswalker is gone (506.4c, 702.19f).
+                        own = divisions(n, &lethal, attacked_there && has(am, Keyword::Trample)).into_iter()
                             .map(|(each, over)| there.iter().zip(each)
                                 .map(|((b, _), x)| (Target::Object(*b), x, Src::Permanent(a)))
-                                .chain(std::iter::once((defender.clone(), over, Src::Permanent(a))).filter(|_| attacked_there))
+                                .chain(std::iter::once((defender.clone(), over, Src::Permanent(a))))
                                 .filter(|(_, x, _)| *x > 0)
                                 .collect())
                             .collect();
@@ -11405,7 +11391,7 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
                 // Its blockers' damage to it, if it is still in combat,
                 // from each that is (CR 510.1d).
                 if w.permanents.get(&a).is_some_and(|m| !m.out_of_combat) {
-                    for b in order {
+                    for b in &attack.blockers {
                         if let Some(bm) = w.permanents.get(b).filter(|m| !m.out_of_combat && deals(m) && power(m) > 0) {
                             for branch in &mut own {
                                 branch.push((Target::Object(a), power(bm), Src::Permanent(*b)));
@@ -11564,7 +11550,7 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
                 for (id, flipper, controller) in flipped_for {
                     w2.set_off.push((of(&flipper), controller, Trigger { native: Some(Native::FlipToDestroy(id)), ..Trigger::default() }));
                 }
-                next.extend(settle_triggers(w2).into_iter().map(|d| (d, orders.clone())));
+                next.extend(settle_triggers(w2));
             }
         }
         worlds = next;
@@ -11574,7 +11560,7 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
     // before anyone has priority (704.3): a creature counting what left
     // shrinks, and one holding lethal damage dies (Scourge of Geier Reach,
     // counting Geist of Saint Traft's Angel, 704.5g).
-    for (w, _) in &mut worlds {
+    for w in &mut worlds {
         // Not once a player has lost: the game is over, and the creatures
         // never leave combat (CR 704.5a, 104.2a).
         if w.life.iter().any(|l| *l <= 0) {
@@ -11588,33 +11574,31 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
         }
         w.state_based_actions();
     }
-    worlds.into_iter().flat_map(|(w, _)| settle_triggers(w)).collect()
+    worlds.into_iter().flat_map(settle_triggers).collect()
 }
 
 /// Every way a blocked attacker may divide `n` combat damage among the
-/// blockers still there, in the order announced, `lethal` being what is
-/// lethal to each (CR 510.1c-d): all of it assigned, a blocker assigned
-/// any only once each before it in the order has been assigned lethal
-/// damage, and with trample what is left once all have lethal free to go
-/// to the player (702.19b-c). With no blocker left, none of it is
-/// assigned, or all of it to the player with trample (509.1h, 702.19e).
-/// The amounts to each blocker, and to the player.
+/// blockers still there, `lethal` being what is lethal to each: "divided
+/// as its controller chooses among them" (CR 510.1c), all of it assigned.
+/// With trample, what is left once every blocker has been assigned lethal
+/// damage may go to what it is attacking, and none may while any has not
+/// (702.19b). With no blocker left none of it is assigned (510.1c), or all
+/// of it to what it is attacking with trample (702.19d). The amounts to
+/// each blocker, and past them.
 fn divisions(n: u32, lethal: &[u32], trample: bool) -> Vec<(Vec<u32>, u32)> {
-    fn from(n: u32, lethal: &[u32], trample: bool) -> Vec<(Vec<u32>, u32)> {
-        let Some((&first, rest)) = lethal.split_first() else {
-            return if n == 0 || trample { vec![(Vec::new(), n)] } else { Vec::new() };
-        };
-        (0..=n).filter(|&x| x == n || x >= first)
-            .flat_map(|x| from(n - x, rest, trample).into_iter().map(move |(mut each, over)| {
-                each.insert(0, x);
-                (each, over)
-            }))
-            .collect()
-    }
     if lethal.is_empty() {
         return vec![(Vec::new(), if trample { n } else { 0 })];
     }
-    from(n, lethal, trample)
+    // Every way of giving each blocker some of what is left or none of it,
+    // and then those that the rules allow.
+    let mut ways = vec![(Vec::new(), n)];
+    for _ in lethal {
+        ways = ways.into_iter()
+            .flat_map(|(each, left): (Vec<u32>, u32)| (0..=left).map(move |x| ([each.clone(), vec![x]].concat(), left - x)))
+            .collect();
+    }
+    ways.retain(|(each, past)| *past == 0 || (trample && each.iter().zip(lethal).all(|(x, l)| x >= l)));
+    ways
 }
 
 /// What dealt combat damage: a permanent the engine numbered, or a token
@@ -13691,7 +13675,7 @@ fn every_keyword_creature_fights_as_its_keywords_say() {
 /// must offer the planeswalker as what may be attacked (CR 508.1a) and end
 /// the combat every way the reference does and no other: damage dealt to
 /// it removing that many loyalty counters (120.3c), a trampler's excess
-/// over its blocker going to it (702.19c), none to its controller and so
+/// over its blocker going to it (702.19b), none to its controller and so
 /// nothing that combat damage to a player sets off, lifelink still gaining
 /// (702.15b), a planeswalker left with no loyalty going to its owner's
 /// graveyard (704.5i), and Garruk transforming at two or fewer (603.8).
@@ -13997,14 +13981,13 @@ fn probes<'a>(fighters: &[(&'a Printed, &'a Spec)]) -> Option<Vec<(&'a Printed, 
 
 /// Every creature the keyword test fights attacks again, blocked by two
 /// creatures at once: each pair of the probe blockers, two of one name
-/// among them, which only the order tells apart. The engine must let the
-/// two block it together exactly when each may, menace satisfied by two
-/// (CR 509.1b, 702.110b); ask for the damage assignment order and the
-/// division (509.2, 510.1c-d); and end the combat every way the reference
-/// does and no other: every order and division the attacking player may
-/// choose, each blocker needing lethal damage before the next is assigned
-/// any, trample over both, deathtouch lethal at 1 (702.2c, 702.19b-c),
-/// both blockers dealing their damage to it, a first striker among them
+/// among them. The engine must let the two block it together exactly when
+/// each may, menace satisfied by two (CR 509.1b, 702.111b); ask how the
+/// damage is divided (510.1c); and end the combat every way the reference
+/// does and no other: every division the attacking player may choose,
+/// lethal to either or not, trample past both once each has lethal damage,
+/// deathtouch lethal at 1 (702.2c, 702.19b), both
+/// blockers dealing their damage to it, a first striker among them
 /// dealing before the rest (510.4), and a blocker gone after the
 /// first-strike step leaving the other to take it all.
 #[test]
@@ -14101,22 +14084,26 @@ fn every_double_block_beside_what_stands_by() {
     println!("{combats} double blocks beside an Equipment or Aura agree with the rules");
 }
 
-/// [`divisions`] by hand, as CR 510.1c-d and 702.19b-c state the rule: 3
-/// damage over two blockers of toughness 2 is all to the first, or lethal
-/// to it and the rest to the second; nothing reaches the player without
-/// trample, and with it only once both have lethal; deathtouch makes 1
-/// lethal; with every blocker gone, a trampler's damage all goes to the
-/// player and anything else's nowhere.
+/// [`divisions`] by hand, as CR 510.1c and 702.19b state the rule: 3
+/// damage over two blockers of toughness 2 is divided between them in any
+/// of its four ways; nothing reaches the player without trample, and with
+/// it only once both have lethal; deathtouch makes 1 lethal, and damage
+/// marked already may leave none needed; with every blocker gone, a
+/// trampler's damage all goes to the player and anything else's nowhere.
 #[test]
 fn the_division_reference_states_the_rule() {
     let set = |n, lethal: &[u32], trample| divisions(n, lethal, trample).into_iter().collect::<BTreeSet<_>>();
-    assert_eq!(set(3, &[2, 2], false), BTreeSet::from([(vec![3, 0], 0), (vec![2, 1], 0)]));
+    let any_of_three = BTreeSet::from([(vec![3, 0], 0), (vec![2, 1], 0), (vec![1, 2], 0), (vec![0, 3], 0)]);
+    assert_eq!(set(3, &[2, 2], false), any_of_three);
+    assert_eq!(set(3, &[2, 2], true), any_of_three);
     assert_eq!(set(5, &[2, 2], true), BTreeSet::from([
-        (vec![5, 0], 0), (vec![4, 1], 0), (vec![3, 2], 0), (vec![2, 3], 0), (vec![2, 2], 1),
+        (vec![5, 0], 0), (vec![4, 1], 0), (vec![3, 2], 0), (vec![2, 3], 0), (vec![1, 4], 0), (vec![0, 5], 0), (vec![2, 2], 1),
     ]));
-    assert_eq!(set(2, &[1, 1], true), BTreeSet::from([(vec![2, 0], 0), (vec![1, 1], 0)]));
-    assert_eq!(set(3, &[1, 1], true), BTreeSet::from([(vec![3, 0], 0), (vec![2, 1], 0), (vec![1, 2], 0), (vec![1, 1], 1)]));
-    assert_eq!(set(1, &[2, 2], true), BTreeSet::from([(vec![1, 0], 0)]));
+    assert_eq!(set(2, &[1, 1], true), BTreeSet::from([(vec![2, 0], 0), (vec![1, 1], 0), (vec![0, 2], 0)]));
+    assert_eq!(set(3, &[1, 1], true), &any_of_three | &BTreeSet::from([(vec![1, 1], 1)]));
+    assert_eq!(set(3, &[0, 2], true), &any_of_three | &BTreeSet::from([(vec![0, 2], 1)]));
+    assert_eq!(set(3, &[2], false), BTreeSet::from([(vec![3], 0)]));
+    assert_eq!(set(3, &[2], true), BTreeSet::from([(vec![3], 0), (vec![2], 1)]));
     assert_eq!(set(4, &[], true), BTreeSet::from([(vec![], 4)]));
     assert_eq!(set(4, &[], false), BTreeSet::from([(vec![], 0)]));
 }

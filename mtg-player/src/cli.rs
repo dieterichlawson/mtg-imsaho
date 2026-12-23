@@ -1105,23 +1105,14 @@ struct MenuPage {
     heights: Vec<usize>,
 }
 
-/// Which ordering a `prompt_ordering` screen is for (issue #325).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum OrderingKind {
-    /// CR 603.3b: a player's simultaneous triggers, onto the stack.
-    Triggers,
-    /// CR 509.2: an attacker's blockers, for damage assignment.
-    Blockers,
-}
-
-/// What the engine handed the ordering screen.
+/// What the engine handed the ordering screen: a player's simultaneous
+/// triggers, to be put on the stack (CR 603.3b, issue #325).
 struct OrderingPrompt<'a> {
-    kind: OrderingKind,
     description: &'a str,
     /// One line of text per option, as the engine names them.
     options: &'a [String],
     /// The parts of each trigger, parallel to `options`; empty for a
-    /// blocker list or a prompt from an older save.
+    /// prompt from an older save.
     details: &'a [mtg_engine::state::TriggerOrderOption],
 }
 
@@ -8251,17 +8242,19 @@ impl CliPlayer {
     }
 
     /// Divide combat damage: how much of what is left goes to one blocker
-    /// (CR 510.1c-d, #637).
+    /// (CR 510.1c, #637).
     ///
     /// The board stays on screen under the question, and the question is a
-    /// number in a stated range. Enter alone assigns lethal — the division
-    /// the engine makes when nobody is asked, and the ordinary play — and
-    /// the hint says so, which is what makes Enter safe here (#123). The
-    /// frame repaints on a resize like every other reader (#250).
-    fn prompt_damage_amount(view: &GameView, description: &str, min: u32, max: u32,
+    /// number in a stated range. Enter alone assigns lethal, or all that is
+    /// left where that is less: the division the engine makes when nobody
+    /// is asked, and the ordinary play. The hint says which, which is what
+    /// makes Enter safe here (#123). The frame repaints on a resize like
+    /// every other reader (#250).
+    fn prompt_damage_amount(view: &GameView, description: &str, min: u32, max: u32, lethal: u32,
                             options: &[String]) -> Action {
         begin_decision(view.you, "damage-division");
-        let hint = format!("  Amount {min}-{max} (Enter = {min}, lethal; or concede)> ");
+        let on_enter = mtg_engine::combat::default_assignment(min, max, lethal);
+        let hint = Self::amount_hint(min, max, lethal);
         let mut notice: Option<String> = None;
         loop {
             let draw = |notice: Option<&str>| {
@@ -8282,7 +8275,7 @@ impl CliPlayer {
             let shown = notice.take();
             draw(shown.as_deref());
             let input = Self::read_line_redrawing(&hint, &|| draw(unheld(shown.as_deref())));
-            match Self::parse_amount_input(&input, min, max) {
+            match Self::parse_amount_input(&input, min, max, on_enter) {
                 AmountInput::Amount(a) => {
                     let index = (a - min) as usize;
                     return Action::ResolveChoice {
@@ -8303,21 +8296,30 @@ impl CliPlayer {
         }
     }
 
+    /// The line a combat damage amount is typed on: the range, and what
+    /// Enter alone assigns.
+    fn amount_hint(min: u32, max: u32, lethal: u32) -> String {
+        let on_enter = mtg_engine::combat::default_assignment(min, max, lethal);
+        let what = if on_enter >= lethal { "lethal" } else { "all that is left" };
+        format!("  Amount {min}-{max} (Enter = {on_enter}, {what}; or concede)> ")
+    }
+
     /// One line of input at the combat damage division prompt, read. A
-    /// number from `min` to `max`; Enter alone is `min` (lethal); the pane
+    /// number from `min` to `max`; Enter alone is `on_enter`; the pane
     /// keys are the usual letters. Anything else is refused by name.
-    fn parse_amount_input(input: &str, min: u32, max: u32) -> AmountInput {
+    fn parse_amount_input(input: &str, min: u32, max: u32, on_enter: u32) -> AmountInput {
         let t = input.trim();
         if t.is_empty() {
-            return AmountInput::Amount(min);
+            return AmountInput::Amount(on_enter);
         }
         if let "s" | "i" | "g" | "e" | "l" | "d" = t {
             return AmountInput::Pane(t.chars().next().unwrap_or('s'));
         }
         match t.parse::<u32>() {
             Ok(a) if (min..=max).contains(&a) => AmountInput::Amount(a),
+            // Only a trampler's last blocker has a least above none.
             Ok(a) if a < min => AmountInput::Invalid(format!(
-                "  {} is less than lethal — at least {min} must go to this blocker (CR 510.1c)",
+                "  {} is less than lethal — at least {min} must go to this blocker (CR 702.19b)",
                 refused_number(t, a as usize))),
             Ok(a) => AmountInput::Invalid(format!(
                 "  {} is more than is left — at most {max}", refused_number(t, a as usize))),
@@ -8802,7 +8804,7 @@ impl CliPlayer {
     /// — the lines unwrapped; the screen wraps them to its width. With the
     /// engine's per-trigger details a row says whose ability it is, its
     /// P/T, what it does and what set it off; without them (a prompt from
-    /// an older save, or a blocker list) it is the option's text.
+    /// an older save) it is the option's text.
     fn ordering_rows(view: &GameView, prompt: &OrderingPrompt) -> Vec<Vec<String>> {
         let _ = view;
         prompt.options.iter().enumerate().map(|(k, option)| {
@@ -8871,13 +8873,8 @@ impl CliPlayer {
         clear_frame(&mut out);
 
         // Header: what is being decided.
-        let (title, rule) = match prompt.kind {
-            OrderingKind::Triggers => (" ORDER YOUR TRIGGERS",
-                "The first you list goes on the stack FIRST and resolves LAST; the last you list resolves FIRST (CR 603.3b)."),
-            OrderingKind::Blockers => (" DAMAGE ASSIGNMENT ORDER",
-                "The first you list is assigned damage FIRST, and must be assigned lethal damage before the next gets any (CR 510.1c)."),
-        };
-        let mut header: Vec<(Style, String)> = vec![(Style::Title, title.to_string())];
+        let rule = "The first you list goes on the stack FIRST and resolves LAST; the last you list resolves FIRST (CR 603.3b).";
+        let mut header: Vec<(Style, String)> = vec![(Style::Title, " ORDER YOUR TRIGGERS".to_string())];
         for line in Self::word_wrap(prompt.description, text_w) {
             header.push((Style::Dim, format!(" {line}")));
         }
@@ -8887,24 +8884,20 @@ impl CliPlayer {
         let idx_w = rows.len().saturating_sub(1).to_string().len();
         let indent = idx_w + 4;
         let mut body: Vec<(Style, String)> = Vec::new();
-        if prompt.kind == OrderingKind::Triggers {
-            body.push((Style::Bold, " Stack now (top first):".into()));
-            if view.stack.is_empty() {
-                body.push((Style::Dim, "   (empty)".into()));
-            } else {
-                for (i, item) in view.stack.iter().enumerate().take(6) {
-                    let line = format!("   {i}: {}", Self::stack_entry_headline(view, item));
-                    for l in Self::wrap_row(&line, text_w) { body.push((Style::Dim, l)); }
-                }
-                if view.stack.len() > 6 {
-                    body.push((Style::Dim, format!("   … and {} more (s = the whole stack)", view.stack.len() - 6)));
-                }
-            }
-            body.push((Style::Plain, String::new()));
-            body.push((Style::Bold, " Triggers to order:".into()));
+        body.push((Style::Bold, " Stack now (top first):".into()));
+        if view.stack.is_empty() {
+            body.push((Style::Dim, "   (empty)".into()));
         } else {
-            body.push((Style::Bold, " Blockers to order:".into()));
+            for (i, item) in view.stack.iter().enumerate().take(6) {
+                let line = format!("   {i}: {}", Self::stack_entry_headline(view, item));
+                for l in Self::wrap_row(&line, text_w) { body.push((Style::Dim, l)); }
+            }
+            if view.stack.len() > 6 {
+                body.push((Style::Dim, format!("   … and {} more (s = the whole stack)", view.stack.len() - 6)));
+            }
         }
+        body.push((Style::Plain, String::new()));
+        body.push((Style::Bold, " Triggers to order:".into()));
         for (k, lines) in rows.iter().enumerate() {
             for (j, line) in lines.iter().enumerate() {
                 let wrapped = Self::wrap_row(line, text_w.saturating_sub(indent).max(10));
@@ -9565,36 +9558,25 @@ impl CliPlayer {
 
         // An ordering is one decision, answered on one screen that shows
         // everything being ordered (issue #325): the triggers a player puts
-        // on the stack (CR 603.3b), or the blockers an attacker's damage is
-        // assigned among (CR 509.2). These prompts are flat `ChosenIndex`
-        // lists too, and past eight options the card browser below used to
-        // take them — the whole board, the stack and every pane shortcut
-        // gone at the one decision where the stack is what the player needs.
+        // on the stack (CR 603.3b). The prompt is a flat `ChosenIndex` list
+        // too, and past eight options the card browser below used to take
+        // it — the whole board, the stack and every pane shortcut gone at
+        // the one decision where the stack is what the player needs.
         if let Some(mtg_engine::state::ResolutionChoiceKind::ChooseTriggerOrder {
             description, options, details, ..
         }) = legal.resolution_prompt.as_ref()
         {
-            return Self::prompt_ordering(view, &OrderingPrompt {
-                kind: OrderingKind::Triggers, description, options, details,
-            });
-        }
-        if let Some(mtg_engine::state::ResolutionChoiceKind::ChooseDamageAssignmentOrder {
-            description, options, ..
-        }) = legal.resolution_prompt.as_ref()
-        {
-            return Self::prompt_ordering(view, &OrderingPrompt {
-                kind: OrderingKind::Blockers, description, options, details: &[],
-            });
+            return Self::prompt_ordering(view, &OrderingPrompt { description, options, details });
         }
 
         // How much of an attacker's damage goes to one blocker (CR
-        // 510.1c-d, #637): one number, read on one line, not a menu row
+        // 510.1c, #637): one number, read on one line, not a menu row
         // per amount.
         if let Some(mtg_engine::state::ResolutionChoiceKind::AssignCombatDamage {
-            description, min, max, options, ..
+            description, min, max, lethal, options, ..
         }) = legal.resolution_prompt.as_ref()
         {
-            return Self::prompt_damage_amount(view, description, *min, *max, options);
+            return Self::prompt_damage_amount(view, description, *min, *max, *lethal, options);
         }
 
         // Special case: library search — show interactive card browser.
@@ -10488,9 +10470,9 @@ any target (tap Mountain (your))", 92),
         assert!(matches!(CliPlayer::parse_card_set_input("7", 7, false), Invalid(ref m) if m.contains("out of range")));
         assert!(matches!(CliPlayer::parse_card_set_input("x", 7, false), Invalid(ref m) if m.contains("not a number")));
         // The same for the damage-division amount and the ordering screen.
-        assert!(matches!(CliPlayer::parse_amount_input("99999999999", 1, 4),
+        assert!(matches!(CliPlayer::parse_amount_input("99999999999", 1, 4, 1),
             AmountInput::Invalid(ref m) if m.contains("more than is left") && m.contains("at most 4")));
-        assert!(matches!(CliPlayer::parse_amount_input("x", 1, 4), AmountInput::Invalid(ref m) if m.contains("not a number")));
+        assert!(matches!(CliPlayer::parse_amount_input("x", 1, 4, 1), AmountInput::Invalid(ref m) if m.contains("not a number")));
         assert!(matches!(CliPlayer::parse_order_input("99999999999999999999", 3),
             OrderInput::Invalid(ref m) if m.contains("out of range") && m.contains("0-2")));
         assert!(matches!(CliPlayer::parse_card_set_input("m", 7, false), NextPage));
@@ -11218,21 +11200,36 @@ Wolves or Werewolves is prevented".into()];
     }
 
     /// Issue #637: the combat damage division reads one number in range;
-    /// Enter alone is lethal, the default division; the pane keys work; and
+    /// Enter alone is the amount the hint names; the pane keys work; and
     /// a refusal says which bound was crossed.
     #[test]
     fn a_damage_amount_is_one_number_in_range() {
-        assert_eq!(CliPlayer::parse_amount_input("4", 2, 5), AmountInput::Amount(4));
-        assert_eq!(CliPlayer::parse_amount_input(" 5 ", 2, 5), AmountInput::Amount(5));
-        assert_eq!(CliPlayer::parse_amount_input("", 2, 5), AmountInput::Amount(2), "Enter is lethal");
-        assert_eq!(CliPlayer::parse_amount_input("i", 2, 5), AmountInput::Pane('i'));
+        assert_eq!(CliPlayer::parse_amount_input("4", 2, 5, 2), AmountInput::Amount(4));
+        assert_eq!(CliPlayer::parse_amount_input(" 5 ", 2, 5, 2), AmountInput::Amount(5));
+        assert_eq!(CliPlayer::parse_amount_input("", 2, 5, 2), AmountInput::Amount(2), "Enter is lethal");
+        assert_eq!(CliPlayer::parse_amount_input("0", 0, 5, 2), AmountInput::Amount(0),
+            "none of it is an amount too (CR 510.1c)");
+        assert_eq!(CliPlayer::parse_amount_input("", 0, 5, 2), AmountInput::Amount(2));
+        assert_eq!(CliPlayer::parse_amount_input("i", 2, 5, 2), AmountInput::Pane('i'));
         for (input, why) in [("1", "less than lethal"), ("6", "more than is left"), ("x", "not a number"),
                              ("-1", "not a number")] {
-            match CliPlayer::parse_amount_input(input, 2, 5) {
+            match CliPlayer::parse_amount_input(input, 2, 5, 2) {
                 AmountInput::Invalid(msg) => assert!(msg.contains(why), "{input:?}: {msg}"),
                 other => panic!("{input:?} was accepted as {other:?}"),
             }
         }
+    }
+
+    /// What Enter alone assigns is said beside the range: lethal, or all
+    /// that is left where lethal is more than that (CR 510.1c asks for no
+    /// lethal minimum). A prompt from a save older than its `lethal` had
+    /// lethal as its least.
+    #[test]
+    fn the_amount_hint_says_what_enter_assigns() {
+        assert_eq!(CliPlayer::amount_hint(0, 5, 2), "  Amount 0-5 (Enter = 2, lethal; or concede)> ");
+        assert_eq!(CliPlayer::amount_hint(0, 3, 5), "  Amount 0-3 (Enter = 3, all that is left; or concede)> ");
+        assert_eq!(CliPlayer::amount_hint(2, 5, 2), "  Amount 2-5 (Enter = 2, lethal; or concede)> ");
+        assert_eq!(CliPlayer::amount_hint(2, 5, 0), "  Amount 2-5 (Enter = 2, lethal; or concede)> ");
     }
 
     /// A row of the ordering screen says whose trigger it is (by id and P/T),
@@ -11249,13 +11246,13 @@ Wolves or Werewolves is prevented".into()];
         }];
         let options = vec!["Unruly Mob's triggered ability (put a +1/+1 counter on Unruly Mob) [source 1/1, #34]".to_string()];
         let rows = CliPlayer::ordering_rows(&v, &OrderingPrompt {
-            kind: OrderingKind::Triggers, description: "d", options: &options, details: &details });
+            description: "d", options: &options, details: &details });
         assert_eq!(rows, vec![vec![
             "Unruly Mob (#34) 1/1 — triggered ability: put a +1/+1 counter on Unruly Mob".to_string(),
             "triggered by: Unruly Mob (#23) died".to_string(),
         ]]);
         let bare = CliPlayer::ordering_rows(&v, &OrderingPrompt {
-            kind: OrderingKind::Blockers, description: "d", options: &options, details: &[] });
+            description: "d", options: &options, details: &[] });
         assert_eq!(bare, vec![vec![options[0].clone()]]);
     }
 
@@ -11285,7 +11282,7 @@ Wolves or Werewolves is prevented".into()];
 
         let details = vec![detail("Merciless Predator", 27), detail("Reckless Waif", 28)];
         let sources = CliPlayer::ordering_sources(&OrderingPrompt {
-            kind: OrderingKind::Triggers, description: "d",
+            description: "d",
             options: &options, details: &details });
 
         assert_eq!(sources.len(), 2, "both faces are sources with text: {sources:?}");
@@ -11317,7 +11314,7 @@ Wolves or Werewolves is prevented".into()];
         }];
         let options = vec![String::new()];
         let sources = CliPlayer::ordering_sources(&OrderingPrompt {
-            kind: OrderingKind::Triggers, description: "d",
+            description: "d",
             options: &options, details: &details });
 
         assert_eq!(sources.len(), 1, "the source is still listed: {sources:?}");
@@ -11911,7 +11908,7 @@ Wolves or Werewolves is prevented".into()];
         };
         assert!(msg.contains("'007' (read as 7)"), "{msg}");
 
-        // The ordering screen: trigger order, damage assignment order.
+        // The ordering screen: trigger order.
         let OrderInput::Invalid(msg) = CliPlayer::parse_order_input("0 007", 2) else {
             panic!("7 is out of range for 0-1")
         };

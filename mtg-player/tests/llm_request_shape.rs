@@ -61,9 +61,9 @@ fn no_schema_keys_a_top_level_property_by_a_card_name() {
 /// `parse_order_response` refuses anything else — but the schema carried no
 /// `minItems`/`maxItems`, so `[]`, `[0]` and `[0,0,0]` were all valid
 /// answers to a question that had already said they were not. The refusal
-/// substitutes the order as listed and writes one MALFORMED line, and a
-/// damage assignment order decides which blocker dies (CR 510.1c): that is
-/// a strategic decision made for the seat, in silence (issue #547).
+/// substitutes the order as listed and writes one MALFORMED line, and the
+/// order of a player's triggers is the order they resolve in (CR 603.3b):
+/// that is a strategic decision made for the seat, in silence (issue #547).
 #[test]
 fn the_ordering_schema_bounds_the_permutation_it_demands() {
     use mtg_player::llm::ordering_schema;

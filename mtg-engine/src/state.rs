@@ -3843,8 +3843,8 @@ impl GameState {
     ///
     /// Every piece of combat bookkeeping that names the creature goes with
     /// it — a removed attacker left in `blocked_attackers` is a creature the
-    /// combat state says was blocked but never says attacked. (CR 509.2's
-    /// "blocked forever" is about an attacker whose *blockers* leave; a
+    /// combat state says was blocked but never says attacked. (CR 509.1h's
+    /// "remains blocked" is about an attacker whose *blockers* leave; a
     /// creature removed from combat is not an attacker at all, CR 506.4c.)
     /// The same holds the other way: removing an attacker takes its list of
     /// blockers with it, but those blockers stay blocking creatures (CR
@@ -5601,16 +5601,8 @@ pub struct CombatState {
     /// Map of attacker `ObjectId` -> list of blockers assigned to it, in the
     /// order the blocks were declared.
     pub blocker_assignments: IdMap<Vec<ObjectId>>,
-    /// Map of attacker `ObjectId` -> its blockers in the damage assignment
-    /// order the attacking player announced (CR 509.2). Announced once, in
-    /// the declare blockers step, and used by both combat damage steps
-    /// (CR 510.4 — first strike does not re-announce it). Empty for an
-    /// unblocked attacker; declaration order is the fallback for a state
-    /// that predates the announcement.
-    #[serde(default)]
-    pub damage_assignment_order: IdMap<Vec<ObjectId>>,
     /// Attackers that became blocked when blockers were declared. Blocked-ness
-    /// is permanent for the combat (CR 509.2): an attacker whose blockers all
+    /// is permanent for the combat (CR 509.1h): an attacker whose blockers all
     /// leave combat is still blocked (deals no combat damage without trample),
     /// which `blocker_assignments` alone can't express once its list empties.
     #[serde(default)]
@@ -5640,9 +5632,10 @@ pub struct CombatState {
     #[serde(default)]
     pub any_attackers_declared: bool,
     /// The amounts the attacking player chose at `AssignCombatDamage`
-    /// prompts in the combat damage step under way (CR 510.1c-d): attacker
+    /// prompts in the combat damage step under way (CR 510.1c): attacker
     /// -> (blocker, amount), in the order they were asked. A blocker with
-    /// no entry takes the default — exactly lethal, the rest forward.
+    /// no entry takes the default: lethal, or what is left if that is less,
+    /// and the rest forward.
     /// Consumed and cleared when the step's damage is queued, so the
     /// first-strike step's answers never carry into the regular step.
     #[serde(default)]
@@ -5966,45 +5959,37 @@ pub enum ResolutionChoiceKind {
         details: Vec<TriggerOrderOption>,
     },
 
-    /// CR 509.2: the attacking player announces the damage assignment order
-    /// among the creatures blocking one attacker. Answered by `ChosenIndex`
-    /// over `options`: the chosen blocker takes the next place in the order,
-    /// so the one chosen first is assigned damage first and must be assigned
-    /// lethal damage before any is assigned to the one after it (CR 510.1c).
-    /// Raised once per attacker blocked by two or more creatures, and
-    /// re-raised until that attacker's order is complete.
-    ChooseDamageAssignmentOrder {
-        description: String,
-        /// The attacker whose blockers are being ordered.
-        attacker: ObjectId,
-        /// Blockers not yet placed in the order, parallel to `options`.
-        remaining: Vec<ObjectId>,
-        /// Display names of those blockers.
-        options: Vec<String>,
-    },
-    /// CR 510.1c-d: the attacking player divides a blocked attacker's
-    /// combat damage among its blockers, one blocker at a time in damage
-    /// assignment order. Each blocker must be assigned at least lethal
-    /// damage (`min`, which counts damage already marked and deathtouch)
-    /// before the next is assigned any, but may be assigned more, up to
-    /// all that is left (`max`). Whatever is not assigned here goes on to
-    /// the next blocker, or past the last one with trample.
+    /// CR 510.1c: the attacking player divides a blocked attacker's combat
+    /// damage among its blockers as they choose, one blocker at a time, any
+    /// amounts, lethal or not. Whatever is not assigned here goes on to the
+    /// next blocker, the last taking all that is left; or, with trample,
+    /// past the last one, if every blocker was assigned lethal damage (CR
+    /// 702.19b).
     ///
     /// Answered by `ChosenIndex` over `options`: index `i` assigns
-    /// `min + i`, so index 0 is the default — exactly lethal, the division
-    /// the engine makes without asking. Raised only when there is a
-    /// choice: the attacker's power exceeds the lethal damage of all its
-    /// blockers, and it either has trample or two or more blockers.
+    /// `min + i`. Raised only where there is a choice (`min < max`): at a
+    /// blocker that is not the last while damage is left, from none; and at
+    /// the last blocker of an attacker with trample, every blocker before
+    /// it assigned lethal damage and more than lethal to it left, from
+    /// lethal.
     AssignCombatDamage {
         description: String,
         /// The attacker whose damage is being divided.
         attacker: ObjectId,
         /// The blocker this prompt assigns to.
         blocker: ObjectId,
-        /// Lethal damage for `blocker`: the least it may be assigned.
+        /// The least `blocker` may be assigned.
         min: u32,
         /// All the attacker's damage not yet assigned: the most it may be.
         max: u32,
+        /// What is lethal damage to `blocker` now: its toughness less the
+        /// damage marked on it, and no more than 1 from a source with
+        /// deathtouch (CR 702.19b, 702.2c). Any amount from this up is
+        /// lethal; it may be more than `max`. A prompt saved before this
+        /// field existed had it as its `min` and reads here as 0:
+        /// `combat::default_assignment` gives the same for both.
+        #[serde(default)]
+        lethal: u32,
         /// One label per amount, `min..=max` in order.
         options: Vec<String>,
         /// Which combat damage step this is (CR 510.4): the first-strike

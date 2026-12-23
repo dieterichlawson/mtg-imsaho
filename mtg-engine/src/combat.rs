@@ -87,7 +87,7 @@ pub fn declare_blockers(
         for &(blocker_id, attacker_id) in assignments {
             if let Some(blockers) = combat.blocker_assignments.get_mut(&attacker_id) {
                 blockers.push(blocker_id);
-                // CR 509.2: blocked-ness is permanent for this combat, even
+                // CR 509.1h: blocked-ness is permanent for this combat, even
                 // if every blocker later leaves combat.
                 combat.blocked_attackers.insert(attacker_id);
                 // CR 509.1g: and the blocker is a blocking creature until
@@ -182,164 +182,6 @@ pub fn declare_blockers_with_registry(
     declare_blockers(state, &valid);
 }
 
-/// Announce the damage assignment order for every blocked attacker
-/// (CR 509.2), prompting the attacking player once per attacker blocked by
-/// two or more creatures.
-///
-/// This is a turn-based action of the declare blockers step: it happens
-/// after blockers are declared and before any player gets priority, and the
-/// announced order stands for both combat damage steps (CR 510.4). An
-/// attacker blocked by exactly one creature has only one possible order and
-/// is recorded without asking.
-///
-/// Sets `awaiting_action` and returns when a real choice is needed; the
-/// answer comes back through `ChooseDamageAssignmentOrder`, which appends
-/// the chosen blocker and calls this again.
-pub fn announce_damage_assignment_order(state: &mut GameState, registry: &CardRegistry) {
-    let attacking_player = state.active_player;
-    loop {
-        let Some((attacker, remaining)) = next_unordered_attacker(state) else {
-            return;
-        };
-        if remaining.len() == 1 {
-            // One blocker left to place: the order is forced.
-            place_in_damage_assignment_order(state, attacker, remaining[0]);
-            log_completed_order(state, attacker);
-            continue;
-        }
-        let options = damage_order_labels(state, &remaining, registry);
-        let placed = state.combat.as_ref()
-            .and_then(|c| c.damage_assignment_order.get(&attacker))
-            .map_or(0, Vec::len);
-        // One sentence, single-spaced: this string is the CLI's takeover
-        // screen, the prompt an LLM seat is sent, and the question the
-        // stall report names, so a wrapped literal's continuation indent
-        // left two 14-space runs mid-sentence on all three (#511).
-        //
-        // It describes the whole order, because that is what the prompt
-        // takes: `ChosenOrder` places every remaining blocker at once
-        // (#325), and `ChosenIndex` names the next one alone. The old
-        // wording asked for one blocker while the reader under it said
-        // "type the numbers in order".
-        let description = if placed == 0 {
-            format!(
-                "Damage assignment order for {} (CR 509.2): put its blockers in the order damage is assigned to them — each one must be assigned lethal damage before any is assigned to the next",
-                state.obj_name(attacker),
-            )
-        } else {
-            format!(
-                "Damage assignment order for {} (CR 509.2): {placed} already placed; put the rest in the order damage is assigned to them, starting from the {} — each one must be assigned lethal damage before any is assigned to the next",
-                state.obj_name(attacker),
-                ordinal(placed + 1),
-            )
-        };
-        state.awaiting_action = Some(crate::state::AwaitingAction::ResolutionChoice {
-            player: attacking_player,
-            source: attacker,
-            choice: crate::state::ResolutionChoiceKind::ChooseDamageAssignmentOrder {
-                description,
-                attacker,
-                remaining,
-                options,
-            },
-        });
-        return;
-    }
-}
-
-/// Append `blocker` to `attacker`'s announced damage assignment order.
-pub(crate) fn place_in_damage_assignment_order(
-    state: &mut GameState,
-    attacker: ObjectId,
-    blocker: ObjectId,
-) {
-    if let Some(combat) = state.combat.as_mut() {
-        combat.damage_assignment_order.entry(attacker).or_default().push(blocker);
-    }
-}
-
-/// The next blocked attacker whose order is incomplete, with the blockers
-/// that still have to be placed. Attackers are taken in object-id order so
-/// the sequence of prompts is deterministic.
-fn next_unordered_attacker(state: &GameState) -> Option<(ObjectId, Vec<ObjectId>)> {
-    let combat = state.combat.as_ref()?;
-    for attacker in combat.attackers.keys().copied() {
-        let blockers = combat.blocker_assignments.get(&attacker)?;
-        if blockers.is_empty() {
-            continue;
-        }
-        let placed = combat.damage_assignment_order.get(&attacker);
-        let remaining: Vec<ObjectId> = blockers.iter().copied()
-            .filter(|b| !placed.is_some_and(|o| o.contains(b)))
-            .collect();
-        if !remaining.is_empty() {
-            return Some((attacker, remaining));
-        }
-    }
-    None
-}
-
-/// Log an attacker's order once every blocker has a place in it. Only worth
-/// saying when there was a choice to make.
-pub(crate) fn log_completed_order(state: &mut GameState, attacker: ObjectId) {
-    let order = state.combat.as_ref()
-        .and_then(|c| c.damage_assignment_order.get(&attacker))
-        .cloned()
-        .unwrap_or_default();
-    if order.len() < 2 {
-        return;
-    }
-    let names: Vec<String> = order.iter().map(|&b| state.obj_name(b)).collect();
-    let attacker_name = state.obj_name(attacker);
-    state.log(crate::state::LogLevel::Event, format!(
-        "p{} announced the damage assignment order for {}: {} (CR 509.2)",
-        state.active_player.0, attacker_name, names.join(", ")));
-}
-
-/// Labels for the blockers still to be ordered. Two same-named creatures
-/// blocking one attacker are exactly the case where the order matters and
-/// the names do not distinguish them, so every repeated label carries the
-/// P/T, its marked damage and the object id — the tail the target pickers
-/// use.
-fn damage_order_labels(
-    state: &GameState,
-    blockers: &[ObjectId],
-    registry: &CardRegistry,
-) -> Vec<String> {
-    let mut labels: Vec<String> = blockers.iter()
-        .map(|&b| {
-            let pt = match (state.effective_power(b, registry), state.effective_toughness(b, registry)) {
-                (Some(p), Some(t)) => format!(" {p}/{t}"),
-                _ => String::new(),
-            };
-            let name = state.get_object(b).map_or_else(|| "?".to_string(), |o| o.name.clone());
-            format!("{name}{pt}")
-        })
-        .collect();
-    let repeated: Vec<bool> = labels.iter()
-        .map(|l| labels.iter().filter(|x| *x == l).count() > 1)
-        .collect();
-    for (i, &b) in blockers.iter().enumerate() {
-        if repeated[i] {
-            let damage = state.get_object(b).map_or(0, |o| o.damage_marked);
-            let dmg = if damage > 0 { format!(", {damage} damage") } else { String::new() };
-            labels[i] = format!("{} [#{}{dmg}]", labels[i], b.0);
-        }
-    }
-    labels
-}
-
-fn ordinal(n: usize) -> String {
-    match n {
-        1 => "first".into(),
-        2 => "second".into(),
-        3 => "third".into(),
-        4 => "fourth".into(),
-        5 => "fifth".into(),
-        _ => format!("{n}th"),
-    }
-}
-
 /// The minimum number of creatures that must block `att_id` for any block to
 /// be legal (CR 509.1b): 1 for most creatures, 2+ under menace
 /// (CR 702.111b) or a `MinimumBlockers` continuous effect (e.g. Terror of
@@ -422,11 +264,18 @@ pub fn any_first_strike_in_combat(state: &GameState, registry: &CardRegistry) ->
 /// with `first_strike_only` choosing the first-strike step of CR 510.4).
 ///
 /// Before any damage is dealt the attacking player divides each blocked
-/// attacker's damage among its blockers (CR 510.1c-d), one blocker at a
-/// time, wherever there is a choice to make. This sets `awaiting_action`
-/// and returns with nothing dealt when a choice is needed; the answer
-/// comes back through `AssignCombatDamage`, which records it and calls this
-/// again. With every choice made, the step's damage is dealt.
+/// attacker's damage among its blockers as they choose (CR 510.1c), one
+/// blocker at a time, wherever there is a choice to make. This sets
+/// `awaiting_action` and returns with nothing dealt when a choice is
+/// needed; the answer comes back through `AssignCombatDamage`, which
+/// records it and calls this again. With every choice made, the step's
+/// damage is dealt.
+///
+/// The defending player, who announces after the attacking player (CR
+/// 510.1), has nothing to choose: a blocker blocks one attacker
+/// (`declare_blockers_with_registry`; no card here lets one block more),
+/// and "If it's blocking exactly one creature, it assigns all its combat
+/// damage to that creature" (510.1d).
 pub fn combat_damage_step(state: &mut GameState, registry: &CardRegistry, first_strike_only: bool) {
     if ask_next_damage_division(state, registry, first_strike_only) {
         return;
@@ -523,57 +372,33 @@ pub(crate) fn queue_damage_step(
             0
         };
 
-        let has_trample = state.has_keyword(attacker_id, Keyword::Trample, registry);
-        let blockers = assignment_order(combat, attacker_id);
+        let blockers = combat.blocker_assignments.get(&attacker_id).map_or(&[][..], Vec::as_slice);
 
         let was_blocked = combat.blocked_attackers.contains(&attacker_id)
             || state.combat.as_ref().is_some_and(|c| c.blocked_attackers.contains(&attacker_id));
-        // An attacker sent at a planeswalker deals its unblocked/overflow
-        // damage to the walker instead of the player. If the walker is no
-        // longer on the battlefield under the defending player, there is
-        // nothing being attacked and that damage simply is not dealt
-        // (CR 510.1c) — it does NOT fall through to the player (the 2018
-        // removal of the redirect rule).
-        let attacked_walker = combat.planeswalker_defenders.get(&attacker_id).copied();
-        let walker_still_there = attacked_walker.is_some_and(|w|
-            state.get_object(w).is_some_and(|o|
-                o.zone == Zone::Battlefield && o.controller == defending_player));
+        let attacked = attacked_by(state, combat, attacker_id, defending_player);
 
         if blockers.is_empty() && !was_blocked {
-            // Unblocked: deal damage to what it attacks.
-            if attacker_power > 0 {
-                match attacked_walker {
-                    // All of it lands on the walker, trample or not. A
-                    // creature attacking a planeswalker assigns its combat
-                    // damage among that walker and its blockers and nowhere
-                    // else (CR 510.1a); trample carries excess past
-                    // *blockers*, not past what is being attacked (CR
-                    // 702.19b). Damage beyond a walker's loyalty is simply
-                    // not dealt anywhere — it used to spill onto the
-                    // defending player, which no version of trample has ever
-                    // done (issue #246).
-                    Some(walker) if walker_still_there => {
-                        queue_combat_damage_to_creature(
-                            state, attacker_id, walker, attacker_power);
-                    }
-                    Some(_) => {} // attacked walker is gone: no combat damage
-                    None => queue_combat_damage_to_player(
-                        state, attacker_id, defending_player, attacker_power),
-                }
+            // Unblocked: deal damage to what it attacks (CR 510.1b). All of
+            // it lands on an attacked planeswalker, trample or not: damage
+            // beyond a walker's loyalty is dealt nowhere else (CR 702.19f),
+            // where it used to spill onto the defending player (issue #246).
+            if let Some(target) = attacked.filter(|_| attacker_power > 0) {
+                queue_combat_damage(state, attacker_id, target, attacker_power);
             }
         } else {
             // Blocked: the blockers deal their damage to the attacker, and
             // the attacker's is divided among them as the attacking player
-            // chose (CR 510.1c-d), with any trample overflow beyond them.
+            // chose (CR 510.1c), with any trample overflow beyond them.
             let live: Vec<bool> = blockers.iter().map(|&b| still_blocking(state, attacker_id, b)).collect();
             let division = divide_combat_damage(
                 attacker_power,
-                &live_with_lethal(state, attacker_id, &blockers, &live, registry),
-                has_trample,
+                &live_with_lethal(state, attacker_id, blockers, &live, registry),
+                attacked.is_some() && state.has_keyword(attacker_id, Keyword::Trample, registry),
                 combat.chosen_damage.get(&attacker_id).map_or(&[], Vec::as_slice),
             );
 
-            // Each live blocker in order, with what the division assigns
+            // Each live blocker as declared, with what the division assigns
             // it, the `k`th live one the `k`th assigned.
             let mut k = 0;
             for (&blocker_id, _) in blockers.iter().zip(&live).filter(|&(_, &l)| l) {
@@ -587,30 +412,21 @@ pub(crate) fn queue_damage_step(
                 if blocker_deals {
                     let blocker_power = u32::try_from(state.effective_power(blocker_id, registry).unwrap_or(0).max(0)).unwrap_or(0);
                     if blocker_power > 0 {
-                        queue_combat_damage_to_creature(state, blocker_id, attacker_id, blocker_power);
+                        queue_combat_damage(state, blocker_id, DamageTarget::Object(attacker_id), blocker_power);
                     }
                 }
 
                 // Attacker deals damage to blocker.
                 if assigned > 0 {
-                    queue_combat_damage_to_creature(state, attacker_id, blocker_id, assigned);
+                    queue_combat_damage(state, attacker_id, DamageTarget::Object(blocker_id), assigned);
                 }
             }
 
-            // Trample: once every blocker has been assigned lethal damage,
-            // the rest goes to what is being attacked — the defending
-            // player, or the attacked planeswalker, and never both
-            // (CR 702.19b).
-            if division.overflow > 0 {
-                match attacked_walker {
-                    Some(walker) if walker_still_there => {
-                        queue_combat_damage_to_creature(
-                            state, attacker_id, walker, division.overflow);
-                    }
-                    Some(_) => {} // attacked walker is gone: overflow lands nowhere
-                    None => queue_combat_damage_to_player(
-                        state, attacker_id, defending_player, division.overflow),
-                }
+            // Trample: with every blocker assigned lethal damage, the rest
+            // goes to what is being attacked: the defending player, or the
+            // attacked planeswalker, and never both (CR 702.19b, 702.19f).
+            if let Some(target) = attacked.filter(|_| division.overflow > 0) {
+                queue_combat_damage(state, attacker_id, target, division.overflow);
             }
         }
     }
@@ -647,25 +463,20 @@ pub(crate) fn mark_dealt_first_strike(state: &mut GameState, id: ObjectId) {
     }
 }
 
-/// An attacker's blockers in damage assignment order.
+/// What `attacker` is attacking, which is what an unblocked creature's
+/// combat damage is dealt to and a trampler's excess (CR 510.1b, 702.19b):
+/// the planeswalker it was sent at, or the defending player.
 ///
-/// CR 510.1c: damage is assigned to the blockers in the damage assignment
-/// order the attacking player announced in the declare blockers step
-/// (CR 509.2) — not in the order the blocks happened to be declared in.
-/// Both damage steps use the same announced order (CR 510.4). Anything the
-/// announcement did not cover (a state saved before it existed) keeps
-/// declaration order, and any blocker missing from the order is assigned
-/// last rather than dropped.
-fn assignment_order(combat: &CombatState, attacker: ObjectId) -> Vec<ObjectId> {
-    let declared = combat.blocker_assignments.get(&attacker).cloned().unwrap_or_default();
-    let mut blockers: Vec<ObjectId> = combat.damage_assignment_order.get(&attacker)
-        .map(|order| order.iter().copied().filter(|b| declared.contains(b)).collect())
-        .unwrap_or_default();
-    let unannounced: Vec<ObjectId> = declared.iter().copied()
-        .filter(|b| !blockers.contains(b))
-        .collect();
-    blockers.extend(unannounced);
-    blockers
+/// None for one sent at a planeswalker no longer on the battlefield under
+/// the defending player: it is attacking nothing (CR 506.4c), and none of
+/// its damage falls through to that player (CR 702.19f).
+fn attacked_by(state: &GameState, combat: &CombatState, attacker: ObjectId, defending_player: PlayerId) -> Option<DamageTarget> {
+    match combat.planeswalker_defenders.get(&attacker) {
+        Some(&walker) => state.get_object(walker)
+            .is_some_and(|o| o.zone == Zone::Battlefield && o.controller == defending_player)
+            .then_some(DamageTarget::Object(walker)),
+        None => Some(DamageTarget::Player(defending_player)),
+    }
 }
 
 /// Whether `blocker` is still in this combat: on the battlefield and still
@@ -680,9 +491,15 @@ fn still_blocking(state: &GameState, attacker: ObjectId, blocker: ObjectId) -> b
 }
 
 /// Each of `blockers` still in combat (`live`, beside it), in order, with
-/// the lethal damage it must be assigned (CR 510.1c): its toughness less
-/// the damage already marked on it, or 1 from a source with deathtouch
-/// (CR 702.2c).
+/// what is lethal damage to it now (CR 120.6, 702.19b): its toughness less
+/// the damage already marked on it, and no more than 1 from a source with
+/// deathtouch (CR 702.2c).
+///
+/// "When checking for assigned lethal damage, take into account [...]
+/// damage from other creatures that's being assigned during the same combat
+/// damage step" (CR 702.19b): there is none here, since a blocker blocks
+/// one attacker, and nothing else is assigned combat damage among an
+/// attacker's blockers.
 ///
 /// Each blocker is read where it lies in `blockers`, its answer beside
 /// it, and not from a list of the live ones: a proof reads a filtered
@@ -695,14 +512,10 @@ fn live_with_lethal(state: &GameState, attacker: ObjectId, blockers: &[ObjectId]
         if !l {
             continue;
         }
-        let lethal = if deathtouch {
-            1
-        } else {
-            let toughness = state.effective_toughness(b, registry).unwrap_or(0);
-            let marked = state.get_object(b).map_or(0, |o| o.damage_marked);
-            u32::try_from((toughness - i32::try_from(marked).unwrap_or(i32::MAX)).max(0)).unwrap_or(0)
-        };
-        out.push((b, lethal));
+        let toughness = state.effective_toughness(b, registry).unwrap_or(0);
+        let marked = state.get_object(b).map_or(0, |o| o.damage_marked);
+        let short = u32::try_from((toughness - i32::try_from(marked).unwrap_or(i32::MAX)).max(0)).unwrap_or(0);
+        out.push((b, if deathtouch { short.min(1) } else { short }));
     }
     out
 }
@@ -710,39 +523,40 @@ fn live_with_lethal(state: &GameState, attacker: ObjectId, blockers: &[ObjectId]
 /// One attacker's combat damage divided among its blockers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DamageDivision {
-    /// Each blocker, in damage assignment order, with the damage assigned
-    /// to it.
+    /// Each blocker, in the order given, with the damage assigned to it.
     pub to_blockers: Vec<(ObjectId, u32)>,
     /// What tramples over to the player or planeswalker being attacked.
     /// Always 0 without trample.
     pub overflow: u32,
     /// The first blocker whose amount is still the attacking player's to
     /// choose, with the least and most it may be assigned. `to_blockers`
-    /// gives it, and every blocker after it, the default.
+    /// gives it, and every blocker after it, the default: lethal, or what
+    /// is left if that is less, and the rest forward.
     pub open: Option<(ObjectId, u32, u32)>,
 }
 
-/// Divide `power` among `blockers` — each paired with its lethal damage, in
-/// damage assignment order — as CR 510.1c-d allows, taking the attacking
-/// player's `chosen` amounts where they have made them.
+/// Divide `power` among `blockers`, each paired with its lethal damage, as
+/// CR 510.1c and 702.19b allow, taking the attacking player's `chosen`
+/// amounts where they have made them.
 ///
-/// Every blocker is assigned at least lethal damage before the next is
-/// assigned any; one may be assigned more, up to everything left. The last
-/// blocker of an attacker without trample takes everything left; with
-/// trample, everything left after the last blocker is overflow.
+/// "If two or more creatures are blocking it, it assigns its combat damage
+/// to those creatures divided as its controller chooses among them" (CR
+/// 510.1c): any amounts, in any proportion, lethal or not. So the player is
+/// asked about each blocker but the last, from none to all that is left,
+/// and the last takes what they left. From an attacker with trample the
+/// last is a question too, if every blocker before it was assigned lethal
+/// damage: from lethal to all that is left, the rest going past. Once one
+/// is short of lethal nothing may go past (702.19b), and the last takes
+/// all that is left. `trample` is whether anything may go past at all.
 ///
-/// The player is asked about a blocker whenever there is a choice: what is
-/// left is more than its lethal damage, and it is not the last blocker of
-/// an attacker without trample. That includes a power no bigger than the
-/// blockers' total lethal: 4 power against two 2-toughness blockers may be
-/// divided 2-2, 3-1 or 4-0, and only asking every time lets the player pick
-/// 3-1 or 4-0. Otherwise, and for any blocker not yet chosen, each blocker
-/// gets exactly lethal and the rest goes forward.
+/// A blocker not yet chosen, and every one after it, gets lethal, or what
+/// is left if that is less, and the rest goes forward.
 ///
 /// The arithmetic is `mtg_kernel::combat::divide`, proved with Verus for
 /// every power, number of blockers and lethal amount: whatever the player
 /// answers the division is legal, every question offers at least two
-/// amounts, and every legal division can be reached by answering.
+/// amounts, every amount offered is legal, and every legal division can be
+/// reached by answering.
 #[must_use]
 pub fn divide_combat_damage(
     power: u32,
@@ -763,7 +577,7 @@ pub fn divide_combat_damage(
 }
 
 /// Ask the attacking player the next open division of this step's combat
-/// damage, if there is one (CR 510.1c-d). True when a prompt was raised.
+/// damage, if there is one (CR 510.1c). True when a prompt was raised.
 pub(crate) fn ask_next_damage_division(state: &mut GameState, registry: &CardRegistry, first_strike_only: bool) -> bool {
     let Some(prompt) = next_damage_division(state, registry, first_strike_only) else { return false };
     state.awaiting_action = Some(prompt);
@@ -782,46 +596,108 @@ fn next_damage_division(state: &GameState, registry: &CardRegistry, first_strike
         {
             continue;
         }
-        let blockers = assignment_order(combat, attacker);
+        let blockers = combat.blocker_assignments.get(&attacker).map_or(&[][..], Vec::as_slice);
         let still: Vec<bool> = blockers.iter().map(|&b| still_blocking(state, attacker, b)).collect();
         if !still.iter().any(|&l| l) {
             continue;
         }
         let power = u32::try_from(state.effective_power(attacker, registry).unwrap_or(0).max(0)).unwrap_or(0);
-        let trample = state.has_keyword(attacker, Keyword::Trample, registry);
+        let past = attacked_by(state, combat, attacker, defending_player)
+            .filter(|_| state.has_keyword(attacker, Keyword::Trample, registry));
         let chosen = combat.chosen_damage.get(&attacker).map_or(&[][..], Vec::as_slice);
-        let live = live_with_lethal(state, attacker, &blockers, &still, registry);
-        let division = divide_combat_damage(power, &live, trample, chosen);
+        let live = live_with_lethal(state, attacker, blockers, &still, registry);
+        let division = divide_combat_damage(power, &live, past.is_some(), chosen);
         let Some((blocker, min, max)) = division.open else { continue };
 
-        // What a surplus left here goes on to: the next blocker, or what
-        // the trampler is attacking.
         let position = live.iter().position(|&(b, _)| b == blocker).unwrap_or(0);
-        let onward = match live.get(position + 1) {
-            Some(&(next, _)) => state.obj_name(next),
-            None => match combat.planeswalker_defenders.get(&attacker) {
-                Some(&walker) => state.obj_name(walker),
-                None => format!("p{}", defending_player.0),
-            },
-        };
-        let blocker_name = state.obj_name(blocker);
-        let options: Vec<String> = (min..=max).map(|a| {
-            let note = if a == min { " (lethal)" } else { "" };
-            format!("{a} to {blocker_name}{note}, {} on to {onward}", max - a)
-        }).collect();
-        let description = format!(
-            "Combat damage from {} ({power} power, CR 510.1c): how much of the {max} left goes to {blocker_name}? At least {min} (lethal), at most {max}; the rest goes on to {onward}",
-            state.obj_name(attacker),
-        );
+        let lethal = live.get(position).map_or(0, |&(_, l)| l);
+        let all_lethal_so_far = division.to_blockers.iter().zip(&live).take(position).all(|(&(_, a), &(_, l))| a >= l);
+        let (options, description) = division_question(state, &DivisionQuestion {
+            attacker, power, blocker, lethal, min, max,
+            later: live.get(position + 1..).unwrap_or(&[]),
+            past, all_lethal_so_far,
+        });
         return Some(crate::state::AwaitingAction::ResolutionChoice {
             player: state.active_player,
             source: attacker,
             choice: crate::state::ResolutionChoiceKind::AssignCombatDamage {
-                description, attacker, blocker, min, max, options, first_strike_only,
+                description, attacker, blocker, min, max, lethal, options, first_strike_only,
             },
         });
     }
     None
+}
+
+/// What a division question says: whose damage, to which blocker, within
+/// what bounds, and where the rest goes.
+pub(crate) struct DivisionQuestion<'a> {
+    attacker: ObjectId,
+    power: u32,
+    blocker: ObjectId,
+    /// What is lethal damage to `blocker`.
+    lethal: u32,
+    min: u32,
+    max: u32,
+    /// The blockers not yet assigned any after this one, with what is
+    /// lethal to each.
+    later: &'a [(ObjectId, u32)],
+    /// With trample, what the excess is dealt to.
+    past: Option<DamageTarget>,
+    /// Whether every blocker before this one was assigned lethal damage.
+    all_lethal_so_far: bool,
+}
+
+/// The words of a division question: one label per amount, `min..=max` in
+/// order, each amount that is lethal damage marked, and the question.
+///
+/// The question is one line whatever the board: the next blocker by name,
+/// and those after it by number.
+pub(crate) fn division_question(state: &GameState, q: &DivisionQuestion) -> (Vec<String>, String) {
+    let DivisionQuestion { attacker, power, blocker, lethal, min, max, later, past, all_lethal_so_far } = *q;
+    let blocker = state.obj_name(blocker);
+    let past = past.map(|target| match target {
+        DamageTarget::Object(walker) => state.obj_name(walker),
+        DamageTarget::Player(p) => format!("p{}", p.0),
+    });
+    let onward = match later.first() {
+        Some(&(next, _)) => state.obj_name(next),
+        None => past.clone().unwrap_or_default(),
+    };
+    let options = (min..=max).map(|a| {
+        let note = if a >= lethal { " (lethal)" } else { "" };
+        format!("{a} to {blocker}{note}, {} on to {onward}", max - a)
+    }).collect();
+
+    let attacker = state.obj_name(attacker);
+    // The last blocker of a trampler: the least is lethal, and the rest
+    // goes past it (CR 702.19b).
+    let Some((&(_, next_lethal), rest)) = later.split_first() else {
+        return (options, format!(
+            "Combat damage from {attacker} ({power} power, CR 510.1c): how much of the {max} left goes to {blocker}? At least {min} (lethal), at most {max}; the rest goes on to {onward}"));
+    };
+    let kills = if lethal <= max { format!("{lethal} or more is lethal") } else { format!("lethal would be {lethal}") };
+    let further = match rest {
+        [] => String::new(),
+        [(b, l)] => format!(", then {} (lethal: {l})", state.obj_name(*b)),
+        _ => format!(", then {} more blockers (lethal: {} in all)", rest.len(), rest.iter().map(|&(_, l)| l).sum::<u32>()),
+    };
+    let tramples = match past {
+        Some(p) if all_lethal_so_far => format!(", then {p} by trample, only if every blocker is assigned lethal damage (CR 702.19b)"),
+        Some(p) => format!("; none tramples over to {p}, a blocker having been assigned less than lethal damage (CR 702.19b)"),
+        None => String::new(),
+    };
+    (options, format!(
+        "Combat damage from {attacker} ({power} power, CR 510.1c), divided among its blockers as you choose: how much of the {max} left goes to {blocker}? Any amount from {min} to {max}, {kills}; the rest goes on to {onward} (lethal: {next_lethal}){further}{tramples}"))
+}
+
+/// The amount a seat assigns when it takes the ordinary play at an
+/// `AssignCombatDamage` prompt, and the one the engine gives a blocker
+/// nobody has been asked about: lethal, or the nearest to it on offer. A
+/// prompt saved before it carried what is lethal has 0 there, and had
+/// lethal as its `min`.
+#[must_use]
+pub fn default_assignment(min: u32, max: u32, lethal: u32) -> u32 {
+    lethal.clamp(min, max)
 }
 
 /// Record the attacking player's answer at an `AssignCombatDamage` prompt.
@@ -838,24 +714,9 @@ pub fn get_subtypes(state: &GameState, creature_id: ObjectId, registry: &CardReg
     state.subtypes_of(creature_id, registry)
 }
 
-/// Queue combat damage from a source creature to a target creature.
-fn queue_combat_damage_to_creature(
-    state: &mut GameState,
-    source: ObjectId,
-    target: ObjectId,
-    amount: u32,
-) {
-    crate::damage::queue_damage(state, source, DamageTarget::Object(target), amount, crate::damage::DamageKind::Combat);
-}
-
-/// Queue combat damage from a source creature to a player.
-fn queue_combat_damage_to_player(
-    state: &mut GameState,
-    source: ObjectId,
-    player: PlayerId,
-    amount: u32,
-) {
-    crate::damage::queue_damage(state, source, DamageTarget::Player(player), amount, crate::damage::DamageKind::Combat);
+/// Queue combat damage from a creature to what it is assigned to.
+fn queue_combat_damage(state: &mut GameState, source: ObjectId, target: DamageTarget, amount: u32) {
+    crate::damage::queue_damage(state, source, target, amount, crate::damage::DamageKind::Combat);
 }
 
 /// Clean up combat state at end of combat. Any delayed triggered abilities
