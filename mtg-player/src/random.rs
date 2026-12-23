@@ -47,15 +47,15 @@ const BLOCK_CHANCE: f64 = 0.5;
 /// at the declaration.
 const GANG_BLOCK_CHANCE: f64 = 0.25;
 
-/// How often this seat names a block the rules refuse anyway.
+/// How often this seat makes a declaration the rules refuse anyway: a
+/// block of what the creature can't block, a block by fewer than it takes,
+/// an attack without a creature that must.
 ///
-/// Kept, and rolled rather than stumbled into: the engine drops such a
-/// pair with an audit line, and those two drop paths (#40, #72) are the
-/// engine's own code, which only this seat fuzzes. 11 of 255 declarations
-/// in 40 seeded games used to reach them by accident (issue #497); over
-/// the same 40 this reaches them 4 times on purpose, while the other
-/// declarations now stand as the seat chose them.
-const ILLEGAL_BLOCK_CHANCE: f64 = 0.15;
+/// Kept, and rolled rather than stumbled into: the engine takes such a
+/// declaration back whole and asks again (CR 508.1, 509.1), and only this
+/// seat fuzzes that. Rare enough that the seat is not long about it: the
+/// harness stops a seat after 100 answers that change nothing.
+const ILLEGAL_DECLARATION_CHANCE: f64 = 0.15;
 
 /// How often this seat mulligans a hand it is offered.
 ///
@@ -482,9 +482,13 @@ impl<R: Rng> RandomPlayer<R> {
         let rng = &mut self.rng;
         match prompt {
             CombatPrompt::ChooseAttackers {
-                eligible, defending_player, defending_planeswalkers, ..
+                eligible, must_attack, defending_player, defending_planeswalkers,
             } => {
-                // Each eligible creature has a 50% chance of attacking, and
+                // An attack without a creature that must is refused and
+                // asked for again (CR 508.1d), so each of those attacks,
+                // but for a declaration this seat rolls to have refused.
+                let leaves_out = !must_attack.is_empty() && rng.gen_bool(ILLEGAL_DECLARATION_CHANCE);
+                // Each other eligible creature has a 50% chance of attacking, and
                 // each attacker picks uniformly among the legal defenders:
                 // the defending player, or any planeswalker they control
                 // (CR 508.1a).
@@ -498,7 +502,7 @@ impl<R: Rng> RandomPlayer<R> {
                 let mut attackers = Vec::new();
                 let mut planeswalker_attacks = Vec::new();
                 for &id in eligible {
-                    if !rng.gen_bool(0.5) {
+                    if (leaves_out || !must_attack.contains(&id)) && !rng.gen_bool(0.5) {
                         continue;
                     }
                     // Slot 0 is the player; slots 1.. are the walkers.
@@ -560,7 +564,8 @@ impl<R: Rng> RandomPlayer<R> {
                 // picks from the attackers it CAN block. `legal_blocks` was
                 // destructured away, so the seat routinely named a block the
                 // rules refuse — a ground creature "blocking" a flyer — and
-                // the engine dropped the pair: the declaration was silently
+                // the engine dropped the pair (it takes the declaration back
+                // and asks again since): the declaration was silently
                 // thinner than the decision, and `--check-invariants`, which
                 // sees the state after the drop, is consistent either way.
                 for &blocker in &unused {
@@ -571,9 +576,9 @@ impl<R: Rng> RandomPlayer<R> {
                         .map(|l| l.iter().copied().filter(|a| attackers.contains(a)).collect())
                         .unwrap_or_default();
                     // Still name a refused block sometimes, deliberately:
-                    // the engine's two drop paths are its own code (#40,
-                    // #72) and this seat is the only thing that fuzzes
-                    // them. Rolled rather than stumbled into, and rolled
+                    // the engine takes the declaration back and asks again
+                    // (CR 509.1), and this seat is the only thing that
+                    // fuzzes that. Rolled rather than stumbled into, and rolled
                     // over the attackers this blocker CANNOT block, so the
                     // roll produces a refusal instead of usually landing on
                     // a legal attacker anyway. A blocker with nothing legal
@@ -584,7 +589,7 @@ impl<R: Rng> RandomPlayer<R> {
                     let refused: Vec<mtg_engine::ids::ObjectId> = attackers.iter().copied()
                         .filter(|a| !legal.contains(a))
                         .collect();
-                    let pool = if !refused.is_empty() && rng.gen_bool(ILLEGAL_BLOCK_CHANCE) {
+                    let pool = if !refused.is_empty() && rng.gen_bool(ILLEGAL_DECLARATION_CHANCE) {
                         &refused
                     } else if legal.is_empty() {
                         continue;
@@ -592,6 +597,21 @@ impl<R: Rng> RandomPlayer<R> {
                         &legal
                     };
                     assignments.push((blocker, pool[rng.gen_range(0..pool.len())]));
+                }
+
+                // Fewer blockers on an attacker than it takes to block it
+                // (menace, CR 702.111b) have the whole declaration refused.
+                // Independent picks come to that often, so the seat gives
+                // up such a block, but for one it rolls to have refused.
+                let too_few = |blocks: &[(mtg_engine::ids::ObjectId, mtg_engine::ids::ObjectId)], attacker| {
+                    let n = blocks.iter().filter(|(_, a)| *a == attacker).count();
+                    min_blockers.get(&attacker).is_some_and(|&min| n < min as usize)
+                };
+                if assignments.iter().any(|&(_, a)| too_few(&assignments, a))
+                    && !rng.gen_bool(ILLEGAL_DECLARATION_CHANCE)
+                {
+                    let declared = assignments.clone();
+                    assignments.retain(|&(_, a)| !too_few(&declared, a));
                 }
                 Action::DeclareBlockers { assignments }
             }
@@ -672,13 +692,41 @@ mod tests {
         assert!(legal_gangs > 0,
             "the seat can satisfy a menace minimum on purpose (never did in 200 declarations)");
         assert!(refused_pairs > 0,
-            "and still names a refused block sometimes, so the engine's drop path \
-             (#40, #72) stays fuzzed");
+            "and still names a refused block sometimes, so the engine's refusal of \
+             a declaration stays fuzzed");
         // The refusals are the exception now, not the rule: they used to be
         // whatever a uniform pick over every attacker happened to produce.
         assert!(illegal_pairs * 4 < legal_pairs,
             "most declared blocks are ones the rules allow: {illegal_pairs} refused \
              vs {legal_pairs} legal");
+    }
+
+    /// A declaration the rules refuse is asked for again, and a seat whose
+    /// answers change nothing is stopped by the harness after 100: this
+    /// seat's attacks include what must attack, and its blocks of an
+    /// attacker with menace are by two, in most of its declarations and
+    /// not in all (CR 508.1d, 509.1b).
+    #[test]
+    fn most_of_a_random_seats_declarations_are_ones_the_rules_allow() {
+        let forced = CombatPrompt::ChooseAttackers {
+            eligible: (10..20).map(ObjectId).collect(),
+            must_attack: (10..18).map(ObjectId).collect(),
+            defending_player: PlayerId(1),
+            defending_planeswalkers: vec![ObjectId(30)],
+        };
+        let menace: Vec<ObjectId> = (1..9).map(ObjectId).collect();
+        let blockers: Vec<ObjectId> = (10..18).map(ObjectId).collect();
+        let menacing = CombatPrompt::ChooseBlockers {
+            eligible_blockers: blockers.clone(),
+            attackers: menace.clone(),
+            legal_blocks: blockers.iter().map(|&b| (b, menace.clone())).collect(),
+            min_blockers: menace.iter().map(|&a| (a, 2)).collect(),
+        };
+        for prompt in [forced, menacing] {
+            let mut player = RandomPlayer::with_seed("r", 11);
+            let accepted = (0..400).filter(|_| prompt.accepts(&player.choose_combat(&prompt))).count();
+            assert!(accepted > 200 && accepted < 400, "{accepted} of 400 declarations are allowed by {prompt:?}");
+        }
     }
 
     /// A random seat must be able to send an attacker at a planeswalker.
