@@ -492,7 +492,7 @@ fn shown_cards(state: &mtg_engine::state::GameState, registry: &CardRegistry) ->
         let mut cards: Vec<String> = state.objects.values()
             .filter(|o| o.owner == p && !o.is_token)
             .filter(|o| matches!(o.zone, Zone::Battlefield | Zone::Graveyard | Zone::Exile | Zone::Stack))
-            .map(|o| registry.card_data(o.copy_grantor.unwrap_or(o.card_id)).map_or_else(|| o.name.clone(), |c| c.name))
+            .map(|o| registry.card_data(o.printed_as.unwrap_or(o.card_id)).map_or_else(|| o.name.clone(), |c| c.name))
             .map(|name| mtg_draft::front_face(&name).to_string())
             .collect();
         cards.sort();
@@ -948,7 +948,7 @@ mod shown_cards_tests {
         assert_eq!(shown_cards(&state, &registry), [Vec::<String>::new(), vec!["Grizzled Outcasts".to_string()]]);
         // An Evil Twin that became a copy of the Outcasts is an Evil Twin.
         let twin = state.create_object(outcasts, PlayerId(0), Zone::Battlefield, Some(4), Some(4));
-        state.get_object_mut(twin).unwrap().copy_grantor = registry.get_id_by_name("Evil Twin");
+        state.get_object_mut(twin).unwrap().printed_as = registry.get_id_by_name("Evil Twin");
         assert_eq!(shown_cards(&state, &registry)[0], vec!["Evil Twin".to_string()]);
     }
 }
