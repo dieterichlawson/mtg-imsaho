@@ -1,6 +1,7 @@
 //! What a planeswalker's text does, by hand: its loyalty abilities ("0:
-//! Create a 2/2 green Wolf creature token.") and Garruk Relentless's "When
-//! Garruk has two or fewer loyalty counters on him, transform him."
+//! Create a 2/2 green Wolf creature token.", "+1: Each player discards a
+//! card.") and Garruk Relentless's "When Garruk has two or fewer loyalty
+//! counters on him, transform him."
 //!
 //! Every row takes the ability from what the engine offers the player it
 //! is asking, plays it through the engine's own loop, holds its cost to
@@ -15,18 +16,20 @@
 //!
 //! The engine names a loyalty ability by a number of the card's own: here
 //! Garruk Relentless's are [`FIGHTS`] and [`A_WOLF`], Garruk, the
-//! Veil-Cursed's [`A_BLACK_WOLF`], [`HUNTS`] and [`OVERRUNS`]. That the
+//! Veil-Cursed's [`A_BLACK_WOLF`], [`HUNTS`] and [`OVERRUNS`], Liliana of
+//! the Veil's [`DISCARDS`], [`A_SACRIFICE`] and [`TWO_PILES`]. That the
 //! number is the ability the row says is what the row shows of it.
 
 use super::abilities::{comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, the_top_resolves, A_BRUTE};
 use super::combat::{a_creature_of, at_the_beginning_of_combat_of, attacks_the_planeswalker_with, combat_damage_is_dealt, A_BARRIER, A_GIANT, A_WHELP};
-use super::dies::{are_new_tokens, is_shuffled_from};
-use super::enters::{in_the_graveyard, A_CREATURE, A_HUMAN, A_STOUT_CREATURE};
-use super::rules::{blocks_with, the_step_ends};
-use super::steps::{nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
+use super::dies::{are_new_tokens, fight, is_shuffled_from};
+use super::enters::{in_the_graveyard, its_trigger_resolves, A_CREATURE, A_HUMAN, A_STOUT_CREATURE};
+use super::rules::{attacks_with, blocks_with, the_step_ends};
+use super::steps::{its_trigger_waits, nothing_has_triggered, on_the_battlefield, the_upkeep_begins};
 use super::*;
 use crate::actions::ResolvedChoice;
-use crate::cards::isd::{garruk_relentless::GarrukRelentless, geistflame::Geistflame};
+use crate::cards::isd::{abattoir_ghoul::AbattoirGhoul, garruk_relentless::GarrukRelentless, geistflame::Geistflame, liliana_of_the_veil::LilianaOfTheVeil};
+use crate::cards::isd::{mayor_of_avabruck::MayorOfAvabruck, spectral_flight::SpectralFlight, witchbane_orb::WitchbaneOrb};
 use crate::cards::isd::{rangers_guile::RangersGuile, spidery_grasp::SpideryGrasp, traitorous_blood::TraitorousBlood, unbreathing_horde::UnbreathingHorde};
 use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
@@ -45,6 +48,13 @@ const HUNTS: usize = 11;
 /// "−3: Creatures you control gain trample and get +X/+X until end of
 /// turn, where X is the number of creature cards in your graveyard."
 const OVERRUNS: usize = 12;
+/// "+1: Each player discards a card."
+const DISCARDS: usize = 0;
+/// "−2: Target player sacrifices a creature."
+const A_SACRIFICE: usize = 1;
+/// "−6: Separate all permanents target player controls into two piles.
+/// That player sacrifices all permanents in the pile of their choice."
+const TWO_PILES: usize = 2;
 
 /// A creature with power −1, as a card may print or an effect leave it.
 const A_WRAITH: Plain = Plain { name: "Plain Wraith", power: Some(-1), toughness: Some(5), ..A_CREATURE };
@@ -1173,4 +1183,924 @@ through_the_stack! {
     garruk_relentless_transformed_gives_no_more_for_a_creature_card_that_comes_later: garruk_overruns((Overrun::ThenACreatureDies, 1, 4, 0));
     garruk_relentless_transformed_counts_the_creature_cards_as_the_ability_resolves: garruk_overruns((Overrun::ACreatureDiesInResponse, 1, 3, 0));
     garruk_relentless_transformed_gives_trample_and_more_only_until_the_turn_ends: garruk_overruns((Overrun::ThenTheTurnEnds, 2, 4, 0));
+}
+
+/// The three planeswalker faces these rows are of.
+#[derive(Clone, Copy, PartialEq)]
+enum Walker {
+    GarrukRelentless,
+    /// Garruk, the Veil-Cursed.
+    TheVeilCursed,
+    Liliana,
+}
+
+/// `walker` on the battlefield under the player `whose` names, in their
+/// main phase with priority, with `loyalty` loyalty counters.
+fn a_board_with(walker: Walker, loyalty: u32, whose: u8) -> (CardRegistry, GameState, ObjectId) {
+    let (registry, mut state, card) = board(if walker == Walker::Liliana { Box::new(LilianaOfTheVeil) } else { Box::new(GarrukRelentless) });
+    let id = if walker == Walker::TheVeilCursed {
+        the_veil_cursed(&mut state, &registry, card, whose, loyalty)
+    } else {
+        a_walker(&mut state, &registry, card, whose, loyalty)
+    };
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    (registry, state, id)
+}
+
+/// Every loyalty ability of `walker`, where no creature is on the
+/// battlefield, that a player with `loyalty` loyalty counters on it may
+/// activate: those that cost no more counters than that (CR 606.6), one at
+/// each player where a player is its target. Garruk Relentless's first has
+/// no creature to be aimed at.
+fn its_abilities(walker: Walker, loyalty: u32) -> &'static [(usize, Option<Target>)] {
+    const FIRST: Option<Target> = Some(Target::Player(PlayerId(0)));
+    const SECOND: Option<Target> = Some(Target::Player(PlayerId(1)));
+    match walker {
+        Walker::GarrukRelentless => &[(A_WOLF, None)],
+        Walker::TheVeilCursed if loyalty < 3 => &[(A_BLACK_WOLF, None), (HUNTS, None)],
+        Walker::TheVeilCursed => &[(A_BLACK_WOLF, None), (HUNTS, None), (OVERRUNS, None)],
+        Walker::Liliana => match loyalty {
+            0 | 1 => &[(DISCARDS, None)],
+            2..=5 => &[(DISCARDS, None), (A_SACRIFICE, FIRST), (A_SACRIFICE, SECOND)],
+            _ => &[(DISCARDS, None), (A_SACRIFICE, FIRST), (A_SACRIFICE, SECOND), (TWO_PILES, FIRST), (TWO_PILES, SECOND)],
+        },
+    }
+}
+
+/// The planeswalker `walker` names, with `loyalty` loyalty counters under
+/// the player `whose` names in their main phase, no creature in the game:
+/// they are offered its abilities that cost no more counters than it has,
+/// and no other; and one that costs more, played all the same, is not
+/// activated (CR 606.6: "A loyalty ability with a negative loyalty cost",
+/// here −2, −3 or −6, "can’t be activated unless the permanent has at
+/// least that many loyalty counters on it.").
+fn costs_no_more_loyalty_than_there_is((walker, loyalty, whose): (Walker, u32, u8)) {
+    let (registry, mut state, id) = a_board_with(walker, loyalty, whose);
+    let offered = its_abilities(walker, loyalty);
+    only_these_are_offered(&state, &registry, id, offered);
+    for ability in &its_abilities(walker, 7)[offered.len()..] {
+        is_not_used(&mut state, &registry, id, ability.clone());
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    garruk_relentless_transformed_with_one_loyalty_does_not_pay_three: costs_no_more_loyalty_than_there_is((Walker::TheVeilCursed, 1, 0));
+    garruk_relentless_transformed_with_two_loyalty_does_not_pay_three: costs_no_more_loyalty_than_there_is((Walker::TheVeilCursed, 2, 1));
+    garruk_relentless_transformed_with_three_loyalty_has_each_ability: costs_no_more_loyalty_than_there_is((Walker::TheVeilCursed, 3, 0));
+    liliana_of_the_veil_with_one_loyalty_does_not_pay_two: costs_no_more_loyalty_than_there_is((Walker::Liliana, 1, 0));
+    liliana_of_the_veil_with_two_loyalty_pays_two_and_not_six: costs_no_more_loyalty_than_there_is((Walker::Liliana, 2, 1));
+    liliana_of_the_veil_with_five_loyalty_does_not_pay_six: costs_no_more_loyalty_than_there_is((Walker::Liliana, 5, 0));
+    liliana_of_the_veil_with_six_loyalty_has_each_ability: costs_no_more_loyalty_than_there_is((Walker::Liliana, 6, 0));
+}
+
+/// When its controller, or the other player, would use a planeswalker's
+/// ability.
+#[derive(Clone, Copy, PartialEq)]
+enum When {
+    /// Its controller, in another step of their turn than a main phase.
+    InTheirOwn(Step),
+    /// Its controller, in the other player's main phase.
+    InTheOtherPlayersTurn,
+    /// Its controller, in their main phase with a spell of theirs on the
+    /// stack.
+    WithASpellOnTheStack,
+    /// Its controller's opponent, in their own main phase.
+    ByTheOtherPlayer,
+}
+
+/// The planeswalker `walker` names, with enough loyalty counters for each
+/// ability it has, under the player `whose` names. The player with
+/// priority at the time `when` names is offered none of its abilities, and
+/// one played all the same is not activated: "A player may activate a
+/// loyalty ability of a permanent they control any time they have priority
+/// and the stack is empty during a main phase of their turn, but only if
+/// no player has previously activated a loyalty ability of that permanent
+/// that turn." (CR 606.3)
+fn is_not_used_at_another_time((walker, when, whose): (Walker, When, u8)) {
+    let (mut registry, mut state, id) = a_board_with(walker, 7, whose);
+    let other = 1 - whose;
+    match when {
+        When::InTheirOwn(step) => state.step = step,
+        When::InTheOtherPlayersTurn => has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), other),
+        When::ByTheOtherPlayer => has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(other), other),
+        When::WithASpellOnTheStack => {
+            let card = registry.register(Box::new(Geistflame));
+            let spell = state.create_card(card, PlayerId(whose), Zone::Hand, &registry);
+            mana_for_symbols(&mut state, PlayerId(whose), oracle::cost("Geistflame"));
+            casts(&mut state, &registry, spell, vec![Target::Player(PlayerId(other))]);
+        }
+    }
+    assert!(state.priority_player == Some(PlayerId(if when == When::ByTheOtherPlayer { other } else { whose })));
+    only_these_are_offered(&state, &registry, id, &[]);
+    for ability in its_abilities(walker, 7) {
+        is_not_used(&mut state, &registry, id, ability.clone());
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    garruk_relentless_is_not_used_in_his_controllers_upkeep: is_not_used_at_another_time((Walker::GarrukRelentless, When::InTheirOwn(Step::Upkeep), 0));
+    garruk_relentless_is_not_used_in_his_controllers_draw_step: is_not_used_at_another_time((Walker::GarrukRelentless, When::InTheirOwn(Step::Draw), 0));
+    garruk_relentless_is_not_used_in_combat: is_not_used_at_another_time((Walker::GarrukRelentless, When::InTheirOwn(Step::BeginCombat), 0));
+    garruk_relentless_is_not_used_in_his_controllers_end_step: is_not_used_at_another_time((Walker::GarrukRelentless, When::InTheirOwn(Step::EndStep), 1));
+    garruk_relentless_is_not_used_in_the_other_players_turn: is_not_used_at_another_time((Walker::GarrukRelentless, When::InTheOtherPlayersTurn, 0));
+    garruk_relentless_is_not_used_with_a_spell_on_the_stack: is_not_used_at_another_time((Walker::GarrukRelentless, When::WithASpellOnTheStack, 0));
+    garruk_relentless_is_not_used_by_the_other_player: is_not_used_at_another_time((Walker::GarrukRelentless, When::ByTheOtherPlayer, 0));
+    garruk_relentless_transformed_is_not_used_in_his_controllers_upkeep: is_not_used_at_another_time((Walker::TheVeilCursed, When::InTheirOwn(Step::Upkeep), 0));
+    garruk_relentless_transformed_is_not_used_in_his_controllers_end_step: is_not_used_at_another_time((Walker::TheVeilCursed, When::InTheirOwn(Step::EndStep), 0));
+    garruk_relentless_transformed_is_not_used_in_the_other_players_turn: is_not_used_at_another_time((Walker::TheVeilCursed, When::InTheOtherPlayersTurn, 0));
+    garruk_relentless_transformed_is_not_used_with_a_spell_on_the_stack: is_not_used_at_another_time((Walker::TheVeilCursed, When::WithASpellOnTheStack, 0));
+    garruk_relentless_transformed_is_not_used_by_the_other_player: is_not_used_at_another_time((Walker::TheVeilCursed, When::ByTheOtherPlayer, 1));
+    liliana_of_the_veil_is_not_used_in_her_controllers_upkeep: is_not_used_at_another_time((Walker::Liliana, When::InTheirOwn(Step::Upkeep), 0));
+    liliana_of_the_veil_is_not_used_in_her_controllers_draw_step: is_not_used_at_another_time((Walker::Liliana, When::InTheirOwn(Step::Draw), 1));
+    liliana_of_the_veil_is_not_used_in_combat: is_not_used_at_another_time((Walker::Liliana, When::InTheirOwn(Step::EndCombat), 0));
+    liliana_of_the_veil_is_not_used_in_her_controllers_end_step: is_not_used_at_another_time((Walker::Liliana, When::InTheirOwn(Step::EndStep), 0));
+    liliana_of_the_veil_is_not_used_in_the_other_players_turn: is_not_used_at_another_time((Walker::Liliana, When::InTheOtherPlayersTurn, 0));
+    liliana_of_the_veil_is_not_used_with_a_spell_on_the_stack: is_not_used_at_another_time((Walker::Liliana, When::WithASpellOnTheStack, 0));
+    liliana_of_the_veil_is_not_used_by_the_other_player: is_not_used_at_another_time((Walker::Liliana, When::ByTheOtherPlayer, 0));
+}
+
+/// The planeswalker `walker` names under the player `whose` names, in
+/// their second main phase with three loyalty counters, no creature in the
+/// game, no card in either hand and one card in each library. They are
+/// offered each of its abilities there too (CR 606.3), and use the second:
+/// Garruk Relentless's Wolf, Garruk, the Veil-Cursed's sacrifice, with no
+/// creature, or Liliana's, at a player with none. It resolves, and no
+/// ability of its is offered again: one played all the same is not
+/// activated, "if no player has previously activated a loyalty ability of
+/// that permanent that turn".
+///
+/// The turn ends, the other player has their whole turn, each player
+/// passing in each step and no creature attacking, and in their next main
+/// phase the abilities are offered once more, those its loyalty pays for,
+/// and one is used.
+fn is_used_once_each_turn((walker, whose): (Walker, u8)) {
+    let (mut registry, mut state, id) = a_board_with(walker, 3, whose);
+    a_library(&mut state, &mut registry, 0, 1);
+    a_library(&mut state, &mut registry, 1, 1);
+    state.is_first_turn = false;
+    state.step = Step::PostcombatMain;
+    let mut expected = everything(&state, &registry);
+    let last = ObjectId(state.objects.len() as u64);
+    only_these_are_offered(&state, &registry, id, its_abilities(walker, 3));
+
+    let (second, cost) = match walker {
+        Walker::GarrukRelentless => ((A_WOLF, None), 0),
+        Walker::TheVeilCursed => ((HUNTS, None), -1),
+        Walker::Liliana => ((A_SACRIFICE, Some(Target::Player(PlayerId(whose)))), -2),
+    };
+    is_used(&mut state, &registry, &mut expected, id, second, cost);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if walker == Walker::GarrukRelentless {
+        are_new_tokens(&state, &registry, &mut expected, (last, 1, whose), (2, 2), Color::Green, "Wolf", &[]);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    only_these_are_offered(&state, &registry, id, &[]);
+    for ability in its_abilities(walker, 1) {
+        is_not_used(&mut state, &registry, id, ability.clone());
+    }
+
+    let turn = state.turn_number;
+    for _ in 0..25 {
+        if state.turn_number == turn + 2 && state.step == Step::PrecombatMain {
+            break;
+        }
+        if matches!(state.awaiting_action, Some(AwaitingAction::DeclareAttackers)) {
+            attacks_with(&mut state, &registry, &[]);
+        } else {
+            play(&mut state, &registry, &Action::PassPriority);
+        }
+        to_the_next_decision(&mut state, &registry);
+    }
+    assert!(state.turn_number == turn + 2 && state.step == Step::PrecombatMain && state.active_player == PlayerId(whose));
+    let loyalty = 3 - u32::try_from(-cost).expect("0 or more");
+    if walker == Walker::GarrukRelentless {
+        // There is a creature now, to aim his first at.
+        only_these_are_offered(&state, &registry, id, &[(FIGHTS, Some(Target::Object(ObjectId(last.0 + 1)))), (A_WOLF, None)]);
+    } else {
+        only_these_are_offered(&state, &registry, id, its_abilities(walker, loyalty));
+    }
+    let mut expected = everything(&state, &registry);
+    let (first, cost) = match walker {
+        Walker::GarrukRelentless => ((A_WOLF, None), 0),
+        Walker::TheVeilCursed => ((A_BLACK_WOLF, None), 1),
+        Walker::Liliana => ((DISCARDS, None), 1),
+    };
+    is_used(&mut state, &registry, &mut expected, id, first, cost);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    garruk_relentless_is_used_once_in_a_turn_and_again_in_the_next: is_used_once_each_turn((Walker::GarrukRelentless, 0));
+    garruk_relentless_transformed_is_used_once_in_a_turn_and_again_in_the_next: is_used_once_each_turn((Walker::TheVeilCursed, 1));
+    liliana_of_the_veil_is_used_once_in_a_turn_and_again_in_the_next: is_used_once_each_turn((Walker::Liliana, 0));
+}
+
+/// The card of `walker` cast by the player `by` names for the cost the
+/// Oracle prints, and each player passes: it is on the battlefield under
+/// them with three loyalty counters. A planeswalker needs no turn under
+/// their control for its abilities (CR 302.6 is of creatures): they are
+/// offered at once, and Garruk Relentless makes his Wolf, or each player
+/// discards for Liliana, the turn it came. Nothing else of the game has
+/// changed.
+fn is_used_the_turn_it_is_cast((walker, by): (Walker, u8)) {
+    let (mut registry, mut state, card) = board(if walker == Walker::Liliana { Box::new(LilianaOfTheVeil) } else { Box::new(GarrukRelentless) });
+    let id = state.create_card(card, PlayerId(by), Zone::Hand, &registry);
+    let last = a_card_in(&mut state, &mut registry, 1 - by, Zone::Hand, true);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(by), by);
+    let mut expected = everything(&state, &registry);
+
+    mana_for_symbols(&mut state, PlayerId(by), oracle::cost(if walker == Walker::Liliana { "Liliana of the Veil" } else { "Garruk Relentless" }));
+    casts(&mut state, &registry, id, Vec::new());
+    all_pass(&mut state, &registry);
+    let seen = expected.of(id);
+    (seen.zone, seen.sick, seen.counters) = (Zone::Battlefield, true, 3);
+    nothing_has_triggered(&state, &registry, &expected);
+    only_these_are_offered(&state, &registry, id, its_abilities(walker, 3));
+
+    if walker == Walker::Liliana {
+        is_used(&mut state, &registry, &mut expected, id, (DISCARDS, None), 1);
+        the_top_resolves(&mut state, &registry, &mut expected);
+        expected.is_buried(last, 1 - by);
+    } else {
+        is_used(&mut state, &registry, &mut expected, id, (A_WOLF, None), 0);
+        the_top_resolves(&mut state, &registry, &mut expected);
+        are_new_tokens(&state, &registry, &mut expected, (last, 1, by), (2, 2), Color::Green, "Wolf", &[]);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// Garruk Relentless and Liliana of the Veil under the player `whose`
+/// names. They use Garruk's second ability, and it resolves; none of his
+/// is offered again, and Liliana's are all the same, each planeswalker's
+/// own once a turn (CR 606.3: "a loyalty ability of that permanent"): they
+/// use her first, which costs a counter put on her and none on him, and
+/// none of either's is offered after.
+fn two_walkers_are_each_used(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
+    let garruk = a_walker(&mut state, &registry, card, whose, 3);
+    let hers = registry.register(Box::new(LilianaOfTheVeil));
+    let liliana = a_walker(&mut state, &registry, hers, whose, 3);
+    let last = a_permanent(&mut state, &mut registry, Permanent::Artifact, (whose, whose));
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, garruk, (A_WOLF, None), 0);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    are_new_tokens(&state, &registry, &mut expected, (last, 1, whose), (2, 2), Color::Green, "Wolf", &[]);
+    nothing_has_triggered(&state, &registry, &expected);
+    only_these_are_offered(&state, &registry, liliana, its_abilities(Walker::Liliana, 3));
+
+    is_used(&mut state, &registry, &mut expected, liliana, (DISCARDS, None), 1);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    nothing_has_triggered(&state, &registry, &expected);
+    only_these_are_offered(&state, &registry, liliana, &[]);
+    std::mem::forget((registry, state));
+}
+
+/// Garruk, the Veil-Cursed on the battlefield under the player `whose`
+/// names, who casts Garruk Relentless: he enters with three loyalty
+/// counters and both stay, as the "legend rule" is of permanents "with the
+/// same name" (CR 704.5j) and theirs are not. The other player casts
+/// Geistflame at the second, who has two counters left and transforms:
+/// now both are named Garruk, the Veil-Cursed, their controller is asked
+/// which to keep, and the other is in his owner's graveyard. The one kept
+/// is as he was, and nothing else of the game has changed.
+fn two_garruks((keeps_the_first, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
+    let other = 1 - whose;
+    let first = the_veil_cursed(&mut state, &registry, card, whose, 1);
+    let second = state.create_card(card, PlayerId(whose), Zone::Hand, &registry);
+    let flame = registry.register(Box::new(Geistflame));
+    let flame = state.create_card(flame, PlayerId(other), Zone::Hand, &registry);
+    let mut expected = everything(&state, &registry);
+
+    mana_for_symbols(&mut state, PlayerId(whose), oracle::cost("Garruk Relentless"));
+    casts(&mut state, &registry, second, Vec::new());
+    all_pass(&mut state, &registry);
+    let seen = expected.of(second);
+    (seen.zone, seen.sick, seen.counters) = (Zone::Battlefield, true, 3);
+    nothing_has_triggered(&state, &registry, &expected);
+    garruk_is(&state, &registry, first, true, 1);
+    garruk_is(&state, &registry, second, false, 3);
+
+    is_cast_in_response(&mut state, &registry, ("Geistflame", flame, other), Target::Object(second));
+    expected.is_buried(flame, other);
+    assert!(garruk_is_dealt(&mut expected, second, 1) == 2);
+    his_ability_has_triggered(&state, &registry, &mut expected, second, whose);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    expected.of(second).transformed = true;
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { options, optional, .. }, .. }) => {
+            assert!(*player == PlayerId(whose) && !*optional && options.len() == 2);
+            assert!(options.contains(&Target::Object(first)) && options.contains(&Target::Object(second)));
+        }
+        _ => panic!("their controller is asked which to keep"),
+    }
+    is_asked(&state, &registry, &mut expected);
+    let (kept, not, loyalty) = if keeps_the_first { (first, second, 1) } else { (second, first, 2) };
+    is_answered(&mut state, &registry, ResolvedChoice::ChosenTarget(Some(Target::Object(kept))));
+    expected.is_buried(not, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    garruk_is(&state, &registry, kept, true, loyalty);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    garruk_relentless_is_used_the_turn_he_is_cast: is_used_the_turn_it_is_cast((Walker::GarrukRelentless, 0));
+    liliana_of_the_veil_is_used_the_turn_she_is_cast: is_used_the_turn_it_is_cast((Walker::Liliana, 1));
+    garruk_relentless_and_liliana_of_the_veil_are_each_used_in_one_turn: two_walkers_are_each_used(0);
+    garruk_relentless_stays_beside_a_garruk_who_has_transformed: two_garruks((true, 0));
+    garruk_relentless_transformed_leaves_his_controller_one_garruk_of_that_name: two_garruks((false, 1));
+}
+
+/// What comes between Liliana's first ability and its resolution.
+#[derive(Clone, Copy, PartialEq)]
+enum Meanwhile {
+    Nothing,
+    /// Her controller casts Lightning Bolt at Liliana, who has two loyalty
+    /// counters by then.
+    LilianaDies,
+}
+
+/// Liliana of the Veil, "+1: Each player discards a card.", under the
+/// player `whose` names, who has `hands.0` cards in hand; the other player
+/// has `hands.1`, a creature card first and sorcery cards after it. A
+/// player with two or more discards the one `picks` names, theirs by its
+/// place in the hand.
+///
+/// One counter is put on her as the cost, and nothing is discarded yet.
+/// Each player passes and it resolves. A player with two or more cards is
+/// asked for one, offered the cards in their hand and no others, the player
+/// whose turn it is first (CR 101.4; the ruling of 2022-09-09: "When
+/// Liliana’s first ability resolves, first the player whose turn it is
+/// chooses a card in hand without revealing it, then each other player in
+/// turn order does the same. Then all the chosen cards are discarded at the
+/// same time."): while anyone is still asked no card has left any hand, and
+/// after the last has answered each player has discarded the card they
+/// chose, their one card if they had one, and nothing if they had none
+/// (the same day's "You can activate Liliana’s first ability even if some
+/// or all players will be unable to discard a card."). It resolves so too
+/// with Liliana gone in response (113.7a). Nothing else of the game has
+/// changed.
+fn each_player_discards((hands, picks, between, whose): ((usize, usize), (usize, usize), Meanwhile, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
+    let other = 1 - whose;
+    let liliana = a_walker(&mut state, &registry, card, whose, if between == Meanwhile::LilianaDies { 1 } else { 3 });
+    let mut held = [[liliana; 3]; 2];
+    for (hand, (who, n)) in held.iter_mut().zip([(whose, hands.0), (other, hands.1)]) {
+        for (i, slot) in hand.iter_mut().enumerate().take(n) {
+            *slot = a_card_in(&mut state, &mut registry, who, Zone::Hand, i == 0);
+        }
+    }
+    a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let bolt = if between == Meanwhile::LilianaDies {
+        let bolt = registry.register(Box::new(LightningBolt));
+        Some(state.create_card(bolt, PlayerId(whose), Zone::Hand, &registry))
+    } else {
+        None
+    };
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, liliana, (DISCARDS, None), 1);
+    if let Some(bolt) = bolt {
+        is_cast_in_response(&mut state, &registry, ("Lightning Bolt", bolt, whose), Target::Object(liliana));
+        expected.is_buried(bolt, whose);
+        expected.is_buried(liliana, whose);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+
+    for (hand, (who, n, pick)) in held.iter().zip([(whose, hands.0, picks.0), (other, hands.1, picks.1)]) {
+        if n < 2 {
+            continue;
+        }
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseCardFromHand { player: whose_hand, cards, remaining, .. }, .. }) => {
+                assert!(*player == PlayerId(who) && *whose_hand == PlayerId(who) && *remaining == 1);
+                assert!(cards.len() == n);
+                for card in &hand[..n] {
+                    assert!(cards.contains(card));
+                }
+            }
+            _ => panic!("the player is asked for a card in their hand"),
+        }
+        is_asked(&state, &registry, &mut expected);
+        // Nothing of anyone else's is an answer.
+        is_no_answer(&mut state, &registry, ResolvedChoice::ChosenCard(if who == whose && hands.1 > 0 { held[1][0] } else { liliana }));
+        is_answered(&mut state, &registry, ResolvedChoice::ChosenCard(hand[pick]));
+    }
+    for (hand, (who, n, pick)) in held.iter().zip([(whose, hands.0, picks.0), (other, hands.1, picks.1)]) {
+        match n {
+            0 => {}
+            1 => expected.is_buried(hand[0], who),
+            _ => expected.is_buried(hand[pick], who),
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    if between == Meanwhile::Nothing {
+        only_these_are_offered(&state, &registry, liliana, &[]);
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    liliana_of_the_veil_has_each_player_discard_their_one_card: each_player_discards(((1, 1), (0, 0), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_has_each_player_choose_a_card_of_two_and_discard_it: each_player_discards(((2, 2), (0, 1), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_of_the_second_player_has_each_player_choose_a_card_of_two: each_player_discards(((2, 2), (1, 0), Meanwhile::Nothing, 1));
+    liliana_of_the_veil_has_each_player_choose_a_card_of_three_and_discard_it: each_player_discards(((3, 3), (2, 1), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_is_used_with_no_card_in_any_hand: each_player_discards(((0, 0), (0, 0), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_with_an_empty_hand_has_the_other_player_discard: each_player_discards(((0, 1), (0, 0), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_with_an_empty_hand_has_the_other_player_choose_of_two: each_player_discards(((0, 2), (0, 1), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_has_her_controller_discard_with_the_other_hand_empty: each_player_discards(((2, 0), (1, 0), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_discards_no_card_before_the_other_player_has_chosen: each_player_discards(((1, 2), (0, 0), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_discards_no_card_before_her_controller_has_chosen: each_player_discards(((2, 1), (0, 0), Meanwhile::Nothing, 1));
+    liliana_of_the_veil_gone_in_response_still_has_each_player_discard: each_player_discards(((3, 2), (1, 1), Meanwhile::LilianaDies, 0));
+}
+
+/// How a row of [`a_player_sacrifices`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Victim {
+    /// The player has one creature.
+    TheOnlyOne,
+    /// They have two, and choose the first.
+    TheFirst,
+    /// They have two, and choose the second.
+    TheSecond,
+    /// They have no creature.
+    None,
+    /// Their one creature is the other player's card.
+    OwnedByTheOther,
+    /// Their one creature is indestructible and has a regeneration shield.
+    NotDestroyed,
+    /// Their one creature is a token.
+    AToken,
+    /// Their creature is destroyed by Doom Blade in response.
+    GoneInResponse,
+    /// They have two and choose the second, and Liliana paid her last
+    /// loyalty.
+    WithHerLastLoyalty,
+}
+
+/// Liliana of the Veil, "−2: Target player sacrifices a creature.", with
+/// three loyalty counters, or two, under the player `whose` names,
+/// activated at the player `at` names. That player has a creature or two
+/// or none, and an artifact; the other of the two players has a creature
+/// that is that player's card.
+///
+/// Two counters are removed from her as the cost, and nothing is
+/// sacrificed yet; with none left she is in the graveyard and the ability
+/// resolves all the same (CR 113.7a). Each player passes and it resolves:
+/// that player sacrifices a creature they control, whoever owns it, and
+/// not the artifact nor the creature of theirs that the other player
+/// controls (701.21a); with two it is their choice and not Liliana's
+/// controller's: they are asked, offered the two and nothing else, and
+/// "none" is no answer. It is in its owner's graveyard, though it is
+/// indestructible and has a regeneration shield. With no creature, or none
+/// any more, nothing is sacrificed. Nothing else of the game has changed.
+fn a_player_sacrifices((how, at, whose): (Victim, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
+    let liliana = a_walker(&mut state, &registry, card, whose, if how == Victim::WithHerLastLoyalty { 2 } else { 3 });
+    let mut theirs = [liliana; 2];
+    let creatures = match how {
+        Victim::None => 0,
+        Victim::TheFirst | Victim::TheSecond | Victim::WithHerLastLoyalty => 2,
+        _ => 1,
+    };
+    for slot in theirs.iter_mut().take(creatures) {
+        *slot = a_creature_of(&mut state, &mut registry, if how == Victim::NotDestroyed { AN_IDOL } else { A_CREATURE }, at);
+    }
+    match how {
+        Victim::OwnedByTheOther => state.get_object_mut(theirs[0]).expect("just created").owner = PlayerId(1 - at),
+        Victim::NotDestroyed => state.get_object_mut(theirs[0]).expect("just created").regeneration_shields = 1,
+        Victim::AToken => state.get_object_mut(theirs[0]).expect("just created").is_token = true,
+        _ => {}
+    }
+    a_permanent(&mut state, &mut registry, Permanent::Artifact, (at, at));
+    a_permanent(&mut state, &mut registry, Permanent::Creature, (at, 1 - at));
+    let blade = (how == Victim::GoneInResponse).then(|| {
+        let blade = registry.register(Box::new(DoomBlade));
+        state.create_card(blade, PlayerId(at), Zone::Hand, &registry)
+    });
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, liliana, (A_SACRIFICE, Some(Target::Player(PlayerId(at)))), -2);
+    if let Some(blade) = blade {
+        is_cast_in_response(&mut state, &registry, ("Doom Blade", blade, at), Target::Object(theirs[0]));
+        a_creature_dies(&mut expected, theirs[0]);
+        expected.is_buried(blade, at);
+        expected.priority = Some(PlayerId(whose));
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+
+    if creatures == 2 {
+        is_asked_for_one_of(&state, at, liliana, &theirs);
+        is_asked(&state, &registry, &mut expected);
+        is_no_answer(&mut state, &registry, ResolvedChoice::ChosenTarget(None));
+        let chosen = if how == Victim::TheFirst { theirs[0] } else { theirs[1] };
+        is_answered(&mut state, &registry, ResolvedChoice::ChosenTarget(Some(Target::Object(chosen))));
+        a_creature_dies(&mut expected, chosen);
+    } else if creatures == 1 && how != Victim::GoneInResponse {
+        a_creature_dies(&mut expected, theirs[0]);
+    }
+    if how == Victim::AToken {
+        a_token_is_no_more(&mut expected, theirs[0]);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    only_these_are_offered(&state, &registry, liliana, &[]);
+    std::mem::forget((registry, state));
+}
+
+/// Liliana of the Veil under the player `whose` names, in their main
+/// phase with six loyalty counters, beside a creature of each player's,
+/// the other player controlling Witchbane Orb ("You have hexproof.") if
+/// `hidden`. Her second and third abilities are offered at each player and
+/// at nothing else, and with the Orb not at the other player (CR 702.11c)
+/// ([`only_these_are_offered`]); played all the same at a creature, at
+/// Liliana herself, at nothing or at that player, neither is activated
+/// ([`is_not_used`]; CR 115.1, 602.2b, 601.2c).
+fn liliana_is_aimed_only_at_a_player((hidden, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
+    let liliana = a_walker(&mut state, &registry, card, whose, 6);
+    let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
+    if hidden {
+        let orb = registry.register(Box::new(WitchbaneOrb));
+        on_the_battlefield(&mut state, &registry, orb, 1 - whose);
+    }
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let (you, them) = (Target::Player(PlayerId(whose)), Target::Player(PlayerId(1 - whose)));
+    if hidden {
+        only_these_are_offered(&state, &registry, liliana, &[(DISCARDS, None), (A_SACRIFICE, Some(you.clone())), (TWO_PILES, Some(you.clone()))]);
+        is_not_used(&mut state, &registry, liliana, (A_SACRIFICE, Some(them.clone())));
+        is_not_used(&mut state, &registry, liliana, (TWO_PILES, Some(them)));
+    } else {
+        only_these_are_offered(&state, &registry, liliana, its_abilities(Walker::Liliana, 6));
+    }
+    for n in [A_SACRIFICE, TWO_PILES] {
+        for not in [yours, theirs, liliana] {
+            is_not_used(&mut state, &registry, liliana, (n, Some(Target::Object(not))));
+        }
+        is_not_used(&mut state, &registry, liliana, (n, None));
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    liliana_of_the_veil_has_the_other_player_sacrifice_their_only_creature: a_player_sacrifices((Victim::TheOnlyOne, 1, 0));
+    liliana_of_the_veil_of_the_second_player_has_the_first_sacrifice_their_only_creature: a_player_sacrifices((Victim::TheOnlyOne, 0, 1));
+    liliana_of_the_veil_has_her_own_controller_sacrifice_a_creature: a_player_sacrifices((Victim::TheOnlyOne, 0, 0));
+    liliana_of_the_veil_has_the_other_player_sacrifice_the_first_of_two_as_they_choose: a_player_sacrifices((Victim::TheFirst, 1, 0));
+    liliana_of_the_veil_has_the_other_player_sacrifice_the_second_of_two_as_they_choose: a_player_sacrifices((Victim::TheSecond, 1, 0));
+    liliana_of_the_veil_has_a_player_with_no_creature_sacrifice_nothing: a_player_sacrifices((Victim::None, 1, 0));
+    liliana_of_the_veil_has_a_player_sacrifice_a_creature_they_do_not_own: a_player_sacrifices((Victim::OwnedByTheOther, 1, 0));
+    liliana_of_the_veil_has_a_player_sacrifice_a_creature_that_would_not_be_destroyed: a_player_sacrifices((Victim::NotDestroyed, 1, 0));
+    liliana_of_the_veil_has_a_player_sacrifice_a_token: a_player_sacrifices((Victim::AToken, 1, 1));
+    liliana_of_the_veil_has_a_player_sacrifice_nothing_once_their_creature_is_gone: a_player_sacrifices((Victim::GoneInResponse, 1, 0));
+    liliana_of_the_veil_dies_of_her_last_loyalty_and_a_creature_is_still_sacrificed: a_player_sacrifices((Victim::WithHerLastLoyalty, 1, 0));
+    liliana_of_the_veil_is_aimed_only_at_a_player: liliana_is_aimed_only_at_a_player((false, 0));
+    liliana_of_the_veil_of_the_second_player_is_aimed_only_at_a_player: liliana_is_aimed_only_at_a_player((false, 1));
+    liliana_of_the_veil_is_not_aimed_at_a_player_with_hexproof: liliana_is_aimed_only_at_a_player((true, 0));
+}
+
+/// Liliana's third ability resolves, asked of the player `at` names by
+/// the player `whose` names, that player controlling exactly
+/// `permanents`. Nothing is sacrificed before the last answer.
+///
+/// `whose` is asked for the two piles, offered each of those permanents
+/// and no other (CR 700.3a), and names the first pile, `pile`; the rest is
+/// the second, and a pile with something else in it is no answer. Then the
+/// player `at` names is shown the two piles as they were made and asked
+/// for one of them, and answers the first or the `second`; there is no
+/// third.
+fn is_split((state, registry): (&mut GameState, &CardRegistry), expected: &mut Everything, (whose, at): (u8, u8), permanents: &[ObjectId], pile: &[ObjectId], second: bool) {
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::DividePermanentsIntoPiles { permanents: offered, target_player, .. }, .. }) => {
+            assert!(*player == PlayerId(whose) && *target_player == PlayerId(at));
+            assert!(offered.len() == permanents.len());
+            for id in permanents {
+                assert!(offered.contains(id));
+            }
+        }
+        _ => panic!("the piles are asked for"),
+    }
+    is_asked(state, registry, expected);
+    is_no_answer(state, registry, ResolvedChoice::ChosenSubset(vec![ObjectId(23)]));
+    is_answered(state, registry, ResolvedChoice::ChosenSubset(pile.to_vec()));
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChoosePile { pile_1, pile_2, .. }, .. }) => {
+            assert!(*player == PlayerId(at));
+            assert!(pile_1.len() == pile.len() && pile_2.len() == permanents.len() - pile.len());
+            for id in permanents {
+                assert!(pile_1.contains(id) == pile.contains(id) && pile_2.contains(id) != pile.contains(id));
+            }
+        }
+        _ => panic!("a pile is asked for"),
+    }
+    is_asked(state, registry, expected);
+    is_no_answer(state, registry, ResolvedChoice::ChosenIndex(2, String::new()));
+    is_answered(state, registry, ResolvedChoice::ChosenIndex(usize::from(second), String::new()));
+}
+
+/// Liliana of the Veil, "−6: Separate all permanents target player
+/// controls into two piles. That player sacrifices all permanents in the
+/// pile of their choice.", with six loyalty counters under the player
+/// `whose` names, at the player `at` names, who controls a creature, an
+/// artifact and a land. The other of the two players controls a creature
+/// that is that player's card, and has a card in hand.
+///
+/// Six counters are removed from her as the cost, she is in the graveyard,
+/// and the ability resolves all the same (CR 113.7a). Her controller puts
+/// each of the three into one of the two piles, those `first` names, the
+/// creature, the artifact and the land in that order, into the first; that
+/// player is asked which pile, and chooses the first or the `second`
+/// ([`is_split`]). They sacrifice each permanent in it, and no other: it
+/// is in their graveyard. A pile may be empty (700.3d; the ruling of
+/// 2022-09-09: "A pile can be empty. If the player chooses an empty pile,
+/// no permanents will be sacrificed."). Nothing else of the game has
+/// changed.
+fn permanents_are_split((first, second, at, whose): ([bool; 3], bool, u8, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
+    let liliana = a_walker(&mut state, &registry, card, whose, 6);
+    let theirs = [Permanent::Creature, Permanent::Artifact, Permanent::Land].map(|kind| a_permanent(&mut state, &mut registry, kind, (at, at)));
+    a_permanent(&mut state, &mut registry, Permanent::Creature, (at, 1 - at));
+    a_card_in(&mut state, &mut registry, at, Zone::Hand, true);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, liliana, (TWO_PILES, Some(Target::Player(PlayerId(at)))), -6);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let mut pile = Vec::with_capacity(3);
+    for (id, first) in theirs.iter().zip(first) {
+        if first {
+            pile.push(*id);
+        }
+    }
+    is_split((&mut state, &registry), &mut expected, (whose, at), &theirs, &pile, second);
+    for (id, first) in theirs.iter().zip(first) {
+        if first != second {
+            expected.is_buried(*id, at);
+        }
+    }
+    expected.a_creature_died = first[0] != second;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, pile));
+}
+
+const IN: bool = true;
+const OUT: bool = false;
+const THE_FIRST: bool = false;
+const THE_SECOND: bool = true;
+
+through_the_stack! {
+    liliana_of_the_veil_splits_nothing_from_all_three_and_the_first_pile_is_sacrificed: permanents_are_split(([OUT, OUT, OUT], THE_FIRST, 1, 0));
+    liliana_of_the_veil_splits_nothing_from_all_three_and_the_second_pile_is_sacrificed: permanents_are_split(([OUT, OUT, OUT], THE_SECOND, 1, 0));
+    liliana_of_the_veil_splits_a_creature_from_the_rest_and_the_first_pile_is_sacrificed: permanents_are_split(([IN, OUT, OUT], THE_FIRST, 1, 0));
+    liliana_of_the_veil_splits_a_creature_from_the_rest_and_the_second_pile_is_sacrificed: permanents_are_split(([IN, OUT, OUT], THE_SECOND, 1, 0));
+    liliana_of_the_veil_splits_an_artifact_from_the_rest_and_the_first_pile_is_sacrificed: permanents_are_split(([OUT, IN, OUT], THE_FIRST, 1, 0));
+    liliana_of_the_veil_splits_an_artifact_from_the_rest_and_the_second_pile_is_sacrificed: permanents_are_split(([OUT, IN, OUT], THE_SECOND, 1, 0));
+    liliana_of_the_veil_splits_a_creature_and_an_artifact_from_a_land_and_the_first_pile_is_sacrificed: permanents_are_split(([IN, IN, OUT], THE_FIRST, 1, 0));
+    liliana_of_the_veil_splits_a_creature_and_an_artifact_from_a_land_and_the_second_pile_is_sacrificed: permanents_are_split(([IN, IN, OUT], THE_SECOND, 1, 0));
+    liliana_of_the_veil_splits_a_land_from_the_rest_and_the_first_pile_is_sacrificed: permanents_are_split(([OUT, OUT, IN], THE_FIRST, 1, 0));
+    liliana_of_the_veil_splits_a_land_from_the_rest_and_the_second_pile_is_sacrificed: permanents_are_split(([OUT, OUT, IN], THE_SECOND, 1, 0));
+    liliana_of_the_veil_splits_a_creature_and_a_land_from_an_artifact_and_the_first_pile_is_sacrificed: permanents_are_split(([IN, OUT, IN], THE_FIRST, 1, 0));
+    liliana_of_the_veil_splits_a_creature_and_a_land_from_an_artifact_and_the_second_pile_is_sacrificed: permanents_are_split(([IN, OUT, IN], THE_SECOND, 1, 0));
+    liliana_of_the_veil_splits_an_artifact_and_a_land_from_a_creature_and_the_first_pile_is_sacrificed: permanents_are_split(([OUT, IN, IN], THE_FIRST, 1, 0));
+    liliana_of_the_veil_splits_an_artifact_and_a_land_from_a_creature_and_the_second_pile_is_sacrificed: permanents_are_split(([OUT, IN, IN], THE_SECOND, 1, 0));
+    liliana_of_the_veil_splits_all_three_from_nothing_and_the_first_pile_is_sacrificed: permanents_are_split(([IN, IN, IN], THE_FIRST, 1, 0));
+    liliana_of_the_veil_splits_all_three_from_nothing_and_the_second_pile_is_sacrificed: permanents_are_split(([IN, IN, IN], THE_SECOND, 1, 0));
+    liliana_of_the_veil_of_the_second_player_splits_the_first_players_permanents: permanents_are_split(([OUT, IN, OUT], THE_FIRST, 0, 1));
+    liliana_of_the_veil_splits_her_own_controllers_permanents_and_they_choose: permanents_are_split(([IN, OUT, OUT], THE_FIRST, 0, 0));
+}
+
+/// What the player controls, or what happens first, in a row of
+/// [`more_is_split`].
+#[derive(Clone, Copy, PartialEq)]
+enum Split {
+    /// They control nothing.
+    Nothing,
+    /// A token, a creature the other player owns, an enchantment, a
+    /// planeswalker with three loyalty counters, and a creature that is
+    /// indestructible and has a regeneration shield, all in the pile they
+    /// choose.
+    EveryKind,
+    /// A creature and Spectral Flight on it, one in each pile, and the
+    /// creature is sacrificed.
+    ACreatureFromItsAura,
+    /// The same, and the Aura is sacrificed.
+    AnAuraFromItsCreature,
+    /// Liliana herself, with one loyalty counter left, and a creature, and
+    /// she is sacrificed.
+    LilianaHerself,
+    /// The same, and the creature is sacrificed.
+    ACreatureFromLiliana,
+    /// A creature and an artifact, and the creature is destroyed by Doom
+    /// Blade with the ability on the stack.
+    WhatIsLeftAfterAResponse,
+    /// A creature and an artifact, and Liliana, with one loyalty counter
+    /// left, is dealt 1 damage by Geistflame with the ability on the stack.
+    WithLilianaGone,
+}
+
+/// Liliana of the Veil's third ability again, with seven loyalty counters
+/// under the player `whose` names, at a player who controls what `what`
+/// says: the other player, or with Liliana among them her own controller.
+///
+/// It is all permanents they control as the ability resolves, whatever
+/// their kind: a player who controls none is asked nothing, one that left
+/// in response is in no pile, and Liliana, if she is theirs and there, is
+/// in one like any other. The permanents of the chosen pile are
+/// sacrificed (CR 701.21a) and not destroyed, so indestructible and a
+/// regeneration shield save nothing; each is in its owner's graveyard,
+/// and a token ceases to exist (111.7). A creature and the Aura on it may
+/// be in different piles (the ruling of 2022-09-09: "When Liliana's third
+/// ability resolves, you put each permanent the player controls into one
+/// of the two piles. For example, you could put a creature into one pile
+/// and an Aura enchanting that creature into the other pile."): the
+/// creature sacrificed, the Aura is attached to nothing and is in its
+/// owner's graveyard too (704.5m); the Aura sacrificed, the creature is a
+/// 2/2 again. With Liliana gone in response all goes the same (113.7a).
+fn more_is_split((what, whose): (Split, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
+    let other = 1 - whose;
+    let liliana = a_walker(&mut state, &registry, card, whose, 7);
+    let hers = matches!(what, Split::LilianaHerself | Split::ACreatureFromLiliana);
+    let at = if hers { whose } else { other };
+    let mut theirs = [liliana; 5];
+    let n = match what {
+        Split::Nothing => 0,
+        Split::EveryKind => {
+            theirs = [
+                a_creature_of(&mut state, &mut registry, A_CREATURE, at),
+                a_creature_of(&mut state, &mut registry, A_CREATURE, at),
+                a_permanent(&mut state, &mut registry, Permanent::Enchantment, (at, at)),
+                a_permanent(&mut state, &mut registry, Permanent::Planeswalker, (at, at)),
+                a_creature_of(&mut state, &mut registry, AN_IDOL, at),
+            ];
+            state.get_object_mut(theirs[0]).expect("just created").is_token = true;
+            state.get_object_mut(theirs[1]).expect("just created").owner = PlayerId(whose);
+            state.get_object_mut(theirs[4]).expect("just created").regeneration_shields = 1;
+            5
+        }
+        Split::ACreatureFromItsAura | Split::AnAuraFromItsCreature => {
+            theirs[0] = a_creature_of(&mut state, &mut registry, A_CREATURE, at);
+            let flight = registry.register(Box::new(SpectralFlight));
+            theirs[1] = on_the_battlefield(&mut state, &registry, flight, at);
+            state.attach(theirs[1], theirs[0]);
+            2
+        }
+        Split::LilianaHerself | Split::ACreatureFromLiliana => {
+            theirs[1] = a_creature_of(&mut state, &mut registry, A_CREATURE, at);
+            2
+        }
+        Split::WhatIsLeftAfterAResponse | Split::WithLilianaGone => {
+            theirs[0] = a_permanent(&mut state, &mut registry, Permanent::Artifact, (at, at));
+            theirs[1] = a_creature_of(&mut state, &mut registry, A_CREATURE, at);
+            2
+        }
+    };
+    let spell: Option<(&str, Box<dyn CardBehavior>, ObjectId)> = match what {
+        Split::WhatIsLeftAfterAResponse => Some(("Doom Blade", Box::new(DoomBlade), theirs[1])),
+        Split::WithLilianaGone => Some(("Geistflame", Box::new(Geistflame), liliana)),
+        _ => None,
+    };
+    let spell = spell.map(|(name, card, at)| {
+        let card = registry.register(card);
+        (name, state.create_card(card, PlayerId(other), Zone::Hand, &registry), at)
+    });
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, liliana, (TWO_PILES, Some(Target::Player(PlayerId(at)))), -6);
+    if let Some((name, spell, target)) = spell {
+        is_cast_in_response(&mut state, &registry, (name, spell, other), Target::Object(target));
+        if target == liliana {
+            expected.is_buried(liliana, whose);
+        } else {
+            a_creature_dies(&mut expected, target);
+        }
+        expected.is_buried(spell, other);
+        expected.priority = Some(PlayerId(whose));
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+
+    match what {
+        Split::Nothing => {}
+        Split::EveryKind => {
+            is_split((&mut state, &registry), &mut expected, (whose, at), &theirs, &theirs, THE_FIRST);
+            for id in theirs {
+                let owner = expected.of(id).owner;
+                expected.is_buried(id, owner.0);
+            }
+            expected.a_creature_died = true;
+            a_token_is_no_more(&mut expected, theirs[0]);
+        }
+        Split::ACreatureFromItsAura => {
+            is_split((&mut state, &registry), &mut expected, (whose, at), &theirs[..n], &theirs[..1], THE_FIRST);
+            a_creature_dies(&mut expected, theirs[0]);
+            expected.is_buried(theirs[1], at);
+        }
+        Split::AnAuraFromItsCreature => {
+            is_split((&mut state, &registry), &mut expected, (whose, at), &theirs[..n], &theirs[..1], THE_SECOND);
+            expected.is_buried(theirs[1], at);
+            let seen = expected.of(theirs[0]);
+            (seen.power_now, seen.toughness_now) = (Some(2), Some(2));
+        }
+        Split::LilianaHerself => {
+            is_split((&mut state, &registry), &mut expected, (whose, at), &theirs[..n], &theirs[..1], THE_FIRST);
+            expected.is_buried(liliana, whose);
+        }
+        Split::ACreatureFromLiliana | Split::WithLilianaGone => {
+            is_split((&mut state, &registry), &mut expected, (whose, at), &theirs[..n], &theirs[..1], THE_SECOND);
+            a_creature_dies(&mut expected, theirs[1]);
+        }
+        Split::WhatIsLeftAfterAResponse => {
+            is_split((&mut state, &registry), &mut expected, (whose, at), &theirs[..1], &theirs[..1], THE_FIRST);
+            expected.is_buried(theirs[0], at);
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// A 0/5 Human creature card that prints nothing else.
+const AN_ELDER: Plain = Plain { name: "Plain Elder", power: Some(0), toughness: Some(5), ..A_HUMAN };
+
+/// The first player attacks with Abattoir Ghoul ("Whenever a creature
+/// dealt damage by this creature this turn dies, you gain life equal to
+/// that creature's toughness."), and the second blocks with a 0/5 Human
+/// that Mayor of Avabruck ("Other Human creatures you control get +1/+1.")
+/// makes a 1/6: it is dealt 3 and lives. In the second main phase the
+/// first player uses Liliana of the Veil's third ability at the second,
+/// and the Mayor and the Human are in the pile sacrificed, the Mayor named
+/// first.
+///
+/// They are sacrificed at the same time (CR 608.2f: "Some spells and
+/// abilities include actions taken on multiple players and/or objects. In
+/// most cases, each such action is processed simultaneously."), so the
+/// Human dies a 1/6, the Mayor still there: what triggers on a creature
+/// dying looks at "the appearance of objects immediately prior to the
+/// event" (603.10), and the first player has 6 life more, not 5. Nothing
+/// else of the game has changed.
+fn a_pile_is_sacrificed_at_once(mayor_first: bool) {
+    let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
+    let liliana = a_walker(&mut state, &registry, card, 0, 7);
+    let ghoul = registry.register(Box::new(AbattoirGhoul));
+    let ghoul = on_the_battlefield(&mut state, &registry, ghoul, 0);
+    let mayor = registry.register(Box::new(MayorOfAvabruck));
+    let mayor = on_the_battlefield(&mut state, &registry, mayor, 1);
+    let human = a_creature_of(&mut state, &mut registry, AN_ELDER, 1);
+    at_the_beginning_of_combat_of(&mut state, 0);
+    fight(&mut state, &registry, ghoul, human);
+    for next in [Step::CombatDamage, Step::EndCombat, Step::PostcombatMain] {
+        the_step_ends(&mut state, &registry, next);
+        to_the_next_decision(&mut state, &registry);
+    }
+    let mut expected = everything(&state, &registry);
+    assert!(expected.of(human).damage == 3 && expected.of(human).toughness_now == Some(6));
+
+    is_used(&mut state, &registry, &mut expected, liliana, (TWO_PILES, Some(Target::Player(PlayerId(1)))), -6);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let pile = if mayor_first { [mayor, human] } else { [human, mayor] };
+    is_split((&mut state, &registry), &mut expected, (0, 1), &[mayor, human], &pile, THE_FIRST);
+    a_creature_dies(&mut expected, pile[0]);
+    a_creature_dies(&mut expected, pile[1]);
+    its_trigger_waits(&state, &registry, ghoul, &mut expected);
+    its_trigger_resolves(&mut state, &registry, ghoul, None);
+    expected.players[0].life += 6;
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    liliana_of_the_veil_asks_nothing_of_a_player_with_no_permanent: more_is_split((Split::Nothing, 0));
+    liliana_of_the_veil_has_every_kind_of_permanent_sacrificed_and_not_destroyed: more_is_split((Split::EveryKind, 0));
+    liliana_of_the_veil_splits_a_creature_from_its_aura_and_the_creature_is_sacrificed: more_is_split((Split::ACreatureFromItsAura, 0));
+    liliana_of_the_veil_splits_a_creature_from_its_aura_and_the_aura_is_sacrificed: more_is_split((Split::AnAuraFromItsCreature, 1));
+    liliana_of_the_veil_is_in_a_pile_of_her_controllers_and_is_sacrificed: more_is_split((Split::LilianaHerself, 0));
+    liliana_of_the_veil_is_in_the_pile_that_stays: more_is_split((Split::ACreatureFromLiliana, 0));
+    liliana_of_the_veil_splits_what_is_left_once_a_creature_is_gone: more_is_split((Split::WhatIsLeftAfterAResponse, 0));
+    liliana_of_the_veil_gone_in_response_still_splits_the_permanents: more_is_split((Split::WithLilianaGone, 1));
+    liliana_of_the_veil_has_a_pile_sacrificed_at_once_the_mayor_of_a_human_named_first: a_pile_is_sacrificed_at_once(true);
+    liliana_of_the_veil_has_a_pile_sacrificed_at_once_the_mayor_of_a_human_named_last: a_pile_is_sacrificed_at_once(false);
+}
+
+// Each kind of ability again, each action played by the engine's own game
+// loop.
+in_the_game_loop! {
+    garruk_relentless_in_the_game_loop_destroys_a_creature_that_deals_him_two_and_transforms: garruk_fights((A_CREATURE, 3, THEIRS, 0));
+    garruk_relentless_in_the_game_loop_does_not_trigger_again_with_his_ability_on_the_stack: garruk_is_struck((3, &["Geistflame", "Geistflame"], 1, 0, 0));
+    garruk_relentless_in_the_game_loop_is_used_the_turn_he_is_cast: is_used_the_turn_it_is_cast((Walker::GarrukRelentless, 0));
+    garruk_relentless_in_the_game_loop_transformed_makes_a_black_wolf_with_deathtouch: garruk_makes_a_black_wolf((1, 0));
+    garruk_relentless_in_the_game_loop_transformed_sacrifices_a_creature_to_find_a_creature_card: garruk_hunts((Hunt::SacrificesTheSecond, FROM_THE_START, 0));
+    garruk_relentless_in_the_game_loop_transformed_gives_trample_and_two_for_two_creature_cards: garruk_overruns((Overrun::Resolves, 2, 4, 0));
+    liliana_of_the_veil_in_the_game_loop_has_each_player_choose_a_card_and_discard_it: each_player_discards(((2, 2), (0, 1), Meanwhile::Nothing, 0));
+    liliana_of_the_veil_in_the_game_loop_has_the_other_player_choose_a_creature_to_sacrifice: a_player_sacrifices((Victim::TheSecond, 1, 0));
+    liliana_of_the_veil_in_the_game_loop_splits_a_creature_from_an_artifact_and_it_is_sacrificed: more_is_split((Split::WithLilianaGone, 0));
 }

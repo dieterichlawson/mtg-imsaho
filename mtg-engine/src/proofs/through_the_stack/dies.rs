@@ -783,7 +783,7 @@ enum Ghoul {
 /// `blocker`, and the damage of the first combat damage step is dealt:
 /// the step of first strike, where a creature in the combat has it (CR
 /// 510.4). The engine has come to its next decision after it.
-fn fight(state: &mut GameState, registry: &CardRegistry, attacker: ObjectId, blocker: ObjectId) {
+pub(super) fn fight(state: &mut GameState, registry: &CardRegistry, attacker: ObjectId, blocker: ObjectId) {
     the_step_ends(state, registry, Step::DeclareAttackers);
     attacks_with(state, registry, &[attacker]);
     the_step_ends(state, registry, Step::DeclareBlockers);
