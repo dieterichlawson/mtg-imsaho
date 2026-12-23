@@ -506,12 +506,19 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     // any value, and dropping them went into every variant of
                     // every effect (Nevermore's proof, out of memory). An
                     // object the scan hands out is one that exists.
+                    let mut enters = false;
                     for obj in state.objects.values_mut() {
                         if obj.id == *source_id {
                             let effect = ContinuousEffect::PreventCastingNamed { name: chosen_name };
                             obj.instance_continuous_effects = Some(vec![effect]);
+                            enters = obj.zone != Zone::Battlefield;
                             break;
                         }
+                    }
+                    // The name was chosen before it entered (CR 614.12a), and
+                    // now it does (`GameState::move_object`).
+                    if enters {
+                        crate::replacement::finish_entry(state, *source_id, registry);
                     }
                 }
                 // X-cost funding resolution: rules-strict atomic cast.

@@ -667,8 +667,10 @@ pub trait CardBehavior: Send + Sync {
     /// permanent is on the battlefield with the choice not yet made.
     ///
     /// A card that returns true has `on_enter_battlefield` called from the
-    /// entering path itself rather than from a trigger on the stack, and must
-    /// NOT also declare an `EntersBattlefield` triggered ability.
+    /// entering path itself (`GameState::move_object`) rather than from a
+    /// trigger on the stack, with the card still where it enters from (CR
+    /// 614.12a), and must NOT also declare an `EntersBattlefield` triggered
+    /// ability.
     fn chooses_as_it_enters(&self) -> bool { false }
 
     /// Whether this card's controller is asked, as it enters, what to have

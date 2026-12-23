@@ -1753,8 +1753,8 @@ impl GameState {
     }
 
     /// Returns whether the object actually moved. It is `false` for exactly
-    /// one reason: an entry deferred because the permanent has a copy choice
-    /// outstanding (CR 614.12b). A caller that writes anything about the
+    /// one reason: an entry deferred because the permanent has a choice to
+    /// be made as it enters outstanding (CR 614.12a). A caller that writes anything about the
     /// permanent *after* the move has to ask, because otherwise it writes
     /// battlefield state onto a card that is still in a graveyard.
     ///
@@ -1776,6 +1776,17 @@ impl GameState {
         self.objects.get(&id).is_some_and(|o| o.zone != Zone::Battlefield
             && o.entering_copy_choice == EnterAsCopyChoice::Unasked
             && self.copy_question(id, under.unwrap_or(o.controller), registry).is_some())
+    }
+
+    /// Whether putting this card onto the battlefield has to wait for its
+    /// controller to choose a name as it enters (CR 614.12a, Nevermore): it
+    /// is not there yet and none is chosen. The name chosen is an effect of
+    /// the object's own, which it loses as it leaves the battlefield (CR
+    /// 400.7), so one that comes back asks again.
+    fn entry_waits_on_a_name(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> bool {
+        self.objects.get(&id).is_some_and(|o| o.zone != Zone::Battlefield
+            && o.instance_continuous_effects.is_none()
+            && registry.get(o.card_id).is_some_and(super::cards::CardBehavior::chooses_as_it_enters))
     }
 
     /// Put several cards onto the battlefield as one event — "put all
@@ -1938,6 +1949,25 @@ impl GameState {
             // 108.4 says the owner is the controller.
             if let Some(c) = under {
                 self.pending_entry_controllers.insert(id, c);
+            }
+            return false;
+        }
+        // CR 614.12a: "As [this] enters, choose ..." is chosen "before the
+        // permanent enters the battlefield". So the question is asked with
+        // the card where it is, and the answer finishes the move
+        // (`replacement::finish_entry`). Nevermore was on the battlefield,
+        // naming nothing, while its controller chose the name.
+        if to == Zone::Battlefield && self.entry_waits_on_a_name(id, registry) {
+            if let Some(c) = under {
+                self.pending_entry_controllers.insert(id, c);
+            }
+            let card_id = self.objects.get(&id).map_or(CardId(0), |o| o.card_id);
+            if let Some(behavior) = registry.get(card_id) {
+                behavior.on_enter_battlefield(self, id, &[], registry);
+            }
+            // The player it enters under chooses.
+            if let (Some(c), Some(AwaitingAction::ResolutionChoice { player, .. })) = (under, &mut self.awaiting_action) {
+                *player = c;
             }
             return false;
         }
@@ -2262,21 +2292,6 @@ impl GameState {
             self.remove_from_combat(id);
         }
 
-
-        // CR 614.12: "As [this] enters, choose ..." happens as it enters, so
-        // the choice is made here rather than from a trigger on the stack.
-        // Nevermore used to declare an `EntersBattlefield` trigger, which left
-        // it on the battlefield with no name chosen while the choice sat on
-        // the stack — long enough for an opponent to cast the very card it was
-        // about to name.
-        if to == Zone::Battlefield && from != Some(Zone::Battlefield) {
-            let card_id = self.objects.get(&id).map_or(CardId(0), |o| o.card_id);
-            if registry.get(card_id).is_some_and(super::cards::CardBehavior::chooses_as_it_enters) {
-                if let Some(behavior) = registry.get(card_id) {
-                    behavior.on_enter_battlefield(self, id, &[], registry);
-                }
-            }
-        }
 
         // CR 400.7: a card granted flashback is a new object wherever it
         // goes, and the grant is not the new object's. The one exception is

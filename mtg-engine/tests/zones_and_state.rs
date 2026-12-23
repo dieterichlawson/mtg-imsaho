@@ -475,6 +475,42 @@ fn chooses_as_it_enters_fires_on_entering_the_battlefield_and_only_then() {
          no as-it-enters choice may fire");
 }
 
+/// "If a replacement effect that modifies how a permanent enters the
+/// battlefield requires a choice, that choice is made before the permanent
+/// enters the battlefield." (CR 614.12a). Nevermore was on the battlefield,
+/// naming nothing, while its controller chose the name; it is a spell on the
+/// stack then, and enters with the answer.
+#[test]
+fn nevermore_enters_once_its_name_is_chosen() {
+    use mtg_engine::actions::{Action, ResolvedChoice};
+    use mtg_engine::types::ContinuousEffect;
+
+    let registry = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let nevermore = castable_spell(&mut state, &registry, "Nevermore", P0);
+    let state = cast_and_resolve(&state, &registry, nevermore, vec![]);
+    let Some(mtg_engine::state::AwaitingAction::ResolutionChoice {
+        player, choice: mtg_engine::state::ResolutionChoiceKind::ChooseCardName { options, .. }, ..
+    }) = &state.awaiting_action else { panic!("no name asked: {:?}", state.awaiting_action) };
+    assert_eq!(*player, P0);
+    assert_eq!(state.get_object(nevermore).unwrap().zone, Zone::Stack, "not there yet");
+    let bolt = options.iter().position(|n| n == "Lightning Bolt").expect("offered");
+
+    // An answer that names nothing does not let it in.
+    let refused = mtg_engine::engine::submit_action(&state,
+        &Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex(options.len(), String::new()) }, &registry);
+    assert_eq!(refused.get_object(nevermore).unwrap().zone, Zone::Stack);
+    assert!(refused.awaiting_action.is_some(), "the question stands");
+
+    let state = mtg_engine::engine::submit_action(&state,
+        &Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex(bolt, "Lightning Bolt".into()) }, &registry);
+    let entered = state.get_object(nevermore).unwrap();
+    assert_eq!((entered.zone, entered.controller), (Zone::Battlefield, P0));
+    assert!(matches!(entered.instance_continuous_effects.as_deref(),
+        Some([ContinuousEffect::PreventCastingNamed { name }]) if name == "Lightning Bolt"));
+    assert!(state.awaiting_action.is_none() && state.resolving_spell.is_none() && state.stack.is_empty());
+}
+
 /// Enters-the-battlefield replacements (counters, tapped) apply to entering
 /// the BATTLEFIELD. A card moved hand -> graveyard is not entering anything:
 /// Unbreathing Horde ("enters with a +1/+1 counter for each Zombie card in

@@ -300,7 +300,7 @@ pub fn record_entry_choice(
 
 /// Put a permanent whose entry waited onto the battlefield, with whatever
 /// enters beside it, unless some of that is still to be answered for.
-fn finish_entry(state: &mut GameState, object: ObjectId, registry: &CardRegistry) {
+pub(crate) fn finish_entry(state: &mut GameState, object: ObjectId, registry: &CardRegistry) {
     state.pending_entry_choices.retain(|&id| id != object);
     // A member of a simultaneous entry waits for the rest of it, and the last
     // answer puts every member in at once (#1064, #1065).
