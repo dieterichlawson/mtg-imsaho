@@ -852,6 +852,105 @@ fn the_activator_keeps_priority_after_funding_an_x_ability_on_the_opponents_turn
         "and the ability resolved afterwards:\n{}", log[funded..].join("\n"));
 }
 
+/// The same rule for the other questions asked while something is cast or
+/// activated in the other player's turn, through the game loop. It is P0's
+/// main phase and P1 plays the one ability of `source` the loop offers
+/// them; whoever is asked anything answers with the first of what is
+/// offered. Who passes first after the first answer is who the loop gave
+/// priority to.
+fn who_has_priority_after_the_answer(state: &mut GameState, reg: &mtg_engine::cards::CardRegistry, source: mtg_engine::ids::ObjectId) -> String {
+    use mtg_engine::actions::ResolvedChoice;
+    use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind as K};
+
+    state.priority_player = Some(P0);
+    let mut answered_at = None;
+    let mut calls = 0;
+    engine::run_game_loop(state, reg, |state, acting, legal| {
+        calls += 1;
+        if let Some(AwaitingAction::ResolutionChoice { choice, .. }) = &state.awaiting_action {
+            answered_at.get_or_insert(state.game_log.len());
+            return Action::ResolveChoice { choice: match choice {
+                K::ChooseTarget { options, .. } => ResolvedChoice::ChosenTarget(Some(options[0].clone())),
+                K::ChooseObjectSet { options, min, .. } => ResolvedChoice::ChosenObjectSet(options[..*min].to_vec()),
+                K::ChooseCardFromHand { cards, .. } => ResolvedChoice::ChosenCard(cards[0]),
+                other => panic!("not a question of these games: {other:?}"),
+            } };
+        }
+        if answered_at.is_none() && acting == P1 {
+            if let Some(a) = legal.actions.iter().find(|a|
+                matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == source))
+            {
+                return a.clone();
+            }
+        }
+        if calls > 6 { Action::Concede } else { Action::PassPriority }
+    });
+    let answered_at = answered_at.expect("a question was asked");
+    let log: Vec<&str> = state.game_log[answered_at..].iter().map(|l| l.message.as_str()).collect();
+    (*log.iter().find(|m| m.contains("passes priority"))
+        .unwrap_or_else(|| panic!("nobody passed after the answer:\n{}", log.join("\n")))).to_string()
+}
+
+/// Which creature card Moorland Haunt exiles is part of its cost, "{W}{U},
+/// {T}, Exile a creature card from your graveyard". The active player got
+/// priority after the answer, before the player who activated it.
+#[test]
+fn the_activator_keeps_priority_after_choosing_what_moorland_haunt_exiles() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let haunt = named_permanent(&mut state, &reg, "Moorland Haunt", P1);
+    named_card_in_graveyard(&mut state, &reg, "Kalonian Tusker", P1);
+    named_card_in_graveyard(&mut state, &reg, "Kalonian Tusker", P1);
+    add_mana(&mut state, P1, &[(ManaType::White, 1), (ManaType::Blue, 1)]);
+    assert_eq!(who_has_priority_after_the_answer(&mut state, &reg, haunt), "p1 passes priority",
+        "the activator receives priority (CR 117.3c)");
+}
+
+/// Which creatures are tapped for Skirsdag High Priest is part of its
+/// cost, "{T}, Tap two untapped creatures you control".
+#[test]
+fn the_activator_keeps_priority_after_choosing_who_is_tapped_for_the_high_priest() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let priest = named_permanent(&mut state, &reg, "Skirsdag High Priest", P1);
+    ready_creature(&mut state, P1, 1, 1);
+    ready_creature(&mut state, P1, 1, 1);
+    state.creature_died_this_turn = true;
+    assert_eq!(who_has_priority_after_the_answer(&mut state, &reg, priest), "p1 passes priority",
+        "the activator receives priority (CR 117.3c)");
+}
+
+/// Which card is discarded for Grimoire of the Dead is part of its cost,
+/// "{1}, {T}, Discard a card".
+#[test]
+fn the_activator_keeps_priority_after_choosing_what_the_grimoire_discards() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let grimoire = named_permanent(&mut state, &reg, "Grimoire of the Dead", P1);
+    spell_in_hand(&mut state, &reg, "Kalonian Tusker", P1);
+    spell_in_hand(&mut state, &reg, "Kalonian Tusker", P1);
+    add_mana(&mut state, P1, &[(ManaType::Colorless, 1)]);
+    assert_eq!(who_has_priority_after_the_answer(&mut state, &reg, grimoire), "p1 passes priority",
+        "the activator receives priority (CR 117.3c)");
+}
+
+/// A creature sacrificed for Skirsdag Cultist triggers the active player's
+/// Falkenrath Noble, which goes on the stack above the ability before
+/// anyone receives priority; "Then the player who would have received
+/// priority does so." (CR 117.5): whoever activated the Cultist, and not
+/// the player who chose the Noble's target.
+#[test]
+fn the_activator_keeps_priority_after_a_trigger_of_the_cost_is_given_its_target() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    named_permanent(&mut state, &reg, "Falkenrath Noble", P0);
+    let cultist = named_permanent(&mut state, &reg, "Skirsdag Cultist", P1);
+    ready_creature(&mut state, P1, 1, 1);
+    add_mana(&mut state, P1, &[(ManaType::Red, 1)]);
+    assert_eq!(who_has_priority_after_the_answer(&mut state, &reg, cultist), "p1 passes priority",
+        "the activator receives priority (CR 117.5)");
+}
+
 /// Issue #233: a hot reload, or a runner giving up on a game past its action
 /// budget, is the HARNESS stopping — not a seat quitting. It used to be
 /// spelled `Concede`, which the engine dutifully recorded, so asking for a
