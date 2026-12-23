@@ -32,14 +32,17 @@ impl CardBehavior for CreepingRenaissance {
     fn on_resolve(&self, state: &mut GameState, object_id: ObjectId, _targets: &[Target], _registry: &CardRegistry) {
         let controller = crate::cards::helpers::controller_of(state, object_id);
 
-        // Ruling: "The permanent types are artifact, creature, enchantment,
-        // land, and planeswalker."
+        // CR 110.4: "There are six permanent types: artifact, battle,
+        // creature, enchantment, land, and planeswalker." The ruling of
+        // 2011-09-22 lists the five there were then. Battle is last, so the
+        // five keep the places they had.
         let options = vec![
             "Creature".to_string(),
             "Artifact".to_string(),
             "Enchantment".to_string(),
             "Land".to_string(),
             "Planeswalker".to_string(),
+            "Battle".to_string(),
         ];
 
         state.awaiting_action = Some(AwaitingAction::ResolutionChoice {
@@ -60,12 +63,16 @@ impl CardBehavior for CreepingRenaissance {
     /// type could ever mean.
     fn on_card_type_choice(&self, state: &mut GameState, self_id: ObjectId, chosen_type: &str, registry: &CardRegistry) {
         let controller = crate::cards::helpers::controller_of(state, self_id);
+        // No card of this engine is a battle, so the engine has no such
+        // card type and that choice returns nothing. Neither does a name
+        // that is none of the six, which used to be read as "Creature".
         let card_type = match chosen_type {
-            "Artifact" => CardType::Artifact,
-            "Enchantment" => CardType::Enchantment,
-            "Land" => CardType::Land,
-            "Planeswalker" => CardType::Planeswalker,
-            _ => CardType::Creature,
+            "Creature" => Some(CardType::Creature),
+            "Artifact" => Some(CardType::Artifact),
+            "Enchantment" => Some(CardType::Enchantment),
+            "Land" => Some(CardType::Land),
+            "Planeswalker" => Some(CardType::Planeswalker),
+            _ => None,
         };
         // "all **cards** of the chosen type from **your** graveyard": CR 109.1
         // excludes a token, and a graveyard is keyed by owner (CR 404.3).
@@ -73,7 +80,7 @@ impl CardBehavior for CreepingRenaissance {
         // (Bitterheart Witch's search says why).
         let mut to_return: Vec<ObjectId> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
-            if state.is_card(o.id) && state.has_card_type(o.id, card_type, registry) {
+            if state.is_card(o.id) && card_type.is_some_and(|t| state.has_card_type(o.id, t, registry)) {
                 to_return.push(o.id);
             }
         }

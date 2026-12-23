@@ -6475,7 +6475,7 @@ fn look_choices(spec: &Spec, world: &World, targets: &[Target], caster: PlayerId
                 }
             }
             Effect::ReturnAllOfChosenType => {
-                let kinds = ["artifact", "creature", "enchantment", "land", "planeswalker"];
+                let kinds = ["artifact", "battle", "creature", "enchantment", "land", "planeswalker"];
                 ways = ways.into_iter().flat_map(|w| kinds.map(|k| World { picked: Some(k.to_string()), ..w.clone() })).collect();
             }
             Effect::LookTopPickOne { n } => {
@@ -8649,7 +8649,7 @@ fn check_cast_on(card: &Printed, spec: &Spec, which: &str, (mut state, mut world
                 // A choice of a named type, answer by answer: as a set,
                 // one type's ending can hide behind another's.
                 if spec.effects.contains(&Effect::ReturnAllOfChosenType) {
-                    for kind in ["artifact", "creature", "enchantment", "land", "planeswalker"] {
+                    for kind in ["artifact", "battle", "creature", "enchantment", "land", "planeswalker"] {
                         let want: Vec<World> = resolution_ways(spec, &world, &targets, P0).iter()
                             .filter(|w| w.picked.as_deref() == Some(kind))
                             .flat_map(|way| settle_triggers(resolve(spec, way, &targets, P0, card, spell)))

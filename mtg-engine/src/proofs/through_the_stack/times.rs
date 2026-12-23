@@ -192,12 +192,18 @@ a_sorcery_at! { 1
     bump_in_the_night_is_not_flashed_back_in_the_other_players_turn: bump_in_the_night(FLASHBACK);
     // caravan_vigil_puts_the_forest_its_caster_names_into_hand_and_shuffles
     caravan_vigil_is_not_cast_in_the_other_players_turn: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
+    // creeping_renaissance_returns_both_creature_cards_of_its_casters_graveyard
+    creeping_renaissance_is_not_cast_in_the_other_players_turn: creeping_renaissance(((0, "Creature"), FIRST));
+    // creeping_renaissance_flashed_back_returns_the_creature_cards_and_is_exiled
+    creeping_renaissance_is_not_flashed_back_in_the_other_players_turn: creeping_renaissance(((0, "Creature"), FLASHBACK));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_in_the_other_players_turn: draws((Box::new(Divination), 2, 3, FIRST));
     // divine_reckoning_destroys_each_creature_but_the_one_each_player_names
     divine_reckoning_is_not_cast_in_the_other_players_turn: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FIRST));
     // divine_reckoning_flashed_back_destroys_the_rest_and_is_exiled
     divine_reckoning_is_not_flashed_back_in_the_other_players_turn: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FLASHBACK));
+    // ghoulcallers_chant_returns_the_creature_card_named_from_its_casters_graveyard
+    ghoulcallers_chant_is_not_cast_in_the_other_players_turn: ghoulcallers_chant((Chant::TheCreatureCard, FIRST));
     // grasp_of_phantoms_puts_the_other_players_creature_on_their_library_of_two
     grasp_of_phantoms_is_not_cast_in_the_other_players_turn: grasp_of_phantoms((2, FIRST, (1, 1)));
     // grasp_of_phantoms_flashed_back_puts_a_creature_on_its_library_and_is_exiled
@@ -273,12 +279,18 @@ a_sorcery_at! { 2
     bump_in_the_night_is_not_flashed_back_in_its_casters_upkeep: bump_in_the_night(FLASHBACK);
     // caravan_vigil_puts_the_forest_its_caster_names_into_hand_and_shuffles
     caravan_vigil_is_not_cast_in_its_casters_upkeep: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
+    // creeping_renaissance_returns_both_creature_cards_of_its_casters_graveyard
+    creeping_renaissance_is_not_cast_in_its_casters_upkeep: creeping_renaissance(((0, "Creature"), FIRST));
+    // creeping_renaissance_flashed_back_returns_the_creature_cards_and_is_exiled
+    creeping_renaissance_is_not_flashed_back_in_its_casters_upkeep: creeping_renaissance(((0, "Creature"), FLASHBACK));
     // divination_cast_by_the_first_player_draws_the_top_two_of_three
     divination_is_not_cast_in_its_casters_upkeep: draws((Box::new(Divination), 2, 3, FIRST));
     // divine_reckoning_destroys_each_creature_but_the_one_each_player_names
     divine_reckoning_is_not_cast_in_its_casters_upkeep: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FIRST));
     // divine_reckoning_flashed_back_destroys_the_rest_and_is_exiled
     divine_reckoning_is_not_flashed_back_in_its_casters_upkeep: divine_reckoning(((2, 2), (1, 0), Reckoning::Named, FLASHBACK));
+    // ghoulcallers_chant_returns_the_creature_card_named_from_its_casters_graveyard
+    ghoulcallers_chant_is_not_cast_in_its_casters_upkeep: ghoulcallers_chant((Chant::TheCreatureCard, FIRST));
     // grasp_of_phantoms_puts_the_other_players_creature_on_their_library_of_two
     grasp_of_phantoms_is_not_cast_in_its_casters_upkeep: grasp_of_phantoms((2, FIRST, (1, 1)));
     // grasp_of_phantoms_flashed_back_puts_a_creature_on_its_library_and_is_exiled
@@ -339,7 +351,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 160 rows for 57 cards. Cards with rows by hand and none here, and why:
+// 166 rows for 59 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - lost_in_the_mist: cast in response to the other player's spell, in their turn

@@ -32,6 +32,10 @@ one_mana_short! {
     caravan_vigil_is_not_cast_for_one_mana_less: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
     // counterspell_counters_the_first_players_spell
     counterspell_is_not_cast_for_one_mana_less: counters((Box::new(Counterspell), Countered::Buried, 0, 1, false));
+    // creeping_renaissance_returns_both_creature_cards_of_its_casters_graveyard
+    creeping_renaissance_is_not_cast_for_one_mana_less: creeping_renaissance(((0, "Creature"), FIRST));
+    // creeping_renaissance_flashed_back_returns_the_creature_cards_and_is_exiled
+    creeping_renaissance_is_not_flashed_back_for_one_mana_less: creeping_renaissance(((0, "Creature"), FLASHBACK));
     // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
     desperate_ravings_is_not_cast_for_one_mana_less: desperate_ravings((3, 1, (0, 2), FIRST));
     // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
@@ -62,6 +66,8 @@ one_mana_short! {
     geistflame_is_not_cast_for_one_mana_less: damages_a_creature((Box::new(Geistflame), Amount::Fixed(1), (Permanent::Creature, 0), FIRST, 1));
     // geistflame_flashed_back_takes_one_life_and_is_exiled
     geistflame_is_not_flashed_back_for_one_mana_less: damages_a_player((Box::new(Geistflame), Amount::Fixed(1), FLASHBACK, 1));
+    // ghoulcallers_chant_returns_the_creature_card_named_from_its_casters_graveyard
+    ghoulcallers_chant_is_not_cast_for_one_mana_less: ghoulcallers_chant((Chant::TheCreatureCard, FIRST));
     // giant_growth_gives_your_creature_three_and_three
     giant_growth_is_not_cast_for_one_mana_less: pumps((Box::new(GiantGrowth), (3, 3), None, false, FIRST, 0));
     // gnaw_to_the_bone_gains_nothing_with_no_creature_card
@@ -178,4 +184,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 84 rows for 61 cards, 23 of them with a flashback row.
+// 87 rows for 63 cards, 24 of them with a flashback row.

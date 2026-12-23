@@ -5094,6 +5094,296 @@ through_the_stack! {
     divine_reckoning_does_not_take_the_other_players_creature_for_an_answer: divine_reckoning(((2, 2), (0, 0), Reckoning::NotTheOtherPlayersCreature, FIRST));
 }
 
+use crate::cards::isd::{creeping_renaissance::CreepingRenaissance, ghoulcallers_chant::GhoulcallersChant};
+
+/// Creeping Renaissance, "Choose a permanent type. Return all cards of
+/// the chosen type from your graveyard to your hand.", cast and
+/// resolved by its caster, whose graveyard is a creature card, an
+/// artifact card, a land card, a sorcery card and a second creature
+/// card; the other player's is a creature card.
+///
+/// As it resolves the engine asks its caster which type, offering the
+/// six permanent types and nothing else (CR 110.4: "artifact, battle,
+/// creature, enchantment, land, and planeswalker"), and they choose the
+/// one `kind` names by the place the engine lists it at. The whole game
+/// after is the game before with every card of that type of their
+/// graveyard in their hand, the cards left there in the order they
+/// were, and the spell resolved, above them (608.2n): nothing else,
+/// and the other player's creature card where it was. A type no card
+/// of the graveyard has returns nothing. A seventh answer is none: the
+/// question still stands and the whole game is as it was.
+fn creeping_renaissance(((index, kind), cast): ((usize, &str), Cast)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(CreepingRenaissance));
+    let cards = [Permanent::Creature.card(), Permanent::Artifact.card(), Permanent::Land.card(), A_SORCERY_CARD, Permanent::Stout.card()];
+    let is = ["Creature", "Artifact", "Land", "Sorcery", "Creature"];
+    let mut buried = [ObjectId(0); 5];
+    for (slot, plain) in buried.iter_mut().zip(cards) {
+        let id = a_card_of(&mut state, &mut registry, plain, by, Zone::Graveyard);
+        if by == 0 {
+            state.players[0].graveyard_order.push(id);
+        } else {
+            state.players[1].graveyard_order.push(id);
+        }
+        *slot = id;
+    }
+    a_card_in(&mut state, &mut registry, 1 - by, Zone::Graveyard, true);
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    casts(&mut state, &registry, spell, Vec::new());
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty());
+
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseCardType { options, controller, .. } }) => {
+            assert!(*player == PlayerId(by) && *source == spell && *controller == PlayerId(by));
+            assert!(options.len() == 6);
+            for of in ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"] {
+                assert!(options.iter().any(|o| o == of));
+            }
+            assert!(index == 6 || options[index] == kind);
+        }
+        _ => panic!("the engine asks its caster which type"),
+    }
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex(index, String::from(kind)) };
+    if index == 6 {
+        let before = everything(&state, &registry);
+        play(&mut state, &registry, &answer);
+        assert!(state.awaiting_action.is_some());
+        assert!(the_same(&everything(&state, &registry), &before));
+        std::mem::forget(answer);
+        std::mem::forget((registry, state));
+        return;
+    }
+    play(&mut state, &registry, &answer);
+    std::mem::forget(answer);
+    to_the_next_decision(&mut state, &registry);
+
+    for (id, is) in buried.iter().zip(is) {
+        if is == kind {
+            expected.of(*id).zone = Zone::Hand;
+            expected.leaves_the_graveyard(*id, by);
+        }
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none() && state.stack.is_empty());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    creeping_renaissance_returns_both_creature_cards_of_its_casters_graveyard: creeping_renaissance(((0, "Creature"), FIRST));
+    creeping_renaissance_cast_by_the_second_player_returns_their_creature_cards: creeping_renaissance(((0, "Creature"), SECOND));
+    creeping_renaissance_returns_the_artifact_card: creeping_renaissance(((1, "Artifact"), FIRST));
+    creeping_renaissance_returns_the_land_card: creeping_renaissance(((3, "Land"), FIRST));
+    creeping_renaissance_returns_nothing_for_enchantment_with_no_enchantment_card_there: creeping_renaissance(((2, "Enchantment"), FIRST));
+    creeping_renaissance_returns_nothing_for_planeswalker_with_no_planeswalker_card_there: creeping_renaissance(((4, "Planeswalker"), FIRST));
+    creeping_renaissance_returns_nothing_for_battle: creeping_renaissance(((5, "Battle"), FIRST));
+    creeping_renaissance_flashed_back_returns_the_creature_cards_and_is_exiled: creeping_renaissance(((0, "Creature"), FLASHBACK));
+    creeping_renaissance_is_not_answered_with_a_seventh_type: creeping_renaissance(((6, "Sorcery"), FIRST));
+}
+
+/// How a row of [`ghoulcallers_chant`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Chant {
+    /// Aimed at the creature card that is no Zombie.
+    TheCreatureCard,
+    /// Aimed at one Zombie card, a creature card too.
+    OneZombieCard,
+    TwoZombieCards,
+    /// At both Zombie cards, the first of which the other player
+    /// shuffles into its owner's library in response (Memory's Journey).
+    OneShuffledAwayInResponse,
+    /// The graveyard holds one Zombie card only.
+    WithOneZombieCard,
+    NotACreatureCardAndAZombieCard,
+    NotTheSorceryCard,
+    NotTheOtherPlayersZombieCard,
+    NotTheSameZombieCardTwice,
+    NotNoCard,
+    /// The graveyard holds the sorcery card alone.
+    NotWithNoCreatureCard,
+}
+
+/// Ghoulcaller's Chant, "Choose one —", "• Return target creature card
+/// from your graveyard to your hand." and "• Return two target Zombie
+/// cards from your graveyard to your hand.", cast by its caster, whose
+/// graveyard is a creature card, two Zombie creature cards and a
+/// sorcery card; the other player's is a Zombie creature card.
+///
+/// The engine asks its caster for the targets as the cast is begun,
+/// nothing yet paid (CR 601.2b, 601.2c): one card or two of the three
+/// creature cards of their own graveyard, and the number is the mode
+/// (700.2a), one creature card or the two Zombie cards. The cast goes
+/// on from the answer. The whole game after it resolves is the game
+/// before with the cards named in their owner's hand, the others left
+/// in the graveyard in the order they were, and the spell resolved:
+/// nothing else. With one Zombie card in the graveyard only one card
+/// may be named, and with no creature card there it is not cast at
+/// all.
+///
+/// Of two Zombie cards, one shuffled into its owner's library in
+/// response is left there and the other is returned (CR 608.2b).
+///
+/// An answer of the creature card with a Zombie card, of the sorcery
+/// card, of the other player's Zombie card, of one Zombie card twice
+/// (CR 115.3) or of no card undoes the cast (734.1): nothing is on the
+/// stack, nothing is asked and the whole game is as it was before.
+fn ghoulcallers_chant((how, cast): (Chant, Cast)) {
+    use crate::actions::ResolvedChoice;
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(GhoulcallersChant));
+    let journey = registry.register(Box::new(crate::cards::isd::memorys_journey::MemorysJourney));
+    let library = a_library(&mut state, &mut registry, by, 1);
+    a_library(&mut state, &mut registry, 1 - by, 1);
+    let kinds: &[Option<Permanent>] = match how {
+        Chant::NotWithNoCreatureCard => &[None],
+        Chant::WithOneZombieCard => &[Some(Permanent::Creature), Some(Permanent::Zombie), None],
+        _ => &[Some(Permanent::Creature), Some(Permanent::Zombie), Some(Permanent::Zombie), None],
+    };
+    let mut buried = [None; 4];
+    for (slot, kind) in buried.iter_mut().zip(kinds) {
+        let plain = match kind {
+            Some(kind) => kind.card(),
+            None => A_SORCERY_CARD,
+        };
+        let id = a_card_of(&mut state, &mut registry, plain, by, Zone::Graveyard);
+        if by == 0 {
+            state.players[0].graveyard_order.push(id);
+        } else {
+            state.players[1].graveyard_order.push(id);
+        }
+        *slot = Some(id);
+    }
+    let theirs = a_card_of(&mut state, &mut registry, Permanent::Zombie.card(), 1 - by, Zone::Graveyard);
+    if by == 0 {
+        state.players[1].graveyard_order.push(theirs);
+    } else {
+        state.players[0].graveyard_order.push(theirs);
+    }
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let response = if how == Chant::OneShuffledAwayInResponse { Some(holds(&mut state, &registry, journey, PlayerId(1 - by))) } else { None };
+    let mut expected = everything(&state, &registry);
+
+    if how == Chant::NotWithNoCreatureCard {
+        cast_is_refused(&mut state, &registry, spell, Vec::new());
+        std::mem::forget((registry, state));
+        return;
+    }
+    let creature = buried[0].expect("made");
+    let zombie = buried[1].expect("made");
+    let (second, sorcery) = if how == Chant::WithOneZombieCard { (None, buried[2].expect("made")) } else { (buried[2], buried[3].expect("made")) };
+
+    let action = the_cast(&state, &registry, spell, Vec::new());
+    play(&mut state, &registry, &action);
+    std::mem::forget(action);
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTargetSet { options, min, max, source_id, fixed, by_count, .. }, .. }) => {
+            assert!(*player == PlayerId(by) && *source_id == spell && fixed.is_empty());
+            assert!(*min == 1 && *max == if second.is_some() { 2 } else { 1 });
+            assert!(options.len() == if second.is_some() { 3 } else { 2 });
+            assert!(options.contains(&Target::Object(creature)) && options.contains(&Target::Object(zombie)));
+            assert!(!options.contains(&Target::Object(sorcery)) && !options.contains(&Target::Object(theirs)));
+            // One names a creature card, two name Zombie cards.
+            for (count, of) in by_count {
+                if *count == 1 {
+                    assert!(of.len() == options.len());
+                } else {
+                    let second = second.expect("two Zombie cards");
+                    assert!(*count == 2 && of.len() == 2 && of.contains(&Target::Object(zombie)) && of.contains(&Target::Object(second)));
+                }
+            }
+            assert!(by_count.len() == if second.is_some() { 2 } else { 1 });
+        }
+        _ => panic!("the engine asks its caster for the targets"),
+    }
+    assert!(state.stack.is_empty() && state.players[usize::from(by)].mana_pool.total() > 0);
+
+    let two = second.unwrap_or(zombie);
+    let named = match how {
+        Chant::TheCreatureCard => vec![Target::Object(creature)],
+        Chant::OneZombieCard | Chant::WithOneZombieCard => vec![Target::Object(zombie)],
+        Chant::TwoZombieCards | Chant::OneShuffledAwayInResponse => vec![Target::Object(zombie), Target::Object(two)],
+        Chant::NotACreatureCardAndAZombieCard => vec![Target::Object(creature), Target::Object(zombie)],
+        Chant::NotTheSorceryCard => vec![Target::Object(sorcery)],
+        Chant::NotTheOtherPlayersZombieCard => vec![Target::Object(theirs)],
+        Chant::NotTheSameZombieCardTwice => vec![Target::Object(zombie), Target::Object(zombie)],
+        Chant::NotNoCard | Chant::NotWithNoCreatureCard => Vec::new(),
+    };
+    let mut taken = [None; 2];
+    for (slot, target) in taken.iter_mut().zip(&named) {
+        if let Target::Object(id) = target {
+            *slot = Some(*id);
+        }
+    }
+    let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTargetSet(named) };
+    if matches!(how, Chant::NotACreatureCardAndAZombieCard | Chant::NotTheSorceryCard | Chant::NotTheOtherPlayersZombieCard | Chant::NotTheSameZombieCardTwice | Chant::NotNoCard) {
+        play(&mut state, &registry, &answer);
+        assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+        assert!(the_same(&everything(&state, &registry), &expected));
+        std::mem::forget(answer);
+        std::mem::forget((registry, state));
+        return;
+    }
+    play(&mut state, &registry, &answer);
+    std::mem::forget(answer);
+    assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell) && state.awaiting_action.is_none());
+    assert!(state.players[usize::from(by)].mana_pool.total() == 0 && state.priority_player == Some(PlayerId(by)));
+
+    if let Some(response) = response {
+        // The other player shuffles the first Zombie card into its
+        // owner's library with Memory's Journey, cast at that owner.
+        play(&mut state, &registry, &Action::PassPriority);
+        assert!(state.priority_player == Some(PlayerId(1 - by)));
+        let action = the_cast(&state, &registry, response, vec![Target::Player(PlayerId(by))]);
+        play(&mut state, &registry, &action);
+        std::mem::forget(action);
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTargetSet(vec![Target::Object(zombie)]) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        assert!(state.stack.len() == 2 && state.stack[1].as_spell() == Some(response));
+        all_pass(&mut state, &registry);
+        assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell));
+        expected.goes_to(zombie, Zone::Library);
+        expected.leaves_the_graveyard(zombie, by);
+        dies::is_shuffled(&mut state, &mut expected, by, &[library[0].expect("made"), zombie]);
+        expected.players[usize::from(1 - by)].mana = 0;
+        expected.is_buried(response, 1 - by);
+        taken[0] = None;
+    }
+    all_pass(&mut state, &registry);
+    assert!(state.stack.is_empty());
+
+    for id in taken.iter().flatten() {
+        expected.of(*id).zone = Zone::Hand;
+        expected.leaves_the_graveyard(*id, by);
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    ghoulcallers_chant_returns_the_creature_card_named_from_its_casters_graveyard: ghoulcallers_chant((Chant::TheCreatureCard, FIRST));
+    ghoulcallers_chant_cast_by_the_second_player_returns_the_creature_card_they_name: ghoulcallers_chant((Chant::TheCreatureCard, SECOND));
+    ghoulcallers_chant_returns_one_zombie_card_as_a_creature_card: ghoulcallers_chant((Chant::OneZombieCard, FIRST));
+    ghoulcallers_chant_returns_the_two_zombie_cards_named: ghoulcallers_chant((Chant::TwoZombieCards, FIRST));
+    ghoulcallers_chant_cast_by_the_second_player_returns_their_two_zombie_cards: ghoulcallers_chant((Chant::TwoZombieCards, SECOND));
+    ghoulcallers_chant_returns_the_other_zombie_card_when_one_is_shuffled_away_in_response: ghoulcallers_chant((Chant::OneShuffledAwayInResponse, FIRST));
+    ghoulcallers_chant_with_one_zombie_card_in_the_graveyard_names_one_card_only: ghoulcallers_chant((Chant::WithOneZombieCard, FIRST));
+    ghoulcallers_chant_does_not_take_a_creature_card_and_a_zombie_card: ghoulcallers_chant((Chant::NotACreatureCardAndAZombieCard, FIRST));
+    ghoulcallers_chant_does_not_take_the_sorcery_card: ghoulcallers_chant((Chant::NotTheSorceryCard, FIRST));
+    ghoulcallers_chant_does_not_take_the_other_players_zombie_card: ghoulcallers_chant((Chant::NotTheOtherPlayersZombieCard, FIRST));
+    ghoulcallers_chant_does_not_take_the_same_zombie_card_twice: ghoulcallers_chant((Chant::NotTheSameZombieCardTwice, FIRST));
+    ghoulcallers_chant_does_not_take_no_card: ghoulcallers_chant((Chant::NotNoCard, FIRST));
+    ghoulcallers_chant_is_not_cast_with_no_creature_card_in_its_casters_graveyard: ghoulcallers_chant((Chant::NotWithNoCreatureCard, FIRST));
+}
+
 mod abilities;
 mod combat;
 mod counts;

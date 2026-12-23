@@ -1022,6 +1022,44 @@ fn creeping_renaissance_returns_the_chosen_type_from_your_graveyard_only() {
     }
 }
 
+/// CR 110.4: "There are six permanent types: artifact, battle, creature,
+/// enchantment, land, and planeswalker." The card offered five, so with a
+/// card of each of them in the graveyard there was no choosing to return
+/// nothing. Battle is the sixth offered, and no card is one.
+#[test]
+fn creeping_renaissance_offers_battle_and_returns_nothing_for_it() {
+    use mtg_engine::actions::{Action, ResolvedChoice};
+    use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind};
+
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let mut mine = Vec::new();
+    for t in [CardType::Creature, CardType::Artifact, CardType::Enchantment, CardType::Land, CardType::Planeswalker] {
+        let c = state.create_object(CardId(9999), P0, Zone::Battlefield, None, None);
+        state.get_object_mut(c).unwrap().card_types = vec![t];
+        state.get_object_mut(c).unwrap().zone = Zone::Graveyard;
+        mine.push(c);
+    }
+
+    let spell = castable_spell(&mut state, &reg, "Creeping Renaissance", P0);
+    let mut state = cast_onto_stack(&state, &reg, spell, vec![]);
+    mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+    let Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseCardType { options, .. }, .. }) = &state.awaiting_action else {
+        panic!("the spell asks for a permanent type");
+    };
+    assert_eq!(options, &["Creature", "Artifact", "Enchantment", "Land", "Planeswalker", "Battle"]);
+
+    let state = mtg_engine::engine::submit_action(
+        &state,
+        &Action::ResolveChoice { choice: ResolvedChoice::ChosenIndex(5, String::new()) },
+        &reg,
+    );
+    assert!(state.awaiting_action.is_none(), "the choice is taken");
+    for id in &mine {
+        assert_eq!(state.get_object(*id).unwrap().zone, Zone::Graveyard, "no card is a battle");
+    }
+}
+
 #[test]
 fn creeping_renaissance_flashback_exiles() {
     use mtg_engine::actions::{Action, ResolvedChoice};
