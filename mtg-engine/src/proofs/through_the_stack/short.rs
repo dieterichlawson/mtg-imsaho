@@ -90,8 +90,8 @@ one_mana_short! {
     lightning_bolt_is_not_cast_for_one_mana_less: damages_a_creature((Box::new(LightningBolt), Amount::Fixed(3), (Permanent::Creature, 0), FIRST, 1));
     // lost_in_the_mist_counters_a_spell_and_returns_the_first_players_creature
     lost_in_the_mist_is_not_cast_for_one_mana_less: lost_in_the_mist(0);
-    // make_a_wish_returns_two_of_the_three_cards_in_its_casters_graveyard
-    make_a_wish_is_not_cast_for_one_mana_less: make_a_wish((3, FIRST));
+    // make_a_wish_returns_the_first_and_third_of_three_cards_at_one_seed
+    make_a_wish_is_not_cast_for_one_mana_less: make_a_wish((3, (0, [true, false, true]), FIRST));
     // maw_of_the_mire_destroys_the_other_players_land_and_gains_four
     maw_of_the_mire_is_not_cast_for_one_mana_less: destroys_a_land_and((Box::new(MawOfTheMire), false, FIRST, 1));
     // memorys_journey_shuffles_the_three_cards_named_from_the_other_players_graveyard_into_their_library

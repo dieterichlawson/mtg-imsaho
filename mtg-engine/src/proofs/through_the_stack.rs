@@ -4160,19 +4160,23 @@ through_the_stack! {
 
 /// Make a Wish, "Return two cards at random from your graveyard to your
 /// hand.", cast and resolved by its caster with `cards` cards in their
-/// graveyard and one in the other player's.
+/// graveyard and one in the other player's. The game's random stream
+/// stands at `seed`.
 ///
 /// The whole game after is the game before with two of those cards in
-/// their owner's hand, whichever two of three the engine's randomness
-/// has taken, or the one or none there is; the cards left in the
-/// graveyard in the order they were; and the spell resolved, above them:
-/// nothing else, and the other player's graveyard as it was. The spell is
-/// not one of the two: it is on the stack as it resolves (ruling of
-/// 2011-09-22: "Make a Wish isn't put into its owner's graveyard until
-/// it is finished resolving, so it can't be returned by its own
-/// effect."). One card alone in the graveyard is returned (ruling of
-/// 2011-09-22: "that card will be returned to your hand").
-fn make_a_wish((cards, cast): (usize, Cast)) {
+/// their owner's hand, or the one or none there is; the cards left in
+/// the graveyard in the order they were; and the spell resolved, above
+/// them: nothing else, and the other player's graveyard as it was. The
+/// two are not its caster's to choose: they are the two the engine's
+/// random stream gives at that seed, which `returns` marks, oldest
+/// first, and across the rows each pair of three is returned at some
+/// seed. The spell is not one of the two: it is on the stack as it
+/// resolves (ruling of 2011-09-22: "Make a Wish isn't put into its
+/// owner's graveyard until it is finished resolving, so it can't be
+/// returned by its own effect."). One card alone in the graveyard is
+/// returned (ruling of 2011-09-22: "that card will be returned to your
+/// hand").
+fn make_a_wish((cards, (seed, returns), cast): (usize, (u64, [bool; 3]), Cast)) {
     let by = cast.by;
     let (mut registry, mut state, card) = board(Box::new(MakeAWish));
     let mut mine = [None; 3];
@@ -4180,16 +4184,18 @@ fn make_a_wish((cards, cast): (usize, Cast)) {
         *slot = Some(a_card_in(&mut state, &mut registry, by, Zone::Graveyard, k % 2 == 0));
     }
     a_card_in(&mut state, &mut registry, 1 - by, Zone::Graveyard, true);
+    state.rng_state = seed;
     let spell = a_spell(&mut state, &registry, card, cast);
     let mut expected = everything(&state, &registry);
 
     cast_and_resolve(&mut state, &registry, spell, Vec::new());
 
     let mut returned = 0;
-    for id in mine.iter().flatten() {
-        if state.get_object(*id).expect("still an object").zone == Zone::Hand {
-            expected.of(*id).zone = Zone::Hand;
-            expected.leaves_the_graveyard(*id, by);
+    for (id, returns) in mine.iter().zip(returns) {
+        if returns {
+            let id = id.expect("a card of that graveyard");
+            expected.of(id).zone = Zone::Hand;
+            expected.leaves_the_graveyard(id, by);
             returned += 1;
         }
     }
@@ -4201,11 +4207,13 @@ fn make_a_wish((cards, cast): (usize, Cast)) {
 }
 
 through_the_stack! {
-    make_a_wish_returns_two_of_the_three_cards_in_its_casters_graveyard: make_a_wish((3, FIRST));
-    make_a_wish_cast_by_the_second_player_returns_two_of_the_three_cards_in_their_graveyard: make_a_wish((3, SECOND));
-    make_a_wish_returns_both_cards_of_a_graveyard_of_two: make_a_wish((2, FIRST));
-    make_a_wish_returns_the_one_card_in_the_graveyard: make_a_wish((1, FIRST));
-    make_a_wish_returns_nothing_from_an_empty_graveyard_and_not_itself: make_a_wish((0, FIRST));
+    make_a_wish_returns_the_first_and_third_of_three_cards_at_one_seed: make_a_wish((3, (0, [true, false, true]), FIRST));
+    make_a_wish_returns_the_first_and_second_of_three_cards_at_another_seed: make_a_wish((3, (1, [true, true, false]), FIRST));
+    make_a_wish_returns_the_second_and_third_of_three_cards_at_a_third_seed: make_a_wish((3, (3, [false, true, true]), FIRST));
+    make_a_wish_cast_by_the_second_player_returns_two_of_the_three_cards_in_their_graveyard: make_a_wish((3, (0, [true, false, true]), SECOND));
+    make_a_wish_returns_both_cards_of_a_graveyard_of_two: make_a_wish((2, (0, [true, true, false]), FIRST));
+    make_a_wish_returns_the_one_card_in_the_graveyard: make_a_wish((1, (0, [true, false, false]), FIRST));
+    make_a_wish_returns_nothing_from_an_empty_graveyard_and_not_itself: make_a_wish((0, (0, [false; 3]), FIRST));
 }
 
 /// How a row of [`night_terrors`] goes.

@@ -214,8 +214,8 @@ a_sorcery_at! { 1
     into_the_maw_of_hell_is_not_cast_in_the_other_players_turn: destroys_a_land_and((Box::new(IntoTheMawOfHell), true, FIRST, 1));
     // lava_axe_takes_five_life_from_the_other_player
     lava_axe_is_not_cast_in_the_other_players_turn: damages_a_player((Box::new(LavaAxe), Amount::Fixed(5), FIRST, 1));
-    // make_a_wish_returns_two_of_the_three_cards_in_its_casters_graveyard
-    make_a_wish_is_not_cast_in_the_other_players_turn: make_a_wish((3, FIRST));
+    // make_a_wish_returns_the_first_and_third_of_three_cards_at_one_seed
+    make_a_wish_is_not_cast_in_the_other_players_turn: make_a_wish((3, (0, [true, false, true]), FIRST));
     // maw_of_the_mire_destroys_the_other_players_land_and_gains_four
     maw_of_the_mire_is_not_cast_in_the_other_players_turn: destroys_a_land_and((Box::new(MawOfTheMire), false, FIRST, 1));
     // moan_of_the_unhallowed_makes_its_caster_two_zombies
@@ -301,8 +301,8 @@ a_sorcery_at! { 2
     into_the_maw_of_hell_is_not_cast_in_its_casters_upkeep: destroys_a_land_and((Box::new(IntoTheMawOfHell), true, FIRST, 1));
     // lava_axe_takes_five_life_from_the_other_player
     lava_axe_is_not_cast_in_its_casters_upkeep: damages_a_player((Box::new(LavaAxe), Amount::Fixed(5), FIRST, 1));
-    // make_a_wish_returns_two_of_the_three_cards_in_its_casters_graveyard
-    make_a_wish_is_not_cast_in_its_casters_upkeep: make_a_wish((3, FIRST));
+    // make_a_wish_returns_the_first_and_third_of_three_cards_at_one_seed
+    make_a_wish_is_not_cast_in_its_casters_upkeep: make_a_wish((3, (0, [true, false, true]), FIRST));
     // maw_of_the_mire_destroys_the_other_players_land_and_gains_four
     maw_of_the_mire_is_not_cast_in_its_casters_upkeep: destroys_a_land_and((Box::new(MawOfTheMire), false, FIRST, 1));
     // moan_of_the_unhallowed_makes_its_caster_two_zombies
