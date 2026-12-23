@@ -206,6 +206,19 @@ fn no_choice_is_no_question() {
     assert_eq!((marked(&state, blockers[0]), marked(&state, blockers[1])), (0, 0));
 }
 
+/// An amount recorded outside what the rules allow, as only a save could
+/// hold, is brought to the nearest they do: no blocker is assigned more
+/// than is left, and a trampler sends nothing past a last blocker short of
+/// lethal damage because it was said to be assigned less.
+#[test]
+fn a_recorded_amount_the_rules_forbid_is_brought_within_them() {
+    let (a, b) = (ObjectId(1), ObjectId(2));
+    let past = divide_combat_damage(6, &[(a, 2), (b, 2)], true, &[(a, 3), (b, 1)]);
+    assert_eq!((past.to_blockers, past.overflow, past.open), (vec![(a, 3), (b, 2)], 1, None));
+    let over = divide_combat_damage(6, &[(a, 2), (b, 2)], true, &[(a, 9)]);
+    assert_eq!((over.to_blockers, over.overflow, over.open), (vec![(a, 6), (b, 0)], 0, None));
+}
+
 /// Each attacker's damage is asked about before any is dealt: the player
 /// announces how all their attackers assign theirs (CR 510.1), and it is
 /// dealt at the same time (CR 510.2).

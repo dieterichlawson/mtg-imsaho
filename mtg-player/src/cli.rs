@@ -8253,7 +8253,6 @@ impl CliPlayer {
     fn prompt_damage_amount(view: &GameView, description: &str, min: u32, max: u32, lethal: u32,
                             options: &[String]) -> Action {
         begin_decision(view.you, "damage-division");
-        let on_enter = mtg_engine::combat::default_assignment(min, max, lethal);
         let hint = Self::amount_hint(min, max, lethal);
         let mut notice: Option<String> = None;
         loop {
@@ -8275,7 +8274,7 @@ impl CliPlayer {
             let shown = notice.take();
             draw(shown.as_deref());
             let input = Self::read_line_redrawing(&hint, &|| draw(unheld(shown.as_deref())));
-            match Self::parse_amount_input(&input, min, max, on_enter) {
+            match Self::parse_amount_input(&input, min, max, lethal) {
                 AmountInput::Amount(a) => {
                     let index = (a - min) as usize;
                     return Action::ResolveChoice {
@@ -8305,12 +8304,13 @@ impl CliPlayer {
     }
 
     /// One line of input at the combat damage division prompt, read. A
-    /// number from `min` to `max`; Enter alone is `on_enter`; the pane
-    /// keys are the usual letters. Anything else is refused by name.
-    fn parse_amount_input(input: &str, min: u32, max: u32, on_enter: u32) -> AmountInput {
+    /// number from `min` to `max`; Enter alone is what the hint says it is,
+    /// lethal or all that is left where that is less; the pane keys are the
+    /// usual letters. Anything else is refused by name.
+    fn parse_amount_input(input: &str, min: u32, max: u32, lethal: u32) -> AmountInput {
         let t = input.trim();
         if t.is_empty() {
-            return AmountInput::Amount(on_enter);
+            return AmountInput::Amount(mtg_engine::combat::default_assignment(min, max, lethal));
         }
         if let "s" | "i" | "g" | "e" | "l" | "d" = t {
             return AmountInput::Pane(t.chars().next().unwrap_or('s'));
@@ -11210,6 +11210,8 @@ Wolves or Werewolves is prevented".into()];
         assert_eq!(CliPlayer::parse_amount_input("0", 0, 5, 2), AmountInput::Amount(0),
             "none of it is an amount too (CR 510.1c)");
         assert_eq!(CliPlayer::parse_amount_input("", 0, 5, 2), AmountInput::Amount(2));
+        assert_eq!(CliPlayer::parse_amount_input("", 0, 3, 5), AmountInput::Amount(3), "all there is, short of lethal");
+        assert_eq!(CliPlayer::parse_amount_input("", 2, 5, 0), AmountInput::Amount(2), "a prompt from an older save");
         assert_eq!(CliPlayer::parse_amount_input("i", 2, 5, 2), AmountInput::Pane('i'));
         for (input, why) in [("1", "less than lethal"), ("6", "more than is left"), ("x", "not a number"),
                              ("-1", "not a number")] {
