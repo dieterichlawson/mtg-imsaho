@@ -92,11 +92,19 @@ static LAST_DECISION_IDENTITY: std::sync::Mutex<Option<(PlayerId, String)>> =
 /// The surviving bytes live in crossterm's parsed event queue, not the
 /// kernel tty buffer, so this reads events, and raw mode must be on for
 /// `poll` to see them.
+///
+/// Ctrl-C among them still quits: it answers no prompt, and a moment sooner,
+/// before raw mode, it would have been the signal that quits. It was dropped
+/// with the rest when it came while a prompt was being painted.
 fn drain_type_ahead() {
     let was_raw = terminal::is_raw_mode_enabled().unwrap_or(false);
     tui_raw_on();
     while event::poll(std::time::Duration::ZERO).unwrap_or(false) {
-        let _ = event::read();
+        if let Ok(Event::Key(KeyEvent { code: KeyCode::Char('c'), modifiers, .. })) = event::read() {
+            if modifiers.contains(KeyModifiers::CONTROL) {
+                quit_at_prompt();
+            }
+        }
     }
     if !was_raw {
         tui_raw_off();
