@@ -220,6 +220,57 @@ pub enum CombatPrompt {
     },
 }
 
+impl CombatPrompt {
+    /// Whether `action` is a declaration the rules allow of what this
+    /// prompt asks: "If at any point during the declaration of attackers,
+    /// the active player is unable to comply with any of the steps listed
+    /// below, the declaration is illegal; the game returns to the moment
+    /// before the declaration" (CR 508.1, and 509.1 of blockers). An
+    /// attack names creatures that may attack, each at the defending
+    /// player or one planeswalker of theirs (508.1a-c), and among them
+    /// every one that must (508.1d). A block names creatures each blocking
+    /// one attacker it may block (509.1a), and as many of an attacker as
+    /// it takes to block it (509.1b, menace).
+    ///
+    /// The same pair named twice is the one attack, or the one block
+    /// (issues #50, #108).
+    #[must_use]
+    pub fn accepts(&self, action: &Action) -> bool {
+        match (self, action) {
+            (CombatPrompt::ChooseAttackers { eligible, must_attack, defending_player, defending_planeswalkers },
+             Action::DeclareAttackers { attackers, planeswalker_attacks }) => {
+                let at_player = |id: ObjectId| attackers.iter().any(|&(a, _)| a == id);
+                let at_walker = |id: ObjectId| planeswalker_attacks.iter().any(|&(a, _)| a == id);
+                attackers.iter().all(|(a, player)| eligible.contains(a) && player == defending_player)
+                    && planeswalker_attacks.iter().all(|&(a, walker)| eligible.contains(&a)
+                        && defending_planeswalkers.contains(&walker)
+                        && !at_player(a)
+                        && planeswalker_attacks.iter().all(|&(b, other)| b != a || other == walker))
+                    && must_attack.iter().all(|&id| at_player(id) || at_walker(id))
+            }
+            (CombatPrompt::ChooseBlockers { attackers, legal_blocks, min_blockers, .. },
+             Action::DeclareBlockers { assignments }) => {
+                let blocking = |attacker: ObjectId| {
+                    let mut blockers: Vec<ObjectId> = Vec::with_capacity(assignments.len());
+                    for &(b, a) in assignments {
+                        if a == attacker && !blockers.contains(&b) {
+                            blockers.push(b);
+                        }
+                    }
+                    blockers.len() as u32
+                };
+                assignments.iter().all(|&(b, a)| legal_blocks.get(&b).is_some_and(|l| l.contains(&a))
+                        && assignments.iter().all(|&(c, other)| c != b || other == a))
+                    && attackers.iter().all(|&a| {
+                        let n = blocking(a);
+                        n == 0 || min_blockers.get(&a).is_none_or(|&min| n >= min)
+                    })
+            }
+            _ => false,
+        }
+    }
+}
+
 /// What a `SetPrompt` is asking for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SetPromptKind {

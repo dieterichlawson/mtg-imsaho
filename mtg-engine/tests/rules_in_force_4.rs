@@ -1,7 +1,9 @@
 //! Games of the rules of a card's parts, the zones and the turn (sections
 //! 200-514 of the Comprehensive Rules in force, November 6, 2026) that no
 //! other test plays: each through the engine's own game loop, as in
-//! `rules_in_force_1.rs`, and asserting what the rule says.
+//! `rules_in_force_1.rs`, and asserting what the rule says. The two of an
+//! illegal declaration (508.1, 509.1) failed until the engine took such a
+//! declaration back instead of mending it.
 
 mod common;
 use common::*;
@@ -223,6 +225,20 @@ fn but_for_the_log(state: &GameState) -> serde_json::Value {
 }
 
 impl Game {
+    /// `who` answers the question they are asked with `action`, which the
+    /// rules refuse: nothing of the game has changed, and it asks again.
+    fn is_taken_back(&mut self, who: PlayerId, action: &Action, why: &str) {
+        let before = but_for_the_log(&self.state);
+        let mut asked = 0;
+        engine::resume_game_loop(&mut self.state, &self.reg, |_, p, _| {
+            assert_eq!(p, who);
+            asked += 1;
+            if asked == 1 { action.clone() } else { Action::AbandonGame }
+        });
+        assert_eq!(asked, 2, "{why}: the question is asked again");
+        assert_eq!(but_for_the_log(&self.state), before, "{why}: {action:?} changed the game\n{}", self.log());
+    }
+
     /// The active player's attack: these at the other player, these at a
     /// planeswalker of theirs.
     fn attack_with(&mut self, at_player: &[ObjectId], at_walkers: &[(ObjectId, ObjectId)]) {
@@ -242,6 +258,242 @@ fn declaration(defender: PlayerId, at_player: &[ObjectId], at_walkers: &[(Object
         attackers: at_player.iter().map(|&a| (a, defender)).collect(),
         planeswalker_attacks: at_walkers.to_vec(),
     }
+}
+
+// ----------------------------------------------- 508.1, 509.1: declarations
+
+/// CR 508.1, 508.1d: "If at any point during the declaration of attackers,
+/// the active player is unable to comply with any of the steps listed
+/// below, the declaration is illegal; the game returns to the moment before
+/// the declaration". Bloodcrazed Neonate attacks each combat if able: its
+/// controller declares no attack, declares again, and may then send it at
+/// Liliana of the Veil.
+#[test]
+fn an_attack_without_a_creature_that_must_is_taken_back_and_made_again() {
+    let mut g = Game::new(Step::PrecombatMain, P0);
+    let neonate = g.put("Bloodcrazed Neonate", P0);
+    let liliana = g.put("Liliana of the Veil", P1);
+    g.start();
+    g.advance_to(Step::DeclareAttackers);
+    g.is_taken_back(P0, &declaration(P1, &[], &[]), "nothing attacks and the Neonate must");
+    g.act(P0, &declaration(P1, &[], &[(neonate, liliana)]));
+    g.advance_to(Step::CombatDamage);
+    assert_eq!(g.life(P1), 20, "the Neonate was sent at Liliana, not at p1");
+    assert_eq!(counters_of(&g.state, liliana, CounterType::Loyalty), 1);
+}
+
+/// CR 508.1a-c: a declaration naming a creature that may not attack, or one
+/// at what it may not attack, is illegal as a whole, the creature that may
+/// among it: a creature tapped, come this turn, with defender or the other
+/// player's; its own player, its own planeswalker, a creature; and one
+/// creature sent at two.
+#[test]
+fn an_attack_the_rules_do_not_allow_is_taken_back_whole() {
+    let mut g = Game::new(Step::PrecombatMain, P0);
+    let bears = g.put("Grizzly Bears", P0);
+    let tapped = g.put("Goblin Piker", P0);
+    g.state.tap(tapped);
+    let sick = g.put("Walking Corpse", P0);
+    g.state.get_object_mut(sick).unwrap().summoning_sick = true;
+    let scarecrow = g.put("One-Eyed Scarecrow", P0);
+    let mine = g.put("Garruk Relentless", P0);
+    let theirs = g.put("Liliana of the Veil", P1);
+    let blocker = g.put("Savannah Lions", P1);
+    g.start();
+    g.advance_to(Step::DeclareAttackers);
+    for (who, why) in [(tapped, "a tapped creature"), (sick, "one that came this turn"),
+        (scarecrow, "one with defender"), (blocker, "the other player's"), (theirs, "a planeswalker")]
+    {
+        g.is_taken_back(P0, &declaration(P1, &[bears, who], &[]), why);
+    }
+    g.is_taken_back(P0, &declaration(P0, &[bears], &[]), "at its own controller");
+    g.is_taken_back(P0, &declaration(P1, &[], &[(bears, mine)]), "at its controller's planeswalker");
+    g.is_taken_back(P0, &declaration(P1, &[], &[(bears, blocker)]), "at a creature");
+    g.is_taken_back(P0, &declaration(P1, &[bears], &[(bears, theirs)]), "at two");
+    g.act(P0, &declaration(P1, &[bears], &[]));
+    assert!(g.is_attacking(bears));
+}
+
+/// CR 509.1, 509.1b: Terror of Kruin Pass has menace, so one creature
+/// blocking it is an illegal declaration: "the game returns to the moment
+/// before the declaration", and that creature may block the Bears instead.
+#[test]
+fn a_block_by_one_creature_of_one_with_menace_is_taken_back_and_made_again() {
+    let mut g = Game::new(Step::PrecombatMain, P0);
+    let terror = g.put("Kruin Outlaw", P0);
+    g.state.get_object_mut(terror).unwrap().is_transformed = true;
+    let bears = g.put("Grizzly Bears", P0);
+    let crab = g.put("Fortress Crab", P1);
+    g.start();
+    g.attack(&[terror, bears]);
+    g.advance_to(Step::DeclareBlockers);
+    g.is_taken_back(P1, &Action::DeclareBlockers { assignments: vec![(crab, terror)] }, "one blocker for menace");
+    g.act(P1, &Action::DeclareBlockers { assignments: vec![(crab, bears)] });
+    g.advance_to(Step::EndCombat);
+    assert_eq!(g.life(P1), 14, "the Terror's 3, twice, and nothing of the Bears'");
+    assert_eq!(g.state.get_object(crab).unwrap().damage_marked, 2);
+}
+
+/// CR 509.1a-b: a declaration of blocks with one that may not be among it
+/// is illegal as a whole: a tapped creature, one that cannot block, one on
+/// the ground of a flyer, the attacker's own controller's creature, a
+/// creature that is not attacking, and one creature of two attackers.
+#[test]
+fn a_block_the_rules_do_not_allow_is_taken_back_whole() {
+    let mut g = Game::new(Step::PrecombatMain, P0);
+    let bears = g.put("Grizzly Bears", P0);
+    let heron = g.put("Moon Heron", P0);
+    let home = g.put("Goblin Piker", P0);
+    let crab = g.put("Fortress Crab", P1);
+    let tapped = g.put("Savannah Lions", P1);
+    g.state.tap(tapped);
+    let interloper = g.put("Vampire Interloper", P1);
+    g.start();
+    g.attack(&[bears, heron]);
+    g.advance_to(Step::DeclareBlockers);
+    for (pair, why) in [((tapped, bears), "a tapped creature"), ((interloper, bears), "one that can't block"),
+        ((crab, heron), "one creature of two attackers, one of them with flying"),
+        ((home, bears), "the attacker's controller's"), ((interloper, home), "a creature that does not attack")]
+    {
+        g.is_taken_back(P1, &Action::DeclareBlockers { assignments: vec![(crab, bears), pair] }, why);
+    }
+    g.act(P1, &Action::DeclareBlockers { assignments: vec![(crab, bears)] });
+    g.advance_to(Step::CombatDamage);
+    assert_eq!(g.life(P1), 17, "the Heron's 3");
+}
+
+/// CR 508.1a-d: every attack two creatures can be declared in, legal or
+/// not, on every board of two creatures that may attack, must, or may not
+/// (tapped, or with defender): each named not at all, at the other player,
+/// at their planeswalker, at both, at its own controller or at a creature.
+/// The attack stands exactly as declared if each creature named may attack
+/// what it is named at and each that must attack is named; if not, it is
+/// taken back whole.
+#[test]
+fn every_attack_of_two_creatures_stands_whole_or_is_taken_back_whole() {
+    // The name, whether it is tapped, whether it may attack and must.
+    const CREATURES: [(&str, bool, bool, bool); 5] = [
+        ("Grizzly Bears", false, true, false), ("Grizzly Bears", true, false, false),
+        ("Bloodcrazed Neonate", false, true, true), ("Bloodcrazed Neonate", true, false, false),
+        ("One-Eyed Scarecrow", false, false, false),
+    ];
+    let (mut stand, mut taken_back) = (0, 0);
+    for one in 0..CREATURES.len() {
+        for other in one..CREATURES.len() {
+            let mut g = Game::new(Step::PrecombatMain, P0);
+            let kinds = [CREATURES[one], CREATURES[other]];
+            let creatures = kinds.map(|(name, tapped, ..)| {
+                let id = g.put(name, P0);
+                g.state.get_object_mut(id).unwrap().tapped = tapped;
+                id
+            });
+            let liliana = g.put("Liliana of the Veil", P1);
+            let theirs = g.put("Savannah Lions", P1);
+            g.start();
+            g.advance_to(Step::DeclareAttackers);
+            let asked = g.state.clone();
+            for sent in 0..36 {
+                let sent = [sent % 6, sent / 6];
+                let (mut attackers, mut walkers) = (vec![], vec![]);
+                for (id, at) in creatures.into_iter().zip(sent) {
+                    if at == 1 || at == 3 { attackers.push((id, P1)); }
+                    if at == 2 || at == 3 { walkers.push((id, liliana)); }
+                    if at == 4 { attackers.push((id, P0)); }
+                    if at == 5 { walkers.push((id, theirs)); }
+                }
+                let legal = kinds.iter().zip(sent).all(|(&(_, _, may, must), at)| match at {
+                    0 => !must,
+                    1 | 2 => may,
+                    _ => false,
+                });
+                let attack = Action::DeclareAttackers { attackers, planeswalker_attacks: walkers.clone() };
+                g.state = asked.clone();
+                if !legal {
+                    g.is_taken_back(P0, &attack, "an attack the rules do not allow");
+                    taken_back += 1;
+                    continue;
+                }
+                g.act(P0, &attack);
+                assert!(g.state.awaiting_action.is_none(), "{attack:?} is asked for again");
+                let declared = sent.map(|at| at != 0);
+                assert_eq!(creatures.map(|id| g.is_attacking(id)), declared, "{attack:?}");
+                let at_walkers: Vec<(ObjectId, ObjectId)> = g.state.combat.as_ref()
+                    .map(|c| c.planeswalker_defenders.iter().map(|(&a, &w)| (a, w)).collect()).unwrap_or_default();
+                assert_eq!(at_walkers, walkers, "{attack:?}");
+                stand += 1;
+            }
+        }
+    }
+    println!("{stand} attacks stand and {taken_back} are taken back");
+    assert_eq!(stand + taken_back, 15 * 36);
+}
+
+/// CR 509.1a-b: every block two creatures can be declared in, legal or not,
+/// of every two attackers on the ground, with flying, with menace or that
+/// can't be blocked, by every two of a creature on the ground, one with
+/// flying, one tapped and one that can't block: each named not at all, as
+/// blocking the one attacker, the other, or both. The blocks stand exactly
+/// as declared if each creature named may block the one attacker it is
+/// named at and two block each that has menace and is blocked; if not, they
+/// are taken back whole.
+#[test]
+fn every_block_by_two_creatures_stands_whole_or_is_taken_back_whole() {
+    const ATTACKERS: [&str; 4] = ["Grizzly Bears", "Moon Heron", "Kruin Outlaw", "Invisible Stalker"];
+    const BLOCKERS: [(&str, bool); 4] =
+        [("Fortress Crab", false), ("Moon Heron", false), ("Fortress Crab", true), ("Vampire Interloper", false)];
+    let (mut stand, mut taken_back) = (0, 0);
+    for a in 0..16 {
+        for b in 0..16 {
+            let (on, by) = ([a % 4, a / 4], [b % 4, b / 4]);
+            if on[0] > on[1] || by[0] > by[1] { continue; }
+            let mut g = Game::new(Step::PrecombatMain, P0);
+            let attackers = on.map(|k| {
+                let id = g.put(ATTACKERS[k], P0);
+                // Terror of Kruin Pass, the back face: it has menace.
+                g.state.get_object_mut(id).unwrap().is_transformed = k == 2;
+                id
+            });
+            let blockers = by.map(|k| {
+                let id = g.put(BLOCKERS[k].0, P1);
+                g.state.get_object_mut(id).unwrap().tapped = BLOCKERS[k].1;
+                id
+            });
+            g.start();
+            g.attack(&attackers);
+            g.advance_to(Step::DeclareBlockers);
+            let asked = g.state.clone();
+            for named in 0..16 {
+                let named = [named % 4, named / 4];
+                let assignments: Vec<(ObjectId, ObjectId)> = (0..2).flat_map(|b| (0..2).map(move |a| (b, a)))
+                    .filter(|&(b, a)| named[b] >> a & 1 == 1)
+                    .map(|(b, a)| (blockers[b], attackers[a])).collect();
+                let blocked_by = |a: usize| (0..2).filter(|&b| named[b] >> a & 1 == 1).count();
+                let legal = (0..2).all(|b| named[b] != 3)
+                    && (0..2).all(|b| (0..2).filter(|&a| named[b] >> a & 1 == 1).all(|a| match (on[a], by[b]) {
+                        (3, _) | (_, 2 | 3) => false,
+                        (1, by) => by == 1,
+                        _ => true,
+                    }))
+                    && (0..2).all(|a| on[a] != 2 || blocked_by(a) != 1);
+                let blocks = Action::DeclareBlockers { assignments: assignments.clone() };
+                g.state = asked.clone();
+                if !legal {
+                    g.is_taken_back(P1, &blocks, "blocks the rules do not allow");
+                    taken_back += 1;
+                    continue;
+                }
+                g.act(P1, &blocks);
+                assert!(g.state.awaiting_action.is_none(), "{blocks:?} is asked for again");
+                let mut made: Vec<(ObjectId, ObjectId)> = g.state.combat.as_ref().unwrap().blocker_assignments.iter()
+                    .flat_map(|(&a, blockers)| blockers.iter().map(move |&b| (b, a))).collect();
+                made.sort_unstable();
+                assert_eq!(made, assignments, "{blocks:?}");
+                stand += 1;
+            }
+        }
+    }
+    println!("{stand} declarations of blocks stand and {taken_back} are taken back");
+    assert_eq!(stand + taken_back, 10 * 10 * 16);
 }
 
 // ----------------------------------------------- 506.4: removed from combat

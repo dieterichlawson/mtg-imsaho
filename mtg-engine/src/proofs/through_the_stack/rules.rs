@@ -27,7 +27,7 @@
 //! proof), and the phases of a turn in their whole order.
 
 use super::*;
-use crate::actions::ResolvedChoice;
+use crate::actions::{CombatPrompt, ResolvedChoice};
 use crate::state::{AwaitingAction, ResolutionChoiceKind};
 
 /// A creature for a row.
@@ -106,29 +106,74 @@ pub(super) fn the_step_ends(state: &mut GameState, registry: &CardRegistry, next
 }
 
 /// The engine has asked the active player for their attackers (CR 508.1),
-/// and is answered with `attackers`, each at the other player.
+/// and is answered with `attackers`, each at the other player. Where the
+/// rules do not allow that attack, it is taken back whole and the player
+/// asked again ([`is_taken_back`]), and they attack with what of
+/// `attackers` may attack and with every creature that must (508.1a,
+/// 508.1d).
 pub(super) fn attacks_with(state: &mut GameState, registry: &CardRegistry, attackers: &[ObjectId]) {
     assert!(state.step == Step::DeclareAttackers && matches!(state.awaiting_action, Some(AwaitingAction::DeclareAttackers)));
     assert!(state.priority_player == Some(state.active_player));
     let defender = PlayerId(1 - state.active_player.0);
-    let action = Action::DeclareAttackers { attackers: attackers.iter().map(|&a| (a, defender)).collect(), planeswalker_attacks: Vec::new() };
-    play(state, registry, &action);
+    let attack = |with: &[ObjectId]| Action::DeclareAttackers { attackers: with.iter().map(|&a| (a, defender)).collect(), planeswalker_attacks: Vec::new() };
+    let action = attack(attackers);
+    if is_taken_back(state, registry, &action) {
+        let legal = crate::engine::legal_actions(state, registry);
+        let Some(CombatPrompt::ChooseAttackers { eligible, must_attack, .. }) = &legal.combat_prompt else {
+            panic!("the engine asks for attackers");
+        };
+        let allowed: Vec<ObjectId> = eligible.iter().copied().filter(|a| attackers.contains(a) || must_attack.contains(a)).collect();
+        let action = attack(&allowed);
+        std::mem::forget((legal, allowed));
+        play(state, registry, &action);
+        std::mem::forget(action);
+    }
     assert!(state.awaiting_action.is_none() && state.priority_player == Some(state.active_player) && state.stack.is_empty());
     std::mem::forget(action);
 }
 
 /// The engine has asked the defending player for their blockers (CR
 /// 509.1), and is answered with `blocks`, each a blocker and the attacker
-/// it blocks.
+/// it blocks. Where the rules do not allow those blocks, they are taken
+/// back whole and the player asked again ([`is_taken_back`]), and they
+/// block with what of `blocks` may block (509.1a-b): each by a creature
+/// that may block that attacker, and by as many as it takes to block it.
 pub(super) fn blocks_with(state: &mut GameState, registry: &CardRegistry, blocks: &[(ObjectId, ObjectId)]) {
     assert!(state.step == Step::DeclareBlockers);
     let defender = PlayerId(1 - state.active_player.0);
     assert!(matches!(state.awaiting_action, Some(AwaitingAction::DeclareBlockers { defending_player }) if defending_player == defender));
     assert!(state.priority_player == Some(defender));
     let action = Action::DeclareBlockers { assignments: blocks.to_vec() };
-    play(state, registry, &action);
+    if is_taken_back(state, registry, &action) {
+        let legal = crate::engine::legal_actions(state, registry);
+        let Some(CombatPrompt::ChooseBlockers { legal_blocks, min_blockers, .. }) = &legal.combat_prompt else {
+            panic!("the engine asks for blockers");
+        };
+        let may = |&(b, a): &(ObjectId, ObjectId)| legal_blocks.get(&b).is_some_and(|l| l.contains(&a));
+        let enough = |a: ObjectId| {
+            let n = blocks.iter().filter(|b| b.1 == a && may(b)).count();
+            min_blockers.get(&a).is_none_or(|&min| n >= min as usize)
+        };
+        let allowed: Vec<(ObjectId, ObjectId)> = blocks.iter().copied().filter(|b| may(b) && enough(b.1)).collect();
+        std::mem::forget(legal);
+        let action = Action::DeclareBlockers { assignments: allowed };
+        play(state, registry, &action);
+        std::mem::forget(action);
+    }
     assert!(state.awaiting_action.is_none() && state.priority_player == Some(state.active_player) && state.stack.is_empty());
     std::mem::forget(action);
+}
+
+/// The engine is answered with `declaration`, of attackers or of
+/// blockers. One the rules do not allow is no declaration, "the game
+/// returns to the moment before" it (CR 508.1, 509.1): the whole game is
+/// as it was, the same player asked the same, and that is the answer.
+fn is_taken_back(state: &mut GameState, registry: &CardRegistry, declaration: &Action) -> bool {
+    let before = everything(state, registry);
+    play(state, registry, declaration);
+    let asked_again = state.awaiting_action.is_some();
+    assert!(!asked_again || the_same(&everything(state, registry), &before));
+    asked_again
 }
 
 pub(super) fn is_attacking(state: &GameState, id: ObjectId) -> bool {
@@ -145,10 +190,10 @@ pub(super) fn is_blocking(state: &GameState, blocker: ObjectId, attacker: Object
 /// (CR 508.1f, 702.20b), and the declare blockers step follows. Where
 /// they do not (508.1a: it is tapped, or has defender, 702.3b, or came
 /// under its controller's control this turn and has no haste, 302.6,
-/// 702.10b), the engine leaves it out of the attack: nothing attacks,
-/// nothing is tapped, and the turn goes on to the end of combat step with
-/// no blockers asked for and no damage dealt (508.8). Either way nothing
-/// else of the game has changed.
+/// 702.10b), the attack is taken back and the player, asked again, attacks
+/// with nothing ([`attacks_with`]): nothing is tapped, and the turn goes on
+/// to the end of combat step with no blockers asked for and no damage dealt
+/// (508.8). Either way nothing else of the game has changed.
 fn an_attack((attacker, attacks): (Fighter, bool)) {
     let (mut registry, mut state) = a_table();
     let creature = a_fighter(&mut state, &mut registry, 0, attacker);
@@ -178,10 +223,10 @@ fn an_attack((attacker, attacks): (Fighter, bool)) {
 /// is blocking the attacker; where they do not (CR 509.1a-b: the blocker
 /// is tapped; the attacker has flying and the blocker neither flying nor
 /// reach, 702.9b, 702.17b; the attacker has intimidate and the blocker is
-/// no artifact creature and shares no colour with it, 702.13b), the
-/// engine leaves the block out and the attacker is unblocked. Either way
-/// nothing of the game has changed but the attacker tapped for its
-/// attack.
+/// no artifact creature and shares no colour with it, 702.13b), the block
+/// is taken back, the player, asked again, blocks with nothing
+/// ([`blocks_with`]), and the attacker is unblocked. Either way nothing of
+/// the game has changed but the attacker tapped for its attack.
 fn a_block((attacker, blocker, blocks): (Fighter, Fighter, bool)) {
     let (mut registry, mut state) = a_table();
     let attacking = a_fighter(&mut state, &mut registry, 0, attacker);
@@ -548,8 +593,8 @@ fn a_trampler_at_a_planeswalker((first, again, loyalty, marked): (u32, Option<As
 
 /// The first player's attacker with menace attacks and the second player
 /// declares one creature as blocking it: a creature with menace can't be
-/// blocked except by two or more creatures (CR 702.111b), the engine
-/// leaves the block out, and the attacker is unblocked.
+/// blocked except by two or more creatures (CR 702.111b), the block is
+/// taken back ([`blocks_with`]), and the attacker is unblocked.
 fn menace_is_not_blocked_by_one((): ()) {
     a_block((with(&[Keyword::Menace]), A_BEAR, false));
 }

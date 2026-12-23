@@ -1080,10 +1080,10 @@ fn the_attack_offered(state: &GameState, registry: &CardRegistry, creature: Obje
 /// The declare attackers step ends and the engine asks the defending
 /// player for their blockers, offering them `blocker` to block
 /// `attacker` with exactly where `may` says (CR 509.1a-b). It is
-/// answered that block all the same: one the rules do not allow the
-/// engine leaves out, and the attacker is unblocked. The engine comes
-/// to its next decision. `expected` is changed to the declare blockers
-/// step.
+/// answered that block all the same: one the rules do not allow is taken
+/// back and the player asked again ([`blocks_with`]), and the attacker is
+/// unblocked. The engine comes to its next decision. `expected` is
+/// changed to the declare blockers step.
 pub(super) fn is_declared_to_block(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, (blocker, attacker): (ObjectId, ObjectId), may: bool) {
     the_step_ends(state, registry, Step::DeclareBlockers);
     assert!(the_block_offered(state, registry, blocker, attacker).0 == may);
@@ -1098,9 +1098,10 @@ pub(super) fn is_declared_to_block(state: &mut GameState, registry: &CardRegistr
 /// player for their attackers, offering them `creature` as one that
 /// may attack, and as one that must, exactly where `offered` says (CR
 /// 508.1a, 508.1d). It is answered `creature` at the other player, or
-/// no attacker at all (`declares`). A creature that may not attack the
-/// engine leaves out of the attack, and one that must and can it puts
-/// into it whatever the answer. The engine comes to its next decision.
+/// no attacker at all (`declares`). An attack with a creature that may not,
+/// or without one that must and can, is taken back, and the player, asked
+/// again, attacks without the one and with the other ([`attacks_with`]).
+/// The engine comes to its next decision.
 /// `expected` is changed to the declare attackers step, with the
 /// creature tapped if it attacks (508.1f): whether it does is
 /// returned.
@@ -1140,8 +1141,8 @@ pub(super) fn combat_ends_with_no_attack(state: &mut GameState, registry: &CardR
 ///
 /// Where the text allows it the block stands, and combat damage is
 /// dealt: the attacker's is marked on the blocker (CR 510.1c), which
-/// deals none. Where it does not, the engine leaves the block out
-/// (509.1b), the attacker is unblocked and its damage is dealt to the
+/// deals none. Where it does not, the block is taken back (509.1b,
+/// [`is_declared_to_block`]), the attacker is unblocked and its damage is dealt to the
 /// defending player (510.1b); a card that also says "Whenever this
 /// creature deals combat damage to a player, put a +1/+1 counter on
 /// it." then has that ability on the stack, and with each player's
@@ -1207,8 +1208,9 @@ through_the_stack! {
 /// that block all the same.
 ///
 /// A Vampire or a Zombie declared as blocking the equipped creature is
-/// left out (CR 509.1b), and the 2/2's damage is dealt to the
-/// defending player; a creature that is neither blocks it, and so does
+/// taken back (CR 509.1, 509.1b), and with no block declared then the
+/// 2/2's damage is dealt to the defending player; a creature that is
+/// neither blocks it, and so does
 /// a Vampire where the Torch is attached to nothing (301.5: it is the
 /// equipped creature the text speaks of), and the damage is marked on
 /// the blocker. Nothing else of the game has changed.
@@ -1266,9 +1268,10 @@ enum Interloper {
 ///
 /// In the other player's turn the 2/2 attacks. The defending player,
 /// asked for their blockers, is offered the 0/6 to block it with and
-/// not the Interloper; declared as blocking all the same, the
-/// Interloper is left out (CR 509.1b), alone or beside the 0/6, which
-/// blocks. Combat damage is dealt: the 2/2's to the defending player
+/// not the Interloper; declared with the Interloper blocking all the same,
+/// alone or beside the 0/6, the blocks are taken back (CR 509.1b), and the
+/// player, asked again, blocks with the 0/6 or with nothing
+/// ([`blocks_with`]). Combat damage is dealt: the 2/2's to the defending player
 /// where nothing blocks it, and marked on the 0/6 where that does. In
 /// its controller's own turn the text stops nothing: the Interloper is
 /// offered as an attacker, attacks, and with nothing blocking it deals
@@ -1342,13 +1345,13 @@ enum Bound {
 /// with Bonds of Faith is a 2/8 (CR 613.4c) and is not held.
 ///
 /// Asked to attack in its controller's turn: held, it is not offered
-/// as an attacker, and declared one all the same it is left out of the
-/// attack (508.1a-c): nothing attacks, and the turn goes on to the
+/// as an attacker, and an attack with it is taken back (508.1a-c,
+/// [`is_asked_to_attack`]): nothing attacks, and the turn goes on to the
 /// end of combat step with no blockers asked for (508.8). Not held, it
 /// attacks, nothing blocks, and it deals its 2 to the other player.
 /// Asked to block the 7/7 in the other player's turn: held, it is not
-/// offered as a blocker, and declared one all the same it is left out
-/// (509.1a-b): the 7/7 deals its damage to the creature's controller.
+/// offered as a blocker, and a block by it is taken back (509.1a-b,
+/// [`is_declared_to_block`]): the 7/7 deals its damage to the creature's controller.
 /// Not held, it blocks, has 7 damage marked on it and marks 2 on the
 /// 7/7. Nothing else of the game has changed.
 fn cant_attack_or_block((card, name, human, what, whose, yours): (Box<dyn CardBehavior>, &'static str, bool, Bound, u8, bool)) {
@@ -1444,7 +1447,8 @@ enum Able {
 ///
 /// The engine asks the active player for their attackers and is
 /// answered none. Where the creature is able to attack it is offered
-/// as one that must, and it attacks all the same (CR 508.1d): it is
+/// as one that must, the attack without it is taken back, and asked again
+/// the player attacks with it (CR 508.1d, [`is_asked_to_attack`]): it is
 /// tapped (508.1f), the 0/6 blocks it and its combat damage is marked
 /// on that. Tapped, or come under its controller's control this turn,
 /// it is not able (508.1a, 302.6), is offered neither as one that may
@@ -1543,7 +1547,8 @@ enum Hunted {
 ///
 /// The engine asks the active player for their attackers and is
 /// answered none. Each creature of the enchanted player that is able
-/// to attack is offered as one that must, and attacks all the same (CR
+/// to attack is offered as one that must, the attack without it is taken
+/// back, and asked again the player attacks with each ([`attacks_with`], CR
 /// 508.1d), a creature with haste that came this turn among them
 /// (702.10b); the 0/6 blocks the first, whose 2 damage is marked on
 /// it, and a second deals its 2 to the defending player. One that is
@@ -1639,9 +1644,9 @@ enum Pack {
 ///
 /// A Werewolf of the Terror's controller, the Terror among them, has
 /// menace, and the engine's offer says it can't be blocked by fewer
-/// than two creatures (CR 702.111b). One blocker declared is left out
-/// (509.1b) and the attacker is unblocked; two block it. A creature that is no
-/// Werewolf, the other player's Werewolf, and the Outlaw with its
+/// than two creatures (CR 702.111b). One blocker declared is taken back
+/// (509.1b, [`blocks_with`]) and the attacker is unblocked; two block it.
+/// A creature that is no Werewolf, the other player's Werewolf, and the Outlaw with its
 /// front face up have no menace, and one creature blocks each.
 ///
 /// Combat damage is dealt, in two steps where the attacker has first
@@ -1679,8 +1684,7 @@ fn terror_of_kruin_pass((who, blockers, whose): (Pack, usize, u8)) {
     }
     let blocked = !menace || blockers == 2;
     let declared = [(walls[0], attacker), (walls[1], attacker)];
-    let blocks = Action::DeclareBlockers { assignments: declared[..blockers].to_vec() };
-    play(&mut state, &registry, &blocks);
+    blocks_with(&mut state, &registry, &declared[..blockers]);
     to_the_next_decision(&mut state, &registry);
     for (k, wall) in walls.iter().enumerate() {
         assert!(is_blocking(&state, *wall, attacker) == (blocked && k < blockers));
@@ -1709,7 +1713,7 @@ fn terror_of_kruin_pass((who, blockers, whose): (Pack, usize, u8)) {
         expected.players[usize::from(1 - active)].life -= dealt;
     }
     nothing_has_triggered(&state, &registry, &expected);
-    std::mem::forget((registry, state, blocks));
+    std::mem::forget((registry, state));
 }
 
 through_the_stack! {
@@ -2450,8 +2454,8 @@ through_the_stack! {
 /// to it, where it has not. Attacking, the defending player is offered
 /// the creature to block it with exactly where the card has no
 /// protection from it (702.16f), and answers with that block all the
-/// same: one the rules do not allow the engine leaves out, and the
-/// card's damage is dealt to the player. Nothing else of the game has
+/// same: one the rules do not allow is taken back
+/// ([`is_declared_to_block`]), and the card's damage is dealt to the player. Nothing else of the game has
 /// changed.
 fn has_protection_from((card, name, kind, protected, blocks, whose): (Box<dyn CardBehavior>, &'static str, Plain, bool, bool, u8)) {
     let (mut registry, mut state, card) = board(card);
@@ -2606,8 +2610,8 @@ through_the_stack! {
 /// battlefield under the player `whose` names in the beginning of
 /// combat step of their turn, untapped and there since before the
 /// turn. The engine, asking them for their attackers, does not offer
-/// it (CR 702.3b), and named as an attacker all the same it is left
-/// out of the attack: no creature attacks, and the end of combat step
+/// it (CR 702.3b), and an attack with it all the same is taken back
+/// ([`attacks_with`]): no creature attacks, and the end of combat step
 /// begins. Nothing else of the game has changed.
 fn grave_bramble_does_not_attack(whose: u8) {
     let (registry, mut state, card) = board(Box::new(GraveBramble));

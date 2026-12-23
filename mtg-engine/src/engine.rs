@@ -201,11 +201,22 @@ impl LegalActions {
     ///
     /// This asks about *shape*, not validity. A menu row has to be a row
     /// that is on the menu. An answer a seat builds from a prompt rather
-    /// than picks from a list — a declaration, a mid-resolution choice — is
-    /// admitted by the prompt it answers, and `submit_action` checks its
-    /// contents, which is where that check has always lived.
+    /// than picks from a list — a mid-resolution choice — is admitted by
+    /// the prompt it answers, and `submit_action` checks its contents,
+    /// which is where that check has always lived.
     ///
-    /// A set of cards is the exception, and it is here because for a set
+    /// A declaration of attackers or blockers is not: one the rules do not
+    /// allow is no declaration, "the game returns to the moment before"
+    /// it, and the player declares again (CR 508.1, 509.1). The prompt
+    /// holds all there is to judge it by ([`CombatPrompt::accepts`]).
+    /// `submit_action` used to be handed it anyway and mend it, dropping
+    /// the creatures that could not and adding those that must, so a
+    /// player who blocked a creature with menace with one creature blocked
+    /// nothing and was not asked again.
+    ///
+    /// [`CombatPrompt::accepts`]: crate::actions::CombatPrompt::accepts
+    ///
+    /// A set of cards is judged here too, because for a set
     /// prompt the shape *is* the contents: there is no menu row behind it
     /// to be wrong about and no handler that can refuse one. `discard_cards`
     /// discarded whatever it was handed and then cleared the prompt
@@ -222,7 +233,7 @@ impl LegalActions {
     /// form.
     #[must_use]
     pub fn permits(&self, action: &Action) -> bool {
-        use crate::actions::{CombatPrompt, SetPromptKind};
+        use crate::actions::SetPromptKind;
         match action {
             // Not a game action at all: the harness is stopping, not the
             // player (issue #233). The loop returns on it before asking.
@@ -233,10 +244,8 @@ impl LegalActions {
             // The harness's, for a seat that stopped answering (#742): like
             // `AbandonGame`, never listed and never refused here.
             Action::Forfeit => true,
-            Action::DeclareAttackers { .. } =>
-                matches!(self.combat_prompt, Some(CombatPrompt::ChooseAttackers { .. })),
-            Action::DeclareBlockers { .. } =>
-                matches!(self.combat_prompt, Some(CombatPrompt::ChooseBlockers { .. })),
+            Action::DeclareAttackers { .. } | Action::DeclareBlockers { .. } =>
+                self.combat_prompt.as_ref().is_some_and(|prompt| prompt.accepts(action)),
             Action::DiscardCards { cards } => matches!(&self.set_prompt,
                 Some(p) if p.kind == SetPromptKind::DiscardToHandSize && p.accepts(cards)),
             Action::BottomCards { cards } => matches!(&self.set_prompt,
