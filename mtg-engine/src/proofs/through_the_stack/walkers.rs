@@ -29,7 +29,7 @@ use super::steps::{its_trigger_waits, nothing_has_triggered, on_the_battlefield,
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{abattoir_ghoul::AbattoirGhoul, garruk_relentless::GarrukRelentless, geistflame::Geistflame, liliana_of_the_veil::LilianaOfTheVeil};
-use crate::cards::isd::{mayor_of_avabruck::MayorOfAvabruck, spectral_flight::SpectralFlight, witchbane_orb::WitchbaneOrb};
+use crate::cards::isd::{mayor_of_avabruck::MayorOfAvabruck, spectral_flight::SpectralFlight, unruly_mob::UnrulyMob, witchbane_orb::WitchbaneOrb};
 use crate::cards::isd::{rangers_guile::RangersGuile, spidery_grasp::SpideryGrasp, traitorous_blood::TraitorousBlood, unbreathing_horde::UnbreathingHorde};
 use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt};
 use crate::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
@@ -2143,6 +2143,40 @@ fn a_pile_is_sacrificed_at_once(mayor_first: bool) {
     std::mem::forget((registry, state));
 }
 
+/// Liliana of the Veil's third ability at the other player, who controls
+/// Unruly Mob ("Whenever another creature you control dies, put a +1/+1
+/// counter on this creature.") and a 2/2: both are in the pile they
+/// sacrifice, the Mob named first or last in it.
+///
+/// They die at the same time (CR 608.2f), so the Mob's ability has
+/// triggered whichever is named first: abilities that trigger on a
+/// permanent leaving the battlefield "look back in time" (603.10a). It is
+/// on the stack once, that player's, and does nothing (the Mob's ruling of
+/// 2021-09-24: "Unruly Mob won't be on the battlefield as its triggered
+/// ability resolves."). Nothing else of the game has changed.
+fn a_pile_is_seen_by_what_is_in_it((mob_first, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
+    let other = 1 - whose;
+    let liliana = a_walker(&mut state, &registry, card, whose, 7);
+    let mob = registry.register(Box::new(UnrulyMob));
+    let mob = on_the_battlefield(&mut state, &registry, mob, other);
+    let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, liliana, (TWO_PILES, Some(Target::Player(PlayerId(other)))), -6);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let pile = if mob_first { [mob, creature] } else { [creature, mob] };
+    is_split((&mut state, &registry), &mut expected, (whose, other), &[mob, creature], &pile, THE_FIRST);
+    a_creature_dies(&mut expected, pile[0]);
+    a_creature_dies(&mut expected, pile[1]);
+    its_trigger_waits(&state, &registry, mob, &mut expected);
+    assert!(matches!(state.stack.last(), Some(StackEntry::Trigger(trigger)) if trigger.source.controller == PlayerId(other)));
+    its_trigger_resolves(&mut state, &registry, mob, None);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
 through_the_stack! {
     liliana_of_the_veil_asks_nothing_of_a_player_with_no_permanent: more_is_split((Split::Nothing, 0));
     liliana_of_the_veil_has_every_kind_of_permanent_sacrificed_and_not_destroyed: more_is_split((Split::EveryKind, 0));
@@ -2155,6 +2189,8 @@ through_the_stack! {
     liliana_of_the_veil_splits_the_permanents_of_the_player_whose_card_she_is: more_is_split((Split::WithLilianaTheirCard, 0));
     liliana_of_the_veil_has_a_pile_sacrificed_at_once_the_mayor_of_a_human_named_first: a_pile_is_sacrificed_at_once(true);
     liliana_of_the_veil_has_a_pile_sacrificed_at_once_the_mayor_of_a_human_named_last: a_pile_is_sacrificed_at_once(false);
+    liliana_of_the_veil_has_a_pile_sacrificed_at_once_that_unruly_mob_named_first_sees: a_pile_is_seen_by_what_is_in_it((true, 0));
+    liliana_of_the_veil_has_a_pile_sacrificed_at_once_that_unruly_mob_named_last_sees: a_pile_is_seen_by_what_is_in_it((false, 1));
 }
 
 // Each kind of ability again, each action played by the engine's own game
