@@ -20,6 +20,8 @@ an_instant_at! { 1
     cackling_counterpart_is_cast_in_the_other_players_turn: cackling_counterpart((Original::AsPrinted, FIRST));
     // cackling_counterpart_flashed_back_makes_a_token_and_is_exiled
     cackling_counterpart_is_flashed_back_in_the_other_players_turn: cackling_counterpart((Original::AsPrinted, FLASHBACK));
+    // corpse_lunge_deals_the_power_of_the_creature_card_exiled
+    corpse_lunge_is_cast_in_the_other_players_turn: corpse_lunge((Lunge::Exiling(3), FIRST));
     // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
     desperate_ravings_is_cast_in_the_other_players_turn: desperate_ravings((3, 1, (0, 2), FIRST));
     // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
@@ -48,6 +50,8 @@ an_instant_at! { 1
     gnaw_to_the_bone_is_cast_in_the_other_players_turn: gnaw_to_the_bone((0, FIRST));
     // gnaw_to_the_bone_flashed_back_gains_two_and_is_exiled
     gnaw_to_the_bone_is_flashed_back_in_the_other_players_turn: gnaw_to_the_bone((1, FLASHBACK));
+    // harvest_pyre_exiling_two_cards_deals_two_damage
+    harvest_pyre_is_cast_in_the_other_players_turn: harvest_pyre((Pyre::Exiling(&[1, 2]), FIRST));
     // hysterical_blindness_takes_four_power_from_the_other_players_creatures
     hysterical_blindness_is_cast_in_the_other_players_turn: gives_each((Box::new(HystericalBlindness), ToAll::TheirsMinusFour, FIRST));
     // lightning_bolt_destroys_the_other_players_small_creature
@@ -109,6 +113,8 @@ an_instant_at! { 2
     cackling_counterpart_is_cast_in_its_casters_upkeep: cackling_counterpart((Original::AsPrinted, FIRST));
     // cackling_counterpart_flashed_back_makes_a_token_and_is_exiled
     cackling_counterpart_is_flashed_back_in_its_casters_upkeep: cackling_counterpart((Original::AsPrinted, FLASHBACK));
+    // corpse_lunge_deals_the_power_of_the_creature_card_exiled
+    corpse_lunge_is_cast_in_its_casters_upkeep: corpse_lunge((Lunge::Exiling(3), FIRST));
     // desperate_ravings_draws_two_cards_and_at_one_seed_discards_the_card_held_before
     desperate_ravings_is_cast_in_its_casters_upkeep: desperate_ravings((3, 1, (0, 2), FIRST));
     // desperate_ravings_flashed_back_draws_two_cards_discards_one_and_is_exiled
@@ -137,6 +143,8 @@ an_instant_at! { 2
     gnaw_to_the_bone_is_cast_in_its_casters_upkeep: gnaw_to_the_bone((0, FIRST));
     // gnaw_to_the_bone_flashed_back_gains_two_and_is_exiled
     gnaw_to_the_bone_is_flashed_back_in_its_casters_upkeep: gnaw_to_the_bone((1, FLASHBACK));
+    // harvest_pyre_exiling_two_cards_deals_two_damage
+    harvest_pyre_is_cast_in_its_casters_upkeep: harvest_pyre((Pyre::Exiling(&[1, 2]), FIRST));
     // hysterical_blindness_takes_four_power_from_the_other_players_creatures
     hysterical_blindness_is_cast_in_its_casters_upkeep: gives_each((Box::new(HystericalBlindness), ToAll::TheirsMinusFour, FIRST));
     // lightning_bolt_destroys_the_other_players_small_creature
@@ -367,7 +375,7 @@ a_sorcery_at! { 2
     unburial_rites_is_not_flashed_back_in_its_casters_upkeep: moves_a_card((Box::new(UnburialRites), Zone::Graveyard, Zone::Battlefield, FLASHBACK, 0));
 }
 
-// 174 rows for 61 cards. Cards with rows by hand and none here, and why:
+// 178 rows for 63 cards. Cards with rows by hand and none here, and why:
 // - counterspell: cast in response to the other player's spell, in their turn
 // - dissipate: cast in response to the other player's spell, in their turn
 // - frightful_delusion: cast in response to the other player's spell, in their turn

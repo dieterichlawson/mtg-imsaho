@@ -7152,6 +7152,410 @@ through_the_stack! {
     cackling_counterpart_is_not_cast_at_your_planeswalker: is_not_cast_at((Box::new(CacklingCounterpart), Permanent::Planeswalker, FIRST, 0));
 }
 
+/// The cast `cast` of `spell` is begun and the engine asks its caster
+/// which cards of their own graveyard to exile for its additional cost
+/// (CR 601.2b): each of `there` and no other card, at least `min` of them
+/// and at most `max`. It asks that player and no one else, and nothing is
+/// paid yet: the whole game is `before`, but that its caster is asked.
+fn is_asked_what_to_exile(state: &mut GameState, registry: &CardRegistry, before: &Everything, cast: Action, there: &[ObjectId], (least, most): (usize, usize)) {
+    use crate::state::{AwaitingAction, ResolutionChoiceKind};
+    let Action::CastSpell { object_id: spell, .. } = cast else { panic!("a cast") };
+    let caster = state.priority_player.expect("the caster has priority");
+    play(state, registry, &cast);
+    std::mem::forget(cast);
+    match &state.awaiting_action {
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseExileFromGraveyard { options, min, max, source_id, .. }, .. }) => {
+            assert!(*player == caster && *source_id == spell && *min == least && *max == most);
+            assert!(options.len() == there.len());
+            for id in there {
+                assert!(options.contains(id));
+            }
+        }
+        _ => panic!("the engine asks which cards to exile"),
+    }
+    let mut asking = *before;
+    asking.asked = true;
+    assert!(the_same(&everything(state, registry), &asking));
+}
+
+/// That question answered with `named`: those cards are exiled, the mana
+/// is paid and the spell is on the stack, and its caster has priority. No
+/// other player has had it since the cast was begun, so none could take a
+/// card of the graveyard out from under it (Corpse Lunge, 2013-04-15:
+/// "Players can only respond once this spell has been cast and all its
+/// costs have been paid. No one can try to otherwise remove the creature
+/// card you exiled in order to prevent you from casting this spell.").
+/// The whole game is then `expected` with the spell on the stack, and
+/// `expected` is left as the game with the cards gone and the spell not
+/// yet accounted for.
+fn is_cast_exiling(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, spell: ObjectId, by: u8, named: &[ObjectId]) {
+    let answer = Action::ResolveChoice { choice: crate::actions::ResolvedChoice::ChosenExileSet(named.to_vec()) };
+    play(state, registry, &answer);
+    std::mem::forget(answer);
+    for id in named {
+        expected.goes_to(*id, Zone::Exile);
+        expected.leaves_the_graveyard(*id, by);
+    }
+    is_on_the_stack(state, registry, expected, spell, by);
+}
+
+/// `spell`, cast by the player `by` with all the mana in their pool, is on
+/// top of the stack and they have priority (CR 601.2i, 117.3c): the whole
+/// game is `expected` but for that. Cast from their graveyard, it is no
+/// longer there (601.2a).
+fn is_on_the_stack(state: &GameState, registry: &CardRegistry, expected: &Everything, spell: ObjectId, by: u8) {
+    let mut now = *expected;
+    if now.of(spell).zone == Zone::Graveyard {
+        now.leaves_the_graveyard(spell, by);
+    }
+    now.of(spell).zone = Zone::Stack;
+    now.stack += 1;
+    now.players[usize::from(by)].mana = 0;
+    now.priority = Some(PlayerId(by));
+    assert!(the_same(&everything(state, registry), &now));
+    assert!(state.stack.last().expect("a spell").as_spell() == Some(spell));
+}
+
+/// That question answered with `named`, which is not what it asks for:
+/// the cast is undone (CR 734.1) and the whole game is as it was before.
+fn is_undone_by_the_answer(state: &mut GameState, registry: &CardRegistry, before: &Everything, named: &[ObjectId]) {
+    let answer = Action::ResolveChoice { choice: crate::actions::ResolvedChoice::ChosenExileSet(named.to_vec()) };
+    play(state, registry, &answer);
+    std::mem::forget(answer);
+    assert!(state.awaiting_action.is_none() && state.stack.is_empty());
+    assert!(the_same(&everything(state, registry), before));
+}
+
+/// A creature card of that power and of toughness 4: what is read of it
+/// is its power and not its toughness.
+fn a_creature_card_of_power(power: i32) -> Plain {
+    let name = match power {
+        -1 => "Plain Creature of Power -1",
+        0 => "Plain Creature of Power 0",
+        3 => "Plain Creature of Power 3",
+        5 => "Plain Creature of Power 5",
+        6 => "Plain Creature of Power 6",
+        _ => panic!("a power of the rows"),
+    };
+    Plain { name, power: Some(power), toughness: Some(4), ..A_CREATURE_CARD }
+}
+
+/// What Corpse Lunge is cast at and the card exiled for it, or named as
+/// one to exile.
+#[derive(Clone, Copy, PartialEq)]
+enum Lunge {
+    /// Exiling a creature card of that power.
+    Exiling(i32),
+    /// The same, cast at its caster's own creature.
+    AtItsCastersOwnCreature(i32),
+    /// Exiling a Boneyard Wurm, whose power is a count of the creature
+    /// cards in its owner's graveyard: itself and one other.
+    ExilingABoneyardWurm,
+    /// Exiling a Sturmgeist, whose power is a count of the cards in its
+    /// owner's hand: two, Corpse Lunge on the stack and not among them.
+    ExilingASturmgeist,
+    /// Its target destroyed in response (Doom Blade).
+    ItsTargetGoneInResponse,
+    NotExilingASorceryCard,
+    NotExilingTheOtherPlayersCard,
+    NotExilingTwoCards,
+    NotExilingNoCard,
+    /// Cast with no creature card in its caster's graveyard.
+    NotWithNoCreatureCard,
+    NotAtAnArtifact,
+    NotAtAPlayer,
+}
+
+/// Corpse Lunge, "As an additional cost to cast this spell, exile a
+/// creature card from your graveyard." and "Corpse Lunge deals damage
+/// equal to the exiled card's power to target creature.", cast by
+/// `cast.by` at a 2/6 creature. Its caster's graveyard is a sorcery card,
+/// a creature card, a 2/2, and the creature card to be exiled; the other
+/// player's is a creature card.
+///
+/// The engine asks its caster for one of the two creature cards of their
+/// own graveyard and offers no other card ([`is_asked_what_to_exile`];
+/// 2013-04-15: "You must exile exactly one creature card from your
+/// graveyard to cast this spell; you cannot cast it without exiling a
+/// creature card, and you cannot exile additional creature cards."), and
+/// the card named is in exile as the spell goes on the stack
+/// ([`is_cast_exiling`]). The whole game after it resolves is the game
+/// before with that card in exile, damage equal to its power marked on
+/// the creature, and the spell resolved: nothing else. A creature dealt
+/// lethal damage is destroyed (CR 704.5g), and damage of 0 or less is
+/// none (120.8, 107.1b).
+///
+/// The power is the card's as it last existed in the graveyard
+/// (Corpse Explosion, whose words are the same, 2022-04-29: "Use the
+/// card's power as it last existed in the graveyard to determine how much
+/// damage is dealt."), an ability that defines it working there too
+/// (604.3): Boneyard Wurm counts itself (2018-12-07), and Sturmgeist
+/// counts a hand Corpse Lunge has left for the stack (601.2a).
+///
+/// The target destroyed in response, the spell does not resolve (608.2b):
+/// it is put into its owner's graveyard and the card exiled stays in
+/// exile. An answer of the sorcery card, of the other player's creature
+/// card, of both creature cards or of no card undoes the cast (734.1).
+/// With no creature card in its caster's graveyard, at an artifact or at
+/// a player it is not cast at all.
+fn corpse_lunge((how, cast): (Lunge, Cast)) {
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge));
+    let blade = registry.register(Box::new(crate::cards::doom_blade::DoomBlade));
+    let whose = if matches!(how, Lunge::AtItsCastersOwnCreature(_)) { by } else { 1 - by };
+    let target = a_permanent(&mut state, &mut registry, Permanent::Stout, (whose, whose));
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - by, 1 - by));
+    let sorcery = enters::in_the_graveyard(&mut state, &mut registry, A_SORCERY_CARD, by);
+    let theirs = enters::in_the_graveyard(&mut state, &mut registry, Permanent::Monstrous.card(), 1 - by);
+    let mut dead = Vec::with_capacity(2);
+    if how != Lunge::NotWithNoCreatureCard {
+        dead.push(enters::in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by));
+        dead.push(match how {
+            Lunge::ExilingABoneyardWurm => {
+                let wurm = registry.register(Box::new(crate::cards::isd::boneyard_wurm::BoneyardWurm));
+                let wurm = state.create_card(wurm, PlayerId(by), Zone::Graveyard, &registry);
+                state.players[usize::from(by)].graveyard_order.push(wurm);
+                wurm
+            }
+            Lunge::ExilingASturmgeist => {
+                let geist = registry.register(Box::new(crate::cards::isd::sturmgeist::Sturmgeist));
+                let geist = state.create_card(geist, PlayerId(by), Zone::Graveyard, &registry);
+                state.players[usize::from(by)].graveyard_order.push(geist);
+                a_card_of(&mut state, &mut registry, A_CREATURE_CARD, by, Zone::Hand);
+                a_card_of(&mut state, &mut registry, A_SORCERY_CARD, by, Zone::Hand);
+                geist
+            }
+            Lunge::Exiling(power) | Lunge::AtItsCastersOwnCreature(power) => {
+                enters::in_the_graveyard(&mut state, &mut registry, a_creature_card_of_power(power), by)
+            }
+            _ => enters::in_the_graveyard(&mut state, &mut registry, a_creature_card_of_power(3), by),
+        });
+    }
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let response = if how == Lunge::ItsTargetGoneInResponse { Some(holds(&mut state, &registry, blade, PlayerId(1 - by))) } else { None };
+    let mut expected = everything(&state, &registry);
+
+    let at = match how {
+        Lunge::NotAtAnArtifact => Target::Object(artifact),
+        Lunge::NotAtAPlayer => Target::Player(PlayerId(1 - by)),
+        _ => Target::Object(target),
+    };
+    if matches!(how, Lunge::NotWithNoCreatureCard | Lunge::NotAtAnArtifact | Lunge::NotAtAPlayer) {
+        cast_is_refused(&mut state, &registry, spell, vec![at]);
+        std::mem::forget((registry, state, dead));
+        return;
+    }
+    let action = the_cast(&state, &registry, spell, vec![at]);
+    is_asked_what_to_exile(&mut state, &registry, &expected, action, &dead, (1, 1));
+    let named = match how {
+        Lunge::NotExilingASorceryCard => vec![sorcery],
+        Lunge::NotExilingTheOtherPlayersCard => vec![theirs],
+        Lunge::NotExilingTwoCards => vec![dead[0], dead[1]],
+        Lunge::NotExilingNoCard => Vec::new(),
+        _ => vec![dead[1]],
+    };
+    if matches!(how, Lunge::NotExilingASorceryCard | Lunge::NotExilingTheOtherPlayersCard | Lunge::NotExilingTwoCards | Lunge::NotExilingNoCard) {
+        is_undone_by_the_answer(&mut state, &registry, &expected, &named);
+        std::mem::forget((registry, state, dead, named));
+        return;
+    }
+    is_cast_exiling(&mut state, &registry, &mut expected, spell, by, &named);
+
+    if let Some(response) = response {
+        play(&mut state, &registry, &Action::PassPriority);
+        assert!(state.priority_player == Some(PlayerId(1 - by)));
+        casts(&mut state, &registry, response, vec![Target::Object(target)]);
+        assert!(state.stack.len() == 2 && state.stack[1].as_spell() == Some(response));
+        all_pass(&mut state, &registry);
+        assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell));
+        expected.players[usize::from(1 - by)].mana = 0;
+        expected.is_buried(target, whose);
+        expected.is_buried(response, 1 - by);
+        expected.a_creature_died = true;
+    }
+    all_pass(&mut state, &registry);
+
+    let damage = match how {
+        Lunge::Exiling(power) | Lunge::AtItsCastersOwnCreature(power) => u32::try_from(power).unwrap_or(0),
+        Lunge::ExilingABoneyardWurm | Lunge::ExilingASturmgeist => 2,
+        _ => 0,
+    };
+    if damage >= 6 {
+        expected.is_buried(target, whose);
+        expected.a_creature_died = true;
+    } else {
+        expected.of(target).damage = damage;
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state, dead, named));
+}
+
+through_the_stack! {
+    corpse_lunge_deals_the_power_of_the_creature_card_exiled: corpse_lunge((Lunge::Exiling(3), FIRST));
+    corpse_lunge_cast_by_the_second_player_deals_the_power_of_the_creature_card_they_exile: corpse_lunge((Lunge::Exiling(3), SECOND));
+    corpse_lunge_deals_damage_to_its_casters_own_creature: corpse_lunge((Lunge::AtItsCastersOwnCreature(3), FIRST));
+    corpse_lunge_exiling_a_card_of_power_five_does_not_destroy_a_creature_of_toughness_six: corpse_lunge((Lunge::Exiling(5), FIRST));
+    corpse_lunge_exiling_a_card_of_power_six_destroys_a_creature_of_toughness_six: corpse_lunge((Lunge::Exiling(6), FIRST));
+    corpse_lunge_exiling_a_card_of_power_zero_deals_no_damage: corpse_lunge((Lunge::Exiling(0), FIRST));
+    corpse_lunge_exiling_a_card_of_power_less_than_zero_deals_no_damage: corpse_lunge((Lunge::Exiling(-1), FIRST));
+    corpse_lunge_exiling_a_boneyard_wurm_counts_it_among_the_creature_cards_of_the_graveyard: corpse_lunge((Lunge::ExilingABoneyardWurm, FIRST));
+    corpse_lunge_exiling_a_sturmgeist_counts_the_hand_it_has_left: corpse_lunge((Lunge::ExilingASturmgeist, FIRST));
+    corpse_lunge_its_target_destroyed_in_response_deals_nothing_and_the_card_stays_exiled: corpse_lunge((Lunge::ItsTargetGoneInResponse, FIRST));
+    corpse_lunge_does_not_exile_a_sorcery_card: corpse_lunge((Lunge::NotExilingASorceryCard, FIRST));
+    corpse_lunge_does_not_exile_the_other_players_creature_card: corpse_lunge((Lunge::NotExilingTheOtherPlayersCard, FIRST));
+    corpse_lunge_does_not_exile_two_creature_cards: corpse_lunge((Lunge::NotExilingTwoCards, FIRST));
+    corpse_lunge_is_not_cast_exiling_no_card: corpse_lunge((Lunge::NotExilingNoCard, FIRST));
+    corpse_lunge_is_not_cast_with_no_creature_card_in_its_casters_graveyard: corpse_lunge((Lunge::NotWithNoCreatureCard, FIRST));
+    corpse_lunge_is_not_cast_at_an_artifact: corpse_lunge((Lunge::NotAtAnArtifact, FIRST));
+    corpse_lunge_is_not_cast_at_a_player: corpse_lunge((Lunge::NotAtAPlayer, FIRST));
+}
+
+/// How many cards Harvest Pyre exiles and what it is cast at, or what is
+/// named as the cards to exile.
+#[derive(Clone, Copy, PartialEq)]
+enum Pyre {
+    /// Exiling these of the four cards of its caster's graveyard.
+    Exiling(&'static [usize]),
+    /// The same, cast at a 2/2 creature.
+    AtASmallCreature(&'static [usize]),
+    /// The same, cast at its caster's own creature.
+    AtItsCastersOwnCreature(&'static [usize]),
+    /// Cast with no card in its caster's graveyard.
+    WithNoCardThere,
+    /// Exiling two, its target destroyed in response (Doom Blade).
+    ItsTargetGoneInResponse,
+    NotExilingTheSameCardTwice,
+    NotExilingTheOtherPlayersCard,
+    NotExilingItself,
+    NotAtAnArtifact,
+    NotAtAPlayer,
+}
+
+/// Harvest Pyre, "As an additional cost to cast this spell, exile X cards
+/// from your graveyard." and "Harvest Pyre deals X damage to target
+/// creature.", cast by `cast.by` at a 2/6 creature. Its caster's
+/// graveyard is a creature card, a sorcery card, a land card and an
+/// instant card; the other player's is a creature card.
+///
+/// X is its caster's to choose as they cast it (CR 107.3a, 601.2b): the
+/// engine asks them for any number of the four cards of their own
+/// graveyard, from none to all of them, and offers no other card
+/// ([`is_asked_what_to_exile`]); Harvest Pyre is not one of them. The
+/// cards named are in exile as the spell goes on the stack
+/// ([`is_cast_exiling`]). The whole game after it resolves is the game
+/// before with those cards in exile, X damage marked on the creature,
+/// and the spell resolved: nothing else. A creature dealt lethal damage
+/// is destroyed (704.5g); X of 0 deals no damage (120.8). With no card
+/// there X is 0 and nothing is asked.
+///
+/// The target destroyed in response, the spell does not resolve (608.2b):
+/// it is put into its owner's graveyard and the cards exiled stay in
+/// exile. An answer of one card twice, of the other player's card or of
+/// Harvest Pyre itself undoes the cast (734.1). At an artifact or at a
+/// player it is not cast at all.
+fn harvest_pyre((how, cast): (Pyre, Cast)) {
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::harvest_pyre::HarvestPyre));
+    let blade = registry.register(Box::new(crate::cards::doom_blade::DoomBlade));
+    let whose = if matches!(how, Pyre::AtItsCastersOwnCreature(_)) { by } else { 1 - by };
+    let (kind, toughness) = if matches!(how, Pyre::AtASmallCreature(_)) { (Permanent::Creature, 2) } else { (Permanent::Stout, 6) };
+    let target = a_permanent(&mut state, &mut registry, kind, (whose, whose));
+    let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - by, 1 - by));
+    let theirs = enters::in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, 1 - by);
+    let mut there = Vec::with_capacity(4);
+    if how != Pyre::WithNoCardThere {
+        for plain in [A_CREATURE_CARD, A_SORCERY_CARD, Permanent::Land.card(), AN_INSTANT_CARD] {
+            there.push(enters::in_the_graveyard(&mut state, &mut registry, plain, by));
+        }
+    }
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let response = if how == Pyre::ItsTargetGoneInResponse { Some(holds(&mut state, &registry, blade, PlayerId(1 - by))) } else { None };
+    let mut expected = everything(&state, &registry);
+
+    let at = match how {
+        Pyre::NotAtAnArtifact => Target::Object(artifact),
+        Pyre::NotAtAPlayer => Target::Player(PlayerId(1 - by)),
+        _ => Target::Object(target),
+    };
+    if matches!(how, Pyre::NotAtAnArtifact | Pyre::NotAtAPlayer) {
+        cast_is_refused(&mut state, &registry, spell, vec![at]);
+        std::mem::forget((registry, state, there));
+        return;
+    }
+    let action = the_cast(&state, &registry, spell, vec![at]);
+    let mut named = Vec::with_capacity(4);
+    if how == Pyre::WithNoCardThere {
+        play(&mut state, &registry, &action);
+        std::mem::forget(action);
+        is_on_the_stack(&state, &registry, &expected, spell, by);
+    } else {
+        is_asked_what_to_exile(&mut state, &registry, &expected, action, &there, (0, 4));
+        match how {
+            Pyre::Exiling(which) | Pyre::AtASmallCreature(which) | Pyre::AtItsCastersOwnCreature(which) => {
+                for at in which {
+                    named.push(there[*at]);
+                }
+            }
+            Pyre::ItsTargetGoneInResponse => named.extend_from_slice(&[there[0], there[1]]),
+            Pyre::NotExilingTheSameCardTwice => named.extend_from_slice(&[there[1], there[1]]),
+            Pyre::NotExilingTheOtherPlayersCard => named.push(theirs),
+            Pyre::NotExilingItself => named.push(spell),
+            _ => panic!("not asked"),
+        }
+        if matches!(how, Pyre::NotExilingTheSameCardTwice | Pyre::NotExilingTheOtherPlayersCard | Pyre::NotExilingItself) {
+            is_undone_by_the_answer(&mut state, &registry, &expected, &named);
+            std::mem::forget((registry, state, there, named));
+            return;
+        }
+        is_cast_exiling(&mut state, &registry, &mut expected, spell, by, &named);
+    }
+
+    let mut damage = u32::try_from(named.len()).expect("a few");
+    if let Some(response) = response {
+        play(&mut state, &registry, &Action::PassPriority);
+        assert!(state.priority_player == Some(PlayerId(1 - by)));
+        casts(&mut state, &registry, response, vec![Target::Object(target)]);
+        assert!(state.stack.len() == 2 && state.stack[1].as_spell() == Some(response));
+        all_pass(&mut state, &registry);
+        assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(spell));
+        expected.players[usize::from(1 - by)].mana = 0;
+        expected.is_buried(target, whose);
+        expected.is_buried(response, 1 - by);
+        expected.a_creature_died = true;
+        damage = 0;
+    }
+    all_pass(&mut state, &registry);
+
+    if damage >= toughness {
+        expected.is_buried(target, whose);
+        expected.a_creature_died = true;
+    } else {
+        expected.of(target).damage = damage;
+    }
+    expected.has_resolved(spell, cast, state.active_player);
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state, there, named));
+}
+
+through_the_stack! {
+    harvest_pyre_exiling_two_cards_deals_two_damage: harvest_pyre((Pyre::Exiling(&[1, 2]), FIRST));
+    harvest_pyre_cast_by_the_second_player_exiling_two_cards_deals_two_damage: harvest_pyre((Pyre::Exiling(&[1, 2]), SECOND));
+    harvest_pyre_exiling_no_card_deals_no_damage: harvest_pyre((Pyre::Exiling(&[]), FIRST));
+    harvest_pyre_exiling_the_land_card_deals_one_damage: harvest_pyre((Pyre::Exiling(&[2]), FIRST));
+    harvest_pyre_exiling_every_card_there_deals_four_damage: harvest_pyre((Pyre::Exiling(&[0, 1, 2, 3]), FIRST));
+    harvest_pyre_with_no_card_in_its_casters_graveyard_deals_no_damage: harvest_pyre((Pyre::WithNoCardThere, FIRST));
+    harvest_pyre_exiling_two_cards_destroys_a_creature_of_toughness_two: harvest_pyre((Pyre::AtASmallCreature(&[0, 3]), FIRST));
+    harvest_pyre_exiling_one_card_does_not_destroy_a_creature_of_toughness_two: harvest_pyre((Pyre::AtASmallCreature(&[0]), FIRST));
+    harvest_pyre_deals_damage_to_its_casters_own_creature: harvest_pyre((Pyre::AtItsCastersOwnCreature(&[0, 1, 3]), FIRST));
+    harvest_pyre_its_target_destroyed_in_response_deals_nothing_and_the_cards_stay_exiled: harvest_pyre((Pyre::ItsTargetGoneInResponse, FIRST));
+    harvest_pyre_does_not_exile_one_card_twice: harvest_pyre((Pyre::NotExilingTheSameCardTwice, FIRST));
+    harvest_pyre_does_not_exile_the_other_players_card: harvest_pyre((Pyre::NotExilingTheOtherPlayersCard, FIRST));
+    harvest_pyre_does_not_exile_itself: harvest_pyre((Pyre::NotExilingItself, FIRST));
+    harvest_pyre_is_not_cast_at_an_artifact: harvest_pyre((Pyre::NotAtAnArtifact, FIRST));
+    harvest_pyre_is_not_cast_at_a_player: harvest_pyre((Pyre::NotAtAPlayer, FIRST));
+}
+
 mod abilities;
 mod combat;
 mod counts;

@@ -34,6 +34,8 @@ one_mana_short! {
     cackling_counterpart_is_not_flashed_back_for_one_mana_less: cackling_counterpart((Original::AsPrinted, FLASHBACK));
     // caravan_vigil_puts_the_forest_its_caster_names_into_hand_and_shuffles
     caravan_vigil_is_not_cast_for_one_mana_less: caravan_vigil((Vigil::TakesTheForest, None, FIRST));
+    // corpse_lunge_deals_the_power_of_the_creature_card_exiled
+    corpse_lunge_is_not_cast_for_one_mana_less: corpse_lunge((Lunge::Exiling(3), FIRST));
     // counterspell_counters_the_first_players_spell
     counterspell_is_not_cast_for_one_mana_less: counters((Box::new(Counterspell), Countered::Buried, 0, 1, false));
     // creeping_renaissance_returns_both_creature_cards_of_its_casters_graveyard
@@ -88,6 +90,8 @@ one_mana_short! {
     grasp_of_phantoms_is_not_cast_for_one_mana_less: grasp_of_phantoms((2, FIRST, (1, 1)));
     // grasp_of_phantoms_flashed_back_puts_a_creature_on_its_library_and_is_exiled
     grasp_of_phantoms_is_not_flashed_back_for_one_mana_less: grasp_of_phantoms((1, FLASHBACK, (1, 1)));
+    // harvest_pyre_exiling_two_cards_deals_two_damage
+    harvest_pyre_is_not_cast_for_one_mana_less: harvest_pyre((Pyre::Exiling(&[1, 2]), FIRST));
     // hysterical_blindness_takes_four_power_from_the_other_players_creatures
     hysterical_blindness_is_not_cast_for_one_mana_less: gives_each((Box::new(HystericalBlindness), ToAll::TheirsMinusFour, FIRST));
     // infernal_plunge_sacrifices_a_creature_as_it_is_cast_and_adds_three_red
@@ -194,4 +198,4 @@ one_mana_short! {
     victim_of_night_is_not_cast_for_one_mana_less: destroys((Box::new(VictimOfNight), Permanent::Creature, FIRST, (1, 1), Guard::Nothing));
 }
 
-// 92 rows for 66 cards, 26 of them with a flashback row.
+// 94 rows for 68 cards, 26 of them with a flashback row.
