@@ -7162,9 +7162,10 @@ through_the_stack! {
 
 /// The cast `cast` of `spell` is begun and the engine asks its caster
 /// which cards of their own graveyard to exile for its additional cost
-/// (CR 601.2b): each of `there` and no other card, at least `min` of them
-/// and at most `max`. It asks that player and no one else, and nothing is
-/// paid yet: the whole game is `before`, but that its caster is asked.
+/// (CR 601.2b): each of `there` and no other card, at least `least` of
+/// them and at most `most`. It asks that player and no one else, and
+/// nothing is paid yet: the whole game is `before`, but that its caster is
+/// asked.
 fn is_asked_what_to_exile(state: &mut GameState, registry: &CardRegistry, before: &Everything, cast: Action, there: &[ObjectId], (least, most): (usize, usize)) {
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
     let Action::CastSpell { object_id: spell, .. } = cast else { panic!("a cast") };
@@ -7260,6 +7261,72 @@ fn a_creature_card_of_power(power: i32) -> Plain {
     Plain { name, power: Some(power), toughness: Some(4), ..A_CREATURE_CARD }
 }
 
+/// A 3/6 creature card with lifelink and deathtouch. Damage dealt by it
+/// has its controller, or its owner in a zone where it has none, gain that
+/// much life (CR 702.15b), and destroys a creature dealt any of it
+/// (702.2b, 704.5h). Damage a spell deals does neither: the spell is the
+/// object that deals it (120.1), whatever card was exiled for it and
+/// whatever creature it is dealt to.
+const A_CARD_WITH_LIFELINK_AND_DEATHTOUCH: Plain = Plain {
+    name: "Plain Creature with Lifelink and Deathtouch", power: Some(3), toughness: Some(6),
+    keywords: &[crate::types::Keyword::Lifelink, crate::types::Keyword::Deathtouch], ..A_CREATURE_CARD
+};
+
+/// A spell whose one target is "target creature", in the hand of the first
+/// player in their main phase with the mana of its cost. On the battlefield
+/// are a creature of theirs and two of the other player's, and an artifact,
+/// an enchantment, a land and a planeswalker of the other player's; there
+/// is a creature card in each graveyard, in each hand and in exile. The
+/// engine offers its cast at each of the three creatures and at nothing
+/// else (CR 601.2c): no other permanent, no card and no player.
+fn is_offered_at_each_creature_and_at_nothing_else(card: Box<dyn CardBehavior>) {
+    let (mut registry, mut state, card) = board(card);
+    let mut creatures = [None; 3];
+    for (at, (kind, whose)) in [(Permanent::Creature, 0), (Permanent::Black, 1), (Permanent::Flier, 1)].into_iter().enumerate() {
+        creatures[at] = Some(a_permanent(&mut state, &mut registry, kind, (whose, whose)));
+    }
+    for kind in [Permanent::Artifact, Permanent::Enchantment, Permanent::Land, Permanent::Planeswalker] {
+        a_permanent(&mut state, &mut registry, kind, (1, 1));
+    }
+    for whose in 0..2 {
+        enters::in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, whose);
+        a_card_of(&mut state, &mut registry, A_CREATURE_CARD, whose, Zone::Hand);
+        a_card_of(&mut state, &mut registry, A_CREATURE_CARD, whose, Zone::Exile);
+    }
+    let spell = a_spell(&mut state, &registry, card, FIRST);
+
+    let legal = crate::engine::legal_actions(&state, &registry);
+    let (mut at_each, mut others) = ([0; 3], 0);
+    for action in &legal.actions {
+        if let Action::CastSpell { object_id, targets, .. } = action {
+            if *object_id != spell {
+                continue;
+            }
+            let mut found = false;
+            for (at, creature) in creatures.iter().enumerate() {
+                if targets.len() == 1 && targets[0] == Target::Object(creature.expect("made")) {
+                    at_each[at] += 1;
+                    found = true;
+                }
+            }
+            others += usize::from(!found);
+        }
+    }
+    assert!(at_each == [1, 1, 1] && others == 0);
+    std::mem::forget((registry, state, legal));
+}
+
+/// What dealt `target` damage, if it is still on the battlefield: `spell`
+/// and no other object (CR 120.1), or, `damage` being 0, nothing at all
+/// (120.8). How much it was dealt is for its caller to say.
+fn is_dealt_damage_by(state: &GameState, target: ObjectId, spell: ObjectId, damage: u32) {
+    let target = state.get_object(target).expect("still an object");
+    if target.zone == Zone::Battlefield {
+        assert!(target.damaged_by.len() == usize::from(damage > 0));
+        assert!(damage == 0 || target.damaged_by[0] == spell);
+    }
+}
+
 /// What Corpse Lunge is cast at and the card exiled for it, or named as
 /// one to exile.
 #[derive(Clone, Copy, PartialEq)]
@@ -7268,6 +7335,11 @@ enum Lunge {
     Exiling(i32),
     /// The same, cast at its caster's own creature.
     AtItsCastersOwnCreature(i32),
+    /// Exiling the older of the two creature cards, the 2/2, the other
+    /// of power 3.
+    ExilingTheOlderCard,
+    /// Exiling a 3/6 with lifelink and deathtouch, cast at another.
+    ExilingACardWithLifelinkAndDeathtouch,
     /// Exiling a Boneyard Wurm, whose power is a count of the creature
     /// cards in its owner's graveyard: itself and one other.
     ExilingABoneyardWurm,
@@ -7291,9 +7363,10 @@ enum Lunge {
 /// Corpse Lunge, "As an additional cost to cast this spell, exile a
 /// creature card from your graveyard." and "Corpse Lunge deals damage
 /// equal to the exiled card's power to target creature.", cast by
-/// `cast.by` at a 2/6 creature. Its caster's graveyard is a sorcery card,
-/// a creature card, a 2/2, and the creature card to be exiled; the other
-/// player's is a creature card.
+/// `cast.by` at a 2/6 creature, beside which its controller has another.
+/// Its caster's graveyard is a sorcery card, a creature card, a 2/2, and
+/// the creature card to be exiled; the other player's is a creature card;
+/// and a creature card of its caster's of power 4 is in exile from before.
 ///
 /// The engine asks its caster for one of the two creature cards of their
 /// own graveyard and offers no other card ([`is_asked_what_to_exile`];
@@ -7303,9 +7376,15 @@ enum Lunge {
 /// the card named is in exile as the spell goes on the stack
 /// ([`is_cast_exiling`]). The whole game after it resolves is the game
 /// before with that card in exile, damage equal to its power marked on
-/// the creature, and the spell resolved: nothing else. A creature dealt
-/// lethal damage is destroyed (CR 704.5g), and damage of 0 or less is
-/// none (120.8, 107.1b).
+/// the creature, and the spell resolved: nothing else, and nothing to the
+/// creature beside it. A creature dealt lethal damage is destroyed (CR
+/// 704.5g), and damage of 0 or less is none (120.8, 107.1b).
+///
+/// "Corpse Lunge deals damage": Corpse Lunge does and not the card exiled
+/// for it ([`is_dealt_damage_by`]), so with lifelink and deathtouch on that
+/// card, and on the creature it is cast at, no player gains life and the
+/// creature dealt 3 damage, of toughness 6, is not destroyed (120.1,
+/// 702.15b, 702.2b).
 ///
 /// The power is the card's as it last existed in the graveyard
 /// (Corpse Explosion, whose words are the same, 2022-04-29: "Use the
@@ -7325,7 +7404,13 @@ fn corpse_lunge((how, cast): (Lunge, Cast)) {
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge));
     let blade = registry.register(Box::new(crate::cards::doom_blade::DoomBlade));
     let whose = if matches!(how, Lunge::AtItsCastersOwnCreature(_)) { by } else { 1 - by };
-    let target = a_permanent(&mut state, &mut registry, Permanent::Stout, (whose, whose));
+    let target = if how == Lunge::ExilingACardWithLifelinkAndDeathtouch {
+        a_card_of(&mut state, &mut registry, A_CARD_WITH_LIFELINK_AND_DEATHTOUCH, whose, Zone::Battlefield)
+    } else {
+        a_permanent(&mut state, &mut registry, Permanent::Stout, (whose, whose))
+    };
+    a_permanent(&mut state, &mut registry, Permanent::Stout, (whose, whose));
+    a_card_of(&mut state, &mut registry, Permanent::Monstrous.card(), by, Zone::Exile);
     let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - by, 1 - by));
     let sorcery = enters::in_the_graveyard(&mut state, &mut registry, A_SORCERY_CARD, by);
     let theirs = enters::in_the_graveyard(&mut state, &mut registry, Permanent::Monstrous.card(), 1 - by);
@@ -7346,6 +7431,9 @@ fn corpse_lunge((how, cast): (Lunge, Cast)) {
             }
             Lunge::Exiling(power) | Lunge::AtItsCastersOwnCreature(power) => {
                 enters::in_the_graveyard(&mut state, &mut registry, a_creature_card_of_power(power), by)
+            }
+            Lunge::ExilingACardWithLifelinkAndDeathtouch => {
+                enters::in_the_graveyard(&mut state, &mut registry, A_CARD_WITH_LIFELINK_AND_DEATHTOUCH, by)
             }
             _ => enters::in_the_graveyard(&mut state, &mut registry, a_creature_card_of_power(3), by),
         });
@@ -7374,6 +7462,7 @@ fn corpse_lunge((how, cast): (Lunge, Cast)) {
         Lunge::NotExilingTheOtherPlayersCard => vec![theirs],
         Lunge::NotExilingTwoCards => vec![dead[0], dead[1]],
         Lunge::NotExilingNoCard => Vec::new(),
+        Lunge::ExilingTheOlderCard => vec![dead[0]],
         _ => vec![dead[1]],
     };
     if matches!(how, Lunge::NotExilingASorceryCard | Lunge::NotExilingTheOtherPlayersCard | Lunge::NotExilingTwoCards | Lunge::NotExilingNoCard) {
@@ -7399,7 +7488,8 @@ fn corpse_lunge((how, cast): (Lunge, Cast)) {
 
     let damage = match how {
         Lunge::Exiling(power) | Lunge::AtItsCastersOwnCreature(power) => u32::try_from(power).unwrap_or(0),
-        Lunge::ExilingABoneyardWurm | Lunge::ExilingASturmgeist => 2,
+        Lunge::ExilingTheOlderCard | Lunge::ExilingABoneyardWurm | Lunge::ExilingASturmgeist => 2,
+        Lunge::ExilingACardWithLifelinkAndDeathtouch => 3,
         _ => 0,
     };
     if damage >= 6 {
@@ -7410,6 +7500,7 @@ fn corpse_lunge((how, cast): (Lunge, Cast)) {
     }
     expected.has_resolved(spell, cast, state.active_player);
     assert!(the_same(&everything(&state, &registry), &expected));
+    is_dealt_damage_by(&state, target, spell, damage);
     std::mem::forget((registry, state, dead, named));
 }
 
@@ -7421,6 +7512,8 @@ through_the_stack! {
     corpse_lunge_exiling_a_card_of_power_six_destroys_a_creature_of_toughness_six: corpse_lunge((Lunge::Exiling(6), FIRST));
     corpse_lunge_exiling_a_card_of_power_zero_deals_no_damage: corpse_lunge((Lunge::Exiling(0), FIRST));
     corpse_lunge_exiling_a_card_of_power_less_than_zero_deals_no_damage: corpse_lunge((Lunge::Exiling(-1), FIRST));
+    corpse_lunge_exiling_the_older_of_two_creature_cards_deals_the_power_of_that_one: corpse_lunge((Lunge::ExilingTheOlderCard, FIRST));
+    corpse_lunge_exiling_a_card_with_lifelink_and_deathtouch_deals_the_damage_itself: corpse_lunge((Lunge::ExilingACardWithLifelinkAndDeathtouch, FIRST));
     corpse_lunge_exiling_a_boneyard_wurm_counts_it_among_the_creature_cards_of_the_graveyard: corpse_lunge((Lunge::ExilingABoneyardWurm, FIRST));
     corpse_lunge_exiling_a_sturmgeist_counts_the_hand_it_has_left: corpse_lunge((Lunge::ExilingASturmgeist, FIRST));
     corpse_lunge_its_target_destroyed_in_response_deals_nothing_and_the_card_stays_exiled: corpse_lunge((Lunge::ItsTargetGoneInResponse, FIRST));
@@ -7431,6 +7524,7 @@ through_the_stack! {
     corpse_lunge_is_not_cast_with_no_creature_card_in_its_casters_graveyard: corpse_lunge((Lunge::NotWithNoCreatureCard, FIRST));
     corpse_lunge_is_not_cast_at_an_artifact: corpse_lunge((Lunge::NotAtAnArtifact, FIRST));
     corpse_lunge_is_not_cast_at_a_player: corpse_lunge((Lunge::NotAtAPlayer, FIRST));
+    corpse_lunge_is_not_cast_at_anything_but_a_creature: is_offered_at_each_creature_and_at_nothing_else(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge));
     corpse_lunge_is_not_cast_for_mana_of_no_colour: corpse_lunge((Lunge::NotForManaOfNoColour, FIRST));
 }
 
@@ -7444,6 +7538,9 @@ enum Pyre {
     AtASmallCreature(&'static [usize]),
     /// The same, cast at its caster's own creature.
     AtItsCastersOwnCreature(&'static [usize]),
+    /// Exiling two, one of them a creature card with lifelink and
+    /// deathtouch, cast at another such creature.
+    ExilingACardWithLifelinkAndDeathtouch,
     /// Cast with no card in its caster's graveyard.
     WithNoCardThere,
     /// Exiling two, its target destroyed in response (Doom Blade).
@@ -7459,9 +7556,11 @@ enum Pyre {
 
 /// Harvest Pyre, "As an additional cost to cast this spell, exile X cards
 /// from your graveyard." and "Harvest Pyre deals X damage to target
-/// creature.", cast by `cast.by` at a 2/6 creature. Its caster's
-/// graveyard is a creature card, a sorcery card, a land card and an
-/// instant card; the other player's is a creature card.
+/// creature.", cast by `cast.by` at a 2/6 creature, beside which its
+/// controller has another. Its caster's graveyard is a creature card, a
+/// sorcery card, a land card and an instant card; the other player's is a
+/// creature card; and a creature card of its caster's is in exile from
+/// before, which X does not count.
 ///
 /// X is its caster's to choose as they cast it (CR 107.3a, 601.2b): the
 /// engine asks them for any number of the four cards of their own
@@ -7470,9 +7569,16 @@ enum Pyre {
 /// cards named are in exile as the spell goes on the stack
 /// ([`is_cast_exiling`]). The whole game after it resolves is the game
 /// before with those cards in exile, X damage marked on the creature,
-/// and the spell resolved: nothing else. A creature dealt lethal damage
-/// is destroyed (704.5g); X of 0 deals no damage (120.8). With no card
-/// there X is 0 and nothing is asked.
+/// and the spell resolved: nothing else, and nothing to the creature
+/// beside it. A creature dealt lethal damage is destroyed (704.5g); X of
+/// 0 deals no damage (120.8). With no card there X is 0 and nothing is
+/// asked.
+///
+/// "Harvest Pyre deals X damage": Harvest Pyre does and not a card exiled
+/// for it ([`is_dealt_damage_by`]), so with lifelink and deathtouch on one
+/// of them, and on the creature it is cast at, no player gains life and the
+/// creature dealt 2 damage, of toughness 6, is not destroyed (120.1,
+/// 702.15b, 702.2b).
 ///
 /// The target destroyed in response, the spell does not resolve (608.2b):
 /// it is put into its owner's graveyard and the cards exiled stay in
@@ -7485,12 +7591,19 @@ fn harvest_pyre((how, cast): (Pyre, Cast)) {
     let blade = registry.register(Box::new(crate::cards::doom_blade::DoomBlade));
     let whose = if matches!(how, Pyre::AtItsCastersOwnCreature(_)) { by } else { 1 - by };
     let (kind, toughness) = if matches!(how, Pyre::AtASmallCreature(_)) { (Permanent::Creature, 2) } else { (Permanent::Stout, 6) };
-    let target = a_permanent(&mut state, &mut registry, kind, (whose, whose));
+    let lifelink = how == Pyre::ExilingACardWithLifelinkAndDeathtouch;
+    let target = if lifelink {
+        a_card_of(&mut state, &mut registry, A_CARD_WITH_LIFELINK_AND_DEATHTOUCH, whose, Zone::Battlefield)
+    } else {
+        a_permanent(&mut state, &mut registry, kind, (whose, whose))
+    };
+    a_permanent(&mut state, &mut registry, Permanent::Stout, (whose, whose));
+    a_card_of(&mut state, &mut registry, Permanent::Monstrous.card(), by, Zone::Exile);
     let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (1 - by, 1 - by));
     let theirs = enters::in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, 1 - by);
     let mut there = Vec::with_capacity(4);
     if how != Pyre::WithNoCardThere {
-        for plain in [A_CREATURE_CARD, A_SORCERY_CARD, Permanent::Land.card(), AN_INSTANT_CARD] {
+        for plain in [if lifelink { A_CARD_WITH_LIFELINK_AND_DEATHTOUCH } else { A_CREATURE_CARD }, A_SORCERY_CARD, Permanent::Land.card(), AN_INSTANT_CARD] {
             there.push(enters::in_the_graveyard(&mut state, &mut registry, plain, by));
         }
     }
@@ -7525,7 +7638,7 @@ fn harvest_pyre((how, cast): (Pyre, Cast)) {
                     named.push(there[*at]);
                 }
             }
-            Pyre::ItsTargetGoneInResponse => named.extend_from_slice(&[there[0], there[1]]),
+            Pyre::ItsTargetGoneInResponse | Pyre::ExilingACardWithLifelinkAndDeathtouch => named.extend_from_slice(&[there[0], there[1]]),
             Pyre::NotExilingTheSameCardTwice => named.extend_from_slice(&[there[1], there[1]]),
             Pyre::NotExilingTheOtherPlayersCard => named.push(theirs),
             Pyre::NotExilingItself => named.push(spell),
@@ -7563,6 +7676,7 @@ fn harvest_pyre((how, cast): (Pyre, Cast)) {
     }
     expected.has_resolved(spell, cast, state.active_player);
     assert!(the_same(&everything(&state, &registry), &expected));
+    is_dealt_damage_by(&state, target, spell, damage);
     std::mem::forget((registry, state, there, named));
 }
 
@@ -7575,6 +7689,7 @@ through_the_stack! {
     harvest_pyre_with_no_card_in_its_casters_graveyard_deals_no_damage: harvest_pyre((Pyre::WithNoCardThere, FIRST));
     harvest_pyre_exiling_two_cards_destroys_a_creature_of_toughness_two: harvest_pyre((Pyre::AtASmallCreature(&[0, 3]), FIRST));
     harvest_pyre_exiling_one_card_does_not_destroy_a_creature_of_toughness_two: harvest_pyre((Pyre::AtASmallCreature(&[0]), FIRST));
+    harvest_pyre_exiling_a_card_with_lifelink_and_deathtouch_deals_the_damage_itself: harvest_pyre((Pyre::ExilingACardWithLifelinkAndDeathtouch, FIRST));
     harvest_pyre_deals_damage_to_its_casters_own_creature: harvest_pyre((Pyre::AtItsCastersOwnCreature(&[0, 1, 3]), FIRST));
     harvest_pyre_its_target_destroyed_in_response_deals_nothing_and_the_cards_stay_exiled: harvest_pyre((Pyre::ItsTargetGoneInResponse, FIRST));
     harvest_pyre_does_not_exile_one_card_twice: harvest_pyre((Pyre::NotExilingTheSameCardTwice, FIRST));
@@ -7582,6 +7697,7 @@ through_the_stack! {
     harvest_pyre_does_not_exile_itself: harvest_pyre((Pyre::NotExilingItself, FIRST));
     harvest_pyre_is_not_cast_at_an_artifact: harvest_pyre((Pyre::NotAtAnArtifact, FIRST));
     harvest_pyre_is_not_cast_at_a_player: harvest_pyre((Pyre::NotAtAPlayer, FIRST));
+    harvest_pyre_is_not_cast_at_anything_but_a_creature: is_offered_at_each_creature_and_at_nothing_else(Box::new(crate::cards::isd::harvest_pyre::HarvestPyre));
     harvest_pyre_is_not_cast_for_mana_of_no_colour: harvest_pyre((Pyre::NotForManaOfNoColour, FIRST));
 }
 
