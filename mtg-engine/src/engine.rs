@@ -1765,6 +1765,7 @@ pub(crate) fn before_priority(state: &mut GameState, registry: &CardRegistry) {
     // (CR 113.7a).
     if state.stack.is_empty() && state.awaiting_action.is_none() {
         state.ceased_tokens.clear();
+        state.departed.clear();
     }
 }
 

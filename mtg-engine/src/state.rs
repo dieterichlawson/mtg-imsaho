@@ -422,6 +422,13 @@ pub struct GameState {
     #[serde(default)]
     pub ceased_tokens: ObjectMap,
 
+    /// What each permanent that has left the battlefield was as it left, for
+    /// an ability on the stack whose source it was (CR 113.7a, 608.2h) and
+    /// read through [`GameState::departed_source`]. Emptied with
+    /// `ceased_tokens`.
+    #[serde(default)]
+    pub departed: Vec<Departed>,
+
     /// How many actions have been submitted to reach this state. Two
     /// consecutive decision points are one action apart exactly when this
     /// moved by one — the game loop may pass on a player's behalf in
@@ -723,12 +730,19 @@ impl GameState {
     /// where its "it" is (CR 603.10a). A spell is not an ability.
     #[must_use]
     pub fn is_new_source(&self, id: ObjectId) -> bool {
-        let stamped = match &self.resolving_ability {
+        self.source_as_stacked(id)
+            .is_some_and(|then| self.objects.get(&id).is_some_and(|o| o.zone_change_count != then))
+    }
+
+    /// How often `id` had changed zones when the resolving ability, if `id`
+    /// is its source, was put on the stack: which object its source is (CR
+    /// 400.7).
+    fn source_as_stacked(&self, id: ObjectId) -> Option<u32> {
+        match &self.resolving_ability {
             Some(StackEntry::Trigger(t)) if t.source.id == id => t.source.source_zone_changes,
             Some(StackEntry::Ability { source_id, source_zone_changes, .. }) if *source_id == id => *source_zone_changes,
             _ => None,
-        };
-        stamped.is_some_and(|then| self.objects.get(&id).is_some_and(|o| o.zone_change_count != then))
+        }
     }
 
     /// Create an until-end-of-turn effect, unless what it is about is the
@@ -855,6 +869,7 @@ impl GameState {
             sba_check_starts: Vec::new(),
             legends_kept: Vec::new(),
             ceased_tokens: ObjectMap::new(),
+            departed: Vec::new(),
             submit_seq: 0,
             observe_every_submit: false,
             pending_triggers: Vec::new(),
@@ -1843,6 +1858,11 @@ impl GameState {
         // is read is inside the block guarded by "left the battlefield", so
         // the loose condition here was a second, weaker reading of the same
         // question (#548).
+        if leaving {
+            if let Some(was) = self.departing(id, registry) {
+                self.departed.push(was);
+            }
+        }
         let printed_reset: Option<(String, Option<i32>, Option<i32>)> =
             if leaving && self.get_object(id).is_some_and(|o| !o.is_token) {
                 self.get_object(id).and_then(|o| {
@@ -4339,6 +4359,51 @@ impl GameState {
         self.ceased_tokens.get_mut(&id)
     }
 
+    /// What `id`, on the battlefield, is as it leaves.
+    fn departing(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> Option<Departed> {
+        let obj = self.get_object(id)?;
+        Some(Departed {
+            id,
+            zone_changes: obj.zone_change_count,
+            controller: obj.controller,
+            is_token: obj.is_token,
+            name: self.name_of(id, registry),
+            card_types: self.card_types_of(id, registry),
+            subtypes: self.subtypes_of(id, registry),
+            keywords: self.keywords_among(id, &crate::types::Keyword::ALL, registry),
+        })
+    }
+
+    /// The source of an ability as it was when it left the battlefield, if
+    /// it is no longer the object the ability came from (CR 113.7a: "if the
+    /// source is no longer in the zone it's expected to be in at that time,
+    /// its last known information is used"). `None` for one that is still
+    /// there, for a spell, and for a card that was never a permanent: those
+    /// are what they are now.
+    ///
+    /// Asked of a source only, of what an ability does and of whom it may
+    /// target: a creature card in a graveyard is not a creature, and what
+    /// it was says nothing about the card. Lifelink from a Butcher's
+    /// Cleaver died with its bearer, so a Skirsdag Cultist that sacrificed
+    /// itself gained nothing for its damage (702.15c); an Evil Twin that had
+    /// died looked for creatures named "Evil Twin"; and a Twin of a Human
+    /// was no Human to Spare from Evil once it was in the graveyard.
+    ///
+    /// Which object of that id, when it has left more than once: the one
+    /// the resolving ability went on the stack from (400.7). An ability
+    /// that triggers on its source dying goes on the stack with its source
+    /// already gone, so the one before that.
+    #[must_use]
+    pub fn departed_source(&self, id: ObjectId) -> Option<&Departed> {
+        let of = |zone_changes: u32| self.departed.iter().find(|d| d.id == id && d.zone_changes == zone_changes);
+        let obj = self.as_last_known(id)?;
+        let stacked = self.source_as_stacked(id).unwrap_or(obj.zone_change_count);
+        if stacked == obj.zone_change_count && matches!(obj.zone, Zone::Battlefield | Zone::Stack) {
+            return None;
+        }
+        of(stacked).or_else(|| of(stacked.checked_sub(1)?))
+    }
+
     /// The card whose ability is asking, when what is resolving asks its
     /// player something and is answered: the one the ability went on the
     /// stack as (CR 113.7a), and for a spell, or a permanent entering, the
@@ -6027,6 +6092,44 @@ mod tests {
     }
 }
 
+/// A permanent as it was immediately before it left the battlefield: what
+/// is asked of the source of an ability once it is gone (CR 113.7a, 608.2h).
+/// [`GameState::departed_source`] finds it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Departed {
+    pub id: ObjectId,
+    /// How often it had changed zones: which object of that id (CR 400.7).
+    pub zone_changes: u32,
+    pub controller: PlayerId,
+    pub is_token: bool,
+    pub name: String,
+    pub card_types: Vec<crate::types::CardType>,
+    pub subtypes: Vec<String>,
+    pub keywords: Vec<crate::types::Keyword>,
+}
+
+impl Departed {
+    /// [`GameState::matches_filter`] of what it was. It is not attacking or
+    /// blocking: it left combat with the battlefield (CR 506.4).
+    fn matches(&self, state: &GameState, filter: &crate::types::CreatureFilter, by: ObjectId, by_controller: PlayerId) -> bool {
+        use crate::types::CreatureFilter;
+        match filter {
+            CreatureFilter::ControlledByYou => self.controller == by_controller,
+            CreatureFilter::ControlledByOpponent => self.controller != by_controller,
+            CreatureFilter::ControlledByYouToken => self.controller == by_controller && self.is_token,
+            CreatureFilter::HasSubtype(subtype) => self.subtypes.iter().any(|s| s == subtype),
+            CreatureFilter::HasCardType(ct) => self.card_types.contains(ct),
+            CreatureFilter::HasKeyword(kw) => self.keywords.contains(kw),
+            CreatureFilter::And(filters) => filters.iter().all(|f| self.matches(state, f, by, by_controller)),
+            CreatureFilter::Or(filters) => filters.iter().any(|f| self.matches(state, f, by, by_controller)),
+            CreatureFilter::Not(inner) => !self.matches(state, inner, by, by_controller),
+            CreatureFilter::Attacking | CreatureFilter::Blocking => false,
+            CreatureFilter::ControlledByAttachedPlayer =>
+                state.get_object(by).and_then(|o| o.attached_to_player) == Some(self.controller),
+        }
+    }
+}
+
 /// What one permanent has protection from (CR 702.16), as
 /// [`GameState::protection_set`] read it.
 ///
@@ -6047,9 +6150,15 @@ pub struct Protections<'a> {
 }
 
 impl Protections<'_> {
-    /// Whether this permanent has protection from `source_id`.
+    /// Whether this permanent has protection from `source_id`, as it last
+    /// was if it has left ([`GameState::departed_source`]).
     #[must_use]
     pub fn covers(&self, state: &GameState, source_id: ObjectId, registry: &crate::cards::CardRegistry) -> bool {
+        if let Some(was) = state.departed_source(source_id) {
+            return self.subtypes.iter().any(|s| was.subtypes.iter().any(|t| t == s))
+                || self.statics.iter().any(|(filter, by, by_controller)| was.matches(state, filter, *by, *by_controller))
+                || self.grants.iter().any(|filter| was.matches(state, filter, self.target, self.target_controller));
+        }
         // The source's subtypes, active face — transform-aware. Asked of
         // each subtype, not read off a list built of them: the built list
         // was a clone of every string to compare against, which a proof

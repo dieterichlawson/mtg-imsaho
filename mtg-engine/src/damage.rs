@@ -826,7 +826,7 @@ fn perform_on_object(
         return;
     }
 
-    let has_deathtouch = state.has_keyword(source, Keyword::Deathtouch, registry);
+    let has_deathtouch = source_has(state, source, Keyword::Deathtouch, registry);
     let is_planeswalker = state.has_card_type(target, crate::types::CardType::Planeswalker, registry);
 
     if let Some(obj) = state.get_object_mut(target) {
@@ -913,13 +913,22 @@ fn perform_on_player(
     apply_lifelink(state, source, amount, registry);
 }
 
+/// Whether a source of damage has a keyword, or had it as it left the
+/// battlefield (CR 702.2e, 702.15c).
+fn source_has(state: &GameState, source: ObjectId, keyword: Keyword, registry: &CardRegistry) -> bool {
+    state.departed_source(source)
+        .map_or_else(|| state.has_keyword(source, keyword, registry), |was| was.keywords.contains(&keyword))
+}
+
 /// Lifelink: the source's controller gains life equal to the damage dealt
 /// (CR 702.15) — combat and noncombat alike.
 fn apply_lifelink(state: &mut GameState, source: ObjectId, amount: u32, registry: &CardRegistry) {
-    if !state.has_keyword(source, Keyword::Lifelink, registry) {
+    if !source_has(state, source, Keyword::Lifelink, registry) {
         return;
     }
-    let Some(controller) = state.get_object(source).map(|o| o.controller) else { return };
+    // Whoever controlled it, if it is gone (CR 608.2h).
+    let was = state.departed_source(source).map(|was| was.controller);
+    let Some(controller) = was.or_else(|| state.get_object(source).map(|o| o.controller)) else { return };
     // Quiet: the lifelink line below carries the change and the total.
     state.change_life_quiet(controller, i32::try_from(amount).unwrap_or(i32::MAX));
     // Say so, with the running total — an unexplained 6-point life swing made

@@ -256,17 +256,25 @@ fn resolve_top_of_stack_inner(state: &mut GameState, registry: &CardRegistry) {
         Some(StackEntry::Ability { .. }) => {
             // Still on the stack while it resolves (CR 608.2n), so a question
             // it asks is asked under it (#833).
+            // It is the ability resolving from here on, its targets' legality
+            // included: its source may have left, or come back as another
+            // object (CR 113.7a, 400.7), and which one it was is read here.
             let on_stack = state.stack.pop();
-            let Some(StackEntry::Ability { source_id, ability_index, behavior_card_id, ref targets, x_value, activator,
-                ref target_requirement, ref target_zone_changes, sacrificed, sacrificed_toughness, loyalty, .. }) = on_stack
+            crate::cards::discard(std::mem::replace(&mut state.resolving_ability, on_stack));
+            let Some(&StackEntry::Ability { source_id, ability_index, behavior_card_id, x_value, activator,
+                sacrificed, sacrificed_toughness, loyalty, .. }) = state.resolving_ability.as_ref()
             else {
                 unreachable!("the top of the stack is an ability")
             };
             state.last_activated_x_value = x_value;
             state.last_activated_sacrifice = sacrificed;
             state.last_activated_sacrifice_toughness = sacrificed_toughness;
+            let Some(StackEntry::Ability { targets, target_requirement, target_zone_changes, .. }) = &state.resolving_ability
+            else {
+                unreachable!("set above")
+            };
             // Named as it went on the stack (CR 113.7a, #980).
-            let name = on_stack.as_ref()
+            let name = state.resolving_ability.as_ref()
                 .and_then(|e| state.ability_source_name(e, registry))
                 .unwrap_or_else(|| state.name_of(source_id, registry));
 
@@ -321,7 +329,7 @@ fn resolve_top_of_stack_inner(state: &mut GameState, registry: &CardRegistry) {
             if !targets.is_empty() && targets.iter().all(|t| matches!(t, Target::Illegal)) {
                 state.log(LogLevel::Event,
                     format!("{name} ability fizzled (all targets illegal)"));
-                crate::cards::discard(on_stack);
+                crate::cards::discard(state.resolving_ability.take());
                 return;
             }
             // Partial fizzle is said out loud, as for spells (CR 608.2b,
@@ -336,7 +344,6 @@ fn resolve_top_of_stack_inner(state: &mut GameState, registry: &CardRegistry) {
             state.log(LogLevel::Event, format!("{name} ability resolved"));
             if let Some(behavior) = registry.get(behavior_card_id) {
                 state.resolving_ability_activator = Some(activator);
-                crate::cards::discard(std::mem::replace(&mut state.resolving_ability, on_stack));
                 if loyalty {
                     // CR 606.5: loyalty abilities resolve like any other
                     // activated ability; their effects live in the loyalty
@@ -357,7 +364,7 @@ fn resolve_top_of_stack_inner(state: &mut GameState, registry: &CardRegistry) {
                     crate::cards::discard(state.resolving_ability.take());
                 }
             } else {
-                crate::cards::discard(on_stack);
+                crate::cards::discard(state.resolving_ability.take());
             }
         }
     }

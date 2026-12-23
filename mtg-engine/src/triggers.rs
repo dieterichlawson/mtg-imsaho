@@ -961,6 +961,10 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
     }
     let entry = state.stack.pop().expect("stack must have trigger entry");
     let crate::state::StackEntry::Trigger(trigger) = entry else { unreachable!() };
+    // It is the ability resolving from here on, its targets' legality
+    // included: its source may have left, or come back as another object (CR
+    // 113.7a, 400.7), and which one it was is read here.
+    state.resolving_ability = Some(crate::state::StackEntry::Trigger(trigger.clone()));
 
     // CR 608.2b: re-check target legality before resolving. If the trigger
     // has targets and ALL are now illegal, the ability is countered by game rules.
@@ -997,9 +1001,9 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
         if !any_legal {
             let line = format!("{} fizzled (all targets illegal)", trigger.logged(registry, state));
             state.log(crate::state::LogLevel::Event, line);
+            state.resolving_ability = None;
             return true;
         }
-
     }
     // A spell and an activated ability each log "resolved"; a trigger did
     // not, so after "... trigger goes on the stack" the log went straight to
@@ -1020,7 +1024,6 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
     //
     // The trigger is still on the stack while it resolves (CR 608.2n), and a
     // question its hook asks is asked under it (#833).
-    let on_stack = crate::state::StackEntry::Trigger(trigger.clone());
     let PendingTrigger { source, event, .. } = trigger;
 
     let targets = source.chosen_targets;
@@ -1031,6 +1034,7 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
         if let TriggerEvent::DelayedTokenExile { target_id } = event {
             exile_delayed_token(state, target_id, registry);
         }
+        state.resolving_ability = None;
         return true;
     };
     let self_id = source.id;
@@ -1043,7 +1047,6 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
     // resolved, so a Sturmgeist Olivia Voldaren took in response drew for
     // her controller. `helpers::ability_controller` reads this.
     state.resolving_ability_activator = Some(source.controller);
-    state.resolving_ability = Some(on_stack);
     match event {
         TriggerEvent::SelfEntered => {
             behavior.on_enter_battlefield(state, self_id, &targets, registry);
