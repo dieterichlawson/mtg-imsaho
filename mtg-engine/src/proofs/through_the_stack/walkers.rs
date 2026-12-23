@@ -1774,10 +1774,10 @@ through_the_stack! {
 ///
 /// `whose` is asked for the two piles, offered each of those permanents
 /// and no other (CR 700.3a), and names the first pile, `pile`; the rest is
-/// the second, and a pile with something else in it is no answer. Then the
-/// player `at` names is shown the two piles as they were made and asked
-/// for one of them, and answers the first or the `second`; there is no
-/// third.
+/// the second, and a pile with something else in it is no answer, nor is
+/// one with the same permanent in it twice. Then the player `at` names is
+/// shown the two piles as they were made and asked for one of them, and
+/// answers the first or the `second`; there is no third.
 fn is_split((state, registry): (&mut GameState, &CardRegistry), expected: &mut Everything, (whose, at): (u8, u8), permanents: &[ObjectId], pile: &[ObjectId], second: bool) {
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::DividePermanentsIntoPiles { permanents: offered, target_player, .. }, .. }) => {
@@ -1791,6 +1791,9 @@ fn is_split((state, registry): (&mut GameState, &CardRegistry), expected: &mut E
     }
     is_asked(state, registry, expected);
     is_no_answer(state, registry, ResolvedChoice::ChosenSubset(vec![ObjectId(23)]));
+    if permanents.len() == 2 {
+        is_no_answer(state, registry, ResolvedChoice::ChosenSubset(vec![permanents[0], permanents[0]]));
+    }
     is_answered(state, registry, ResolvedChoice::ChosenSubset(pile.to_vec()));
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChoosePile { pile_1, pile_2, .. }, .. }) => {

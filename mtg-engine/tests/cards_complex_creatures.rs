@@ -2592,6 +2592,38 @@ fn liliana_minus_six_wide_board_prompt_is_structured() {
     }
 }
 
+/// CR 700.3a: "Each of the affected objects must be put into exactly one of
+/// those piles". A first pile that names one permanent twice, or one that is
+/// not among them, is refused, and the piles are asked for still. Named
+/// twice it was taken, and the other player was shown a pile with the one
+/// creature in it twice.
+#[test]
+fn liliana_minus_six_refuses_a_pile_that_is_no_division() {
+    use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind};
+
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let liliana = named_permanent(&mut state, &reg, "Liliana of the Veil", P0);
+    set_loyalty(&mut state, liliana, 7);
+    let mine = ready_creature(&mut state, P0, 2, 2);
+    let theirs = ready_creature(&mut state, P1, 2, 2);
+    ready_creature(&mut state, P1, 1, 1);
+
+    let mut state = engine::submit_action(&state, &Action::ActivateLoyaltyAbility {
+        object_id: liliana, ability_index: 2, targets: vec![Target::Player(P1)],
+    }, &reg);
+    mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+
+    for pile in [vec![theirs, theirs], vec![theirs, mine]] {
+        let state = engine::submit_action(&state, &Action::ResolveChoice {
+            choice: ResolvedChoice::ChosenSubset(pile.clone()),
+        }, &reg);
+        assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice {
+            player: P0, choice: ResolutionChoiceKind::DividePermanentsIntoPiles { permanents, .. }, ..
+        }) if permanents.len() == 2), "{pile:?} is refused and the piles are asked for still");
+    }
+}
+
 #[test]
 fn liliana_minus_six_can_target_self() {
     // -6 says "target player", so controller can target themselves.

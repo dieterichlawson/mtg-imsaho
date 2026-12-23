@@ -458,6 +458,15 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         state.awaiting_action = awaiting;
                         return Applied::ReturnNow;
                     }
+                    // Nor the same one twice: "Each of the affected objects
+                    // must be put into exactly one of those piles" (CR
+                    // 700.3a). The player who chooses was shown a pile with
+                    // the one permanent in it twice.
+                    if pile_1_ids.iter().enumerate().any(|(i, id)| pile_1_ids[..i].contains(id)) {
+                        state.log(LogLevel::Debug, "choice refused, the same permanent twice (CR 700.3a)".into());
+                        state.awaiting_action = awaiting;
+                        return Applied::ReturnNow;
+                    }
                     // Controller has divided permanents into two piles.
                     // pile_1 = the chosen subset, pile_2 = the rest, in the
                     // order offered: a loop, not a filter collected
