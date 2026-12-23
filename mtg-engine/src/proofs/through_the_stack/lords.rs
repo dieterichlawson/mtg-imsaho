@@ -1,5 +1,7 @@
-//! What Bloodline Keeper does for its controller, by hand: it makes
-//! Vampires, and with five of them turns into their lord. A card here
+//! What two creatures do for their controller, by hand: Bloodline
+//! Keeper, which makes Vampires and with five of them turns into their
+//! lord; and Mikaeus, the Lunarch, who enters with X counters and gives
+//! them away. A card here
 //! may print more than one activated ability, so each ability is named
 //! by its place among those the face that is up prints. Every row takes
 //! the ability from what the engine offers the player it is asking,
@@ -12,14 +14,18 @@
 use super::abilities::{abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, mana_of_no_colour, the_ability, the_top_resolves};
 use super::combat::{a_creature_of, combat_damage_is_dealt, has_counters_more, is_declared_an_attacker, is_declared_to_block};
 use super::dies::are_new_tokens;
-use super::enters::{A_CREATURE, A_VAMPIRE};
+use super::enters::{in_the_main_phase_of, A_CREATURE, A_HUMAN, A_VAMPIRE};
 use super::rules::the_step_ends;
 use super::steps::{nothing_has_triggered, on_the_battlefield};
 use super::*;
-use crate::cards::isd::{bloodline_keeper::BloodlineKeeper, olivia_voldaren::OliviaVoldaren, smite_the_monstrous::SmiteTheMonstrous};
-use crate::cards::{doom_blade::DoomBlade, lightning_bolt::LightningBolt};
-use crate::state::StackEntry;
-use crate::types::Color;
+use crate::actions::ResolvedChoice;
+use crate::cards::isd::{
+    ambush_viper::AmbushViper, bloodline_keeper::BloodlineKeeper, heartless_summoning::HeartlessSummoning, mikaeus_the_lunarch::MikaeusTheLunarch,
+    olivia_voldaren::OliviaVoldaren, smite_the_monstrous::SmiteTheMonstrous,
+};
+use crate::cards::{doom_blade::DoomBlade, glorious_anthem::GloriousAnthem, lightning_bolt::LightningBolt};
+use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind, StackEntry};
+use crate::types::{Color, CounterType};
 
 /// The activation of the `n`th ability of `source`, counted from none as
 /// its card prints them, an ability with no target and nothing to
@@ -679,4 +685,625 @@ through_the_stack! {
     lord_of_lineage_is_not_blocked_by_a_creature_on_the_ground: lord_of_lineage_attacks((false, 0));
     lord_of_lineage_of_the_second_player_is_not_blocked_by_a_creature_on_the_ground: lord_of_lineage_attacks((false, 1));
     lord_of_lineage_is_blocked_by_a_creature_with_flying: lord_of_lineage_attacks((true, 0));
+}
+
+// ---------------------------------------------------------------------
+// Mikaeus, the Lunarch
+// ---------------------------------------------------------------------
+
+const MIKAEUS: &str = "Mikaeus, the Lunarch";
+
+/// The frame the Oracle prints for Mikaeus: "Legendary Creature — Human
+/// Cleric", 0/0, for {X}{W}. `oracle::printed` has no card whose cost
+/// has {X} in it.
+const HIS_FRAME: Printed = Printed {
+    cost: &[ManaSymbol::X, ManaSymbol::Colored(Color::White)], basic: false, legendary: true, types: &[CardType::Creature], subtypes: &["Human", "Cleric"],
+    power: Some(0), toughness: Some(0), loyalty: None, keywords: &[], for_each_opposing_creature: (0, 0), with_its_own: &[],
+};
+
+/// The permanent `id` is Mikaeus as printed, white for his mana cost (CR
+/// 202.2), with `counters` +1/+1 counters and no counter of another
+/// kind: 0/0 but for them and for the `more` power and toughness other
+/// permanents give him (122.1a).
+fn is_mikaeus(state: &GameState, registry: &CardRegistry, id: ObjectId, counters: u32, more: i32) {
+    has_the_type_line_printed(state, registry, id, HIS_FRAME);
+    is_named(state, registry, id, MIKAEUS, Color::White);
+    let o = state.get_object(id).expect("still an object");
+    assert!(o.counters.len() == usize::from(counters > 0));
+    assert!(o.counters.get(&CounterType::PlusOnePlusOne).copied().unwrap_or(0) == counters);
+    let size = i32::try_from(counters).expect("a few") + more;
+    assert!(state.effective_power(id, registry) == HIS_FRAME.power.map(|p| p + size));
+    assert!(state.effective_toughness(id, registry) == HIS_FRAME.toughness.map(|t| t + size));
+}
+
+/// Mikaeus in the hand of the player `cast` names, in their own main
+/// phase, with one white mana for the {W} of his cost and `rest` mana of
+/// the kind `of` in their pool.
+fn mikaeus_in_hand(state: &mut GameState, registry: &CardRegistry, card: CardId, cast: Cast, (rest, of): (u32, ManaType)) -> ObjectId {
+    in_the_main_phase_of(state, cast.by);
+    let spell = state.create_card(card, PlayerId(cast.by), Zone::Hand, registry);
+    let pool = &mut state.players[usize::from(cast.by)].mana_pool;
+    pool.add(ManaType::White, 1);
+    pool.add(of, rest);
+    assert!(oracle::cost(MIKAEUS) == HIS_FRAME.cost);
+    spell
+}
+
+/// `spell`, a card whose mana cost is {X}{W}, cast by the player with
+/// priority for an X of `x` with its cost `less` generic mana less, none
+/// of which the {W} can take: `x - less` mana of the kind `of` is paid
+/// for X and `spare` mana left in their pool. The cast is played as the
+/// engine offers it. With any X but 0 to be had the engine then asks its
+/// caster for X, no more than that mana and what the cost is less by,
+/// before anything is paid or the card has moved (CR 107.3a, 601.2b),
+/// and is answered `x`; with none it asks nothing. The spell is then on
+/// the stack, its X what was announced (107.3a), the {W} and that much
+/// more mana spent and no more (601.2f, 601.2h), and its caster still
+/// has priority. `expected` is changed to that, and the whole game is as
+/// it says.
+fn is_cast_for_x(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, spell: ObjectId, (x, spare, less): (u32, u32, u32), of: ManaType) {
+    let caster = state.priority_player.expect("the caster has priority");
+    let cast = the_cast(state, registry, spell, Vec::new());
+    play(state, registry, &cast);
+    if x + spare > 0 {
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseXFunding { options, is_ability, .. } }) => {
+                assert!(*player == caster && *source == spell && !*is_ability);
+                assert!(options.max_announceable_x() == x + spare && options.groups.is_empty());
+            }
+            _ => panic!("the engine asks for X"),
+        }
+        expected.asked = true;
+        assert!(the_same(&everything(state, registry), expected));
+        expected.asked = false;
+        let mut funds = crate::funding::FundingResponse::default();
+        if x > less {
+            funds.pool.insert(of, x - less);
+        }
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::XFunding(funds) };
+        play(state, registry, &answer);
+        std::mem::forget(answer);
+    }
+    assert!(state.awaiting_action.is_none() && state.stack.last().and_then(StackEntry::as_spell) == Some(spell));
+    assert!(state.get_object(spell).expect("still an object").x_value == Some(x));
+    expected.of(spell).zone = Zone::Stack;
+    expected.stack += 1;
+    expected.players[usize::from(caster.0)].mana = spare;
+    assert!(the_same(&everything(state, registry), expected));
+    std::mem::forget(cast);
+}
+
+/// What his caster has on the battlefield as Mikaeus is cast.
+#[derive(Clone, Copy, PartialEq)]
+enum Beside {
+    NothingOfNote,
+    /// Glorious Anthem: "Creatures you control get +1/+1."
+    AGloriousAnthem,
+    /// Heartless Summoning: "Creature spells you cast cost {2} less to
+    /// cast." and "Creatures you control get -1/-1."
+    AHeartlessSummoning,
+}
+
+/// Mikaeus, the Lunarch, "{X}{W}", "Legendary Creature — Human Cleric"
+/// 0/0, "Mikaeus enters with X +1/+1 counters on it.", cast by `cast`
+/// for an X of `x` paid with mana of the kind `of`, `spare` mana more in
+/// their pool, a 2/2 of each player's on the battlefield and what
+/// `beside` says of his caster's.
+///
+/// The spell is on the stack for {W} and `x` mana more
+/// ([`is_cast_for_x`]); each player passes and it resolves. He is on the
+/// battlefield under his caster's control, new there this turn (CR
+/// 302.6), with the frame the Oracle prints and that many +1/+1 counters
+/// (107.3m, 614.1c), no more for the mana not spent on X, which is still
+/// in the pool. For an X of 0 he is a 0/0 with no counter, and is put
+/// into his owner's graveyard before anyone has priority (704.5f); but
+/// with the Anthem he is a 1/1 with none, and stays. With Heartless
+/// Summoning the {2} his cost is less by comes off X, the only generic
+/// mana in it (118.7a): X is what was announced, two more than the mana
+/// paid for it, and he is that many less one. Nothing else of the game
+/// has changed: no other creature has a counter.
+fn mikaeus_is_cast((x, spare, of, beside, cast): (u32, u32, ManaType, Beside, Cast)) {
+    let (mut registry, mut state, card) = board(Box::new(MikaeusTheLunarch));
+    let caster = PlayerId(cast.by);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, cast.by);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - cast.by);
+    let (more, less) = match beside {
+        Beside::NothingOfNote => (0, 0),
+        Beside::AGloriousAnthem => {
+            let anthems = registry.register(Box::new(GloriousAnthem));
+            on_the_battlefield(&mut state, &registry, anthems, cast.by);
+            (1, 0)
+        }
+        Beside::AHeartlessSummoning => {
+            let summonings = registry.register(Box::new(HeartlessSummoning));
+            on_the_battlefield(&mut state, &registry, summonings, cast.by);
+            (-1, 2)
+        }
+    };
+    let spell = mikaeus_in_hand(&mut state, &registry, card, cast, (x - less + spare, of));
+    let mut expected = everything(&state, &registry);
+
+    is_cast_for_x(&mut state, &registry, &mut expected, spell, (x, spare, less), of);
+    the_top_resolves(&mut state, &registry, &mut expected);
+
+    if x == 0 && more == 0 {
+        expected.is_buried(spell, cast.by);
+        expected.a_creature_died = true;
+        assert!(state.get_object(spell).expect("still an object").counters.is_empty());
+    } else {
+        let size = Some(i32::try_from(x).expect("a few") + more);
+        let seen = expected.of(spell);
+        *seen = Seen { zone: Zone::Battlefield, sick: true, counters: x, power_now: size, toughness_now: size, ..*seen };
+        is_mikaeus(&state, &registry, spell, x, more);
+        assert!(state.get_object(spell).expect("still an object").controller == caster);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mikaeus_the_lunarch_for_none_dies_at_once: mikaeus_is_cast((0, 0, ManaType::Colorless, Beside::NothingOfNote, FIRST));
+    mikaeus_the_lunarch_cast_by_the_second_player_for_none_dies_at_once: mikaeus_is_cast((0, 0, ManaType::Colorless, Beside::NothingOfNote, SECOND));
+    mikaeus_the_lunarch_for_none_beside_a_glorious_anthem_enters_with_no_counter: mikaeus_is_cast((0, 0, ManaType::Colorless, Beside::AGloriousAnthem, FIRST));
+    mikaeus_the_lunarch_for_one_enters_with_one_counter: mikaeus_is_cast((1, 0, ManaType::Colorless, Beside::NothingOfNote, FIRST));
+    mikaeus_the_lunarch_for_three_enters_with_three_counters: mikaeus_is_cast((3, 0, ManaType::Colorless, Beside::NothingOfNote, FIRST));
+    mikaeus_the_lunarch_cast_by_the_second_player_for_two_enters_with_two_counters: mikaeus_is_cast((2, 0, ManaType::Colorless, Beside::NothingOfNote, SECOND));
+    mikaeus_the_lunarch_for_two_of_white_mana_enters_with_two_counters: mikaeus_is_cast((2, 0, ManaType::White, Beside::NothingOfNote, FIRST));
+    mikaeus_the_lunarch_for_one_with_two_mana_to_spare_enters_with_one_counter: mikaeus_is_cast((1, 2, ManaType::Red, Beside::NothingOfNote, FIRST));
+    mikaeus_the_lunarch_for_three_beside_heartless_summoning_costs_one_mana_for_x: mikaeus_is_cast((3, 0, ManaType::Colorless, Beside::AHeartlessSummoning, FIRST));
+    mikaeus_the_lunarch_for_none_with_two_mana_to_spare_dies_at_once: mikaeus_is_cast((0, 2, ManaType::Colorless, Beside::NothingOfNote, FIRST));
+}
+
+/// Mikaeus, the Lunarch, {X}{W}, with one mana in his caster's pool
+/// beyond the {W}. Asked for X, they answer with two mana for it, which
+/// is more than they have: "Unpayable costs can't be paid" (CR 601.2h).
+/// That is no answer to what was asked: the question stands, and the
+/// whole game is as it was as it was put, nothing paid and the card in
+/// their hand. They answer with the one, and he enters with one counter.
+fn mikaeus_is_not_funded_with_mana_there_is_not(cast: Cast) {
+    let (caster, by) = (PlayerId(cast.by), usize::from(cast.by));
+    let (registry, mut state, card) = board(Box::new(MikaeusTheLunarch));
+    let spell = mikaeus_in_hand(&mut state, &registry, card, cast, (1, ManaType::Colorless));
+    let mut expected = everything(&state, &registry);
+    let the_spell = the_cast(&state, &registry, spell, Vec::new());
+    play(&mut state, &registry, &the_spell);
+    let asked = everything(&state, &registry);
+    for mana in [2, 1] {
+        assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseXFunding { options, .. } })
+            if *player == caster && *source == spell && options.max_announceable_x() == 1));
+        assert!(the_same(&everything(&state, &registry), &asked));
+        let mut funds = crate::funding::FundingResponse::default();
+        funds.pool.insert(ManaType::Colorless, mana);
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::XFunding(funds) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+    }
+    expected.of(spell).zone = Zone::Stack;
+    expected.stack = 1;
+    expected.players[by].mana = 0;
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let seen = expected.of(spell);
+    *seen = Seen { zone: Zone::Battlefield, sick: true, counters: 1, power_now: Some(1), toughness_now: Some(1), ..*seen };
+    is_mikaeus(&state, &registry, spell, 1, 0);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, the_spell));
+}
+
+through_the_stack! {
+    mikaeus_the_lunarch_asked_for_x_is_not_paid_for_with_mana_there_is_not: mikaeus_is_not_funded_with_mana_there_is_not(FIRST);
+}
+
+/// Why Mikaeus is not cast.
+#[derive(Clone, Copy, PartialEq)]
+enum NotCast {
+    WithNoMana,
+    /// Three mana of no colour, and no white mana among it.
+    WithNoWhiteMana,
+    /// White mana and two more, in the other player's main phase.
+    InTheOtherPlayersTurn,
+    /// The same, in his caster's upkeep.
+    InHisCastersUpkeep,
+    /// The same, in his caster's main phase with an instant of theirs on
+    /// the stack.
+    WithASpellOnTheStack,
+}
+
+/// Mikaeus, the Lunarch, {X}{W}, a creature card with no flash, in the
+/// hand of the player `by` names, who has priority. For {W} short of his
+/// cost, whatever X would be, or at a time a creature card may not be
+/// cast (CR 302.1), the cast is not offered, and played all the same
+/// nothing is done (601.2h, 601.3).
+fn mikaeus_is_not_cast((why, by): (NotCast, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MikaeusTheLunarch));
+    let caster = PlayerId(by);
+    let spell = state.create_card(card, caster, Zone::Hand, &registry);
+    let answers = AN_INSTANT_CARD.id_in(&mut registry);
+    let instant = state.create_card(answers, caster, Zone::Hand, &registry);
+    in_the_main_phase_of(&mut state, by);
+    match why {
+        NotCast::InTheOtherPlayersTurn => has_priority_in_a_main_phase_of(&mut state, &registry, caster, 1 - by),
+        NotCast::InHisCastersUpkeep => state.step = Step::Upkeep,
+        NotCast::WithASpellOnTheStack => {
+            mana_for_symbols(&mut state, caster, AN_INSTANT_CARD.cost.expect("it has one"));
+            casts(&mut state, &registry, instant, Vec::new());
+        }
+        NotCast::WithNoMana | NotCast::WithNoWhiteMana => {}
+    }
+    let pool = &mut state.players[usize::from(by)].mana_pool;
+    match why {
+        NotCast::WithNoMana => {}
+        NotCast::WithNoWhiteMana => pool.add(ManaType::Colorless, 3),
+        _ => {
+            pool.add(ManaType::White, 1);
+            pool.add(ManaType::Colorless, 2);
+        }
+    }
+    cast_is_refused(&mut state, &registry, spell, Vec::new());
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mikaeus_the_lunarch_is_refused_for_no_mana: mikaeus_is_not_cast((NotCast::WithNoMana, 0));
+    mikaeus_the_lunarch_is_refused_for_three_mana_none_of_it_white: mikaeus_is_not_cast((NotCast::WithNoWhiteMana, 0));
+    mikaeus_the_lunarch_is_refused_in_the_other_players_turn: mikaeus_is_not_cast((NotCast::InTheOtherPlayersTurn, 0));
+    mikaeus_the_lunarch_of_the_second_player_is_refused_in_the_first_players_turn: mikaeus_is_not_cast((NotCast::InTheOtherPlayersTurn, 1));
+    mikaeus_the_lunarch_is_refused_in_his_casters_upkeep: mikaeus_is_not_cast((NotCast::InHisCastersUpkeep, 0));
+    mikaeus_the_lunarch_is_refused_with_a_spell_on_the_stack: mikaeus_is_not_cast((NotCast::WithASpellOnTheStack, 0));
+}
+
+/// Which Mikaeus is on the battlefield when another is cast.
+#[derive(Clone, Copy, PartialEq)]
+enum Legend {
+    /// The caster's own, and they keep the new one.
+    KeepsTheNew,
+    /// The caster's own, and they keep the old one.
+    KeepsTheOld,
+    /// The other player's.
+    TheOtherPlayers,
+}
+
+/// "Legendary": a Mikaeus with two +1/+1 counters is on the battlefield
+/// and `cast` casts another for an X of 1, which resolves.
+///
+/// With both under one player's control the engine asks that player
+/// which of the two to keep, offering them those and no other, before
+/// anyone has priority (CR 704.5j, 704.3); the one they do not choose is
+/// put into its owner's graveyard, and the one they choose is as it was.
+/// With the other's under the other player's control each player has one,
+/// and nothing is asked. Nothing else of the game has changed.
+fn mikaeus_is_a_legend((which, cast): (Legend, Cast)) {
+    let (mut registry, mut state, card) = board(Box::new(MikaeusTheLunarch));
+    let caster = PlayerId(cast.by);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, cast.by);
+    let old = a_mikaeus(&mut state, &registry, card, 2, if which == Legend::TheOtherPlayers { 1 - cast.by } else { cast.by });
+    let new = mikaeus_in_hand(&mut state, &registry, card, cast, (1, ManaType::Colorless));
+    let mut expected = everything(&state, &registry);
+
+    is_cast_for_x(&mut state, &registry, &mut expected, new, (1, 0, 0), ManaType::Colorless);
+    the_top_resolves(&mut state, &registry, &mut expected);
+    let seen = expected.of(new);
+    *seen = Seen { zone: Zone::Battlefield, sick: true, counters: 1, power_now: Some(1), toughness_now: Some(1), ..*seen };
+    if which != Legend::TheOtherPlayers {
+        expected.asked = true;
+        assert!(the_same(&everything(&state, &registry), &expected));
+        expected.asked = false;
+        match &state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { options, optional, effect: PendingEffect::LegendRuleKeep { player: of, .. }, .. }, .. }) => {
+                assert!(*player == caster && *of == caster && !*optional && options.len() == 2);
+                assert!(options.contains(&Target::Object(old)) && options.contains(&Target::Object(new)));
+            }
+            _ => panic!("the engine asks which legend to keep"),
+        }
+        let (kept, buried) = if which == Legend::KeepsTheNew { (new, old) } else { (old, new) };
+        let answer = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Object(kept))) };
+        play(&mut state, &registry, &answer);
+        std::mem::forget(answer);
+        to_the_next_decision(&mut state, &registry);
+        expected.is_buried(buried, cast.by);
+        expected.a_creature_died = true;
+        is_mikaeus(&state, &registry, kept, if which == Legend::KeepsTheNew { 1 } else { 2 }, 0);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mikaeus_the_lunarch_beside_another_is_kept_and_the_other_put_into_the_graveyard: mikaeus_is_a_legend((Legend::KeepsTheNew, FIRST));
+    mikaeus_the_lunarch_beside_another_is_put_into_the_graveyard_and_the_other_kept: mikaeus_is_a_legend((Legend::KeepsTheOld, FIRST));
+    mikaeus_the_lunarch_of_the_second_player_beside_another_of_theirs_is_kept: mikaeus_is_a_legend((Legend::KeepsTheNew, SECOND));
+    mikaeus_the_lunarch_beside_the_other_players_stays: mikaeus_is_a_legend((Legend::TheOtherPlayers, FIRST));
+}
+
+/// Mikaeus on the battlefield under the player `whose` names, there
+/// since before this turn, with `counters` +1/+1 counters on him.
+fn a_mikaeus(state: &mut GameState, registry: &CardRegistry, card: CardId, counters: u32, whose: u8) -> ObjectId {
+    let id = on_the_battlefield(state, registry, card, whose);
+    if counters > 0 {
+        state.get_object_mut(id).expect("just created").counters.insert(CounterType::PlusOnePlusOne, counters);
+    }
+    is_mikaeus(state, registry, id, counters, 0);
+    id
+}
+
+/// How a row of [`mikaeus_grows`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Growing {
+    InHisControllersTurn,
+    InTheOtherPlayersTurn,
+    /// The other player casts Doom Blade at him with the ability on the
+    /// stack.
+    DestroyedInResponse,
+    /// The other player gains control of him with the ability on the
+    /// stack ([`is_taken`]).
+    TakenInResponse,
+    /// The other player, in their turn, casts Lightning Bolt at him, and
+    /// his controller activates the ability in response.
+    InResponseToLightningBolt,
+    WhenTapped,
+    TheTurnHeArrives,
+}
+
+/// "{T}: Put a +1/+1 counter on Mikaeus.", of a Mikaeus with `counters`
+/// +1/+1 counters under the player `whose` names, a 2/2 of each
+/// player's beside him; with no counter he has a Glorious Anthem of his
+/// controller's to live by, a 1/1 (CR 704.5f).
+///
+/// His controller has priority in either player's main phase and is
+/// offered both his abilities, or with no counter to remove only this
+/// one; played, it is on the stack and he is tapped (602.2b, 601.2h);
+/// resolved, he has one +1/+1 counter more and is that much larger
+/// (122.1a, 613.4c). No other creature gets one. Tapped, he is offered
+/// neither ability again.
+///
+/// Destroyed in response, his card in the graveyard is a new object with
+/// no counter, and gets none (400.7); taken by the other player in
+/// response, he gets the counter and they have it (113.7a). And used in
+/// response to a Lightning Bolt a Mikaeus with three counters has four
+/// when it deals him 3 damage, and is not destroyed (704.5g).
+///
+/// Neither ability is offered, and played all the same nothing changes,
+/// with him tapped (107.5) or in the turn he came under his controller's
+/// control (302.6, 602.5a).
+fn mikaeus_grows((counters, how, whose): (u32, Growing, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MikaeusTheLunarch));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let mikaeus = a_mikaeus(&mut state, &registry, card, counters, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    if counters == 0 {
+        let anthems = registry.register(Box::new(GloriousAnthem));
+        on_the_battlefield(&mut state, &registry, anthems, whose);
+    }
+    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
+    let bolt = an_answer(&mut state, &mut registry, Box::new(LightningBolt), other);
+    let o = state.get_object_mut(mikaeus).expect("just created");
+    o.tapped = how == Growing::WhenTapped;
+    o.summoning_sick = how == Growing::TheTurnHeArrives;
+    let more = i32::from(counters == 0);
+    is_mikaeus(&state, &registry, mikaeus, counters, more);
+    let olivia = (how == Growing::TakenInResponse).then(|| an_olivia(&mut state, &mut registry, other));
+
+    if how == Growing::InResponseToLightningBolt {
+        has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(other), other);
+        mana_for_symbols(&mut state, PlayerId(other), oracle::cost("Lightning Bolt"));
+        let mut expected = everything(&state, &registry);
+        casts(&mut state, &registry, bolt, vec![Target::Object(mikaeus)]);
+        comes_to_have_priority(&mut state, &registry, you);
+        expected.of(bolt).zone = Zone::Stack;
+        expected.stack = 1;
+        expected.players[usize::from(other)].mana = 0;
+        expected.of(mikaeus).tapped = true;
+        is_used(&mut state, &registry, &mut expected, mikaeus, (MIKAEUS, 0));
+        the_top_resolves(&mut state, &registry, &mut expected);
+        has_counters_more(&state, &mut expected, mikaeus, 1);
+        assert!(the_same(&everything(&state, &registry), &expected));
+        the_top_resolves(&mut state, &registry, &mut expected);
+        expected.has_resolved(bolt, Cast { by: other, flashback: false }, PlayerId(other));
+        expected.of(mikaeus).damage = 3;
+        nothing_has_triggered(&state, &registry, &expected);
+        std::mem::forget((registry, state));
+        return;
+    }
+
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Growing::InTheOtherPlayersTurn { other } else { whose });
+    let mut expected = everything(&state, &registry);
+    if how == Growing::WhenTapped || how == Growing::TheTurnHeArrives {
+        is_refused(&mut state, &registry, mikaeus, 0, &[]);
+        is_refused(&mut state, &registry, mikaeus, 1, &[]);
+        std::mem::forget((registry, state));
+        return;
+    }
+    is_offered_exactly(&state, &registry, mikaeus, if counters == 0 { &[0] } else { &[0, 1] });
+    expected.of(mikaeus).tapped = true;
+    is_used(&mut state, &registry, &mut expected, mikaeus, (MIKAEUS, 0));
+    if how == Growing::DestroyedInResponse {
+        is_answered_with(&mut state, &registry, &mut expected, (blade, "Doom Blade"), mikaeus);
+        expected.is_buried(mikaeus, whose);
+        expected.a_creature_died = true;
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    if let Some(olivia) = olivia {
+        is_taken(&mut state, &registry, &mut expected, olivia, mikaeus, true);
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if how == Growing::DestroyedInResponse {
+        assert!(state.get_object(mikaeus).expect("still an object").counters.is_empty());
+    } else {
+        has_counters_more(&state, &mut expected, mikaeus, 1);
+        if olivia.is_none() {
+            is_mikaeus(&state, &registry, mikaeus, counters + 1, more);
+        }
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    if state.priority_player == Some(you) {
+        is_offered_exactly(&state, &registry, mikaeus, &[]);
+    }
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mikaeus_the_lunarch_puts_a_counter_on_himself: mikaeus_grows((1, Growing::InHisControllersTurn, 0));
+    mikaeus_the_lunarch_of_the_second_player_puts_a_counter_on_himself: mikaeus_grows((2, Growing::InHisControllersTurn, 1));
+    mikaeus_the_lunarch_with_no_counter_puts_one_on_himself: mikaeus_grows((0, Growing::InHisControllersTurn, 0));
+    mikaeus_the_lunarch_puts_a_counter_on_himself_in_the_other_players_turn: mikaeus_grows((1, Growing::InTheOtherPlayersTurn, 0));
+    mikaeus_the_lunarch_destroyed_in_response_gets_no_counter: mikaeus_grows((1, Growing::DestroyedInResponse, 0));
+    mikaeus_the_lunarch_taken_in_response_gets_his_counter_all_the_same: mikaeus_grows((2, Growing::TakenInResponse, 0));
+    mikaeus_the_lunarch_grows_out_of_reach_of_a_lightning_bolt: mikaeus_grows((3, Growing::InResponseToLightningBolt, 0));
+    mikaeus_the_lunarch_tapped_is_offered_neither_ability: mikaeus_grows((1, Growing::WhenTapped, 0));
+    mikaeus_the_lunarch_is_offered_neither_ability_the_turn_he_arrives: mikaeus_grows((1, Growing::TheTurnHeArrives, 0));
+}
+
+/// How a row of [`mikaeus_gives`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Giving {
+    /// In his controller's main phase, with two counters.
+    InHisControllersTurn,
+    InTheOtherPlayersTurn,
+    /// With one counter: he pays it, and is a 0/0.
+    HisLastCounter,
+    /// The same, of a Mikaeus the other player owns.
+    HisLastCounterOfTheOtherPlayersCard,
+    /// The other player casts Doom Blade at him with the ability on the
+    /// stack.
+    DestroyedInResponse,
+    /// The other player gains control of him with the ability on the
+    /// stack ([`is_taken`]); he has three counters.
+    TakenInResponse,
+    /// The other player casts Doom Blade at the first of the others with
+    /// the ability on the stack.
+    AnotherDestroyedInResponse,
+    /// His controller casts Ambush Viper with the ability on the stack.
+    AnotherArrivesInResponse,
+    /// With no counter, and a Glorious Anthem to live by.
+    WithNoCounter,
+}
+
+/// "{T}, Remove a +1/+1 counter from Mikaeus: Put a +1/+1 counter on
+/// each other creature you control.", of a Mikaeus with two counters
+/// unless the row says otherwise under the player `whose` names. They
+/// control the first `others` of a 2/2, a 1/1 token and a tapped Human
+/// that is new this turn, and an artifact; the other player controls a
+/// 2/2.
+///
+/// His controller has priority in either player's main phase and is
+/// offered the ability; played, it is on the stack, he is tapped and one
+/// counter is gone from him, before it resolves (CR 602.1a, 601.2h);
+/// resolved, each other creature they control has one +1/+1 counter, and
+/// he, the artifact and the other player's creature have none of it.
+///
+/// His last counter removed he is a 0/0 and is put into his owner's
+/// graveyard before anyone has priority (704.5f); the ability resolves
+/// without him (113.7a), and "you" is the player who activated it
+/// (602.2a), though the card be the other player's. So it does with him
+/// destroyed in response, or taken by the other player: it is still the
+/// creatures of the player who activated it that get a counter. Which creatures those are is looked at as it
+/// resolves (608.2h): one destroyed in response gets no counter in its
+/// graveyard, and one that arrived in response, with flash, gets one.
+///
+/// With no counter on him the cost can't be paid (118.3): the ability is
+/// not offered, and played all the same nothing changes.
+fn mikaeus_gives((others, how, whose): (usize, Giving, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(MikaeusTheLunarch));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let owner = if how == Giving::HisLastCounterOfTheOtherPlayersCard { other } else { whose };
+    let counters = match how {
+        Giving::WithNoCounter => 0,
+        Giving::HisLastCounter | Giving::HisLastCounterOfTheOtherPlayersCard => 1,
+        Giving::TakenInResponse => 3,
+        _ => 2,
+    };
+    let mikaeus = a_mikaeus(&mut state, &registry, card, counters, owner);
+    state.get_object_mut(mikaeus).expect("just created").controller = you;
+    let mut there = [None; 4];
+    if others > 0 {
+        there[0] = Some(a_creature_of(&mut state, &mut registry, A_CREATURE, whose));
+    }
+    if others > 1 {
+        let made = state.create_token("Plain Token", you, 1, 1, Vec::new(), vec![CardType::Creature], Vec::new(), &registry);
+        there[1] = Some(made[0]);
+        std::mem::forget(made);
+    }
+    if others > 2 {
+        let human = a_creature_of(&mut state, &mut registry, A_HUMAN, whose);
+        let o = state.get_object_mut(human).expect("just created");
+        (o.tapped, o.summoning_sick) = (true, true);
+        there[2] = Some(human);
+    }
+    a_permanent(&mut state, &mut registry, Permanent::Artifact, (whose, whose));
+    a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
+    let viper = an_answer(&mut state, &mut registry, Box::new(AmbushViper), whose);
+    let olivia = (how == Giving::TakenInResponse).then(|| an_olivia(&mut state, &mut registry, other));
+    if how == Giving::WithNoCounter {
+        let anthems = registry.register(Box::new(GloriousAnthem));
+        on_the_battlefield(&mut state, &registry, anthems, whose);
+    }
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Giving::InTheOtherPlayersTurn { other } else { whose });
+    if how == Giving::WithNoCounter {
+        is_refused(&mut state, &registry, mikaeus, 1, &[0]);
+        std::mem::forget((registry, state));
+        return;
+    }
+    is_offered_exactly(&state, &registry, mikaeus, &[0, 1]);
+    let mut expected = everything(&state, &registry);
+
+    expected.of(mikaeus).tapped = true;
+    expected.of(mikaeus).counters -= 1;
+    changes_size(&mut expected, mikaeus, -1);
+    is_used(&mut state, &registry, &mut expected, mikaeus, (MIKAEUS, 1));
+    is_mikaeus(&state, &registry, mikaeus, counters - 1, 0);
+    match how {
+        Giving::HisLastCounter | Giving::HisLastCounterOfTheOtherPlayersCard => {
+            to_the_next_decision(&mut state, &registry);
+            expected.is_buried(mikaeus, owner);
+            expected.a_creature_died = true;
+        }
+        Giving::DestroyedInResponse => {
+            is_answered_with(&mut state, &registry, &mut expected, (blade, "Doom Blade"), mikaeus);
+            expected.is_buried(mikaeus, owner);
+            expected.a_creature_died = true;
+        }
+        Giving::TakenInResponse => is_taken(&mut state, &registry, &mut expected, olivia.expect("made"), mikaeus, true),
+        Giving::AnotherDestroyedInResponse => {
+            let dead = there[0].take().expect("made");
+            is_answered_with(&mut state, &registry, &mut expected, (blade, "Doom Blade"), dead);
+            expected.is_buried(dead, whose);
+            expected.a_creature_died = true;
+        }
+        Giving::AnotherArrivesInResponse => {
+            mana_for_symbols(&mut state, you, oracle::cost("Ambush Viper"));
+            casts(&mut state, &registry, viper, Vec::new());
+            all_pass(&mut state, &registry);
+            is_there_as_printed(&state, &registry, viper, oracle::printed("Ambush Viper"), you);
+            *expected.of(viper) = oracle::printed("Ambush Viper").on_the_battlefield(*expected.of(viper), 1);
+            there[3] = Some(viper);
+        }
+        _ => {}
+    }
+    assert!(state.stack.len() == 1 && state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+
+    the_top_resolves(&mut state, &registry, &mut expected);
+    for creature in there.iter().flatten() {
+        has_counters_more(&state, &mut expected, *creature, 1);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    mikaeus_the_lunarch_puts_a_counter_on_each_other_creature_of_his_controllers: mikaeus_gives((3, Giving::InHisControllersTurn, 0));
+    mikaeus_the_lunarch_of_the_second_player_puts_a_counter_on_each_other_creature_of_theirs: mikaeus_gives((3, Giving::InHisControllersTurn, 1));
+    mikaeus_the_lunarch_puts_a_counter_on_the_one_other_creature_of_his_controllers: mikaeus_gives((1, Giving::InHisControllersTurn, 0));
+    mikaeus_the_lunarch_with_no_other_creature_puts_a_counter_on_none: mikaeus_gives((0, Giving::InHisControllersTurn, 0));
+    mikaeus_the_lunarch_puts_a_counter_on_each_other_creature_in_the_other_players_turn: mikaeus_gives((2, Giving::InTheOtherPlayersTurn, 0));
+    mikaeus_the_lunarch_gives_his_last_counter_and_dies_of_it: mikaeus_gives((2, Giving::HisLastCounter, 0));
+    mikaeus_the_lunarch_of_the_second_player_gives_his_last_counter_and_dies_of_it: mikaeus_gives((2, Giving::HisLastCounter, 1));
+    mikaeus_the_lunarch_gives_his_last_counter_to_the_creatures_of_the_player_who_controlled_him: mikaeus_gives((2, Giving::HisLastCounterOfTheOtherPlayersCard, 0));
+    mikaeus_the_lunarch_destroyed_in_response_puts_a_counter_on_each_other_creature: mikaeus_gives((2, Giving::DestroyedInResponse, 0));
+    mikaeus_the_lunarch_taken_in_response_puts_a_counter_on_each_creature_of_the_player_who_activated_it: mikaeus_gives((2, Giving::TakenInResponse, 0));
+    mikaeus_the_lunarch_puts_no_counter_on_a_creature_destroyed_in_response: mikaeus_gives((2, Giving::AnotherDestroyedInResponse, 0));
+    mikaeus_the_lunarch_puts_a_counter_on_a_creature_that_arrives_in_response: mikaeus_gives((1, Giving::AnotherArrivesInResponse, 0));
+    mikaeus_the_lunarch_with_no_counter_to_remove_gives_none: mikaeus_gives((1, Giving::WithNoCounter, 0));
 }
