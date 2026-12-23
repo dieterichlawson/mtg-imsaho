@@ -1091,20 +1091,22 @@ fn has_only_trample(state: &GameState, registry: &CardRegistry, creature: Object
     }
 }
 
-/// Garruk, the Veil-Cursed, "−3: Creatures you control gain trample and
-/// get +X/+X until end of turn, where X is the number of creature cards in
-/// your graveyard.", with `loyalty` loyalty counters under the player
-/// `whose` names, in whose graveyard are `cards` creature cards and a
-/// sorcery card; two creature cards are in the other player's. This player
-/// controls a 2/2 and a 2/6 that is the other player's card; the other
-/// player a 2/2, and a 2/2 that is this player's card.
+/// Garruk, the Veil-Cursed, "−3: Creatures you control gain trample and get
+/// +X/+X until end of turn, where X is the number of creature cards in your
+/// graveyard.", with `loyalty` loyalty counters under the player `whose`
+/// names, in whose graveyard are `cards` creature cards, the first an
+/// artifact creature card, and a sorcery card; two creature cards are in
+/// the other player's. This player controls a 2/2 and a 2/6 that is a token
+/// and the other player's; the other player a 2/2, and a 2/2 that is this
+/// player's card.
 ///
 /// Three counters are removed from him as the cost, and each player passes
 /// and it resolves, he being there or, with none left, in the graveyard
 /// (CR 113.7a): each creature this player controls gets +1/+1 for each
 /// creature card in their graveyard, and not for the sorcery card nor for
 /// the other player's, and has trample, with none there as well; and the
-/// other player's creatures are as they were.
+/// other player's creatures are as they were, and so is Garruk, a
+/// permanent they control that is no creature.
 ///
 /// The number is counted as the ability resolves (608.2h; the ruling of
 /// 2011-09-22: "The number of creature cards in your graveyard is counted
@@ -1116,16 +1118,18 @@ fn has_only_trample(state: &GameState, registry: &CardRegistry, creature: Object
 /// ability of Garruk, the Veil-Cursed resolves will receive the bonus.
 /// Creatures that enter or that you gain control of later in the turn
 /// won’t be affected."): a creature they cast after is the 2/2 it prints,
-/// and one they gain control of after the 2/2 it was. It ends with the
-/// turn (514.2): in the next upkeep each is as it was before. Nothing else
-/// of the game has changed.
+/// and one they gain control of after the 2/2 it was. It ends in the
+/// cleanup step (514.2) and not before: in the end step each has it still,
+/// and in the next upkeep each is as it was before. Nothing else of the
+/// game has changed.
 fn garruk_overruns((how, cards, loyalty, whose): (Overrun, usize, u32, u8)) {
     let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
     let other = 1 - whose;
     let garruk = the_veil_cursed(&mut state, &registry, card, whose, loyalty);
     let first = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
     let second = a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, whose);
-    state.get_object_mut(second).expect("just created").owner = PlayerId(other);
+    let token = state.get_object_mut(second).expect("just created");
+    (token.owner, token.is_token) = (PlayerId(other), true);
     let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
     let away = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
     state.get_object_mut(away).expect("just created").owner = PlayerId(whose);
@@ -1175,6 +1179,9 @@ fn garruk_overruns((how, cards, loyalty, whose): (Overrun, usize, u32, u8)) {
     has_only_trample(&state, &registry, second, true);
     has_only_trample(&state, &registry, theirs, false);
     has_only_trample(&state, &registry, away, false);
+    if loyalty > 3 {
+        garruk_is(&state, &registry, garruk, true, loyalty - 3);
+    }
     // How many effects the engine keeps for it is its own affair: what they
     // do is above.
     expected.effects_until_end_of_turn = state.until_end_of_turn.len();
@@ -1205,6 +1212,10 @@ fn garruk_overruns((how, cards, loyalty, whose): (Overrun, usize, u32, u8)) {
         Overrun::ThenTheTurnEnds => {
             the_step_ends(&mut state, &registry, Step::EndStep);
             to_the_next_decision(&mut state, &registry);
+            expected.step = Step::EndStep;
+            nothing_has_triggered(&state, &registry, &expected);
+            has_only_trample(&state, &registry, first, true);
+            has_only_trample(&state, &registry, second, true);
             the_upkeep_begins(&mut state, &registry, &mut expected, other);
             let seen = expected.of(first);
             (seen.power_now, seen.toughness_now) = (Some(2), Some(2));
