@@ -7737,6 +7737,38 @@ fn is_cast_from_the_graveyard(state: &mut GameState, registry: &CardRegistry, ex
     is_on_the_stack(state, registry, expected, spell, by);
 }
 
+/// The player `by` names, who has priority and no mana in their pool, may
+/// cast `spell` from their graveyard for each of `costs` and for nothing
+/// else (CR 601.2b, 118.9): with nine mana of each colour and nine of none
+/// in their pool every cast of it the engine offers is for one of them, and
+/// each of them is offered; and with none in it no cast of it is. Their
+/// pool is empty after, and nothing has been done.
+fn may_be_cast_for(state: &mut GameState, registry: &CardRegistry, spell: ObjectId, by: u8, costs: &[&[ManaSymbol]]) {
+    use ManaType::{Black, Blue, Colorless, Green, Red, White};
+    assert!(state.priority_player == Some(PlayerId(by)) && state.players[usize::from(by)].mana_pool.total() == 0);
+    for rich in [false, true] {
+        if rich {
+            for kind in [White, Blue, Black, Red, Green, Colorless] {
+                state.players[usize::from(by)].mana_pool.add(kind, 9);
+            }
+        }
+        let legal = crate::engine::legal_actions(state, registry);
+        let mut offered = 0;
+        for action in &legal.actions {
+            if let Action::CastSpell { object_id, alternative_cost, .. } = action {
+                if *object_id == spell {
+                    let cost = alternative_cost.as_ref().expect("a cast from the graveyard names what it is for");
+                    let at = costs.iter().position(|c| *c == cost.symbols.as_slice()).expect("one of its costs");
+                    offered |= 1 << at;
+                }
+            }
+        }
+        std::mem::forget(legal);
+        assert!(offered == if rich { (1 << costs.len()) - 1 } else { 0 });
+    }
+    state.players[usize::from(by)].mana_pool.empty();
+}
+
 /// `spell` is on the stack and nothing else is, cast with flashback it has
 /// gained. Each player passes and it resolves: `expected` is changed to
 /// the game with the mana spent and the spell in exile (CR 702.34a, "If
@@ -7778,6 +7810,8 @@ enum Regained {
     TheSorceryNotWithASpellOnTheStack,
     /// Countered as it is on the stack (Counterspell).
     TheInstantCountered,
+    /// Cast at a creature that is destroyed in response (Doom Blade).
+    TheInstantItsTargetGone,
     /// In the end step of the turn.
     TheInstantInTheEndStep,
     TheSorceryNotInTheEndStep,
@@ -7794,6 +7828,8 @@ enum Regained {
     /// Spells with additional costs: a creature card exiled, X cards
     /// exiled, a creature sacrificed.
     CorpseLunge,
+    /// The same, once a first cast of it has been undone.
+    CorpseLungeOnceUndone,
     HarvestPyre,
     AltarsReap,
     /// Blasphemous Act, that costs {1} less for each creature.
@@ -7834,7 +7870,7 @@ fn is_laid(state: &mut GameState, registry: &mut CardRegistry, what: Regained, b
     a_library(state, registry, 1 - by, 1);
     let card = match what {
         Regained::NotACardWithNoManaCost => A_CARD_WITH_NO_MANA_COST.id_in(registry),
-        Regained::TheInstant | Regained::TheInstantCountered | Regained::TheInstantInTheEndStep | Regained::TheInstantNotInTheNextTurn => {
+        Regained::TheInstant | Regained::TheInstantCountered | Regained::TheInstantItsTargetGone | Regained::TheInstantInTheEndStep | Regained::TheInstantNotInTheNextTurn => {
             registry.register(Box::new(LightningBolt))
         }
         Regained::TheSorcery | Regained::TheSorceryNotForOneManaLess | Regained::TheSorceryNotWithASpellOnTheStack | Regained::TheSorceryNotInTheEndStep => {
@@ -7844,7 +7880,7 @@ fn is_laid(state: &mut GameState, registry: &mut CardRegistry, what: Regained, b
             registry.register(Box::new(crate::cards::isd::think_twice::ThinkTwice))
         }
         Regained::DevilsPlay => registry.register(Box::new(crate::cards::isd::devils_play::DevilsPlay)),
-        Regained::CorpseLunge => registry.register(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge)),
+        Regained::CorpseLunge | Regained::CorpseLungeOnceUndone => registry.register(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge)),
         Regained::HarvestPyre => registry.register(Box::new(crate::cards::isd::harvest_pyre::HarvestPyre)),
         Regained::AltarsReap => registry.register(Box::new(crate::cards::isd::altars_reap::AltarsReap)),
         Regained::BlasphemousAct => registry.register(Box::new(crate::cards::isd::blasphemous_act::BlasphemousAct)),
@@ -7859,11 +7895,16 @@ fn is_laid(state: &mut GameState, registry: &mut CardRegistry, what: Regained, b
             let counterspell = registry.register(Box::new(Counterspell));
             beside[0] = Some(state.create_card(counterspell, PlayerId(1 - by), Zone::Hand, registry));
         }
+        Regained::TheInstantItsTargetGone => {
+            let blade = registry.register(Box::new(crate::cards::doom_blade::DoomBlade));
+            beside[0] = Some(state.create_card(blade, PlayerId(1 - by), Zone::Hand, registry));
+            beside[1] = Some(a_permanent(state, registry, Permanent::Creature, (1 - by, 1 - by)));
+        }
         Regained::ThinkTwiceNotOnceMore => {
             let repetition = registry.register(Box::new(crate::cards::isd::runic_repetition::RunicRepetition));
             beside[0] = Some(state.create_card(repetition, PlayerId(by), Zone::Hand, registry));
         }
-        Regained::CorpseLunge => {
+        Regained::CorpseLunge | Regained::CorpseLungeOnceUndone => {
             beside[0] = Some(a_permanent(state, registry, Permanent::Stout, (1 - by, 1 - by)));
             beside[1] = Some(enters::in_the_graveyard(state, registry, a_creature_card_of_power(3), by));
         }
@@ -7895,7 +7936,9 @@ fn is_laid(state: &mut GameState, registry: &mut CardRegistry, what: Regained, b
 /// nothing else of the game has changed. Countered, it is exiled all the
 /// same (2021-03-19: "A spell cast using flashback will always be exiled
 /// afterward, whether it resolves, is countered, or leaves the stack in
-/// some other way."). For a mana less it is not cast.
+/// some other way."), and so when its one target is destroyed in response
+/// and it does not resolve (608.2b), doing nothing. For a mana less it is
+/// not cast.
 ///
 /// "You must still follow any timing restrictions and permissions,
 /// including those based on the card's type. For instance, you can cast a
@@ -7919,7 +7962,10 @@ fn is_laid(state: &mut GameState, registry: &mut CardRegistry, what: Regained, b
 /// cast the spell with flashback." (2021-03-19): Corpse Lunge exiles a
 /// creature card, Harvest Pyre X cards, neither of them itself, for it is
 /// on the stack (CR 601.2a), and Altar's Reap sacrifices the creature its
-/// caster names.
+/// caster names. A cast of Corpse Lunge that names no card to exile is
+/// undone, "the spell returns to the zone it came from" (734.1), and it has
+/// flashback there still: cast again with a creature card named, it goes
+/// through.
 ///
 /// "To determine the total cost of a spell, start with the mana cost or
 /// alternative cost (such as a flashback cost) you're paying, add any cost
@@ -7978,6 +8024,21 @@ fn is_cast_again(state: &mut GameState, registry: &CardRegistry, expected: &mut 
             expected.has_resolved(counterspell, Cast { by: 1 - by, flashback: false }, caster);
             expected.has_resolved(card, Cast { by, flashback: true }, caster);
             expected.effects_until_end_of_turn -= 1;
+        }
+        Regained::TheInstantItsTargetGone => {
+            let (blade, creature) = (beside[0].expect("made"), beside[1].expect("made"));
+            is_cast_from_the_graveyard(state, registry, expected, card, vec![Target::Object(creature)], by, &[RED]);
+            play(state, registry, &Action::PassPriority);
+            assert!(state.priority_player == Some(other));
+            mana_for_symbols(state, other, oracle::cost("Doom Blade"));
+            casts(state, registry, blade, vec![Target::Object(creature)]);
+            assert!(state.stack.len() == 2 && state.stack[1].as_spell() == Some(blade));
+            all_pass(state, registry);
+            assert!(state.stack.len() == 1 && state.stack[0].as_spell() == Some(card));
+            expected.is_buried(creature, 1 - by);
+            expected.is_buried(blade, 1 - by);
+            expected.a_creature_died = true;
+            resolves_and_is_exiled(state, registry, expected, card, by);
         }
         Regained::TheInstantInTheEndStep | Regained::TheSorceryNotInTheEndStep | Regained::TheInstantNotInTheNextTurn => {
             rules::the_step_ends(state, registry, Step::EndStep);
@@ -8047,10 +8108,15 @@ fn is_cast_again(state: &mut GameState, registry: &CardRegistry, expected: &mut 
             resolves_and_is_exiled(state, registry, expected, card, by);
             expected.players[usize::from(other.0)].life -= 2;
         }
-        Regained::CorpseLunge => {
+        Regained::CorpseLunge | Regained::CorpseLungeOnceUndone => {
             let (target, dead) = (beside[0].expect("made"), beside[1].expect("made"));
             let cost = [ManaSymbol::Generic(2), ManaSymbol::Colored(crate::types::Color::Black)];
             has_the_mana(state, expected, by, &cost);
+            if what == Regained::CorpseLungeOnceUndone {
+                let action = with_flashback_for(card, vec![Target::Object(target)], &cost);
+                is_asked_what_to_exile(state, registry, expected, action, &[dead], (1, 1));
+                is_undone_by_the_answer(state, registry, expected, &[]);
+            }
             let action = with_flashback_for(card, vec![Target::Object(target)], &cost);
             is_asked_what_to_exile(state, registry, expected, action, &[dead], (1, 1));
             is_cast_exiling(state, registry, expected, card, by, &[dead]);
@@ -8149,6 +8215,44 @@ fn past_in_flames((what, cast): (Regained, Cast)) {
     expected.has_resolved(spell, cast, state.active_player);
     expected.effects_until_end_of_turn = what.costs_gained();
     is_cast_again(&mut state, &registry, &mut expected, what, laid, by);
+    std::mem::forget((registry, state));
+}
+
+/// Past in Flames, cast from the hand of `cast.by`, whose graveyard is a
+/// Lightning Bolt, a Divination, a Think Twice, a sorcery card with no mana
+/// cost and a creature card. "The flashback cost is equal to its mana
+/// cost.": once it has resolved, the Bolt may be cast for {R}, the
+/// Divination for {2}{U}, the Think Twice for {1}{U} and for the {2}{U} it
+/// prints (2021-03-19: "If a card has multiple instances of flashback, you
+/// may choose any of its flashback costs to pay."), and each for nothing
+/// else ([`may_be_cast_for`]); the card with no mana cost and the creature
+/// card not at all; and Past in Flames for the {4}{R} it prints and for
+/// nothing else.
+fn past_in_flames_costs(cast: Cast) {
+    const RED: ManaSymbol = ManaSymbol::Colored(crate::types::Color::Red);
+    const BLUE: ManaSymbol = ManaSymbol::Colored(crate::types::Color::Blue);
+    let by = cast.by;
+    let (mut registry, mut state, card) = board(Box::new(PastInFlames));
+    let bolt = registry.register(Box::new(LightningBolt));
+    let divination = registry.register(Box::new(Divination));
+    let twice = registry.register(Box::new(crate::cards::isd::think_twice::ThinkTwice));
+    let [bolt, divination, twice] = [bolt, divination, twice].map(|card| a_buried_card(&mut state, &registry, card, by));
+    let costless = enters::in_the_graveyard(&mut state, &mut registry, A_CARD_WITH_NO_MANA_COST, by);
+    let creature = enters::in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by);
+    let spell = a_spell(&mut state, &registry, card, cast);
+    let mut expected = everything(&state, &registry);
+
+    cast_and_resolve(&mut state, &registry, spell, Vec::new());
+
+    expected.has_resolved(spell, cast, state.active_player);
+    expected.effects_until_end_of_turn = 3;
+    may_be_cast_for(&mut state, &registry, bolt, by, &[&[RED]]);
+    may_be_cast_for(&mut state, &registry, divination, by, &[&[ManaSymbol::Generic(2), BLUE]]);
+    may_be_cast_for(&mut state, &registry, twice, by, &[&[ManaSymbol::Generic(1), BLUE], &[ManaSymbol::Generic(2), BLUE]]);
+    may_be_cast_for(&mut state, &registry, costless, by, &[]);
+    may_be_cast_for(&mut state, &registry, creature, by, &[]);
+    may_be_cast_for(&mut state, &registry, spell, by, &[&[ManaSymbol::Generic(4), RED]]);
+    assert!(the_same(&everything(&state, &registry), &expected));
     std::mem::forget((registry, state));
 }
 
@@ -8310,6 +8414,7 @@ through_the_stack! {
     past_in_flames_the_sorcery_is_not_cast_again_for_a_mana_less_than_its_cost: past_in_flames((Regained::TheSorceryNotForOneManaLess, FIRST));
     past_in_flames_the_sorcery_is_not_cast_again_with_a_spell_on_the_stack: past_in_flames((Regained::TheSorceryNotWithASpellOnTheStack, FIRST));
     past_in_flames_the_instant_cast_again_is_exiled_when_it_is_countered: past_in_flames((Regained::TheInstantCountered, FIRST));
+    past_in_flames_the_instant_cast_again_is_exiled_when_its_target_is_gone: past_in_flames((Regained::TheInstantItsTargetGone, FIRST));
     past_in_flames_the_instant_is_cast_again_in_the_end_step: past_in_flames((Regained::TheInstantInTheEndStep, FIRST));
     past_in_flames_the_sorcery_is_not_cast_again_in_the_end_step: past_in_flames((Regained::TheSorceryNotInTheEndStep, FIRST));
     past_in_flames_the_instant_is_not_cast_again_in_the_next_turn: past_in_flames((Regained::TheInstantNotInTheNextTurn, FIRST));
@@ -8318,10 +8423,12 @@ through_the_stack! {
     past_in_flames_think_twice_returned_to_hand_has_no_more_the_flashback_it_gained: past_in_flames((Regained::ThinkTwiceNotOnceMore, FIRST));
     past_in_flames_devils_play_is_cast_again_for_the_x_its_caster_chooses: past_in_flames((Regained::DevilsPlay, FIRST));
     past_in_flames_corpse_lunge_cast_again_exiles_a_creature_card: past_in_flames((Regained::CorpseLunge, FIRST));
+    past_in_flames_corpse_lunge_has_flashback_still_once_its_cast_is_undone: past_in_flames((Regained::CorpseLungeOnceUndone, FIRST));
     past_in_flames_harvest_pyre_cast_again_exiles_other_cards_and_not_itself: past_in_flames((Regained::HarvestPyre, FIRST));
     past_in_flames_altars_reap_cast_again_sacrifices_the_creature_named: past_in_flames((Regained::AltarsReap, FIRST));
     past_in_flames_blasphemous_act_cast_again_costs_less_for_each_creature: past_in_flames((Regained::BlasphemousAct, FIRST));
     past_in_flames_a_card_with_no_mana_cost_is_not_cast_again: past_in_flames((Regained::NotACardWithNoManaCost, FIRST));
+    past_in_flames_gives_each_card_flashback_for_its_mana_cost_and_for_no_other: past_in_flames_costs(FIRST);
     past_in_flames_gives_each_of_two_cards_flashback: past_in_flames_gives((Flames::BothCards, FIRST));
     past_in_flames_gives_a_creature_card_no_flashback: past_in_flames_gives((Flames::NotTheCreatureCard, FIRST));
     past_in_flames_gives_the_other_players_card_no_flashback: past_in_flames_gives((Flames::NotTheOtherPlayersCard, FIRST));
