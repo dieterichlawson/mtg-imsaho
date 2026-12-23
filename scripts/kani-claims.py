@@ -60,8 +60,9 @@ cost is every other row of the card, each of which gives its caster the
 Oracle's cost and no more.
 
 A line counts as claimed when it has a claim, and as proved when every
-claim it has is of a proof whose last recorded result is SUCCESSFUL
-(`scripts/kani/times.txt`). What is counted says how much of what the
+claim it has is of a proof whose last recorded result is SUCCESSFUL: a
+row's as a test of the engine as it ships (`scripts/kani/native.txt`), or
+Kani's (`scripts/kani/times.txt`). What is counted says how much of what the
 cards print some proof speaks for. That a proof would notice the line's
 code being wrong is not checked here: it is what mutating the code is
 for.
@@ -308,14 +309,20 @@ def results():
     """Each harness's last recorded result, as far as it is a result of
     the sources as they stand: a SUCCESSFUL recorded of other sources, or
     of sources unknown, is STALE here, and proves nothing of these
-    (`scripts/kani-fingerprint.py`)."""
+    (`scripts/kani-fingerprint.py`). A row of the game loop has nothing
+    left open, and its result is its test's on the engine as it ships
+    (`scripts/native-rows.py`), where that is of these sources."""
     last = {}
     for line in open(f'{ROOT}/scripts/kani/times.txt', errors='replace'):
         p = line.split()
         if len(p) > 2 and not line.startswith('#'):
             last[p[2]] = p[0]
     now = load('kani-fingerprint').current()
-    return {h: 'STALE' if r == 'SUCCESSFUL' and h not in now else r for h, r in last.items()}
+    last = {h: 'STALE' if r == 'SUCCESSFUL' and h not in now else r for h, r in last.items()}
+    # A row's recorded run is its test's, on the engine as it ships.
+    for h, passed in load('native-rows').current().items():
+        last[h] = 'SUCCESSFUL' if passed else 'FAILED'
+    return last
 
 
 def numbers(rows=None, of=None):
