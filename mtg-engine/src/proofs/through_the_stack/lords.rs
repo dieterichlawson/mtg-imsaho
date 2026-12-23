@@ -1,7 +1,7 @@
-//! What two creatures do for their controller, by hand: Bloodline
+//! What three creatures do for their controller, by hand: Bloodline
 //! Keeper, which makes Vampires and with five of them turns into their
-//! lord; and Mikaeus, the Lunarch, who enters with X counters and gives
-//! them away. A card here
+//! lord; Ludevic's Test Subject, which hatches; and Mikaeus, the
+//! Lunarch, who enters with X counters and gives them away. A card here
 //! may print more than one activated ability, so each ability is named
 //! by its place among those the face that is up prints. Every row takes
 //! the ability from what the engine offers the player it is asking,
@@ -12,16 +12,16 @@
 //! it is of.
 
 use super::abilities::{abilities_offered, comes_to_have_priority, has_priority_in_a_main_phase_of, is_activated, mana_of_no_colour, the_ability, the_top_resolves};
-use super::combat::{a_creature_of, combat_damage_is_dealt, has_counters_more, is_declared_an_attacker, is_declared_to_block};
+use super::combat::{a_creature_of, are_declared_blockers, combat_damage_is_dealt, has_counters_more, is_asked_to_attack, is_declared_an_attacker, is_declared_to_block};
 use super::dies::are_new_tokens;
-use super::enters::{in_the_main_phase_of, A_CREATURE, A_HUMAN, A_VAMPIRE};
-use super::rules::the_step_ends;
+use super::enters::{in_the_main_phase_of, A_CREATURE, A_HUMAN, A_STOUT_CREATURE, A_VAMPIRE};
+use super::rules::{the_damage_is_divided, the_step_ends};
 use super::steps::{nothing_has_triggered, on_the_battlefield};
 use super::*;
 use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
-    ambush_viper::AmbushViper, bloodline_keeper::BloodlineKeeper, heartless_summoning::HeartlessSummoning, mikaeus_the_lunarch::MikaeusTheLunarch,
-    olivia_voldaren::OliviaVoldaren, smite_the_monstrous::SmiteTheMonstrous,
+    ambush_viper::AmbushViper, bloodline_keeper::BloodlineKeeper, heartless_summoning::HeartlessSummoning, ludevics_test_subject::LudevicsTestSubject,
+    mikaeus_the_lunarch::MikaeusTheLunarch, olivia_voldaren::OliviaVoldaren, smite_the_monstrous::SmiteTheMonstrous,
 };
 use crate::cards::{doom_blade::DoomBlade, glorious_anthem::GloriousAnthem, lightning_bolt::LightningBolt};
 use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind, StackEntry};
@@ -1306,4 +1306,291 @@ through_the_stack! {
     mikaeus_the_lunarch_puts_no_counter_on_a_creature_destroyed_in_response: mikaeus_gives((2, Giving::AnotherDestroyedInResponse, 0));
     mikaeus_the_lunarch_puts_a_counter_on_a_creature_that_arrives_in_response: mikaeus_gives((1, Giving::AnotherArrivesInResponse, 0));
     mikaeus_the_lunarch_with_no_counter_to_remove_gives_none: mikaeus_gives((1, Giving::WithNoCounter, 0));
+}
+
+// ---------------------------------------------------------------------
+// Ludevic's Test Subject // Ludevic's Abomination
+// ---------------------------------------------------------------------
+
+const EGG: &str = "Ludevic's Test Subject";
+const ABOMINATION: &str = "Ludevic's Abomination";
+
+/// Ludevic's Test Subject on the battlefield, `owner`'s card under the
+/// player `whose` names, there since before this turn, with so many
+/// hatchling counters on it and so many +1/+1 counters.
+fn a_test_subject(state: &mut GameState, registry: &CardRegistry, card: CardId, (hatchlings, growths): (u32, u32), (owner, whose): (u8, u8)) -> ObjectId {
+    let egg = on_the_battlefield(state, registry, card, owner);
+    has_what_is_printed(state, registry, egg, oracle::printed(EGG));
+    is_named(state, registry, egg, EGG, Color::Blue);
+    let o = state.get_object_mut(egg).expect("just created");
+    o.controller = PlayerId(whose);
+    if hatchlings > 0 {
+        o.counters.insert(CounterType::Hatchling, hatchlings);
+    }
+    if growths > 0 {
+        o.counters.insert(CounterType::PlusOnePlusOne, growths);
+    }
+    egg
+}
+
+/// The permanent `egg` has that many hatchling counters and that many
+/// +1/+1 counters, and no counter of another kind; and it is the front
+/// face the Oracle prints, or if `hatched` the back face: Ludevic's
+/// Abomination, blue by the colour indicator the Oracle has for it (CR
+/// 204.2), "Creature — Lizard Horror" 13/13 with trample, with no
+/// defender and none of the front's characteristics (712.6d).
+/// `expected` is changed to that, and the whole game is as it says.
+fn is_the_test_subject(state: &GameState, registry: &CardRegistry, expected: &mut Everything, egg: ObjectId, (hatchlings, growths): (u32, u32), hatched: bool) {
+    let name = if hatched { ABOMINATION } else { EGG };
+    let printed = oracle::printed(name);
+    has_the_type_line_printed(state, registry, egg, printed);
+    is_named(state, registry, egg, name, Color::Blue);
+    let o = state.get_object(egg).expect("still an object");
+    assert!(o.counters.get(&CounterType::Hatchling).copied().unwrap_or(0) == hatchlings);
+    assert!(o.counters.get(&CounterType::PlusOnePlusOne).copied().unwrap_or(0) == growths);
+    assert!(o.counters.len() == usize::from(hatchlings > 0) + usize::from(growths > 0));
+    let more = i32::try_from(growths).expect("a few");
+    let seen = expected.of(egg);
+    *seen = Seen {
+        transformed: hatched, counters: hatchlings + growths,
+        power_now: printed.power.map(|p| p + more), toughness_now: printed.toughness.map(|t| t + more), ..*seen
+    };
+    assert!(state.stack.len() == expected.stack && state.awaiting_action.is_none());
+    assert!(the_same(&everything(state, registry), expected));
+}
+
+/// How a row of [`ludevics_test_subject`] goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Egg {
+    InItsControllersTurn,
+    InTheOtherPlayersTurn,
+    /// The card is the other player's.
+    OfTheOtherPlayersCard,
+    WhenTapped,
+    TheTurnItArrives,
+    /// The other player casts Doom Blade at it with the ability on the
+    /// stack.
+    DestroyedInResponse,
+    ForOneManaLess,
+    ForManaOfNoColour,
+}
+
+/// "{1}{U}: Put a hatchling counter on this creature. Then if there are
+/// five or more hatchling counters on it, remove all of them and
+/// transform it.", of a Ludevic's Test Subject under the player `whose`
+/// names with `hatchlings` hatchling counters and `growths` +1/+1
+/// counters on it, a 2/2 of each player's beside it.
+///
+/// Its controller has priority in either player's main phase, with
+/// {1}{U} in their pool, and is offered the ability; played, it is on
+/// the stack and that mana is spent; each player passes and it resolves.
+/// Up to three counters are one more, and nothing else has changed. With
+/// four or more there are five or more once the counter is put, and none
+/// after: all are removed and the creature is transformed
+/// ([`is_the_test_subject`]). Only hatchling counters are counted, and
+/// only they are removed: four +1/+1 counters are none of the five, and
+/// one is on the Abomination still, a 14/14 for it. The Abomination has
+/// no such ability (CR 712.6d): with {1}{U} in the pool again nothing is
+/// offered.
+///
+/// There is no {T} in its cost: it is activated tapped, staying so, and
+/// the turn it arrives. It is not offered, and played all the same
+/// nothing changes, for one mana less, nor for two mana of no colour
+/// (601.2h). Destroyed in response, its card in the graveyard is a new
+/// object that gets no counter and does not transform (400.7).
+fn ludevics_test_subject((hatchlings, growths, how, whose): (u32, u32, Egg, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LudevicsTestSubject));
+    let (you, other) = (PlayerId(whose), 1 - whose);
+    let owner = if how == Egg::OfTheOtherPlayersCard { other } else { whose };
+    let egg = a_test_subject(&mut state, &registry, card, (hatchlings, growths), (owner, whose));
+    a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
+    a_creature_of(&mut state, &mut registry, A_CREATURE, other);
+    let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
+    let o = state.get_object_mut(egg).expect("just created");
+    o.tapped = how == Egg::WhenTapped;
+    o.summoning_sick = how == Egg::TheTurnItArrives;
+    has_priority_in_a_main_phase_of(&mut state, &registry, you, if how == Egg::InTheOtherPlayersTurn { other } else { whose });
+    let its_cost = oracle::ability_cost(EGG, 0);
+    if how == Egg::ForOneManaLess || how == Egg::ForManaOfNoColour {
+        if how == Egg::ForOneManaLess {
+            mana_for_one_less(&mut state, you, its_cost);
+        } else {
+            mana_of_no_colour(&mut state, you, its_cost);
+        }
+        is_refused(&mut state, &registry, egg, 0, &[]);
+        std::mem::forget((registry, state));
+        return;
+    }
+    let mut expected = everything(&state, &registry);
+
+    is_used(&mut state, &registry, &mut expected, egg, (EGG, 0));
+    if how == Egg::DestroyedInResponse {
+        is_answered_with(&mut state, &registry, &mut expected, (blade, "Doom Blade"), egg);
+        expected.is_buried(egg, owner);
+        expected.a_creature_died = true;
+        assert!(the_same(&everything(&state, &registry), &expected));
+    }
+    the_top_resolves(&mut state, &registry, &mut expected);
+    if how == Egg::DestroyedInResponse {
+        assert!(state.get_object(egg).expect("still an object").counters.is_empty());
+    } else {
+        let hatched = hatchlings >= 4;
+        is_the_test_subject(&state, &registry, &mut expected, egg, (if hatched { 0 } else { hatchlings + 1 }, growths), hatched);
+        comes_to_have_priority(&mut state, &registry, you);
+        mana_for_symbols(&mut state, you, its_cost);
+        if hatched {
+            is_refused(&mut state, &registry, egg, 0, &[]);
+        } else {
+            is_offered_exactly(&state, &registry, egg, &[0]);
+        }
+        state.players[usize::from(whose)].mana_pool.empty();
+        expected.priority = Some(you);
+    }
+    assert!(state.stack.is_empty() && state.awaiting_action.is_none());
+    assert!(the_same(&everything(&state, &registry), &expected));
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    ludevics_test_subject_with_no_counter_gets_a_hatchling_counter: ludevics_test_subject((0, 0, Egg::InItsControllersTurn, 0));
+    ludevics_test_subject_of_the_second_player_gets_a_hatchling_counter: ludevics_test_subject((0, 0, Egg::InItsControllersTurn, 1));
+    ludevics_test_subject_with_three_counters_has_four_and_does_not_transform: ludevics_test_subject((3, 0, Egg::InItsControllersTurn, 0));
+    ludevics_test_subject_with_four_counters_loses_all_and_transforms: ludevics_test_subject((4, 0, Egg::InItsControllersTurn, 0));
+    ludevics_test_subject_of_the_second_player_with_four_counters_loses_all_and_transforms: ludevics_test_subject((4, 0, Egg::InItsControllersTurn, 1));
+    ludevics_test_subject_with_six_counters_loses_all_and_transforms: ludevics_test_subject((6, 0, Egg::InItsControllersTurn, 0));
+    ludevics_test_subject_with_four_growth_counters_does_not_transform: ludevics_test_subject((0, 4, Egg::InItsControllersTurn, 0));
+    ludevics_test_subject_transforms_and_keeps_its_growth_counter: ludevics_test_subject((4, 1, Egg::InItsControllersTurn, 0));
+    ludevics_test_subject_gets_a_hatchling_counter_in_the_other_players_turn: ludevics_test_subject((1, 0, Egg::InTheOtherPlayersTurn, 0));
+    ludevics_test_subject_transforms_in_the_other_players_turn: ludevics_test_subject((4, 0, Egg::InTheOtherPlayersTurn, 0));
+    ludevics_test_subject_that_is_the_other_players_card_transforms: ludevics_test_subject((4, 0, Egg::OfTheOtherPlayersCard, 0));
+    ludevics_test_subject_tapped_transforms: ludevics_test_subject((4, 0, Egg::WhenTapped, 0));
+    ludevics_test_subject_transforms_the_turn_it_arrives: ludevics_test_subject((4, 0, Egg::TheTurnItArrives, 0));
+    ludevics_test_subject_destroyed_in_response_gets_no_counter: ludevics_test_subject((0, 0, Egg::DestroyedInResponse, 0));
+    ludevics_test_subject_with_four_counters_destroyed_in_response_does_not_transform: ludevics_test_subject((4, 0, Egg::DestroyedInResponse, 0));
+    ludevics_test_subject_gets_no_counter_for_one_mana_less: ludevics_test_subject((4, 0, Egg::ForOneManaLess, 0));
+    ludevics_test_subject_gets_no_counter_for_mana_of_no_colour: ludevics_test_subject((4, 0, Egg::ForManaOfNoColour, 0));
+}
+
+/// Ludevic's Test Subject with `hatchlings` hatchling counters, under
+/// the player `whose` names, who activates its ability once for each of
+/// `after`: each once the one before has resolved, or, if `held`, all of
+/// them before any resolves. `after` has the hatchling counters on it as
+/// each resolves, in order, and whether it has transformed by then.
+///
+/// The ability resolves the same whichever face is up: once it has
+/// transformed, "this creature" is still that permanent (CR 701.27c,
+/// 712.15), and gets a hatchling counter for each activation left on the
+/// stack (113.7a). With five on it again all of them are removed, and
+/// "transform it" is ignored, the creature having transformed since that
+/// activation was put onto the stack (701.27g): it stays Ludevic's
+/// Abomination.
+fn ludevics_test_subject_again_and_again((hatchlings, held, after, whose): (u32, bool, &'static [(u32, bool)], u8)) {
+    let (registry, mut state, card) = board(Box::new(LudevicsTestSubject));
+    let egg = a_test_subject(&mut state, &registry, card, (hatchlings, 0), (whose, whose));
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+    if held {
+        for _ in after {
+            is_used(&mut state, &registry, &mut expected, egg, (EGG, 0));
+        }
+    }
+    for (counters, hatched) in after {
+        if !held {
+            is_used(&mut state, &registry, &mut expected, egg, (EGG, 0));
+        }
+        the_top_resolves(&mut state, &registry, &mut expected);
+        is_the_test_subject(&state, &registry, &mut expected, egg, (*counters, 0), *hatched);
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    ludevics_test_subject_activated_five_times_transforms_at_the_fifth: ludevics_test_subject_again_and_again((0, false, &[(1, false), (2, false), (3, false), (4, false), (0, true)], 0));
+    ludevics_test_subject_of_the_second_player_activated_five_times_transforms_at_the_fifth: ludevics_test_subject_again_and_again((0, false, &[(1, false), (2, false), (3, false), (4, false), (0, true)], 1));
+    ludevics_test_subject_with_two_activations_on_the_stack_gets_two_counters: ludevics_test_subject_again_and_again((0, true, &[(1, false), (2, false)], 0));
+    ludevics_test_subject_with_an_activation_on_the_stack_when_it_transforms_gets_its_counter_as_the_abomination: ludevics_test_subject_again_and_again((4, true, &[(0, true), (1, true)], 0));
+    ludevics_test_subject_with_five_activations_on_the_stack_when_it_transforms_stays_the_abomination: ludevics_test_subject_again_and_again((4, true, &[(0, true), (1, true), (2, true), (3, true), (4, true), (0, true)], 0));
+}
+
+/// What Ludevic's Abomination meets as it attacks.
+#[derive(Clone, Copy, PartialEq)]
+enum Meets {
+    Nothing,
+    /// A 2/2 blocks it, and it assigns that creature lethal damage and
+    /// the rest to the player.
+    ACreature,
+    /// A 2/2 blocks it, and it assigns that creature all its damage.
+    ACreatureThatIsAssignedAll,
+    /// A 2/6 blocks it, and it assigns that creature lethal damage and
+    /// the rest to the player.
+    AWall,
+}
+
+/// Ludevic's Abomination, 13/13 with "Trample", attacks for the player
+/// `whose` names in the turn the fifth hatchling counter made it of a
+/// Test Subject that has been there since before the turn
+/// (CR 701.27c, 302.6): its other face's defender is gone with that face
+/// (712.6d, 702.3b).
+///
+/// Unblocked it deals its 13 to the defending player (510.1a). Blocked,
+/// the engine asks its controller how the damage is divided (702.19b):
+/// lethal damage to the blocker, 2 or 6, and the rest to the player; or
+/// all 13 to the blocker, which they may choose. The blocker is
+/// destroyed either way, and its 2 is marked on the Abomination.
+fn ludevics_abomination_attacks((meets, whose): (Meets, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(LudevicsTestSubject));
+    let other = 1 - whose;
+    let egg = a_test_subject(&mut state, &registry, card, (4, 0), (whose, whose));
+    let blocker = a_creature_of(&mut state, &mut registry, if meets == Meets::AWall { A_STOUT_CREATURE } else { A_CREATURE }, other);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+    is_used(&mut state, &registry, &mut expected, egg, (EGG, 0));
+    the_top_resolves(&mut state, &registry, &mut expected);
+    is_the_test_subject(&state, &registry, &mut expected, egg, (0, 0), true);
+
+    the_step_ends(&mut state, &registry, Step::BeginCombat);
+    is_declared_an_attacker(&mut state, &registry, &mut expected, egg);
+    let block = [(blocker, egg)];
+    are_declared_blockers(&mut state, &registry, &mut expected, if meets == Meets::Nothing { &block[..0] } else { &block[..] });
+    the_step_ends(&mut state, &registry, Step::CombatDamage);
+    let (past_lethal, to_the_player) = match meets {
+        Meets::Nothing => (None, 13),
+        Meets::ACreature => (Some(0), 11),
+        Meets::ACreatureThatIsAssignedAll => (Some(11), 0),
+        Meets::AWall => (Some(0), 7),
+    };
+    the_damage_is_divided(&mut state, &registry, egg, past_lethal);
+    to_the_next_decision(&mut state, &registry);
+    expected.step = Step::CombatDamage;
+    expected.players[usize::from(other)].life -= to_the_player;
+    if meets != Meets::Nothing {
+        expected.is_buried(blocker, other);
+        expected.a_creature_died = true;
+        expected.of(egg).damage = 2;
+    }
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+/// Ludevic's Test Subject with four hatchling counters, "Defender", in
+/// its controller's combat: it is not offered as an attacker, and
+/// declared one all the same does not attack (CR 702.3b).
+fn ludevics_test_subject_stays_at_home(whose: u8) {
+    let (registry, mut state, card) = board(Box::new(LudevicsTestSubject));
+    let egg = a_test_subject(&mut state, &registry, card, (4, 0), (whose, whose));
+    super::combat::at_the_beginning_of_combat_of(&mut state, whose);
+    let mut expected = everything(&state, &registry);
+    assert!(!is_asked_to_attack(&mut state, &registry, &mut expected, egg, (false, false), true));
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state));
+}
+
+through_the_stack! {
+    ludevics_abomination_unblocked_deals_thirteen_to_the_other_player: ludevics_abomination_attacks((Meets::Nothing, 0));
+    ludevics_abomination_blocked_by_a_two_two_deals_eleven_to_the_other_player: ludevics_abomination_attacks((Meets::ACreature, 0));
+    ludevics_abomination_of_the_second_player_blocked_by_a_two_two_deals_eleven_to_the_first: ludevics_abomination_attacks((Meets::ACreature, 1));
+    ludevics_abomination_blocked_by_a_two_six_deals_seven_to_the_other_player: ludevics_abomination_attacks((Meets::AWall, 0));
+    ludevics_abomination_may_assign_all_its_damage_to_its_blocker: ludevics_abomination_attacks((Meets::ACreatureThatIsAssignedAll, 0));
+    ludevics_test_subject_with_four_counters_does_not_attack: ludevics_test_subject_stays_at_home(0);
 }
