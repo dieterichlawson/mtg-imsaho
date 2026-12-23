@@ -77,8 +77,9 @@ fn dies(state: &mut GameState, registry: &CardRegistry, expected: &mut Everythin
 
 /// The `n` permanents made after the object `last` are new creature
 /// tokens under the player `whose` names, each a `size` of that colour
-/// and subtype with exactly those keywords (CR 111.1, 111.2), and no
-/// other object was made. `expected` is changed to that.
+/// and subtype with exactly those keywords (CR 111.1, 111.2), a creature
+/// and of no other card type, and not legendary (111.3); and no other
+/// object was made. `expected` is changed to that.
 pub(super) fn are_new_tokens(
     state: &GameState, registry: &CardRegistry, expected: &mut Everything,
     (last, n, whose): (ObjectId, u64, u8), size: (i32, i32), colour: Color, subtype: &str, keywords: &[Keyword],
@@ -87,7 +88,10 @@ pub(super) fn are_new_tokens(
         let id = ObjectId(last.0 + k);
         expected.is_a_new_token(id, whose, size);
         let t = state.get_object(id).expect("made");
-        assert!(t.is_token && state.is_creature(id, registry));
+        assert!(t.is_token && state.is_creature(id, registry) && !state.is_legendary(id, registry));
+        for other in [CardType::Land, CardType::Enchantment, CardType::Artifact, CardType::Planeswalker] {
+            assert!(!state.has_card_type(id, other, registry));
+        }
         assert!(t.colors == [colour] && t.subtypes.len() == 1 && t.subtypes[0] == subtype);
         for keyword in Keyword::ALL {
             assert!(state.has_keyword(id, keyword, registry) == keywords.contains(&keyword));
