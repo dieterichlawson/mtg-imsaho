@@ -2328,6 +2328,10 @@ through_the_stack! {
     mirror_mad_phantasm_in_the_graveyard_is_not_activated: mirror_mad_phantasm_off_the_battlefield((Zone::Graveyard, 0));
 }
 
+a_colour_short! { Blue
+    mirror_mad_phantasm_is_not_activated_with_colourless_for_its_blue: mirror_mad_phantasm_is_not_activated((Refused::ForOneManaLess, 0));
+}
+
 /// The object made last of all that are in `expected`: what is made next
 /// has the ids after its own.
 fn the_newest(expected: &Everything) -> ObjectId {

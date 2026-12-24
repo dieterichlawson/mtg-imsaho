@@ -1498,6 +1498,10 @@ through_the_stack! {
     olivia_voldaren_makes_no_vampire_for_mana_of_no_colour: olivia_bites((A_BRUTE, &[], THEIRS, Hers::NotForManaOfNoColour, 0));
 }
 
+a_colour_short! { Red
+    olivia_voldaren_makes_no_vampire_with_colourless_for_its_red: olivia_bites((A_BRUTE, &[], THEIRS, Hers::NotForOneManaLess, 0));
+}
+
 /// What each ability of Olivia Voldaren's may be aimed at (CR 115.1,
 /// 602.2b, 601.2c). On the battlefield, each player has a plain creature
 /// and a Vampire, and the other player an artifact, a creature with
@@ -1913,6 +1917,10 @@ through_the_stack! {
     olivia_voldaren_takes_an_attacking_vampire_out_of_combat: olivia_takes_an_attacker(0);
     olivia_voldaren_of_the_second_player_takes_an_attacking_vampire_out_of_combat: olivia_takes_an_attacker(1);
     olivia_voldaren_taken_in_response_takes_nothing: olivia_is_taken_by_another_olivia(0);
+}
+
+a_colour_short! { Black
+    olivia_voldaren_takes_no_vampire_with_colourless_for_its_black: olivia_takes((Hers::NotForOneManaLess, 0));
 }
 
 // ---------------------------------------------------------------------
