@@ -14,6 +14,13 @@
 # are livelocks the suite effectively caught by hanging them — also not
 # failures. A shard goes RED only when cargo-mutants itself cannot run
 # (e.g. the unmutated baseline fails to build or test).
+#
+# Run by hand with `what: changes` it is another instrument: every change
+# scripts/mutants.py knows how to make to the engine and to every card,
+# 17,000 and more of them, all built into one engine by one job and shared
+# over 20, each turned on in turn and played by the tests that reach it
+# until one fails. GREEN means every change was tried; what became of each
+# is in the last job's log and in the artifact `changes`.
 name: weekly-mutants
 
 on:
@@ -21,6 +28,11 @@ on:
     - cron: "0 8 * * 6"
   workflow_dispatch:
     inputs:
+      what:
+        description: "engine: cargo-mutants over the engine core, as on schedule. changes: every change of scripts/mutants.py, to the engine and to every card."
+        type: choice
+        options: [engine, changes]
+        default: engine
       shards:
         description: Total shards (must match the matrix length)
         default: "10"
@@ -31,7 +43,104 @@ permissions:
   issues: write
 
 jobs:
+  changes-build:
+    if: inputs.what == 'changes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      # /tmp/changes on every machine: the tests have the path of the cards'
+      # texts written into them.
+      - name: Make every change and build the tests once
+        run: python3 scripts/mutants.py build /tmp/changes
+
+      - name: Which test reaches which change
+        run: MUTANTS_WORKERS=4 python3 scripts/mutants.py reach /tmp/changes
+
+      - name: What the other machines need
+        run: |
+          cd /tmp/changes
+          python3 -c 'import json; print("\n".join(json.load(open("binaries.json")).values()))' > binaries.txt
+          tar -c --zstd -f /tmp/changes.tar.zst -C / tmp/changes/table.tsv tmp/changes/dropped-why.tsv tmp/changes/commit.txt \
+            tmp/changes/binaries.json tmp/changes/reach.tsv tmp/changes/tree $(sed 's#^/##' binaries.txt)
+          ls -la /tmp/changes.tar.zst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: changes-built
+          path: /tmp/changes.tar.zst
+          compression-level: 0
+          retention-days: 3
+
+  changes:
+    needs: changes-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: changes-built
+          path: /tmp
+
+      - name: Turn each change on, share ${{ matrix.shard }} of 20
+        run: |
+          tar -x --zstd -f /tmp/changes.tar.zst -C /
+          MUTANTS_WORKERS=4 MUTANTS_MINUTES=320 python3 scripts/mutants.py run /tmp/changes ${{ matrix.shard }}/20
+          cp /tmp/changes/results.tsv /tmp/results-${{ matrix.shard }}.tsv
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: changes-results-${{ matrix.shard }}
+          path: /tmp/results-${{ matrix.shard }}.tsv
+
+  changes-report:
+    needs: changes
+    if: always() && inputs.what == 'changes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: changes-built
+          path: /tmp
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: changes-results-*
+          path: /tmp/results
+          merge-multiple: true
+
+      - name: What became of every change
+        run: |
+          tar -x --zstd -f /tmp/changes.tar.zst -C / tmp/changes/table.tsv tmp/changes/dropped-why.tsv tmp/changes/commit.txt
+          cat /tmp/results/*.tsv | sort -n > /tmp/changes/results.tsv
+          python3 scripts/mutants.py count /tmp/changes | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/mutants.py left /tmp/changes
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: changes
+          path: |
+            /tmp/changes/table.tsv
+            /tmp/changes/dropped-why.tsv
+            /tmp/changes/commit.txt
+            /tmp/changes/results.tsv
+
+      - name: Every change was tried
+        run: python3 scripts/mutants.py count /tmp/changes | grep -q ' 0 not tried'
+
   mutants:
+    if: inputs.what != 'changes'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
