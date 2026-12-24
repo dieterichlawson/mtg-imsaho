@@ -69,6 +69,8 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | what a source, a sacrifice, an enchanted creature or an exiled card is once something has died and come back, or two abilities resolve after their source is gone (CR 400.7, 607.2a); what a copy of a copy of a token is (707.3) | `engine_review_1.rs` |
 | games of what a second reading of the engine found it did otherwise than the rules | `engine_review_2.rs` |
 | every combination of a range, counted: the enumerator range tests play by (`every.rs`, in `common`) | `every_combination.rs` |
+| the official rulings of the cards from Gutter Grime to the end of the ledger (`scripts/kani/rulings.tsv`), each played over the range it speaks of | `rulings_second_half.rs` |
+| every combination of a range, counted: the enumerator range tests play by (`common/every.rs`) | `every_combination.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 614.12b) | `enters_as_copy.rs` |
 | transform / DFCs (CR 712) | `transform_dfc.rs`, `dfc_zone_cleanup.rs`, `transformed_display.rs`, `werewolf_cards.rs`, `werewolf_subtype_after_transform.rs` |
