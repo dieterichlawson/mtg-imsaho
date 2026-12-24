@@ -194,32 +194,6 @@ impl TriggerEvent {
         }
     }
 
-    /// The creature this event hands the ability to damage or destroy, its
-    /// "that creature": the one blocked, the one blocking, the one dealt
-    /// combat damage.
-    ///
-    /// Two triggers of one ability of one source that name different
-    /// creatures here are not interchangeable (CR 603.3b): which of the two
-    /// is dealt with first is which may die first, and what watches a death
-    /// tells the two apart. Ashmouth Hound blocked by an Unruly Mob and a
-    /// Voiceless Spirit lives if the Mob is dealt its damage first, and
-    /// dies to a Mob grown by the Spirit's death if the Spirit is.
-    /// `process_pending_trigger_pushes` asks for their order.
-    ///
-    /// `None` for every other event, the ones that name something too (the
-    /// creature that died, the one that entered, the one that dealt the
-    /// damage): what this pool's abilities do for those does not depend on
-    /// the order two of them resolve in, and their controller is not asked.
-    #[must_use]
-    pub fn acted_on(&self) -> Option<ObjectId> {
-        match self {
-            TriggerEvent::Blocks { blocked_attacker } => Some(*blocked_attacker),
-            TriggerEvent::BecomesBlocked { blocker_id } => Some(*blocker_id),
-            TriggerEvent::CombatDamageToCreature { damaged_creature, .. } => Some(*damaged_creature),
-            _ => None,
-        }
-    }
-
     /// The `TriggerKind` whose `TriggeredAbilityDef` describes this trigger.
     ///
     /// `None` for the two triggers the engine raises itself rather than
@@ -379,6 +353,22 @@ impl PendingTrigger {
     #[must_use]
     pub fn new(source: TriggerSource, event: TriggerEvent) -> Self {
         Self { source, event, ordered: false }
+    }
+
+    /// What tells this trigger from another of the same ability of the same
+    /// source (CR 603.3b): the object of its event, if the ability reads it
+    /// (`CardBehavior::reads_its_event`), and the tokens a delayed exile is
+    /// of. `None` of an ability that does the same whatever set it off.
+    fn told_by(&self, registry: &CardRegistry) -> Option<ObjectId> {
+        let object = match &self.event {
+            // Two effects create no token between them.
+            TriggerEvent::DelayedTokenExile { tokens } => return tokens.first().copied(),
+            TriggerEvent::CreatureDied { dead } => dead.id,
+            TriggerEvent::SpellCast { spell_id, .. } => *spell_id,
+            event => event.names()?,
+        };
+        let kind = self.event.kind()?;
+        registry.get(self.source.card_id)?.reads_its_event(&kind).then_some(object)
     }
 
     /// This trigger in the parts a `ChooseTriggerOrder` prompt shows
@@ -727,9 +717,11 @@ pub fn process_pending_trigger_pushes(state: &mut GameState, registry: &CardRegi
         // interchangeable: no ordering of them is distinguishable, so they
         // are taken front-first without a prompt. The prompt is raised only
         // when the group holds two triggers that differ by source, by
-        // ability, or by the creature each is to damage or destroy
-        // (`TriggerEvent::acted_on`: Ashmouth Hound's two triggers when two
-        // creatures block it were taken front-first, defect 48).
+        // ability, or by what the ability reads of the event that set it off
+        // (`PendingTrigger::told_by`): Rakish Heir's two, for two Vampires
+        // that dealt their damage together, put a counter on each, and with
+        // the first resolved and the second not either player may act. Only
+        // those that damage or destroy "that creature" were asked about.
         {
             let queue = if ap_queue {
                 &state.pending_trigger_pushes_ap
@@ -753,7 +745,7 @@ pub fn process_pending_trigger_pushes(state: &mut GameState, registry: &CardRegi
             let distinguishable = indices.iter().any(|&i| {
                 queue[i].source.id != first.source.id
                     || queue[i].source.description != first.source.description
-                    || queue[i].event.acted_on() != first.event.acted_on()
+                    || queue[i].told_by(registry) != first.told_by(registry)
             });
             if !settled && indices.len() >= 2 && distinguishable {
                 let (options, details) = order_question_words(state, registry, queue, &indices);

@@ -31,6 +31,11 @@ impl CardBehavior for RakishHeir {
         }
     }
 
+    /// "that Vampire": two of these triggers are not alike (CR 603.3b).
+    fn reads_its_event(&self, kind: &TriggerKind) -> bool {
+        matches!(kind, TriggerKind::AnyCombatDamageToPlayer)
+    }
+
     /// CR 603.2: "whenever a **Vampire you control** deals combat damage to a
     /// player" is a condition on the event, answered as the damage is dealt.
     /// Asking it at resolution instead meant every creature's combat damage —

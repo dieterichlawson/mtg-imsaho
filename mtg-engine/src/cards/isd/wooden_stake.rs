@@ -52,6 +52,11 @@ impl CardBehavior for WoodenStake {
         }
     }
 
+    /// "that creature": two of these triggers are not alike (CR 603.3b).
+    fn reads_its_event(&self, kind: &TriggerKind) -> bool {
+        matches!(kind, TriggerKind::Blocks | TriggerKind::BecomesBlocked)
+    }
+
     fn activated_abilities(&self, state: &GameState, object_id: ObjectId, registry: &CardRegistry) -> Vec<ActivatedAbilityDef> {
         crate::cards::helpers::equip_for_generic(state, object_id, registry, 1)
     }

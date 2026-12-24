@@ -45,6 +45,11 @@ impl CardBehavior for UndeadAlchemist {
         }
     }
 
+    /// "that card": two of these triggers are not alike (CR 603.3b).
+    fn reads_its_event(&self, kind: &crate::cards::TriggerKind) -> bool {
+        matches!(kind, crate::cards::TriggerKind::CreatureCardMilled)
+    }
+
     fn on_creature_card_milled(
         &self,
         state: &mut GameState,

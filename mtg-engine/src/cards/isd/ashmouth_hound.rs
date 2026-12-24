@@ -37,6 +37,11 @@ impl CardBehavior for AshmouthHound {
         }
     }
 
+    /// "that creature": two of these triggers are not alike (CR 603.3b).
+    fn reads_its_event(&self, kind: &TriggerKind) -> bool {
+        matches!(kind, TriggerKind::Blocks | TriggerKind::BecomesBlocked)
+    }
+
     fn on_blocks(&self, state: &mut GameState, self_id: ObjectId, blocked_attacker: ObjectId, registry: &CardRegistry) {
         // When Ashmouth Hound blocks: deal 1 damage to the creature it's blocking.
         deal_1_damage(state, self_id, blocked_attacker, registry);

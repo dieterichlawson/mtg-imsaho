@@ -11291,6 +11291,20 @@ Wolves or Werewolves is prevented".into()];
         let bare = CliPlayer::ordering_rows(&v, &OrderingPrompt {
             description: "d", options: &options, details: &[] });
         assert_eq!(bare, vec![vec![options[0].clone()]]);
+
+        // Two of one ability of one source, each about another Vampire (CR
+        // 603.3b): what set each off is what tells the rows apart.
+        let heir = |id: u32| TriggerOrderOption {
+            source: ObjectId(2), source_name: "Rakish Heir".into(), power_toughness: Some((2, 2)),
+            kind: "triggered ability".into(), ability: "put a +1/+1 counter on that Vampire".into(),
+            cause: format!("Vampire Interloper (#{id}) dealt 2 combat damage to p1"),
+        };
+        let options = vec!["Rakish Heir's triggered ability".to_string(); 2];
+        let rows = CliPlayer::ordering_rows(&v, &OrderingPrompt {
+            description: "d", options: &options, details: &[heir(5), heir(6)] });
+        assert_eq!(rows[0][0], rows[1][0]);
+        assert_eq!([&rows[0][1], &rows[1][1]], [5, 6].map(|id|
+            format!("triggered by: Vampire Interloper (#{id}) dealt 2 combat damage to p1")).each_ref());
     }
 
     /// Issue #558: the "Sources:" block exists because "all their info"

@@ -945,6 +945,19 @@ pub trait CardBehavior: Send + Sync {
     /// Default: no intervening-if clause, so the ability always triggers.
     fn should_trigger(&self, _state: &GameState, _self_id: ObjectId, _kind: &TriggerKind, _registry: &CardRegistry) -> bool { true }
 
+    /// Whether this card's ability that triggers on `kind` reads what set it
+    /// off: "that creature", "that Vampire", the card milled.
+    ///
+    /// Two triggers of it at once, each for another object, are then two
+    /// different things to do, and their controller is asked which of them
+    /// goes on the stack first (CR 603.3b). Any two of an ability that reads
+    /// nothing of its event are the same ("Whenever another creature dies,
+    /// you may transform this creature"), and asking would be no choice.
+    ///
+    /// `tests/rules_in_force_7.rs` holds each card of the pool to the words
+    /// of its ability.
+    fn reads_its_event(&self, _kind: &TriggerKind) -> bool { false }
+
     /// Resolve a `PendingEffect::CardEffect` this card queued earlier — after
     /// the player chose a target, so this runs at resolution with the choice in
     /// hand. `key` is whatever the card passed when queueing, so one card can

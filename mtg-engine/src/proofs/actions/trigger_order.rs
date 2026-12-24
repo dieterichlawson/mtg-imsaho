@@ -8,7 +8,7 @@
 //! in for as nothing.
 
 use crate::proofs::held::Held;
-use crate::cards::CardRegistry;
+use crate::cards::{CardBehavior, CardData, CardRegistry, TriggerKind};
 use crate::ids::{ObjectId, PlayerId};
 use crate::proofs::cards::{card_proof, Blank};
 use crate::state::{AwaitingAction, GameState, ResolutionChoiceKind};
@@ -50,17 +50,19 @@ fn no_words(_: &GameState, _: &CardRegistry, _: &[PendingTrigger], indices: &[us
 /// 3), all ordered already if `ordered`, and of abilities told apart by
 /// their descriptions if `described` (the first trigger's `c`, the
 /// second's `d`), or all of one undescribed ability. Each trigger is an
-/// upkeep's, or, if `blocked`, its source's "becomes blocked by a
-/// creature", the kth trigger's blocker the kth other permanent.
+/// upkeep's, or, if `blocked` names a card, its source's "becomes blocked
+/// by a creature", the kth trigger's blocker the kth other permanent, and
+/// the ability that card's.
 ///
 /// A slice of sources walked with a plain loop, not a table of optional
 /// rows walked with `flatten`: Kani follows a `Flatten` it is asked for
 /// the next item of through every round its loop is unwound to, and
 /// building the queues from the table so was most of what each proof of
 /// them cost (655,000 steps, and out of memory at 3 GB; 226,000 so).
-fn queues(sources: &[usize], ordered: bool, described: bool, blocked: bool) -> (CardRegistry, GameState, [ObjectId; 3]) {
+fn queues(sources: &[usize], ordered: bool, described: bool, blocked: Option<Box<dyn CardBehavior>>) -> (CardRegistry, GameState, [ObjectId; 3]) {
     let mut registry = CardRegistry::new();
-    let blank = registry.register(Box::new(Blank));
+    let by_blocker = blocked.is_some();
+    let blank = registry.register(blocked.unwrap_or_else(|| Box::new(Blank)));
     let mut state = crate::proofs::cards::new_game();
     state.active_player = PlayerId(0);
     let ids = [
@@ -76,7 +78,7 @@ fn queues(sources: &[usize], ordered: bool, described: bool, blocked: bool) -> (
             (true, 0) => "c".into(),
             (true, _) => "d".into(),
         };
-        let event = if blocked { TriggerEvent::BecomesBlocked { blocker_id: ids[1 + k] } } else { TriggerEvent::Upkeep };
+        let event = if by_blocker { TriggerEvent::BecomesBlocked { blocker_id: ids[1 + k] } } else { TriggerEvent::Upkeep };
         c.emit(ids[source], blank, controller, description, event);
     }
     for t in c.ap.iter_mut().chain(c.nap.iter_mut()) {
@@ -90,30 +92,39 @@ fn queues(sources: &[usize], ordered: bool, described: bool, blocked: bool) -> (
     (registry, state, ids)
 }
 
+/// A card whose "becomes blocked" ability reads what blocked it, as
+/// Ashmouth Hound's does.
+struct Reads;
+impl CardBehavior for Reads {
+    fn card_data(&self) -> CardData { Blank.card_data() }
+    fn reads_its_event(&self, kind: &TriggerKind) -> bool { matches!(kind, TriggerKind::BecomesBlocked) }
+}
+
 /// The board of case `k`: 0, the active player's two triggers of
 /// different sources; 1, two of one source and one ability; 2, one of the
 /// active player's and one of the other's; 3, two of the active player's
 /// already ordered; 4, the other player's two of different abilities of
-/// one source, with nothing of the active player's; 5, the active
+/// one source, with nothing of the active player's; 5 and 6, the active
 /// player's two of one source and one ability, each for a different
-/// creature that blocked it.
+/// creature that blocked it, which the ability reads (5) or not (6).
 fn case(k: usize) -> (CardRegistry, GameState, [ObjectId; 3]) {
     match k {
-        0 => queues(&[0, 1], false, false, false),
-        1 => queues(&[0, 0], false, false, false),
-        2 => queues(&[0, 2], false, false, false),
-        3 => queues(&[1, 0], true, false, false),
-        4 => queues(&[2, 2], false, true, false),
-        _ => queues(&[0, 0], false, false, true),
+        0 => queues(&[0, 1], false, false, None),
+        1 => queues(&[0, 0], false, false, None),
+        2 => queues(&[0, 2], false, false, None),
+        3 => queues(&[1, 0], true, false, None),
+        4 => queues(&[2, 2], false, true, None),
+        5 => queues(&[0, 0], false, false, Some(Box::new(Reads))),
+        _ => queues(&[0, 0], false, false, Some(Box::new(Blank))),
     }
 }
 
 /// Abilities that triggered together put on the stack (CR 603.3b, 101.4):
 /// the active player's first, then the other player's; a player's own
 /// triggers in the order they choose, so with two or more that can be
-/// told apart (of different sources, or different abilities of one, or
-/// of one ability of one source for different creatures it is to damage
-/// or destroy, `TriggerEvent::acted_on`), and not yet ordered, they are
+/// told apart (of different sources, or different abilities of one, or of
+/// one ability of one source that reads what set it off, set off by
+/// different objects, `PendingTrigger::told_by`), and not yet ordered, they are
 /// asked the order, of exactly those, nothing going on the stack until
 /// they answer; with only interchangeable ones, or ones they have ordered
 /// already, each goes on front first, unasked. For each of the cases
@@ -137,7 +148,7 @@ fn processed(k: usize) {
         }
         _ => {
             let expected: [Option<(ObjectId, bool)>; 3] = match k {
-                1 => [Some((ids[0], false)), Some((ids[0], false)), None],
+                1 | 6 => [Some((ids[0], false)), Some((ids[0], false)), None],
                 2 => [Some((ids[0], false)), Some((ids[2], false)), None],
                 _ => [Some((ids[1], true)), Some((ids[0], true)), None],
             };
@@ -169,6 +180,7 @@ each_queue! {
     triggers_already_ordered_go_on_in_their_order_unasked: 3;
     two_triggers_of_the_other_player_of_two_abilities_are_asked_their_order: 4;
     two_triggers_of_one_ability_of_one_source_for_two_blockers_are_asked_their_order: 5;
+    two_triggers_of_one_ability_that_reads_no_blocker_go_on_unasked: 6;
 }
 
 /// The active player's queue as `process_pending_trigger_pushes` found it

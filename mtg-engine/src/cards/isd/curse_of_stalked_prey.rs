@@ -32,6 +32,11 @@ impl CardBehavior for CurseOfStalkedPrey {
         }
     }
 
+    /// "that creature": two of these triggers are not alike (CR 603.3b).
+    fn reads_its_event(&self, kind: &TriggerKind) -> bool {
+        matches!(kind, TriggerKind::AnyCombatDamageToPlayer)
+    }
+
     fn target_requirement(&self) -> TargetRequirement {
         TargetRequirement::PlayerOnly
     }

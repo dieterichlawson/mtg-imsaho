@@ -6107,7 +6107,9 @@ pub enum ResolutionChoiceKind {
     /// trigger goes on the stack *next*, so of the group the one chosen last
     /// resolves first. Raised only when the group holds at least two
     /// distinguishable triggers — several instances of the same ability from
-    /// the same source are interchangeable and are not worth a prompt.
+    /// the same source are interchangeable where the ability reads nothing
+    /// of what set it off (`CardBehavior::reads_its_event`), and are not
+    /// worth a prompt.
     ChooseTriggerOrder {
         description: String,
         /// Display names of the triggers still to be ordered, parallel to

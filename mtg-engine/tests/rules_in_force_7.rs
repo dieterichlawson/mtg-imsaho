@@ -731,3 +731,266 @@ fn a_save_with_an_exile_for_each_angel_still_exiles_each() {
         assert_eq!(angels(&at), 0, "{what}\n{}", at.log());
     }
 }
+
+// ------------------------------ 603.3b: the order of one ability's triggers
+
+/// The object the event of a triggered ability is about.
+fn about(t: &PendingTrigger) -> ObjectId {
+    match &t.event {
+        TriggerEvent::CreatureDied { dead } => dead.id,
+        TriggerEvent::CreatureEntered { entered: id, .. }
+        | TriggerEvent::AnyCombatDamageToPlayer { dealer: id, .. }
+        | TriggerEvent::CombatDamageToCreature { damaged_creature: id, .. }
+        | TriggerEvent::BecomesBlocked { blocker_id: id }
+        | TriggerEvent::CreatureCardMilled { milled_object: id, .. } => *id,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A game in which `name`, `who`'s, has an ability that has just triggered
+/// once for each of `n` objects at the same time, on the turn of `active`:
+/// nothing has been answered or done since. And the objects.
+fn set_off_by_many(reg: &std::rc::Rc<CardRegistry>, name: &str, who: PlayerId, active: PlayerId, n: usize) -> (Game, Vec<ObjectId>) {
+    let mut g = Game::new(reg, Step::PrecombatMain, active);
+    let defender = other(active);
+    let ready = |g: &Game| matches!(g.state.awaiting_action, Some(AwaitingAction::ResolutionChoice {
+        choice: ResolutionChoiceKind::ChooseTriggerOrder { .. }, .. })) || !g.triggers().is_empty();
+    // Blockers of toughness one, two and three, for what deals them damage.
+    let blockers = ["Selfless Cathar", "Walking Corpse", "Riot Devils"];
+    let source = if name == "Curse of Stalked Prey" {
+        attach_curse_to_player(&mut g.state, reg, name, who, defender)
+    } else {
+        g.put(name, who)
+    };
+    let objects: Vec<ObjectId>;
+    match name {
+        "Rakish Heir" | "Curse of Stalked Prey" => {
+            objects = (0..n).map(|_| g.put("Vampire Interloper", active)).collect();
+            g.start();
+            g.attack(&objects);
+        }
+        "Undead Alchemist" => {
+            let mut deck = g.library("Grizzly Bears", other(who), n);
+            deck.truncate(n);
+            objects = deck;
+            g.library("Forest", other(who), 5 - n);
+            let twist = g.hand("Dream Twist", active);
+            g.lands("Island", active, 1);
+            g.start();
+            g.cast(active, twist, &[Target::Player(other(who))]);
+            g.resolve_top();
+        }
+        "Abattoir Ghoul" | "Creepy Doll" => {
+            // Damage enough to deal each blocker its own.
+            let each = if name == "Creepy Doll" { n as u32 } else { [0, 1, 3, 6][n] };
+            g.state.add_counters(source, CounterType::PlusOnePlusOne, each);
+            objects = (0..n).map(|k| g.put(if name == "Creepy Doll" { "Riot Devils" } else { blockers[k] }, defender)).collect();
+            g.start();
+            g.attack(&[source]);
+            g.block(&objects.iter().map(|&b| (b, source)).collect::<Vec<_>>());
+        }
+        "Ashmouth Hound" => {
+            objects = (0..n).map(|_| g.put("Riot Devils", defender)).collect();
+            g.start();
+            g.attack(&[source]);
+            g.block(&objects.iter().map(|&b| (b, source)).collect::<Vec<_>>());
+        }
+        "Wooden Stake" => {
+            let bears = g.put("Grizzly Bears", active);
+            g.state.get_object_mut(source).unwrap().attached_to = Some(bears);
+            objects = ["Markov Patrician", "Bloodcrazed Neonate", "Rakish Heir"][..n].iter().map(|c| g.put(c, defender)).collect();
+            g.start();
+            g.attack(&[bears]);
+            g.block(&objects.iter().map(|&b| (b, bears)).collect::<Vec<_>>());
+        }
+        other => panic!("{other}"),
+    }
+    while !ready(&g) {
+        assert!(g.state.turn_number == 1 && !g.over(), "{name} never triggered: {}", g.asked());
+        let one = name == "Creepy Doll";
+        g.on(&|_, lethal| if one { 1 } else { lethal });
+    }
+    (g, objects)
+}
+
+/// That what `name`'s ability does is done of `done` and of none of the
+/// rest of `objects`.
+fn done_of(g: &Game, name: &str, who: PlayerId, objects: &[ObjectId], done: &[ObjectId]) {
+    match name {
+        // One counter on each, one damage to each, or gone.
+        "Rakish Heir" | "Curse of Stalked Prey" => for &o in objects {
+            assert_eq!(counters_of(&g.state, o, CounterType::PlusOnePlusOne), u32::from(done.contains(&o)), "{}", g.log());
+        },
+        "Ashmouth Hound" => for &o in objects {
+            assert_eq!(g.state.get_object(o).unwrap().damage_marked, u32::from(done.contains(&o)), "{}", g.log());
+        },
+        "Undead Alchemist" => for &o in objects {
+            assert_eq!(g.zone(o), Some(if done.contains(&o) { Zone::Exile } else { Zone::Graveyard }), "{}", g.log());
+        },
+        "Wooden Stake" | "Creepy Doll" => for &o in objects {
+            assert_eq!(g.zone(o), Some(if done.contains(&o) { Zone::Graveyard } else { Zone::Battlefield }), "{}", g.log());
+        },
+        // The toughness of each: one, two and three, in the order they are given.
+        "Abattoir Ghoul" => {
+            let gained: usize = objects.iter().enumerate().filter(|(_, o)| done.contains(o)).map(|(k, _)| k + 1).sum();
+            assert_eq!(g.life(who), 20 + gained as i32, "{}", g.log());
+        }
+        other => panic!("{other}"),
+    }
+}
+
+/// CR 603.3b: "The controller of each triggered ability ... puts them on the
+/// stack in any order they choose". Each ability of the pool that can trigger
+/// more than once at once and does something to, or with, what set it off:
+/// its triggers are as many different things to do. Their controller is asked
+/// the order, each row naming what it is about with its id, the stack holds
+/// them in the order given, and they resolve the last put there first.
+#[test]
+fn every_order_of_one_abilitys_triggers_for_different_objects_is_its_controllers_to_choose() {
+    let reg = cards();
+    every("Rakish Heir, Curse of Stalked Prey, Undead Alchemist, Abattoir Ghoul, Ashmouth Hound, Wooden Stake and Creepy \
+           Doll of either player, on their own turn and, of the Curse and the Alchemist, the other's; one ability \
+           triggered at once by one, two and three objects; every order, given whole and one at a time", |e| {
+        let (name, own) = e.one(&[("Rakish Heir", true), ("Curse of Stalked Prey", true), ("Curse of Stalked Prey", false),
+            ("Undead Alchemist", true), ("Undead Alchemist", false), ("Abattoir Ghoul", true), ("Ashmouth Hound", true),
+            ("Wooden Stake", true), ("Creepy Doll", true)]);
+        let (who, n) = (e.one(&[P0, P1]), 1 + e.of(3));
+        let (mut g, objects) = set_off_by_many(&reg, name, who, if own { who } else { other(who) }, n);
+        done_of(&g, name, who, &objects, &[]);
+        let mut chosen = objects.clone();
+        if n > 1 {
+            chosen.clear();
+            let mut left = objects.clone();
+            while !left.is_empty() { chosen.push(left.remove(e.of(left.len()))); }
+            let whole = e.yes();
+            while let Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTriggerOrder {
+                options, details, .. }, .. }) = g.state.awaiting_action.clone()
+            {
+                assert_eq!(player, who, "their controller is asked");
+                let placed: Vec<ObjectId> = g.triggers().iter().map(|t| about(t)).collect();
+                let rows: Vec<ObjectId> = details.iter().map(|d| {
+                    let named: Vec<ObjectId> = objects.iter().copied()
+                        .filter(|o| d.cause.contains(&format!("(#{})", o.0))).collect();
+                    assert_eq!(named.len(), 1, "a row names what set it off: {d:?}");
+                    named[0]
+                }).collect();
+                assert_eq!((rows.len(), options.len()), (n - placed.len(), n - placed.len()));
+                for (k, o) in options.iter().enumerate() {
+                    assert!(!options[..k].contains(o), "two rows read alike: {options:?}");
+                }
+                let at = |o: &ObjectId| rows.iter().position(|r| r == o).unwrap();
+                g.answer(if whole {
+                    ResolvedChoice::ChosenOrder(chosen.iter().map(at).collect())
+                } else {
+                    let next = at(&chosen[placed.len()]);
+                    ResolvedChoice::ChosenIndex(next, options[next].clone())
+                });
+            }
+        }
+        let stacked: Vec<ObjectId> = g.triggers().iter().map(|t| about(t)).collect();
+        assert_eq!(stacked, chosen, "{name}: {}", g.asked());
+        for k in (0..n).rev() {
+            done_of(&g, name, who, &objects, &chosen[k + 1..]);
+            // The coin of each of the Doll's: won.
+            if name == "Creepy Doll" { rig_next_coin_flip(&mut g.state, true); }
+            g.resolve_top();
+        }
+        done_of(&g, name, who, &objects, &chosen);
+    });
+}
+
+/// The other half of 603.3b's choice: of an ability that does the same
+/// whatever set it off, two triggers at once are the same in everything, no
+/// order of them is another, and nobody is asked for one.
+#[test]
+fn every_trigger_that_reads_nothing_of_its_event_goes_on_the_stack_unasked() {
+    let reg = cards();
+    every("Thraben Sentry, Murder of Crows, Gutter Grime, Village Cannibals, Falkenrath Noble, Lumberknot, Selhoff \
+           Occultist, Rage Thrower, Unruly Mob and Galvanic Juggernaut of either player, on either player's turn, one, \
+           two and three creatures of theirs dying at once; and Champion of the Parish and Mentor of the Meek, one to \
+           three creatures entering at once", |e| {
+        let name = e.one(&["Thraben Sentry", "Murder of Crows", "Gutter Grime", "Village Cannibals", "Falkenrath Noble",
+            "Lumberknot", "Selhoff Occultist", "Rage Thrower", "Unruly Mob", "Galvanic Juggernaut",
+            "Champion of the Parish", "Mentor of the Meek"]);
+        let enters = matches!(name, "Champion of the Parish" | "Mentor of the Meek");
+        let (who, n) = (e.one(&[P0, P1]), 1 + e.of(3));
+        let mut g = Game::new(&reg, Step::PrecombatMain, if enters { who } else { e.one(&[P0, P1]) });
+        let watcher = g.put(name, who);
+        if enters {
+            let grimoire = g.put("Grimoire of the Dead", who);
+            g.state.add_counters(grimoire, CounterType::Study, 3);
+            for _ in 0..n { g.graveyard("Selfless Cathar", who); }
+            g.start();
+            let raise = g.legal().actions.iter().find(|a| matches!(a,
+                Action::ActivateAbility { object_id, ability_index: 1, .. } if *object_id == grimoire)).unwrap().clone();
+            g.act(who, &raise);
+            g.resolve_top();
+        } else {
+            for _ in 0..n {
+                let c = g.put("Selfless Cathar", who);
+                g.state.get_object_mut(c).unwrap().damage_marked = 1;
+            }
+            g.start();
+        }
+        let mut targeted = 0;
+        while let Some(AwaitingAction::ResolutionChoice { choice, .. }) = g.state.awaiting_action.clone() {
+            let ResolutionChoiceKind::ChooseTarget { options, .. } = choice else { panic!("{name}: {}", g.asked()) };
+            g.answer(ResolvedChoice::ChosenTarget(Some(options[0].clone())));
+            targeted += 1;
+        }
+        let triggers = g.triggers();
+        assert_eq!(triggers.len(), n, "{name}: {}", g.asked());
+        assert!(triggers.iter().all(|t| t.source.id == watcher && t.source.controller == who));
+        assert!(targeted == 0 || targeted == n, "a target for each, and nothing else asked");
+    });
+}
+
+/// Which abilities are asked about is said by each card
+/// (`CardBehavior::reads_its_event`), and here held to the words the card
+/// prints, for every card of the pool and each of its faces: those whose
+/// ability, of a kind that can trigger more than once at once, speaks of
+/// "that creature", "that card" or "it", and no others.
+#[test]
+fn every_card_says_it_reads_its_event_exactly_when_its_text_speaks_of_it() {
+    use mtg_engine::cards::TriggerKind as K;
+    let reg = registry();
+    let mut reading = Vec::new();
+    for name in reg.all_names() {
+        let behavior = reg.get(reg.get_id_by_name(name).unwrap()).unwrap();
+        for face in [Some(behavior.card_data()), behavior.back_face_data()].into_iter().flatten() {
+            for t in &face.triggered_abilities {
+                let begins = match t.kind {
+                    K::AnyCreatureDies | K::AnyCreatureEnters | K::AnyCombatDamageToPlayer | K::AnyDamageToPlayer
+                    | K::SpellCast | K::Blocks | K::BecomesBlocked | K::AnyCreatureAttacks | K::DealsCombatDamageToCreature
+                    | K::CreatureCardMilled => "Whenever",
+                    // One creature attacks once, a step begins once, and so on.
+                    _ => {
+                        assert!(!behavior.reads_its_event(&t.kind), "{name}: {:?} triggers once at a time", t.kind);
+                        continue;
+                    }
+                };
+                // Every line of the face that could be this ability: each has the words or none has.
+                let effects: Vec<&str> = face.oracle_text.lines().filter(|l| l.starts_with(begins))
+                    .filter(|l| {
+                        let on = l.split(',').next().unwrap();
+                        match t.kind {
+                            K::AnyCreatureDies => on.contains("dies"),
+                            K::AnyCreatureEnters => on.contains("enters"),
+                            K::AnyCombatDamageToPlayer | K::AnyDamageToPlayer | K::DealsCombatDamageToCreature => on.contains("damage to"),
+                            K::SpellCast => on.contains("cast"),
+                            K::Blocks | K::BecomesBlocked => on.contains("block"),
+                            K::AnyCreatureAttacks => on.contains("attack"),
+                            _ => on.contains("graveyard from their library"),
+                        }
+                    })
+                    .map(|l| l.split_once(',').unwrap().1).collect();
+                assert_eq!(effects.len(), 1, "{name}: the line of {:?} in {:?}", t.kind, face.oracle_text);
+                let speaks = ["that creature", "that card", " it.", " it "].iter().any(|w| effects[0].contains(w));
+                assert_eq!(behavior.reads_its_event(&t.kind), speaks, "{name}: {:?}: {}", t.kind, effects[0]);
+                if speaks { reading.push(format!("{} ({:?})", face.name, t.kind)); }
+            }
+        }
+    }
+    println!("abilities that read what set them off: {}", reading.join(", "));
+    assert!(reading.len() >= 9, "{reading:?}");
+}

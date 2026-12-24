@@ -34,6 +34,11 @@ impl CardBehavior for AbattoirGhoul {
         }
     }
 
+    /// "that creature's toughness": two of these triggers are not alike (CR 603.3b).
+    fn reads_its_event(&self, kind: &TriggerKind) -> bool {
+        matches!(kind, TriggerKind::AnyCreatureDies)
+    }
+
     /// "Whenever a creature **dealt damage by this creature this turn** dies"
     /// — a condition on the event (CR 603.2), so a creature the Ghoul never
     /// touched is not this ability's event at all.

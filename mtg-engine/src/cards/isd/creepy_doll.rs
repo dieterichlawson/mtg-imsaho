@@ -32,6 +32,11 @@ impl CardBehavior for CreepyDoll {
         }
     }
 
+    /// "that creature": two of these triggers are not alike (CR 603.3b).
+    fn reads_its_event(&self, kind: &TriggerKind) -> bool {
+        matches!(kind, TriggerKind::DealsCombatDamageToCreature)
+    }
+
     /// Ruling: "You don't flip the coin until the ability resolves." So the
     /// flip is here, in the resolution hook, and an opponent responding to the
     /// trigger — regenerating the damaged creature, say — does so without
