@@ -160,7 +160,11 @@ pub(crate) fn gather_mana_sources(
 
             // Classify the source kind.
             let is_creature = state.is_creature(obj.id, registry);
-            let has_utility = !behavior.activated_abilities(state, obj.id, registry).is_empty();
+            // An ability a copy effect gave it is its own as much as those of
+            // the card it is a copy of (CR 707.9a).
+            let has_utility = !behavior.activated_abilities(state, obj.id, registry).is_empty()
+                || crate::cards::ability_copied_from(state, obj.id).and_then(|card| registry.get(card))
+                    .is_some_and(|given| !given.activated_abilities(state, obj.id, registry).is_empty());
             let is_basic = state.face_supertypes(obj.id, registry).contains(&Supertype::Basic);
 
             let source_kind = if is_creature {

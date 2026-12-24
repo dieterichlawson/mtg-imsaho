@@ -637,3 +637,33 @@ fn a_plain_enters_as_copy_is_granted_nothing_by_its_printed_card() {
         "no copy effect granted it anything — `printed_as` here only \
          remembers what it is printed as: {:?}", copy.granted_abilities);
 }
+
+// ── An ability had by copying is an ability ──────────────────────
+
+/// CR 707.9a: the ability a copy effect gives is the permanent's as much as
+/// what it copied is, so a land that has one is tapped for mana after a land
+/// that has nothing else to do. Only a creature can be an Evil Twin's copy
+/// with the cards there are, and a creature is tapped later still, so the
+/// land's is set here by hand.
+#[test]
+fn a_land_with_an_ability_it_copied_is_tapped_after_one_without() {
+    let reg = registry();
+    for given in [None, Some(0), Some(1)] {
+        let mut state = game_at_step(Step::PrecombatMain, P0);
+        let lands = [0, 1].map(|_| named_permanent(&mut state, &reg, "Forest", P0));
+        let bears = named_permanent(&mut state, &reg, "Grizzly Bears", P0);
+        let growth = spell_in_hand(&mut state, &reg, "Giant Growth", P0);
+        if let Some(at) = given {
+            state.get_object_mut(lands[at]).unwrap().copied_ability = reg.get_id_by_name("Evil Twin");
+        }
+        let plan = mtg_engine::engine::legal_actions(&state, &reg).actions.into_iter().find_map(|a| match a {
+            Action::CastSpell { object_id, tap_plan, targets, .. } if object_id == growth && targets == [Target::Object(bears)] => Some(tap_plan),
+            _ => None,
+        }).expect("Giant Growth can be cast");
+        let tapped: Vec<ObjectId> = plan.iter().map(|&(id, _)| id).collect();
+        match given {
+            None => assert_eq!(tapped.len(), 1),
+            Some(at) => assert_eq!(tapped, [lands[1 - at]], "the land with an ability to use stays untapped"),
+        }
+    }
+}
