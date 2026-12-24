@@ -2355,3 +2355,116 @@ fn texts_pass_tokens_over(creatures: bool, who: PlayerId, at_least: usize) {
     });
     assert!(resolved.get() > at_least, "resolutions watched: {}", resolved.get());
 }
+
+/// CR 603.2a, of when it triggers: "Because they aren't cast or activated,
+/// triggered abilities can trigger even when it isn't legal to cast spells
+/// and activate abilities." A creature that dies while no player has
+/// priority: in the cleanup step, in which none is given ("until end of
+/// turn" ends there, and what kept its toughness above 0 with it: 514.2,
+/// 704.5f, 514.3a), as combat damage is dealt, as a spell resolves, and as a
+/// cost is paid in the middle of an activation. Its ability triggers in each,
+/// and does what it says.
+#[test]
+fn every_death_triggers_at_the_moments_at_which_nothing_can_be_cast() {
+    let reg = cards();
+    let mut printing: Vec<String> = reg.all_names().into_iter()
+        .filter(|n| reg.card_data(reg.get_id_by_name(n).unwrap()).unwrap().oracle_text.to_lowercase()
+            .replace("whenever this creature or another creature dies", "when this creature dies").contains("when this creature dies"))
+        .map(Into::into).collect();
+    printing.sort();
+    let known = ["Bitterheart Witch", "Doomed Traveler", "Elder Cathar", "Falkenrath Noble", "Mausoleum Guard",
+        "Moldgraf Monstrosity", "Pitchburn Devils", "Selhoff Occultist"];
+    assert_eq!(printing, known, "every creature with an ability that triggers when it dies");
+
+    every("each creature of the pool with an ability that triggers when it dies, of either player's, in either player's turn, \
+           dying in the cleanup step, as combat damage is dealt, as a spell resolves, or as it is sacrificed for the cost of an \
+           ability", |e| {
+        let who = e.one(&[P0, P1]);
+        let foe = other(who);
+        let active = e.one(&[P0, P1]);
+        let name = e.one(&known);
+        let moment = e.one(&["cleanup", "combat damage", "a spell resolves", "a cost is paid"]);
+
+        let mut g = Game::new(&reg, Step::PrecombatMain, active);
+        let it = g.put(name, who);
+        let bears = g.put("Grizzly Bears", who);
+        for p in [P0, P1] { g.library("Forest", p, 4); }
+        let heron = g.put("Moon Heron", foe); // 3/2, flying
+        let disciple = g.put("Disciple of Griselbrand", who);
+        g.start();
+        let toughness = g.pt(it).1 as u32;
+        let shrink = |g: &mut Game, n: u32| if n > 0 { g.state.add_counters(it, CounterType::MinusOneMinusOne, n) };
+        let life = [g.life(P0), g.life(P1)];
+        let mut gained = 0;
+        match moment {
+            "cleanup" => {
+                let grasp = g.hand("Spidery Grasp", who); // +2/+4 until end of turn
+                g.cast_paid(who, grasp, &[obj(it)]);
+                g.resolve_top();
+                shrink(&mut g, toughness);
+                assert_eq!(g.pt(it).1, 4);
+                while g.state.step != Step::Cleanup { g.do_nothing(); }
+            }
+            "combat damage" => {
+                shrink(&mut g, toughness - 1);
+                if active == who { g.attack(&[it]); g.block(&[(heron, it)]); } else {
+                    // The Bears of the other player, for a creature with no reach.
+                    let attacker = g.put("Grizzly Bears", foe);
+                    g.attack(&[attacker]);
+                    g.block(&[(it, attacker)]);
+                }
+                while g.state.step == Step::DeclareBlockers && g.state.awaiting_action.is_none() { g.pass(); }
+            }
+            "a spell resolves" => {
+                shrink(&mut g, toughness - 1);
+                let flame = g.hand("Geistflame", active);
+                g.cast_paid(active, flame, &[obj(it)]);
+                g.resolve_top();
+            }
+            _ => {
+                g.give_priority(who);
+                g.state.get_player_mut(who).mana_pool.add(ManaType::Black, 1);
+                let action = g.legal().actions.into_iter().find(|a| matches!(a,
+                    Action::ActivateAbility { object_id, sacrifice: Some(s), .. } if *object_id == disciple && *s == it)).expect("offered");
+                g.act(who, &action);
+                gained = toughness as i32; // from the ability it paid for
+            }
+        }
+        // It has died, and its ability asks for its target as it is put on
+        // the stack, or is there.
+        assert_eq!(g.zone(it), Some(Zone::Graveyard), "{moment}\n{}", g.log());
+        while matches!(g.state.awaiting_action, Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseTarget { .. }, .. })) {
+            let options = g.options();
+            let at = if options.contains(&Target::Player(foe)) { Target::Player(foe) } else { obj(bears) };
+            g.choose(at);
+        }
+        assert_eq!(g.triggers(), [it], "{name}, {moment}\n{}", g.log());
+        if moment == "cleanup" { assert_eq!(g.state.step, Step::Cleanup, "in the step itself"); }
+        // The active player has priority then, or who activated (117.3b, 117.3c).
+        assert_eq!(g.holder(), if moment == "a cost is paid" { who } else { active });
+
+        // What it says, by its Oracle text.
+        g.resolve_top();
+        match name {
+            "Bitterheart Witch" => assert_eq!(g.prompt().0, who, "\"you may search your library\""),
+            "Doomed Traveler" => assert_eq!(g.tokens(who).len(), 1),
+            "Mausoleum Guard" => assert_eq!(g.tokens(who).len(), 2),
+            "Elder Cathar" => assert_eq!(g.pt(bears), (3, 3)),
+            "Moldgraf Monstrosity" => assert_eq!(g.zone(it), Some(Zone::Exile)),
+            "Pitchburn Devils" => assert_eq!(g.life(foe), life[usize::from(foe.0)] - 3),
+            "Falkenrath Noble" => assert_eq!((g.life(foe), g.life(who)), (life[usize::from(foe.0)] - 1, life[usize::from(who.0)] + 1)),
+            _ => assert_eq!(g.state.get_player(foe).library_order.len(), 3, "Selhoff Occultist mills a card"),
+        }
+        if name == "Bitterheart Witch" { return; }
+        g.resolve_all();
+        let noble = i32::from(name == "Falkenrath Noble");
+        assert_eq!(g.life(who), life[usize::from(who.0)] + gained + noble);
+        if moment != "cleanup" { return; }
+        // CR 514.3a: another cleanup step begins once the stack is empty and
+        // all players pass, and then the turn is over.
+        let turn = g.state.turn_number;
+        g.pass();
+        g.pass();
+        assert_eq!((g.state.turn_number, g.state.active_player), (turn + 1, other(active)), "{}", g.log());
+    });
+}
