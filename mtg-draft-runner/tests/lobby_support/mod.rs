@@ -416,3 +416,42 @@ pub fn assert_no_leak(view: &Value, all_cards: &[String]) {
 pub fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
 }
+
+/// The game pages of two people whose match is played, each open: waits for
+/// the match, and for the link each seat's view then has.
+pub fn game_pages(server: &Server, clients: &mut [WsClient; 2]) -> Vec<WsClient> {
+    let deadline = Instant::now() + Duration::from_secs(240);
+    let mut urls = [None, None];
+    while urls.iter().any(Option::is_none) {
+        for (seat, c) in clients.iter_mut().enumerate() {
+            if let Some(v) = c.next_view(Duration::from_millis(200)) {
+                if let Some(url) = v["matches"].as_array().into_iter().flatten()
+                    .filter(|m| m["status"] == "playing").find_map(|m| m["url"].as_str()) {
+                    urls[seat] = Some(url.to_string());
+                }
+            }
+        }
+        assert!(Instant::now() < deadline, "the match never started:\n{}", server.stderr());
+    }
+    urls.iter().map(|url| {
+        let ws = server.link(url.as_deref().unwrap()).replacen("http://", "ws://", 1) + "ws";
+        let mut page = WsClient::connect(&ws);
+        page.send(serde_json::json!({"type": "hello"}));
+        page
+    }).collect()
+}
+
+/// The seat whose game page holds the next decision, read off both pages.
+pub fn who_is_asked(server: &Server, pages: &mut [WsClient]) -> usize {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        for (seat, page) in pages.iter_mut().enumerate() {
+            while let Some(msg) = page.next_message(Duration::from_millis(300)) {
+                if msg["type"] == "decision" {
+                    return seat;
+                }
+            }
+        }
+        assert!(Instant::now() < deadline, "no page was asked anything:\n{}", server.stderr());
+    }
+}

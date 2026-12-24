@@ -163,6 +163,10 @@ function onMessage(msg: ServerMessage): void {
       // The two branches above return without touching these, which is how
       // an interval of ten auto-answered priorities stays one interval.
       state.shownAt = performance.now();
+      // The question has a Concede of its own; one half said while waiting
+      // is over. Not above: a pass the page answered itself would take
+      // "Yes, concede" away from under the pointer.
+      state.conceding = null;
       state.logSince = state.logSeen ?? 0;
       state.logSeen = v.display_log.length;
       window.mtgDebug.trace.push(`${what}: ${state.ui ? state.ui.mode : "?"}`);
@@ -225,6 +229,7 @@ function onMessage(msg: ServerMessage): void {
     case "game_over":
       setView(msg.view);
       state.decision = null; state.ui = null; state.popover = null;
+      state.conceding = null;
       state.gameOver = msg.summary;
       break;
     case "table":
@@ -699,6 +704,7 @@ function draw(): void {
   });
 }
 state.draw = draw;
+state.concede = () => { sendRaw({ type: "concede" }); };
 // Art arrives over time and highlights breathe; repaint on a slow beat.
 setInterval(draw, 120);
 

@@ -94,6 +94,10 @@ enum Inbound {
     /// A page changed a seat setting; it applies to the seat, so it is
     /// recorded here and broadcast to every other page (issue #515).
     Settings { stop_at_pass: bool, auto_pass_since_turn: Option<u32> },
+    /// The person concedes the game while no question of theirs is open:
+    /// "A player can concede the game at any time" (CR 104.3a). At a
+    /// question they answer it with `Action::Concede`.
+    Concede,
 }
 
 /// What a connection thread hands the seat: an answer to a decision.
@@ -120,6 +124,8 @@ struct Shared {
     web_dir: PathBuf,
     /// The seat's settings, shared by every page attached to it.
     settings: Mutex<(bool, Option<u32>)>,
+    /// The person has conceded the game being played ([`Conceded`]).
+    conceded: Conceded,
     /// Set when the seat is dropped: the accept loop stops and the port
     /// is let go (#853).
     closed: std::sync::atomic::AtomicBool,
@@ -278,6 +284,24 @@ impl Withdraw {
     }
 }
 
+/// Whether the person at a page has conceded the game while the other seat
+/// was deciding (`Inbound::Concede`), for whoever runs the game to play as
+/// [`Action::PlayerConcedes`]. Cleared as the game ends.
+#[derive(Clone, Default)]
+pub struct Conceded(Arc<std::sync::atomic::AtomicBool>);
+
+impl Conceded {
+    fn set(&self, to: bool) {
+        self.0.store(to, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The person has conceded.
+    #[must_use]
+    pub fn said(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
 /// Dropping the seat stops serving its page and lets the port go, so a
 /// hosted table's next match can bind it: the accept loop ran for the life
 /// of the process and every finished match kept its port (#853). A page
@@ -327,6 +351,9 @@ pub struct GuiPlayer {
     /// the harness's stop, which the game loop replaces with the other
     /// seat's forfeit. Not a loss of this seat's.
     woken: Withdraw,
+    /// The other seat's word that it concedes, if a person holds it: this
+    /// seat stops waiting on its page, for the game is over.
+    opponent: Option<Conceded>,
     /// The listening address, and the thread accepting on it, so that
     /// dropping the seat can stop it.
     bound: std::net::SocketAddr,
@@ -389,6 +416,7 @@ impl GuiPlayer {
             answers: answer_tx,
             web_dir,
             settings: Mutex::new((false, None)),
+            conceded: Conceded::default(),
             closed: std::sync::atomic::AtomicBool::new(false),
             table: Mutex::new((None, None)),
             closing: Mutex::new(None),
@@ -423,6 +451,7 @@ impl GuiPlayer {
             said_waiting: false,
             withdrawn: Withdraw::default(),
             woken: Withdraw::default(),
+            opponent: None,
             bound,
             accept: Some(accept),
         })
@@ -455,6 +484,19 @@ impl GuiPlayer {
         self.woken.clone()
     }
 
+    /// Whether this seat's person has conceded the game while the other
+    /// seat was deciding; see [`Conceded`].
+    #[must_use]
+    pub fn conceded(&self) -> Conceded {
+        self.shared.conceded.clone()
+    }
+
+    /// The other seat's word that it concedes, which this seat then hears
+    /// while it waits on its own page.
+    pub fn hears(&mut self, opponent: Conceded) {
+        self.opponent = Some(opponent);
+    }
+
     /// Show the page the board while another seat decides.
     pub fn observe(&mut self, view: &GameView) {
         let Ok(msg) = serde_json::to_string(&Outbound::View { seat: view.you, view }) else { return };
@@ -470,6 +512,8 @@ impl GuiPlayer {
         *self.shared.latest.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(msg.clone());
         self.shared.broadcast(&msg);
         thread::sleep(Duration::from_millis(300));
+        // A concede is of the game it was said in, not of the match's next.
+        self.shared.conceded.set(false);
     }
 
     /// Tell the operator where the page is when nobody is at it, and return
@@ -492,6 +536,9 @@ impl GuiPlayer {
         }
         if self.woken.why().is_some() {
             return crate::watchdog::ceiling_move();
+        }
+        if let Some(concede) = self.concession(view) {
+            return concede;
         }
         self.seq += 1;
         let seq = self.seq;
@@ -520,6 +567,9 @@ impl GuiPlayer {
             if self.woken.why().is_some() {
                 return crate::watchdog::ceiling_move();
             }
+            if let Some(concede) = self.concession(view) {
+                return concede;
+            }
             let answer = match answer {
                 Ok(answer) => answer,
                 Err(_) => {
@@ -531,6 +581,16 @@ impl GuiPlayer {
                 return action;
             }
         }
+    }
+
+    /// A concede said while no question was open (CR 104.3a): the
+    /// opponent's, or this seat's own, said as the question was on its way.
+    fn concession(&self, view: &GameView) -> Option<Action> {
+        if self.shared.conceded.said() {
+            return Some(Action::Concede);
+        }
+        let opponent = view.opponents.first()?.id;
+        self.opponent.as_ref()?.said().then_some(Action::PlayerConcedes { player: opponent })
     }
 
     /// Judge one answer against decision `seq`: the action it carries, or
@@ -550,6 +610,12 @@ impl GuiPlayer {
             // page that wants out has Concede.
             Ok(Action::Forfeit) => {
                 self.notice(answer.from, seq, "Forfeit is the harness's, not a player's");
+                None
+            }
+            // The game's runner names who concedes; a page's own word for
+            // it is Concede, and the other player's is not its to say.
+            Ok(Action::PlayerConcedes { .. }) => {
+                self.notice(answer.from, seq, "PlayerConcedes is the harness's, not a player's");
                 None
             }
             Ok(action) => {
@@ -949,6 +1015,7 @@ fn pump_websocket(
                             shared.broadcast(&msg);
                         }
                     }
+                    Ok(Inbound::Concede) => shared.conceded.set(true),
                     Ok(Inbound::Action { seq, action }) => {
                         if shared.answers.send(Answer { seq, action, from: id }).is_err() {
                             return;
@@ -1210,6 +1277,7 @@ mod tests {
             answers,
             web_dir: PathBuf::from("."),
             settings: Mutex::new((false, None)),
+            conceded: Conceded::default(),
             closed: std::sync::atomic::AtomicBool::new(false),
             table: Mutex::new((None, None)),
             closing: Mutex::new(None),
@@ -1241,6 +1309,7 @@ mod tests {
                 answers,
                 web_dir: PathBuf::from("."),
                 settings: Mutex::new((false, None)),
+                conceded: Conceded::default(),
                 closed: std::sync::atomic::AtomicBool::new(false),
                 table: Mutex::new((None, None)),
                 closing: Mutex::new(None),
@@ -1254,6 +1323,7 @@ mod tests {
             said_waiting: false,
             withdrawn: Withdraw::default(),
             woken: Withdraw::default(),
+            opponent: None,
             bound: ([127, 0, 0, 1], 0).into(),
             accept: None,
         }
@@ -1309,6 +1379,47 @@ mod tests {
         assert_eq!(Player::gave_up(&seat).as_deref(), Some("the host kicked seat 0"));
         // Every later decision is the same, without asking the page.
         assert!(matches!(seat.choose_action(&view, &legal), Action::Forfeit));
+    }
+
+    /// CR 104.3a: "A player can concede the game at any time." A concede said
+    /// at one seat's page while the other seat holds the decision ends that
+    /// seat's wait within a beat, as the action that names who conceded; one
+    /// said as the seat's own question was on its way is its own concede. It
+    /// is of the game it was said in: the next game's question waits.
+    #[test]
+    fn a_concede_said_while_the_other_seat_decides_is_heard_there() {
+        use mtg_engine::cards::CardRegistry;
+        use mtg_engine::engine::{legal_actions, setup_game, Decklist, GameConfig};
+        let registry = CardRegistry::with_all_cards();
+        let deck = Decklist { entries: vec![("Forest".to_string(), 40)] };
+        let state = setup_game(&GameConfig {
+            player_names: vec!["you".into(), "opp".into()],
+            decklists: vec![deck.clone(), deck],
+            starting_life: 20,
+            starting_player: Some(PlayerId(0)),
+            rng_seed: Some(7),
+        }, &registry);
+        let view = GameView::for_player(&state, PlayerId(0), &registry);
+        let legal = legal_actions(&state, &registry);
+
+        let (mut asked, mut waiting) = (test_seat(), test_seat());
+        asked.hears(waiting.conceded());
+        let (heard, page) = (waiting.conceded(), Arc::clone(&waiting.shared));
+        assert!(!heard.said());
+        let person = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(200));
+            page.conceded.set(true);
+        });
+        let began = std::time::Instant::now();
+        let answer = asked.choose_action(&view, &legal);
+        person.join().unwrap();
+        assert!(matches!(answer, Action::PlayerConcedes { player: PlayerId(1) }), "{answer:?}");
+        assert!(began.elapsed() < BROWSER_CHECK * 2, "it stopped waiting within a beat");
+
+        // Theirs, said with their own question on its way.
+        assert!(matches!(waiting.choose_action(&view, &legal), Action::Concede));
+        waiting.game_over(&view, "p1 conceded");
+        assert!(!heard.said(), "the match's next game has not been conceded");
     }
 
     /// #854: a seat woken because its OPPONENT was kicked stops waiting on
@@ -1391,7 +1502,7 @@ mod tests {
         let _b = seat.shared.add_client(b_tx);
 
         for action in [serde_json::json!({"Nope": 1}), serde_json::json!("AbandonGame"),
-                       serde_json::json!("Forfeit")] {
+                       serde_json::json!("Forfeit"), serde_json::json!({"PlayerConcedes": {"player": 1}})] {
             assert!(seat.take(1, Answer { seq: 1, action, from: a }).is_none());
             let to_a = a_rx.try_recv().expect("the sender is told its answer was refused");
             assert!(to_a.contains("\"notice\"") && to_a.contains("\"seq\":1"), "{to_a}");

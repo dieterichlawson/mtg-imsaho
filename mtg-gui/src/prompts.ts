@@ -578,6 +578,21 @@ function concedeButton(state: LiveState, send: Send): Ui["buttons"][number] {
 }
 
 /**
+ * What a person can do while the other player decides: concede, "at any
+ * time" (CR 104.3a), and not only at the next question of their own. Asked
+ * twice, as at a question, and "No" is drawn where "Concede" was, so a
+ * double-click does not concede.
+ */
+export function waitingButtons(state: State, concede: () => void): Ui["buttons"] {
+  if (state.conceding === "said") return [];
+  if (state.conceding === "asked") return [
+    { label: "Yes, concede", run: () => { state.conceding = "said"; concede(); } },
+    { label: "No", run: () => { state.conceding = null; } },
+  ];
+  return [{ label: "Concede", run: () => { state.conceding = "asked"; } }];
+}
+
+/**
  * The heading for a priority the engine sent with no context: the pass the
  * loop shows a watching seat (`LegalActions::observed_pass`), which is what
  * `s` stops at. Worded as the engine words the priorities it does head

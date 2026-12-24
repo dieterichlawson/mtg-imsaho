@@ -252,7 +252,7 @@ export interface ActivateAbilityAction {
 }
 
 export type Action =
-  | "PassPriority" | "Concede" | "MulliganKeep" | "MulliganMull" | "AbandonGame" | "Forfeit"
+  | "PassPriority" | "Concede" | { PlayerConcedes: { player: PlayerId } } | "MulliganKeep" | "MulliganMull" | "AbandonGame" | "Forfeit"
   | { PlayLand: { object_id: ObjectId } }
   | { CastSpell: CastSpellAction }
   | { ActivateManaAbility: { object_id: ObjectId; ability_index: number } }
@@ -385,7 +385,11 @@ export type ServerMessage =
 export type ClientMessage =
   | { type: "hello" }
   | { type: "action"; seq: number; action: Action }
-  | { type: "settings"; stop_at_pass: boolean; auto_pass_since_turn: number | null };
+  | { type: "settings"; stop_at_pass: boolean; auto_pass_since_turn: number | null }
+  /** The person concedes while no question of theirs is open: "A player can
+   *  concede the game at any time" (CR 104.3a). At a question they answer it
+   *  with the action. */
+  | { type: "concede" };
 
 /** The one key of an externally tagged enum value. */
 export function tag(v: object): string {

@@ -138,6 +138,9 @@ export interface State {
    *  line was drawn in red under the next question, which it was not about
    *  ("Answered in another tab." on a fresh Main Phase 1, #1012). */
   noticeWaiting?: { text: string; after: string | null } | null;
+  /** Conceding while the other player decides (`waitingButtons`): being
+   *  asked whether they mean it, or said, and the game about to end. */
+  conceding?: "asked" | "said" | null;
   /** A hosted table's line on the match around this game (#855). */
   matchLine?: string | null;
   /** What the opponent is doing when it is not deciding: its page is
@@ -165,6 +168,8 @@ export interface State {
   /** `declined`: what the prompt it was engaged at offered and it passed up. */
   autoPass?: { sinceTurn: number; declined?: number } | null;
   draw?: () => void;
+  /** Tells the seat that the person concedes while no question is open. */
+  concede?: () => void;
 }
 
 /** A state with a view: what every renderer and prompt works on. */

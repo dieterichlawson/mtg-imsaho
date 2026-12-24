@@ -926,6 +926,11 @@ stops here — pass --save {path} to keep writing it");
 
     let has_human = matches!(p1, PlayerKind::Cli(_)) || matches!(p2, PlayerKind::Cli(_));
     let has_gui = matches!(p1, PlayerKind::Gui(_)) || matches!(p2, PlayerKind::Gui(_));
+    // Each page waiting on its own person hears the other's concede.
+    if let (PlayerKind::Gui(a), PlayerKind::Gui(b)) = (&mut p1, &mut p2) {
+        a.hears(b.conceded());
+        b.hears(a.conceded());
+    }
 
     // A signal (closed window, kill, timeout) landing while a CLI prompt
     // holds the terminal in raw mode must not leave the pty raw for the
@@ -1060,8 +1065,17 @@ stops here — pass --save {path} to keep writing it");
         }
 
         let (player, other) = if acting_player == PlayerId(0) { (&mut p1, &mut p2) } else { (&mut p2, &mut p1) };
+        // A person at a page may concede while the other seat decides (CR
+        // 104.3a). A page that is asked something hears it as it waits; of
+        // any other seat it is taken before the question and after the
+        // answer, which then does not count.
+        let other_id = PlayerId(1 - acting_player.0);
+        let conceded = if let PlayerKind::Gui(gui) = other { Some(gui.conceded()) } else { None };
+        let conceded = || conceded.as_ref().is_some_and(mtg_player::gui::Conceded::said);
+        if conceded() {
+            return mtg_engine::actions::Action::PlayerConcedes { player: other_id };
+        }
         if let PlayerKind::Gui(gui) = other {
-            let other_id = PlayerId(1 - acting_player.0);
             gui.observe(&GameView::for_player(game_state, other_id, registry_ref));
         }
 
@@ -1100,6 +1114,9 @@ stops here — pass --save {path} to keep writing it");
         } else {
             choose_action(player, &view, legal)
         };
+        if conceded() {
+            return mtg_engine::actions::Action::PlayerConcedes { player: other_id };
+        }
         // `--stop-after N` stopped at another decision under
         // `--check-invariants` when these counted (#956's review).
         let observed = observed_only(legal);

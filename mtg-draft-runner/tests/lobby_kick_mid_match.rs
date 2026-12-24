@@ -72,18 +72,6 @@ fn a_kick_mid_match_forfeits_the_match_and_the_table_finishes() {
     assert!(body.contains("handed your seat to the table") && !body.contains("has the link to your game"), "{body}");
 }
 
-/// The seat whose game page holds the decision, read off both pages.
-fn holder(pages: &mut [(usize, lobby_support::WsClient)]) -> Option<usize> {
-    for (seat, page) in pages.iter_mut() {
-        while let Some(msg) = page.next_message(Duration::from_millis(300)) {
-            if msg["type"] == "decision" {
-                return Some(*seat);
-            }
-        }
-    }
-    None
-}
-
 /// #854: a kick while the OTHER seat held the decision did nothing: the
 /// kicked seat was not asked again until its opponent answered, so the
 /// match stayed "playing", and a concede by the opponent meanwhile was
@@ -97,32 +85,8 @@ fn a_kick_while_the_opponent_holds_the_decision_forfeits_the_game_now() {
     let mut server = Server::start("kick-other-decides", "human,human",
         &["--pick-seconds", "1", "--build-seconds", "2", "--best-of", "3"]);
     let mut clients = [server.client(0), server.client(1)];
-    let deadline = Instant::now() + Duration::from_secs(240);
-    let mut urls = [None, None];
-    while urls.iter().any(Option::is_none) {
-        for (seat, c) in clients.iter_mut().enumerate() {
-            if let Some(v) = c.next_view(Duration::from_millis(200)) {
-                if let Some(url) = v["matches"].as_array().into_iter().flatten()
-                    .filter(|m| m["status"] == "playing").find_map(|m| m["url"].as_str()) {
-                    urls[seat] = Some(url.to_string());
-                }
-            }
-        }
-        assert!(Instant::now() < deadline, "the match never started:\n{}", server.stderr());
-    }
-    let mut pages: Vec<(usize, lobby_support::WsClient)> = urls.iter().enumerate().map(|(seat, url)| {
-        let ws = server.link(url.as_deref().unwrap()).replacen("http://", "ws://", 1) + "ws";
-        let mut page = lobby_support::WsClient::connect(&ws);
-        page.send(serde_json::json!({"type": "hello"}));
-        (seat, page)
-    }).collect();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let held = loop {
-        if let Some(seat) = holder(&mut pages) {
-            break seat;
-        }
-        assert!(Instant::now() < deadline, "no page was asked anything:\n{}", server.stderr());
-    };
+    let mut pages = lobby_support::game_pages(&server, &mut clients);
+    let held = lobby_support::who_is_asked(&server, &mut pages);
     let kicked = 1 - held;
     // Nobody answers at `held`'s page: before the fix the game waited on it.
     server.type_line(&format!("kick {kicked}"));

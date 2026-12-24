@@ -89,6 +89,12 @@ impl GameSeat {
         }
     }
 
+    /// Whether a page's person has conceded the game while the other seat
+    /// was deciding (CR 104.3a).
+    fn conceded(&self) -> bool {
+        matches!(self, GameSeat::Gui(p) if p.conceded().said())
+    }
+
     /// Show a page the board while the other seat decides.
     fn observe(&mut self, view: &GameView) {
         if let GameSeat::Gui(p) = self {
@@ -536,6 +542,12 @@ fn play_game(
     // match (#974). An LLM seat answers an observed pass itself.
     state.observe_every_submit = watches_every_submit(p1, p2);
 
+    // Each page waiting on its own person hears the other's concede.
+    if let (GameSeat::Gui(a), GameSeat::Gui(b)) = (&mut *p1, &mut *p2) {
+        a.hears(b.conceded());
+        b.hears(a.conceded());
+    }
+
     // Re-initialize conversations for this game (fresh context per game).
     // The context is fresh, so whatever the seat is to know about the match
     // around this game has to be in the system prompt — it is the only thing
@@ -627,6 +639,13 @@ fn play_game(
                 other.observe(&GameView::for_player(game_state, other_id, registry));
             }
 
+            // A person at a page may concede while the other seat decides
+            // (CR 104.3a), as `mtg-runner` takes it: before the question,
+            // and in place of an answer that came after it.
+            let concession = mtg_engine::actions::Action::PlayerConcedes { player: other_id };
+            if other.conceded() {
+                return concession;
+            }
             let view = GameView::for_player(game_state, acting_player, registry);
             let answer = player.choose(&view, legal);
             // A seat whose backend spent its whole retry budget without an
@@ -652,7 +671,7 @@ fn play_game(
                 forfeit_after_loop = Some(other_id);
                 return mtg_player::watchdog::ceiling_move();
             }
-            answer
+            if other.conceded() { concession } else { answer }
         };
 
     engine::run_game_loop(&mut state, registry, &mut game_callback);

@@ -5,7 +5,7 @@
 // view; it looks at the last frame.
 
 import { drawArt, frameColor, darker, uiImage } from "./assets.js";
-import { nameOf, targetLabel, playerLabel, engineLine, objectOfKey, manaLetter, withoutIds, stackChipKey, stackChipsShown, handCardsShown, HAND_ROW, ZONE_OVERLAY_PAGE } from "./prompts.js";
+import { nameOf, targetLabel, playerLabel, engineLine, objectOfKey, manaLetter, withoutIds, stackChipKey, stackChipsShown, handCardsShown, waitingButtons, HAND_ROW, ZONE_OVERLAY_PAGE } from "./prompts.js";
 import type { CardView, Color, FaceText, GameView, ManaCost, ManaPool, ObjectId, PermanentView, PlayerId, Step, ViewObject } from "./protocol.js";
 import type { Hit, IndexEntry, LiveState, Row, State, Ui } from "./state.js";
 
@@ -1342,7 +1342,16 @@ function promptArea(ctx: Ctx, hits: Hit[], state: LiveState, x: number, y: numbe
   if (!state.decision) {
     const dots = ".".repeat(1 + Math.floor(Date.now() / 400) % 3);
     // A closed page on the other side is not an opponent thinking (#822).
-    const waiting = !state.connected ? "Connecting…" : state.opponentAway ?? `Opponent is thinking${dots}`;
+    const waiting = !state.connected ? "Connecting…"
+      : state.conceding === "said" ? "You concede: the game is ending."
+      : state.conceding === "asked" ? "Concede the game?"
+      : state.opponentAway ?? `Opponent is thinking${dots}`;
+    // A concede is taken while the opponent decides (CR 104.3a). The lines
+    // above it get the room that is left, as at a question.
+    const offers = state.connected && state.concede ? waitingButtons(state, state.concede) : [];
+    let below = y + h - 18;
+    for (const b of offers.slice().reverse()) { button(ctx, hits, x + 4, below, w - 8, 13, b.label, b.run); below -= 15; }
+    const foot = offers.length > 0 ? below + 13 : y + h - 6;
     // Up to six lines: three were sized for "Opponent is thinking", and
     // cut the table's "<name>'s game page is closed: the game waits for
     // them to open it again" before its last word (#1035).
@@ -1357,7 +1366,7 @@ function promptArea(ctx: Ctx, hits: Hit[], state: LiveState, x: number, y: numbe
     // question, then under it (#1012). It is drawn here, in what room the
     // panel has.
     if (state.notice) {
-      const room = Math.max(1, Math.floor((y + h - 6 - ty) / 8));
+      const room = Math.max(1, Math.floor((foot - ty) / 8));
       for (const l of wrapCapped(ctx, state.notice, w - 8, "7px Silkscreen", Math.min(4, room))) { text(ctx, l, x + 4, ty, { font: "7px Silkscreen", color: "#ff9080" }); ty += 8; }
     }
     return;
