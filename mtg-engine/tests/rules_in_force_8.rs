@@ -1679,6 +1679,8 @@ fn protection_any_number_of_times_is_protection() {
 }
 
 // ---------------------------------------------------------------------------
+// CR 712.4: "Players who are allowed to look at a double-faced card may look
+// at both sides of that card."
 // CR 712.6a: "While a double-faced card is outside the game or in a zone
 // other than the battlefield or stack, it has only the characteristics of
 // its front face."
@@ -1705,6 +1707,75 @@ fn the_pool_has_these_double_faced_cards() {
     pairs.sort();
     pairs.dedup();
     assert_eq!(pairs, DOUBLE_FACED.map(|p| p.map(String::from)));
+}
+
+/// Both faces' names and texts, if `who` is shown them of the card `front`.
+fn both_sides(g: &Game, who: PlayerId, front: &str) -> Option<[(String, String); 2]> {
+    let id = g.reg.get_id_by_name(front).unwrap();
+    let view = GameView::for_player(&g.state, who, &g.reg);
+    view.double_faces.get(&id).map(|faces| [0, 1].map(|i| (faces[i].name.clone(), faces[i].oracle_text.clone())))
+}
+
+#[test]
+fn whoever_sees_a_double_faced_card_sees_both_its_sides() {
+    every("each of the twenty double-faced cards of either player's, on the battlefield with either face up, as a token \
+        that is a copy of it, on the stack, in a graveyard, in exile, in its owner's hand, in their library, and in a hand \
+        that Night Terrors has them reveal, before either player",
+        |e| {
+            let [front, back] = e.one(&DOUBLE_FACED);
+            let owner = e.one(&[P0, P1]);
+            let other = opponent(owner);
+            let place = if front == "Garruk Relentless" { e.of(8) } else { e.of(10) };
+            let mut g = Game::new(Step::PrecombatMain, if place == 7 { other } else { owner });
+            for land in BASICS { g.lands(land, owner, 6); }
+            g.lands("Swamp", other, 3);
+            let mut everyone = true;
+            match place {
+                0 | 1 | 8 | 9 => {
+                    let id = g.put(front, owner);
+                    if place % 2 == 1 {
+                        mtg_engine::cards::helpers::apply_transform(&mut g.state, id, &CARDS.with(Rc::clone));
+                        assert_eq!(g.name(id), back);
+                    }
+                    let copy = g.hand("Cackling Counterpart", owner);
+                    g.start();
+                    if place >= 8 {
+                        g.cast(owner, copy, &[obj(id)]);
+                        g.resolve_top();
+                        assert_eq!(g.tokens(owner), 1);
+                        // The token alone: the card is out of sight.
+                        g.state.move_object(id, Zone::Library, &CARDS.with(Rc::clone));
+                        g.state.forget_events();
+                    }
+                }
+                2 => { let id = g.hand(front, owner); g.start(); g.cast(owner, id, &[]); assert_eq!(g.zone(id), Some(Zone::Stack)); }
+                3 => { g.graveyard(front, owner); g.start(); }
+                4 => {
+                    let id = g.graveyard(front, owner);
+                    g.state.move_object(id, Zone::Exile, &CARDS.with(Rc::clone));
+                    g.start();
+                }
+                5 => { g.hand(front, owner); g.start(); everyone = false; }
+                6 => { g.library(front, owner, 1); g.start(); everyone = false; }
+                _ => {
+                    // Two cards to choose between, so that they are looked at.
+                    let id = g.hand(front, owner);
+                    g.hand("Grizzly Bears", owner);
+                    let terrors = g.hand("Night Terrors", other);
+                    g.start();
+                    g.cast(other, terrors, &[Target::Player(owner)]);
+                    g.resolve_top();
+                    assert_eq!(g.prompt().0, other);
+                    assert_eq!(GameView::for_player(&g.state, other, &g.reg).revealed_names.get(&id).map(String::as_str), Some(front));
+                }
+            }
+            let card = g.reg.get_id_by_name(front).unwrap();
+            let printed = [g.reg.card_data(card).unwrap(), g.reg.face_data_by_name(back).unwrap()].map(|d| (d.name, d.oracle_text));
+            assert_eq!([&printed[0].0, &printed[1].0], [front, back]);
+            assert_eq!(both_sides(&g, owner, front), Some(printed.clone()), "{front}: its owner");
+            assert_eq!(both_sides(&g, other, front), everyone.then_some(printed), "{front}: the other player");
+            if !everyone { assert!([front, back].iter().all(|name| !shown(&g, other, name)), "{front} is hidden from them"); }
+        });
 }
 
 /// What an object is: its name, supertypes, types, subtypes, colors, and

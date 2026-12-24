@@ -64,7 +64,9 @@ pub struct GameView {
     pub double_faces: std::collections::BTreeMap<CardId, [FaceText; 2]>,
     /// The card each name stands for, keyed by name, while this seat is
     /// asked to choose a card name (Nevermore, CR 201.4): its cost, type
-    /// line, P/T and rules text. Empty otherwise, and for the other seat.
+    /// line, P/T and rules text; and each card of the other player's hand or
+    /// library that this seat is shown by the question it is asked (Night
+    /// Terrors). Empty otherwise, and for the other seat.
     ///
     /// The choice offers every nonland name in the registry — 253 of them —
     /// and most are cards in no zone of the view, so nothing else the view
@@ -805,35 +807,13 @@ impl GameView {
             .map(|obj| card_view(state, obj, registry))
             .collect();
 
-        // Both faces of every double-faced card the seat can see (#785).
-        let mut double_faces = std::collections::BTreeMap::new();
-        {
-            let visible = your_hand.iter().map(|c: &CardView| c.card_id)
-                .chain(your_library_cards.iter().map(|c: &CardView| c.card_id))
-                .chain(battlefield.iter().map(|p: &PermanentView| p.card_id))
-                .chain(graveyards.iter().flat_map(|(_, cs): &(PlayerId, Vec<CardView>)| cs.iter().map(|c| c.card_id)))
-                .chain(exile.iter().map(|c: &CardView| c.card_id))
-                // A spell on the stack is a card; a trigger is not and has
-                // no card of its own (`CardId(0)`).
-                .chain(stack.iter().map(|s: &StackItemView| s.card_id).filter(|id| *id != CardId(0)));
-            for card_id in visible {
-                if double_faces.contains_key(&card_id) { continue; }
-                let back = registry.get(card_id).and_then(crate::cards::CardBehavior::back_face_data);
-                if let (Some(front), Some(back)) = (registry.card_data(card_id), back) {
-                    double_faces.insert(card_id, [
-                        FaceText { name: front.name, oracle_text: front.oracle_text },
-                        FaceText { name: back.name, oracle_text: back.oracle_text },
-                    ]);
-                }
-            }
-        }
-
         // Collect names of objects referenced in pending resolution choices
         // that might not be in any visible zone (e.g. opponent's hand, library),
         // for the player asked alone: the hand a discard is chosen from, the
         // top card looked at, the library searched are theirs to see, and
         // the other seat is sent this view too (CR 402.3, 701.16, 701.19).
         let mut revealed_names = std::collections::HashMap::new();
+        let mut shown: Vec<CardId> = Vec::new();
         if let Some(ref awaiting) = state.awaiting_action {
             let ids_to_resolve: Vec<ObjectId> = match awaiting {
                 crate::state::AwaitingAction::ResolutionChoice { player: asked, choice, .. } if *asked == player => {
@@ -860,22 +840,57 @@ impl GameView {
                     let name = registry.card_data(obj.card_id)
                         .map_or_else(|| obj.name.clone(), |d| d.name.clone());
                     revealed_names.insert(id, name);
+                    if matches!(obj.zone, Zone::Hand | Zone::Library) && obj.owner != player {
+                        shown.push(obj.card_id);
+                    }
+                }
+            }
+        }
+
+        // Both faces of every double-faced card the seat can see (#785), those
+        // it is shown by the question it is asked among them: a player who may
+        // look at a double-faced card may look at both its sides (CR 712.4),
+        // in the hand Night Terrors has revealed as much as anywhere.
+        let mut double_faces = std::collections::BTreeMap::new();
+        {
+            let visible = your_hand.iter().map(|c: &CardView| c.card_id)
+                .chain(your_library_cards.iter().map(|c: &CardView| c.card_id))
+                .chain(battlefield.iter().map(|p: &PermanentView| p.card_id))
+                .chain(graveyards.iter().flat_map(|(_, cs): &(PlayerId, Vec<CardView>)| cs.iter().map(|c| c.card_id)))
+                .chain(exile.iter().map(|c: &CardView| c.card_id))
+                // A spell on the stack is a card; a trigger is not and has
+                // no card of its own (`CardId(0)`).
+                .chain(stack.iter().map(|s: &StackItemView| s.card_id).filter(|id| *id != CardId(0)))
+                .chain(shown.iter().copied());
+            for card_id in visible {
+                if double_faces.contains_key(&card_id) { continue; }
+                let back = registry.get(card_id).and_then(crate::cards::CardBehavior::back_face_data);
+                if let (Some(front), Some(back)) = (registry.card_data(card_id), back) {
+                    double_faces.insert(card_id, [
+                        FaceText { name: front.name, oracle_text: front.oracle_text },
+                        FaceText { name: back.name, oracle_text: back.oracle_text },
+                    ]);
                 }
             }
         }
 
         // What each name a card-name choice offers stands for, for the seat
-        // choosing (#846).
-        let nameable_cards = match &state.awaiting_action {
-            Some(crate::state::AwaitingAction::ResolutionChoice {
-                player: asked,
-                choice: crate::state::ResolutionChoiceKind::ChooseCardName { options, .. },
-                ..
-            }) if *asked == player => options.iter()
-                .filter_map(|name| CardText::of(registry, name).map(|text| (name.clone(), text)))
-                .collect(),
-            _ => std::collections::BTreeMap::new(),
-        };
+        // choosing (#846), and what each card it is shown is that is in no
+        // zone it sees: to reveal a card is to show the card (CR 701.20a).
+        let mut nameable_cards: std::collections::BTreeMap<String, CardText> = shown.iter()
+            .filter_map(|&id| registry.card_data(id))
+            .filter_map(|data| CardText::of(registry, &data.name).map(|text| (data.name, text)))
+            .collect();
+        if let Some(crate::state::AwaitingAction::ResolutionChoice {
+            player: asked,
+            choice: crate::state::ResolutionChoiceKind::ChooseCardName { options, .. },
+            ..
+        }) = &state.awaiting_action {
+            if *asked == player {
+                nameable_cards.extend(options.iter()
+                    .filter_map(|name| CardText::of(registry, name).map(|text| (name.clone(), text))));
+            }
+        }
 
         GameView {
             you: player,

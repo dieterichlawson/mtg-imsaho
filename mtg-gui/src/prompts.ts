@@ -41,7 +41,10 @@ export function indexView(view: GameView): Map<ObjectId, IndexEntry> {
   for (const c of view.your_library_cards) put(c, "library", view.you);
   for (const [id, name] of Object.entries(view.revealed_names || {})) {
     const n = Number(id);
-    if (!idx.has(n)) idx.set(n, { obj: { object_id: n, name }, zone: "revealed", owner: null });
+    // A card in no zone the seat sees is read off the card the view carries
+    // for its name: what is revealed is the card, not its name alone (CR
+    // 701.20a).
+    if (!idx.has(n)) idx.set(n, { obj: { ...(view.nameable_cards || {})[name], object_id: n, name }, zone: "revealed", owner: null });
   }
   return idx;
 }

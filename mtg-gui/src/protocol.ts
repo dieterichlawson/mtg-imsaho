@@ -192,7 +192,8 @@ export interface GameView {
   exile: CardView[];
   double_faces: Record<string, [FaceText, FaceText]>;
   /** While this seat names a card (Nevermore): what each offered name is,
-   *  by name. Empty otherwise (#846). */
+   *  by name (#846). While it is shown cards of the other player's hand
+   *  (Night Terrors): what each of them is. Empty otherwise. */
   nameable_cards: Record<string, CardText>;
   creature_died_this_turn: boolean;
   spells_cast_this_turn: [PlayerId, number][];

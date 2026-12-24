@@ -1240,8 +1240,13 @@ export function otherFace(state: LiveState, o: ViewObject): FaceText | null {
       || (state.view.exile || []).find(c => c.object_id === o.source_id);
     if (src) card = src;
   }
-  if (card.card_id === undefined || card.card_id === null) return null;
-  const faces = (state.view.double_faces || {})[String(card.card_id)];
+  // A card the seat is shown in no zone of its own (a hand Night Terrors
+  // reveals) comes by its name, and is seen from both sides as well (CR
+  // 712.4).
+  const all: Record<string, [FaceText, FaceText]> = state.view.double_faces || {};
+  const faces = card.card_id === undefined || card.card_id === null
+    ? Object.values(all).find(f => f[0].name === card.name)
+    : all[String(card.card_id)];
   if (!faces) return null;
   // An ability on the stack belongs to the face it came from, and the view
   // sends that face's text (#989): the other face is the one whose text it
