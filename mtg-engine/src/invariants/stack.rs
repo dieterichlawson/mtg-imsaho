@@ -181,8 +181,8 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
     // (CR 603.7d), so the same holds for it before it fires.
     for e in &state.end_of_combat_exiles {
         if e.source_id.0 >= state.next_object_id {
-            v.push(format!("delayed exile of #{} has a source #{} at or past next_object_id {}",
-                e.target_id.0, e.source_id.0, state.next_object_id));
+            v.push(format!("delayed exile of {} has a source #{} at or past next_object_id {}",
+                super::effects::numbered(&e.tokens), e.source_id.0, state.next_object_id));
         }
     }
 

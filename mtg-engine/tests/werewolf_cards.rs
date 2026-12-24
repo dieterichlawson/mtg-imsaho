@@ -1541,7 +1541,7 @@ fn only_the_permanents_own_undelayed_ability_is_refused_a_second_transform() {
         ("its own triggered ability", trigger(mayor, card, TriggerEvent::SelfDies), false),
         ("another permanent's triggered ability", trigger(other, other_card, TriggerEvent::SelfDies), true),
         ("its own delayed triggered ability",
-            trigger(mayor, card, TriggerEvent::DelayedTokenExile { target_id: mayor }), true),
+            trigger(mayor, card, TriggerEvent::DelayedTokenExile { tokens: vec![mayor] }), true),
     ];
     for (what, entry, transforms) in cases {
         let mut s = state.clone();

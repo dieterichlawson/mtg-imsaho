@@ -597,3 +597,137 @@ fn every_ability_that_waits_in_the_cleanup_step_gives_priority_and_another_clean
         assert_eq!(g.zone(bears), Some(if dies { Zone::Graveyard } else { Zone::Battlefield }));
     });
 }
+
+// ------------------------------- 603.7, 603.7b, 603.7c: the Angels' exile
+
+/// CR 603.7b: "A delayed triggered ability will trigger only once—the next
+/// time its trigger event occurs—unless it has a stated duration". CR 603.7c:
+/// "A delayed triggered ability that refers to a particular object still
+/// affects it even if the object changes characteristics. However, if that
+/// object is no longer in the zone it's expected to be in at the time the
+/// delayed triggered ability resolves, the ability won't affect it."
+///
+/// Geist of Saint Traft: "Whenever Geist of Saint Traft attacks, create a 4/4
+/// white Angel creature token with flying that's tapped and attacking. Exile
+/// that token at end of combat." Parallel Lives has the one ability create
+/// two, or four, and by the ruling of 2020-08-07 they "are exiled at end of
+/// combat": by one ability, which goes on the stack once.
+#[test]
+fn every_geist_has_one_ability_exile_every_angel_it_made_that_is_still_there() {
+    let reg = cards();
+    every("Geist of Saint Traft of either player attacking under none to two Parallel Lives of theirs, one of the other \
+           player's there and not; each Angel left as it is, destroyed, or under the other player's control by the \
+           end of combat; Geist himself there or gone by then", |e| {
+        let (who, lives, theirs, gone) = (e.one(&[P0, P1]), e.of(3), e.yes(), e.yes());
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let geist = g.put("Geist of Saint Traft", who);
+        for _ in 0..lives { g.put("Parallel Lives", who); }
+        if theirs { g.put("Parallel Lives", other(who)); }
+        // Another Angel of theirs, and of their opponent's, which no effect says to exile.
+        let bystanders = [who, other(who)].map(|p| g.state.create_token_with_subtypes("", p, 4, 4,
+            vec![Color::White], vec![CardType::Creature], vec![Keyword::Flying], vec!["Angel".into()], &g.reg.clone())[0]);
+        for p in [P0, P1] {
+            g.library("Forest", p, 5);
+            g.state.get_player_mut(p).life = 100;
+        }
+        g.start();
+
+        // Twice, a turn of each player's apart: each combat's Angels are its own ability's.
+        for turn in [1, 3] {
+            g.until("Geist may attack", |g| g.state.turn_number == turn && g.state.step == Step::DeclareAttackers);
+            let before = g.state.objects_in_id_order().iter().map(|o| o.id).max().unwrap();
+            g.attack(&[geist]);
+            g.resolve_top();
+            let angels: Vec<ObjectId> = g.state.objects_in_id_order().iter().filter(|o| o.id > before).map(|o| o.id).collect();
+            assert_eq!(angels.len(), 1 << lives, "{}", g.log());
+            assert!(angels.iter().all(|&a| g.state.name_of(a, &g.reg) == "Angel Token"
+                && g.state.get_object(a).is_some_and(|o| o.is_token && o.tapped && o.controller == who)));
+
+            // What has become of each by then. Done to the board directly, as
+            // the spells that would do it are many; what the rule asks is
+            // where each is when the ability resolves.
+            let reg = g.reg.clone();
+            let mut there = angels.clone();
+            let last = turn == 3 || gone;
+            for &a in &angels {
+                match if turn == 1 { e.of(3) } else { 0 } {
+                    0 => {}
+                    1 => {
+                        g.state.move_object(a, Zone::Graveyard, &reg);
+                        there.retain(|&x| x != a);
+                    }
+                    _ => g.state.change_control(a, other(who)),
+                }
+            }
+            if gone { g.state.move_object(geist, Zone::Graveyard, &reg); }
+            let life = [who, other(who)].map(|p| g.life(p));
+
+            g.until("the end of combat", |g| g.state.step == Step::EndCombat);
+            let [t] = g.triggers()[..] else { panic!("one ability, however many Angels: {}", g.asked()) };
+            assert!(matches!(&t.event, TriggerEvent::DelayedTokenExile { tokens } if *tokens == angels), "{t:?}");
+            assert_eq!((t.source.id, t.source.controller, g.state.stack.len(), g.holder()), (geist, who, 1, who));
+            assert!(there.iter().all(|&a| g.zone(a) == Some(Zone::Battlefield)), "and they are there until it resolves");
+            g.resolve_top();
+            assert!(angels.iter().all(|&a| g.zone(a).is_none_or(|z| z != Zone::Battlefield)), "{}", g.asked());
+            assert_eq!((g.state.step, g.state.stack.len(), g.holder()), (Step::EndCombat, 0, who), "it does not trigger again");
+            assert_eq!(g.life(who), life[0], "nobody was blocked or blocks");
+            assert!(bystanders.iter().all(|&a| g.zone(a) == Some(Zone::Battlefield)), "no other Angel is exiled");
+            assert_eq!(g.zone(geist), Some(if gone { Zone::Graveyard } else { Zone::Battlefield }));
+            if last { break; }
+        }
+        g.until("the turn is over", |g| g.state.step == Step::Upkeep);
+        assert!(g.triggers().is_empty());
+    });
+}
+
+/// A game saved while each Angel had an ability of its own holds one entry,
+/// or one trigger, for each, with its one token as `target_id`. Such a save
+/// loads, before the end of combat and with the abilities on the stack, and
+/// the Angels are exiled.
+#[test]
+fn a_save_with_an_exile_for_each_angel_still_exiles_each() {
+    /// Each delayed exile in `saved` split into one for each of its tokens, as
+    /// the older format has them.
+    fn split(list: &mut serde_json::Value, exile: &dyn Fn(&mut serde_json::Value) -> Option<&mut serde_json::Map<String, serde_json::Value>>) -> usize {
+        let list = list.as_array_mut().unwrap();
+        let mut out = Vec::new();
+        for mut each in std::mem::take(list) {
+            let Some(tokens) = exile(&mut each).and_then(|e| e.remove("tokens")) else { out.push(each); continue };
+            for id in tokens.as_array().unwrap() {
+                let mut one = each.clone();
+                exile(&mut one).unwrap().insert("target_id".into(), id.clone());
+                out.push(one);
+            }
+        }
+        *list = out;
+        list.len()
+    }
+    let reg = cards();
+    let mut g = Game::new(&reg, Step::PrecombatMain, P0);
+    let geist = g.put("Geist of Saint Traft", P0);
+    g.put("Parallel Lives", P0);
+    g.start();
+    g.attack(&[geist]);
+    g.resolve_top();
+    let waiting = g.clone();
+    g.until("the end of combat", |g| g.state.step == Step::EndCombat);
+    for (what, mut at) in [("waiting", waiting), ("on the stack", g)] {
+        let mut saved = serde_json::to_value(&at.state).unwrap();
+        let n = split(&mut saved["end_of_combat_exiles"], &|e| e.as_object_mut())
+            + split(&mut saved["stack"], &|e| e.get_mut("Trigger")?.get_mut("event")?.get_mut("DelayedTokenExile")?.as_object_mut());
+        assert_eq!(n, 2, "{what}: one for each Angel");
+        at.state = serde_json::from_value(saved).unwrap_or_else(|e| panic!("{what}: {e}"));
+        at.state.observe_every_submit = true; // the harness's own, not saved
+        let angels = |g: &Game| g.state.objects_in_zone(Zone::Battlefield, P0).iter().filter(|o| o.is_token).count();
+        assert_eq!(angels(&at), 2);
+        while at.state.step != Step::PostcombatMain {
+            // Two triggers for two objects, as the save has them, are ordered.
+            if matches!(at.state.awaiting_action, Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseTriggerOrder { .. }, .. })) {
+                at.answer(ResolvedChoice::ChosenOrder(vec![0, 1]));
+            } else {
+                at.on(&|_, lethal| lethal);
+            }
+        }
+        assert_eq!(angels(&at), 0, "{what}\n{}", at.log());
+    }
+}

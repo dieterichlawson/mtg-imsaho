@@ -84,14 +84,18 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
     // CR 603.7: the delayed end-of-combat exiles are well-formed, and (every
     // creator in this pool is an attack trigger) exist only inside combat.
     for e in &state.end_of_combat_exiles {
+        let of = super::effects::numbered(&e.tokens);
         if !player_ok(state, e.controller) {
-            v.push(format!("end-of-combat exile of #{} for p{} who is not a player", e.target_id.0, e.controller.0));
+            v.push(format!("end-of-combat exile of {of} for p{} who is not a player", e.controller.0));
         }
         if registry.get(e.source_card_id).is_none() {
-            v.push(format!("end-of-combat exile of #{} from unregistered card {}", e.target_id.0, e.source_card_id.0));
+            v.push(format!("end-of-combat exile of {of} from unregistered card {}", e.source_card_id.0));
         }
-        if e.target_id == e.source_id {
+        if e.tokens.contains(&e.source_id) {
             v.push(format!("#{} schedules its own end-of-combat exile", e.source_id.0));
+        }
+        if e.tokens.is_empty() {
+            v.push(format!("end-of-combat exile of nothing from #{}", e.source_id.0));
         }
     }
     if !state.end_of_combat_exiles.is_empty()

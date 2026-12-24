@@ -458,7 +458,7 @@ pub fn record_tokens_entering(
             if let Some((source_card_id, description)) = exiled {
                 assert!(ids.len() == 1, "one token exiled at end of combat");
                 state.end_of_combat_exiles.push(crate::state::EndOfCombatExileEntry {
-                    target_id: ids[0], source_id: source, source_card_id, controller, description,
+                    tokens: vec![ids[0]], source_id: source, source_card_id, controller, description,
                 });
             }
             record_enter_attacking(state, source, controller, &ids, registry);

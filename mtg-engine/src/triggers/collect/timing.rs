@@ -24,7 +24,7 @@ pub(super) fn step_started(
         let pending = std::mem::take(&mut state.end_of_combat_exiles);
         for entry in pending {
             c.emit(entry.source_id, entry.source_card_id, entry.controller, entry.description,
-                TriggerEvent::DelayedTokenExile { target_id: entry.target_id });
+                TriggerEvent::DelayedTokenExile { tokens: entry.tokens });
         }
     }
 

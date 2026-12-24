@@ -1310,7 +1310,7 @@ fn delayed_effect_records_name_the_right_kind_of_object() {
     s.combat = Some(mtg_engine::state::CombatState::default());
     s.combat.as_mut().unwrap().any_attackers_declared = true;
     s.end_of_combat_exiles.push(mtg_engine::state::EndOfCombatExileEntry {
-        target_id: bear, source_id: aura, source_card_id: s.get_object(aura).unwrap().card_id,
+        tokens: vec![bear], source_id: aura, source_card_id: s.get_object(aura).unwrap().card_id,
         controller: P0, description: String::new() });
     flags_core(&s, &reg, "delayed exile of #");
     flags_core(&s, &reg, "which is a card, not a token");
@@ -3925,7 +3925,7 @@ fn turn_and_result_clauses_each_have_a_violating_state() {
     let source = state.objects_in_id_order()[0].id;
     let source_card = state.get_object(source).unwrap().card_id;
     let exile = |target: ObjectId, card: mtg_engine::ids::CardId| mtg_engine::state::EndOfCombatExileEntry {
-        target_id: target,
+        tokens: vec![target],
         source_id: source,
         source_card_id: card,
         controller: P0,
@@ -4099,7 +4099,7 @@ fn every_player_id_in_the_bookkeeping_is_range_checked() {
             s.step = Step::DeclareAttackers;
             s.combat = Some(combat_for(P1));
             s.end_of_combat_exiles.push(mtg_engine::state::EndOfCombatExileEntry {
-                target_id: bear, source_id: source,
+                tokens: vec![bear], source_id: source,
                 source_card_id: s.get_object(source).unwrap().card_id,
                 controller: p, description: "exile it at end of combat".into() });
         })),

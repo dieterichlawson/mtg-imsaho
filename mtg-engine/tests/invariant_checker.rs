@@ -1144,7 +1144,7 @@ fn a_trigger_needs_a_source_that_existed() {
     core(&s, "resolving trigger of upkeep trigger has a source #99999");
     let mut s = state.clone();
     s.end_of_combat_exiles.push(mtg_engine::state::EndOfCombatExileEntry {
-        target_id: mayor, source_id: ObjectId(99_999), source_card_id: card,
+        tokens: vec![mayor], source_id: ObjectId(99_999), source_card_id: card,
         controller: P0, description: "exile it".into(),
     });
     core(&s, "has a source #99999 at or past next_object_id");

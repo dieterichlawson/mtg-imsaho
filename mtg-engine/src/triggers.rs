@@ -165,10 +165,14 @@ pub enum TriggerEvent {
     /// A state-triggered ability (CR 603.8), raised during SBA processing. It
     /// will not fire again while it is already on the stack.
     StateTriggered,
-    /// A delayed triggered ability that exiles a specific token at end of
-    /// combat (CR 603.7) — Geist of Saint Traft's Angel. Fires even if the
-    /// source permanent has since left the battlefield (CR 603.7d).
-    DelayedTokenExile { target_id: ObjectId },
+    /// A delayed triggered ability that exiles the tokens one effect created
+    /// at end of combat (CR 603.7) — Geist of Saint Traft's Angel, or Angels.
+    /// Fires even if the source permanent has since left the battlefield (CR
+    /// 603.7d).
+    DelayedTokenExile {
+        #[serde(alias = "target_id", deserialize_with = "crate::state::tokens_from_save")]
+        tokens: Vec<ObjectId>,
+    },
 }
 
 impl TriggerEvent {
@@ -283,8 +287,9 @@ impl TriggerEvent {
             TriggerEvent::EndStep => "the end step began".into(),
             TriggerEvent::EndCombat => "the end of combat step began".into(),
             TriggerEvent::StateTriggered => "its condition was met".into(),
-            TriggerEvent::DelayedTokenExile { target_id } =>
-                format!("the end of combat step began, with {} to exile", name(*target_id)),
+            TriggerEvent::DelayedTokenExile { tokens } => format!(
+                "the end of combat step began, with {} to exile",
+                tokens.iter().map(|&t| name(t)).collect::<Vec<_>>().join(" and ")),
         }
     }
 
@@ -973,13 +978,15 @@ pub(crate) fn target_requirement(
         .and_then(|t| t.target_requirement.clone())
 }
 
-/// CR 603.7d: the delayed ability exiles the token it was created for, if that
-/// token is still on the battlefield.
-fn exile_delayed_token(state: &mut GameState, target_id: ObjectId, registry: &CardRegistry) {
-    if state.get_object(target_id).is_some_and(|o| o.zone == Zone::Battlefield) {
-        // `move_object` logs the exile; a second line after it told the same
-        // move again (#738).
-        state.move_object(target_id, Zone::Exile, registry);
+/// CR 603.7c: the delayed ability exiles each token it was created for that is
+/// still on the battlefield, whatever it has become.
+fn exile_delayed_tokens(state: &mut GameState, tokens: &[ObjectId], registry: &CardRegistry) {
+    for &token in tokens {
+        if state.get_object(token).is_some_and(|o| o.zone == Zone::Battlefield) {
+            // `move_object` logs the exile; a second line after it told the
+            // same move again (#738).
+            state.move_object(token, Zone::Exile, registry);
+        }
     }
 }
 
@@ -1069,8 +1076,8 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
         // The delayed exile trigger is raised by the engine and needs no
         // behavior; everything else is a card ability and cannot resolve
         // without one.
-        if let TriggerEvent::DelayedTokenExile { target_id } = event {
-            exile_delayed_token(state, target_id, registry);
+        if let TriggerEvent::DelayedTokenExile { tokens } = event {
+            exile_delayed_tokens(state, &tokens, registry);
         }
         state.resolving_ability = None;
         return true;
@@ -1142,8 +1149,8 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
             }
             behavior.on_state_trigger(state, self_id, registry);
         }
-        TriggerEvent::DelayedTokenExile { target_id } => {
-            exile_delayed_token(state, target_id, registry);
+        TriggerEvent::DelayedTokenExile { tokens } => {
+            exile_delayed_tokens(state, &tokens, registry);
         }
     }
 

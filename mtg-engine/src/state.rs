@@ -118,12 +118,19 @@ impl StackEntry {
     }
 }
 
-/// A pending delayed end-of-combat exile trigger. Stored on `GameState` until
-/// the end of combat step begins, at which point it is converted into a
-/// `PendingTrigger::DelayedTokenExile` and placed on the stack.
+/// A delayed triggered ability that exiles what one effect created at end of
+/// combat (CR 603.7), waiting for it. Stored on `GameState` until the end of
+/// combat step begins, when it triggers, once (603.7b), and is a
+/// `TriggerEvent::DelayedTokenExile` on the stack.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EndOfCombatExileEntry {
-    pub target_id: ObjectId,
+    /// Every token the effect created: "that token" is each of them, where
+    /// Parallel Lives had it create more than the one it says (Geist of Saint
+    /// Traft's ruling: "both are exiled at end of combat"). There was an entry
+    /// for each, and so an ability for each, with a round of priority between
+    /// two of them.
+    #[serde(alias = "target_id", deserialize_with = "tokens_from_save")]
+    pub tokens: Vec<ObjectId>,
     /// The permanent whose ability created the delayed trigger. It may be gone
     /// by end of combat — the delayed ability fires anyway (CR 603.7d) — but
     /// the trigger still names it as its source on the stack.
@@ -131,6 +138,24 @@ pub struct EndOfCombatExileEntry {
     pub source_card_id: CardId,
     pub controller: PlayerId,
     pub description: String,
+}
+
+/// The tokens of a delayed exile, from a save: a list, or the one token a
+/// save had while each had an ability of its own.
+pub(crate) fn tokens_from_save<'de, D>(de: D) -> Result<Vec<ObjectId>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Tokens {
+        One(ObjectId),
+        All(Vec<ObjectId>),
+    }
+    Ok(match Tokens::deserialize(de)? {
+        Tokens::One(token) => vec![token],
+        Tokens::All(tokens) => tokens,
+    })
 }
 
 /// Every object in the game, by id, in id order.
@@ -1531,15 +1556,17 @@ impl GameState {
                 }
             }
             TokensEnter::Attacking { source, exiled } => {
-                if let Some((source_card_id, description)) = exiled {
-                    // A delayed triggered ability (CR 603.7), put onto the
-                    // stack as the end of combat step begins.
-                    for &target_id in &ids {
-                        self.end_of_combat_exiles.push(EndOfCombatExileEntry {
-                            target_id, source_id: source, source_card_id,
-                            controller: owner, description: description.clone(),
-                        });
+                if let Some((source_card_id, mut description)) = exiled {
+                    // One delayed triggered ability (CR 603.7), of however
+                    // many tokens there are, put onto the stack as the end of
+                    // combat step begins.
+                    if n > 1 {
+                        description.push('s');
                     }
+                    self.end_of_combat_exiles.push(EndOfCombatExileEntry {
+                        tokens: ids.clone(), source_id: source, source_card_id,
+                        controller: owner, description,
+                    });
                 }
                 crate::cards::helpers::tokens_enter_combat_attacking(self, source, owner, &ids, registry);
             }
@@ -5507,8 +5534,9 @@ pub enum TokensEnter {
     Tapped,
     /// "... that's tapped and attacking" (CR 508.4): `source` is what the
     /// question of which player or planeswalker is asked for. `exiled` is
-    /// the card and the words of "Exile that token at end of combat"
-    /// (Geist of Saint Traft).
+    /// the card and the words of "Exile that token at end of combat" (Geist
+    /// of Saint Traft): "exile the Angel token", to which an "s" is put where
+    /// more than one was created.
     Attacking { source: ObjectId, exiled: Option<(CardId, String)> },
 }
 

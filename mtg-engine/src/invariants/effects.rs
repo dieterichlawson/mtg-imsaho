@@ -9,6 +9,11 @@ use crate::state::{until_eot_object_target, GameState, StackEntry, TemporaryEffe
 use crate::triggers::TriggerEvent;
 use crate::types::{CardType, Zone};
 
+/// Objects as a violation names them: "#3", "#3 and #4".
+pub(super) fn numbered(ids: &[crate::ids::ObjectId]) -> String {
+    ids.iter().map(|id| format!("#{}", id.0)).collect::<Vec<_>>().join(" and ")
+}
+
 pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Violations) {
     for e in &state.until_end_of_turn {
         // CR 611.2c: every until-end-of-turn effect on an object in this pool
@@ -85,13 +90,13 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         }
     }
     // CR 603.7d: the delayed exiles in this pool are for tokens.
-    let delayed = state.end_of_combat_exiles.iter().map(|e| e.target_id)
+    let delayed = state.end_of_combat_exiles.iter().map(|e| &e.tokens)
         .chain(state.stack.iter().filter_map(|e| match e {
-            StackEntry::Trigger(t) => match t.event { TriggerEvent::DelayedTokenExile { target_id } => Some(target_id), _ => None },
+            StackEntry::Trigger(t) => match &t.event { TriggerEvent::DelayedTokenExile { tokens } => Some(tokens), _ => None },
             _ => None,
         }));
-    for t in delayed {
-        if state.get_object(t).is_some_and(|o| !o.is_token) {
+    for t in delayed.flatten() {
+        if state.get_object(*t).is_some_and(|o| !o.is_token) {
             v.push(format!("delayed exile of #{} which is a card, not a token", t.0));
         }
     }

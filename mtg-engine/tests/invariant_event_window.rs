@@ -1032,7 +1032,7 @@ fn a_turn_start_finds_the_board_reset() {
     let mut s = state.clone();
     let card = s.get_object(bear).unwrap().card_id;
     s.end_of_combat_exiles.push(mtg_engine::state::EndOfCombatExileEntry {
-        target_id: bear, source_id: bear, source_card_id: card, controller: P0,
+        tokens: vec![bear], source_id: bear, source_card_id: card, controller: P0,
         description: "a delayed exile".into(),
     });
     flags(&s, &reg, "combat state survives");

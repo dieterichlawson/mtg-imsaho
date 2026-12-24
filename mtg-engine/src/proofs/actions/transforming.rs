@@ -137,7 +137,7 @@ fn a_permanents_own_trigger_does_not_transform_it_again() {
         1 => Some(transforms),
         _ => Some(transforms.wrapping_add(1)),
     };
-    let event = if delayed { TriggerEvent::DelayedTokenExile { target_id: id } } else { TriggerEvent::Upkeep };
+    let event = if delayed { TriggerEvent::DelayedTokenExile { tokens: vec![id] } } else { TriggerEvent::Upkeep };
     // Built where every trigger is (`tests/trigger_source_independence.rs`).
     let mut c = Collector::new(owner);
     c.emit(if own { id } else { other }, two, owner, String::new(), event);
