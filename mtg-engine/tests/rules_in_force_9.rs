@@ -14,7 +14,7 @@ use every::every;
 use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, LegalActions};
-use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
+use mtg_engine::state::{AwaitingAction, GameResult, ResolutionChoiceKind, StackEntry};
 use mtg_engine::types::*;
 use std::rc::Rc;
 
@@ -122,7 +122,9 @@ impl Game {
         let name = self.state.get_object(spell).unwrap().name.clone();
         add_mana_for(&mut self.state, &self.reg, &name, who);
         self.cast(who, spell, targets);
-        assert!(self.state.get_player(who).mana_pool.mana.values().all(|&n| n == 0), "{:?}", self.state.get_player(who).mana_pool);
+        // Where casting it asks something, it is paid for after the answer.
+        assert!(self.state.awaiting_action.is_some() || self.state.get_player(who).mana_pool.mana.values().all(|&n| n == 0),
+            "{:?}", self.state.get_player(who).mana_pool);
     }
     /// Whether `who`, who has priority, may cast `spell` at something or nothing.
     fn may_cast(&self, who: PlayerId, spell: ObjectId) -> bool {
@@ -1485,4 +1487,369 @@ fn every_ooze_is_the_size_of_the_grime_that_made_it() {
             check(&g, &gone);
         }
     });
+}
+
+/// CR 604.3a: an ability that defines a creature's power and toughness is
+/// characteristic-defining where "it is printed on the card it affects, it
+/// was granted to the token it affects by the effect that created the token,
+/// or it was acquired by the object it affects as the result of a copy
+/// effect"; not one that "directly affect[s] the characteristics of any
+/// other objects", as Wreath of Geists, Runechanter's Pike and Glorious
+/// Anthem do, or that holds "only if certain conditions are met", as Bonds
+/// of Faith's does. What tells them apart on the board is a copy: "the
+/// copiable values are the values derived from the text printed on the
+/// object" (707.2), so the copy has the defining ability, counting for its
+/// own controller, and none of the others, no counter and no pump. And a
+/// creature that enters as a copy of something else (Essence of the Wild)
+/// has that one's text in place of its own, the ability with it.
+#[test]
+fn every_ability_that_defines_a_size_is_copied_and_nothing_else_is() {
+    let reg = cards();
+    // The faces printed with */*: every one of them defines both numbers.
+    let mut printing: Vec<String> = reg.all_face_names().iter()
+        .filter(|n| { let t = &reg.face_data_by_name(n).unwrap().oracle_text; t.contains("power and toughness are each equal to") })
+        .map(|n| (*n).to_string()).collect();
+    printing.sort();
+    assert_eq!(printing, ["Boneyard Wurm", "Geist-Honored Monk", "Gutter Grime", "Splinterfright", "Sturmgeist"]);
+
+    every("each creature of the pool whose size an ability of its own defines (Boneyard Wurm, Splinterfright, Geist-Honored Monk, \
+           Sturmgeist, Gutter Grime's Ooze) and one of a printed size, with any of a +1/+1 counter, Spidery Grasp, Wreath of \
+           Geists, Runechanter's Pike and Bonds of Faith on it; copied by Cackling Counterpart or an Evil Twin of either \
+           player's, or itself entering under Essence of the Wild; none or two of what it counts for its controller, one or three \
+           for the other player", |e| {
+        let who = e.one(&[P0, P1]);
+        let name = e.one(&["Boneyard Wurm", "Splinterfright", "Geist-Honored Monk", "Sturmgeist", "Ooze", "Grizzly Bears"]);
+        let way = e.one(&[("Cackling Counterpart", who), ("Evil Twin", P0), ("Evil Twin", P1), ("Essence of the Wild", who)]);
+        let mine = 2 * e.of(2);
+        let theirs = 1 + 2 * e.of(2);
+        let on = e.some(&["+1/+1 counter", "Spidery Grasp", "Wreath of Geists", "Runechanter's Pike", "Bonds of Faith"]);
+
+        let mut g = Game::new(&reg, Step::PrecombatMain, way.1);
+        let foe = other(who);
+        for (p, n) in [(who, mine), (foe, theirs)] {
+            for _ in 0..n {
+                match name {
+                    "Sturmgeist" => { g.hand("Forest", p); }
+                    "Geist-Honored Monk" => { g.put("Fortress Crab", p); }
+                    _ => { g.graveyard("Fortress Crab", p); }
+                }
+            }
+            g.graveyard("Think Twice", p);
+            g.graveyard("Forest", p);
+            g.put("Glorious Anthem", p); // 1/1 more for each creature, so that none is 0/0
+            g.library("Forest", p, 4);
+        }
+        let grime = g.put("Gutter Grime", who);
+        let essence = way.0 == "Essence of the Wild";
+        let bears = (name == "Ooze").then(|| g.put("Grizzly Bears", who));
+        if essence { g.put("Essence of the Wild", who); }
+        g.start();
+
+        // The creature itself: put on the battlefield, or entering there.
+        let it = if name == "Ooze" {
+            let blade = g.hand("Doom Blade", way.1);
+            g.cast_paid(way.1, blade, &[obj(bears.unwrap())]);
+            g.resolve_all();
+            g.tokens(who)[0]
+        } else if essence {
+            let it = g.hand(name, who);
+            g.cast_paid(who, it, &[]);
+            g.resolve_all();
+            it
+        } else { g.put(name, who) };
+        for what in &on {
+            match *what {
+                "+1/+1 counter" => g.state.add_counters(it, CounterType::PlusOnePlusOne, 1),
+                "Spidery Grasp" => {
+                    let grasp = g.hand(what, who);
+                    g.cast_paid(who, grasp, &[obj(it)]);
+                    g.resolve_top();
+                }
+                aura => { g.attach(aura, who, it); }
+            }
+        }
+
+        // What each ability counts, from the cards that are there now.
+        let count = |g: &Game, p: PlayerId, zone: Zone, kinds: &[CardType]| g.state.objects_in_id_order().iter()
+            .filter(|o| o.zone == zone && (if zone == Zone::Battlefield { o.controller } else { o.owner }) == p
+                && (kinds.is_empty() || kinds.iter().any(|&t| g.state.has_card_type(o.id, t, &reg)))).count() as i32;
+        let slime = |g: &Game| g.state.get_counter_count(grime, CounterType::Slime) as i32;
+        let defined = |g: &Game, p: PlayerId| match name {
+            _ if essence => 6,
+            "Boneyard Wurm" | "Splinterfright" => count(g, p, Zone::Graveyard, &[CardType::Creature]),
+            "Geist-Honored Monk" => count(g, p, Zone::Battlefield, &[CardType::Creature]),
+            "Sturmgeist" => count(g, p, Zone::Hand, &[]),
+            "Ooze" => slime(g),
+            _ => 2,
+        };
+        let added = |g: &Game| {
+            let mut sum = (0, 0);
+            for what in &on {
+                let (p, t) = match *what {
+                    "+1/+1 counter" => (1, 1),
+                    "Spidery Grasp" => (2, 4),
+                    "Wreath of Geists" => { let n = count(g, who, Zone::Graveyard, &[CardType::Creature]); (n, n) }
+                    "Runechanter's Pike" => (count(g, who, Zone::Graveyard, &[CardType::Instant, CardType::Sorcery]), 0),
+                    // "+2/+2 as long as it's a Human": of these the Monk alone.
+                    _ => if name == "Geist-Honored Monk" && !essence { (2, 2) } else { (0, 0) },
+                };
+                sum = (sum.0 + p, sum.1 + t);
+            }
+            sum
+        };
+        let size = |g: &Game| { let (n, (p, t)) = (defined(g, who) + 1, added(g)); (n + p, n + t) };
+        assert_eq!(g.pt(it), size(&g), "{name}\n{}", g.log());
+        if essence { return; }
+
+        let copier = g.hand(way.0, way.1);
+        g.cast_paid(way.1, copier, &if way.0 == "Evil Twin" { vec![] } else { vec![obj(it)] });
+        g.resolve_top();
+        let copy = if way.0 == "Evil Twin" { g.choose(obj(it)); copier } else {
+            g.tokens(who).into_iter().find(|&t| t != it && g.state.name_of(t, &reg) == g.state.name_of(it, &reg)).expect("the copy")
+        };
+        g.resolve_all(); // the Spirits of a Monk that entered
+        let plain = defined(&g, way.1) + 1;
+        assert_eq!(g.pt(copy), (plain, plain), "the copy of {name} is its controller's\n{}", g.log());
+        assert_eq!(g.pt(it), size(&g), "{name} itself\n{}", g.log());
+    });
+}
+
+// ------------------------------------------- 405.6g: conceding at any time
+
+/// CR 405.6g: "A player may concede the game at any time. That player leaves
+/// the game immediately." It "doesn't use the stack" (405.6): what is on it
+/// is not waited for. Every kind of question there is, by kind: one that is
+/// added without a game here fails to build. The other things a player is
+/// asked (a mulligan, attackers, blockers, a discard) are in
+/// `rules_in_force_3.rs`.
+#[test]
+fn every_question_takes_a_concede_there_and_then() {
+    let reg = cards();
+    let kinds = std::cell::RefCell::new(std::collections::BTreeSet::new());
+    every("each kind of question the engine asks as something is cast, put on the stack or resolves, or as damage is dealt, of \
+           either player, with nothing under it on the stack or a spell of either player's", |e| {
+        let who = e.one(&[P0, P1]);
+        let foe = other(who);
+        let kind = e.one(&["pay", "target", "yes", "card from hand", "looked at", "library", "card type", "trigger order",
+            "combat damage", "damage effect", "piles", "pile", "card name", "target set", "object set", "exile set", "X"]);
+        // Whose turn it is, for what only the active player can do.
+        let active = if matches!(kind, "pile" | "damage effect") { foe } else { who };
+        let under = if matches!(kind, "combat damage" | "damage effect" | "looked at" | "card type" | "card name" | "X" | "piles" | "pile") {
+            None // what is cast or activated as a sorcery, and combat damage, have an empty stack
+        } else { e.one(&[None, Some(P0), Some(P1)]) };
+
+        let step = if matches!(kind, "combat damage" | "damage effect") { Step::BeginCombat } else { Step::PrecombatMain };
+        let mut g = Game::new(&reg, step, active);
+        for p in [P0, P1] { g.library("Forest", p, 6); }
+        // A spell that waits on the stack while the question is asked.
+        let below = |g: &mut Game| if let Some(p) = under {
+            let bolt = g.hand("Lightning Bolt", p);
+            g.cast_paid(p, bolt, &[Target::Player(foe)]);
+        };
+        match kind {
+            "pay" => {
+                let (spell, delusion) = (g.hand("Think Twice", who), g.hand("Frightful Delusion", foe));
+                g.start();
+                below(&mut g);
+                g.cast_paid(who, spell, &[]);
+                g.cast_paid(foe, delusion, &[obj(spell)]);
+                g.resolve_top();
+            }
+            "target" => {
+                for _ in 0..2 { g.put("Grizzly Bears", who); }
+                let cathar = g.put("Elder Cathar", who); // dying, a counter on target creature you control
+                let blade = g.hand("Doom Blade", who);
+                g.start();
+                below(&mut g);
+                g.cast_paid(who, blade, &[obj(cathar)]);
+                g.resolve_top();
+            }
+            "yes" => {
+                g.put("Mentor of the Meek", who);
+                g.put("Mountain", who);
+                let haunting = g.hand("Midnight Haunting", who); // two 1/1 Spirits at instant speed
+                g.start();
+                below(&mut g);
+                g.cast_paid(who, haunting, &[]);
+                g.resolve_top();
+                while !matches!(g.state.awaiting_action, Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::YesNo { .. }, .. })) {
+                    if g.state.awaiting_action.is_some() { order_triggers_front_first(&mut g.state, &reg); } else { g.resolve_top(); }
+                }
+            }
+            "card from hand" => {
+                let (spell, delusion) = (g.hand("Think Twice", who), g.hand("Frightful Delusion", foe));
+                for land in ["Forest", "Island"] { g.hand(land, who); }
+                g.start();
+                below(&mut g);
+                g.cast_paid(who, spell, &[]);
+                g.cast_paid(foe, delusion, &[obj(spell)]);
+                g.resolve_top();
+                g.answer(ResolvedChoice::PayDecision(false));
+            }
+            "looked at" => {
+                let spell = g.hand("Forbidden Alchemy", who);
+                g.start();
+                g.cast_paid(who, spell, &[]);
+                g.resolve_top();
+            }
+            "library" => {
+                let amulet = g.put("Traveler's Amulet", who);
+                g.put("Mountain", who);
+                g.start();
+                below(&mut g);
+                g.activate(who, amulet, 0, &[]);
+                g.resolve_top();
+            }
+            "card type" => {
+                let spell = g.hand("Creeping Renaissance", who);
+                g.start();
+                g.cast_paid(who, spell, &[]);
+                g.resolve_top();
+            }
+            "trigger order" => {
+                for _ in 0..2 { g.put("Gutter Grime", who); }
+                let bears = g.put("Grizzly Bears", who);
+                let blade = g.hand("Doom Blade", who);
+                g.start();
+                below(&mut g);
+                g.cast_paid(who, blade, &[obj(bears)]);
+                g.resolve_top();
+            }
+            "combat damage" => {
+                let wurm = g.put("Orchard Spirit", who);
+                g.state.add_counters(wurm, CounterType::PlusOnePlusOne, 3);
+                let blockers = [g.put("Moon Heron", foe), g.put("Moon Heron", foe)];
+                g.start();
+                g.attack(&[wurm]);
+                g.block(&blockers.map(|b| (b, wurm)));
+                g.pass();
+                g.pass();
+            }
+            "damage effect" => {
+                g.put("Undead Alchemist", foe);
+                let corpse = g.put("Walking Corpse", foe);
+                g.attach("Inquisitor's Flail", foe, corpse);
+                g.start();
+                g.attack(&[corpse]);
+                while g.state.awaiting_action.is_none() { g.pass(); }
+                g.block(&[]);
+                while g.state.awaiting_action.is_none() { g.pass(); }
+            }
+            "piles" | "pile" => {
+                let liliana = g.put("Liliana of the Veil", active);
+                g.state.get_object_mut(liliana).unwrap().counters.insert(CounterType::Loyalty, 7);
+                for p in [P0, P1] { for _ in 0..3 { g.put("Grizzly Bears", p); } }
+                g.start();
+                g.activate(active, liliana, 2, &[Target::Player(other(active))]);
+                g.resolve_top();
+                // Her controller makes the piles, the other player chooses.
+                if kind == "pile" { g.answer(ResolvedChoice::ChosenSubset(vec![])); }
+            }
+            "card name" => {
+                let spell = g.hand("Nevermore", who);
+                g.start();
+                g.cast_paid(who, spell, &[]);
+                g.resolve_top();
+            }
+            "target set" => {
+                let spell = g.hand("Memory's Journey", who);
+                for _ in 0..2 { g.graveyard("Forest", foe); }
+                g.start();
+                below(&mut g);
+                g.cast_paid(who, spell, &[Target::Player(foe)]);
+            }
+            "object set" => {
+                let priest = g.put("Skirsdag High Priest", who);
+                for _ in 0..3 { g.put("Grizzly Bears", who); }
+                g.start();
+                g.state.creature_died_this_turn = true;
+                below(&mut g);
+                g.activate(who, priest, 0, &[]);
+            }
+            "exile set" => {
+                let spell = g.hand("Harvest Pyre", who);
+                let bears = g.put("Grizzly Bears", foe);
+                for _ in 0..3 { g.graveyard("Forest", who); }
+                g.start();
+                below(&mut g);
+                g.cast_paid(who, spell, &[obj(bears)]);
+            }
+            _ => {
+                let spell = g.hand("Devil's Play", who);
+                g.lands("Mountain", who, 4);
+                g.start();
+                g.cast(who, spell, &[Target::Player(foe)]);
+            }
+        }
+        let (asked, question) = g.prompt();
+        let kind_asked = match question {
+            ResolutionChoiceKind::PayOrNot { .. } => "pay",
+            ResolutionChoiceKind::ChooseTarget { .. } => "target",
+            ResolutionChoiceKind::YesNo { .. } => "yes",
+            ResolutionChoiceKind::ChooseCardFromHand { .. } => "card from hand",
+            ResolutionChoiceKind::ChooseFromLookedAt { .. } => "looked at",
+            ResolutionChoiceKind::ChooseFromLibrary { .. } => "library",
+            ResolutionChoiceKind::ChooseCardType { .. } => "card type",
+            ResolutionChoiceKind::ChooseTriggerOrder { .. } => "trigger order",
+            ResolutionChoiceKind::AssignCombatDamage { .. } => "combat damage",
+            ResolutionChoiceKind::ChooseDamageEffect { .. } => "damage effect",
+            ResolutionChoiceKind::DividePermanentsIntoPiles { .. } => "piles",
+            ResolutionChoiceKind::ChoosePile { .. } => "pile",
+            ResolutionChoiceKind::ChooseCardName { .. } => "card name",
+            ResolutionChoiceKind::ChooseTargetSet { .. } => "target set",
+            ResolutionChoiceKind::ChooseObjectSet { .. } => "object set",
+            ResolutionChoiceKind::ChooseExileFromGraveyard { .. } => "exile set",
+            ResolutionChoiceKind::ChooseXFunding { .. } => "X",
+        };
+        assert_eq!((asked, kind_asked), (who, kind), "{}", g.log());
+        kinds.borrow_mut().insert(kind_asked);
+        g.concedes(asked);
+    });
+    assert_eq!(kinds.borrow().len(), 17, "every ResolutionChoiceKind: {:?}", kinds.borrow());
+}
+
+/// CR 405.6g, of a player who is asked nothing but what to do with priority.
+#[test]
+fn every_priority_takes_a_concede_there_and_then() {
+    let reg = cards();
+    every("a player with priority, in each step in which a player has it of either player's turn, the stack empty or with a spell \
+           of either player's on it", |e| {
+        let active = e.one(&[P0, P1]);
+        let step = e.one(&STEPS);
+        let spell = e.one(&[None, Some(P0), Some(P1)]);
+        let who = e.one(&[P0, P1]);
+        let mut g = Game::new(&reg, Step::Upkeep, active);
+        let bears = g.put("Grizzly Bears", active);
+        for p in [P0, P1] { g.library("Forest", p, 2); }
+        g.start();
+        while !g.at(step) {
+            if matches!(g.state.awaiting_action, Some(AwaitingAction::DeclareAttackers)) { g.attack(&[bears]); } else { g.do_nothing(); }
+        }
+        if let Some(p) = spell {
+            let bolt = g.hand("Lightning Bolt", p);
+            g.cast_paid(p, bolt, &[Target::Player(other(who))]);
+        }
+        g.give_priority(who);
+        g.concedes(who);
+    });
+}
+
+impl Game {
+    /// `who`, who is asked something, concedes: the game is over with that
+    /// answer, the other player has won, nobody is asked anything more, and
+    /// nothing else has come of it (no spell or ability has resolved).
+    fn concedes(&mut self, who: PlayerId) {
+        let (life, stack) = ([self.life(P0), self.life(P1)], self.state.stack.len());
+        let mut asked = Vec::new();
+        engine::resume_game_loop(&mut self.state, &self.reg, |_, p, legal| {
+            asked.push(p);
+            assert!(legal.permits(&Action::Concede), "not admitted");
+            Action::Concede
+        });
+        assert_eq!(asked, [who], "one question, and no other after it");
+        assert!(matches!(self.state.result, Some(GameResult::Winner(p)) if p == other(who)), "{:?}\n{}", self.state.result, self.log());
+        assert_eq!([self.life(P0), self.life(P1)], life);
+        assert!(self.state.stack.len() <= stack, "{}", self.log());
+        engine::resume_game_loop(&mut self.state, &self.reg, |_, p, _| panic!("p{} is asked in a game that is over", p.0));
+    }
 }
