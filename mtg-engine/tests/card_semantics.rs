@@ -8092,7 +8092,13 @@ fn play_from(state: &GameState, registry: &CardRegistry, spell: Option<ObjectId>
                         Action::AbandonGame
                     }
                     None => {
-                        unanswered = Some(vec![Answer::YesNo(true), Answer::YesNo(false)]);
+                        // As offered: with nothing to pay it with there is
+                        // no paying (CR 118.3). Offered wrongly, the games
+                        // end otherwise than the text's do.
+                        unanswered = Some(legal.actions.iter().filter_map(|a| match a {
+                            Action::ResolveChoice { choice: ResolvedChoice::PayDecision(pay) } => Some(Answer::YesNo(*pay)),
+                            _ => None,
+                        }).collect());
                         Action::AbandonGame
                     }
                 };

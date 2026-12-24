@@ -253,9 +253,11 @@ fn a_modal_spell_offers_what_each_of_its_modes_can_name() {
 /// CR 601.2c: one instance of the word "target" cannot name the same thing
 /// twice. The offered actions respect it by construction; a list a client
 /// assembles slot by slot does not, and the second slot of a `TwoTargets`
-/// is checked as its own instance.
+/// is checked as its own instance. Such a list is no cast, and the whole of
+/// it is taken back (734.1); the second name used to be dropped and the
+/// spell cast at the others.
 #[test]
-fn a_duplicate_in_a_two_target_spells_second_slot_is_dropped() {
+fn a_duplicate_in_a_two_target_spells_second_slot_is_no_cast() {
     let (mut state, reg) = base();
     let a = named_card_in_graveyard(&mut state, &reg, "Grizzly Bears", P1);
     let b = named_card_in_graveyard(&mut state, &reg, "Ambush Viper", P1);
@@ -265,13 +267,15 @@ fn a_duplicate_in_a_two_target_spells_second_slot_is_dropped() {
         Target::Player(P1), Target::Object(a), Target::Object(a), Target::Object(b),
     ]);
     let after = mtg_engine::engine::submit_action(&state, &cast, &reg);
+    assert!(after.stack.is_empty(), "nothing was cast");
+    assert_eq!(after.get_object(journey).expect("the spell").zone, Zone::Hand);
 
-    assert!(after.stack.iter().any(|e| e.as_spell() == Some(journey)),
-        "the cast happened — the duplicate is dropped, not refused");
-    let on_stack = after.get_object(journey).expect("the spell is on the stack");
-    assert_eq!(on_stack.targets,
-        vec![Target::Player(P1), Target::Object(a), Target::Object(b)],
-        "the repeat of {a:?} is gone and nothing else moved");
+    // Each named once, the same cast is one.
+    let cast = cast_action(journey, vec![Target::Player(P1), Target::Object(a), Target::Object(b)]);
+    let after = mtg_engine::engine::submit_action(&after, &cast, &reg);
+    assert!(after.stack.iter().any(|e| e.as_spell() == Some(journey)));
+    assert_eq!(after.get_object(journey).expect("the spell is on the stack").targets,
+        vec![Target::Player(P1), Target::Object(a), Target::Object(b)]);
 }
 
 /// The same, one slot over: the first slot is its own instance too, and a

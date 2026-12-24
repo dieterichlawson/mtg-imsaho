@@ -118,6 +118,10 @@ fn curse_of_stalked_prey_triggers_for_any_creature_whoever_controls_it() {
         });
     }
     triggers::process_triggers(&mut state, &reg);
+    // Two counters on two creatures: whose goes on the stack first is the
+    // Curse's controller's to say (CR 603.3b).
+    order_triggers_front_first(&mut state, &reg);
+    triggers::process_triggers(&mut state, &reg);
 
     assert_eq!(counters_of(&state, mine, CounterType::PlusOnePlusOne), 1,
         "the Curse controller's creature");
@@ -849,6 +853,10 @@ fn undead_alchemist_mills_instead_of_damage() {
         "Undead Alchemist should replace Zombie combat damage");
 
     // Process triggers so the CreatureCardMilled events fire the exile+token ability.
+    // Two cards, two abilities, and the Alchemist's controller puts them on
+    // the stack in the order they choose (CR 603.3b).
+    mtg_engine::triggers::process_triggers(&mut state, &reg);
+    order_triggers_front_first(&mut state, &reg);
     mtg_engine::triggers::process_triggers(&mut state, &reg);
 
     // Life should be unchanged (damage was replaced, never applied).
