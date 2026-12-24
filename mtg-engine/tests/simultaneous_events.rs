@@ -388,6 +388,7 @@ fn the_oracle_refuses_sba_check_starts_past_the_events() {
     let core = |s: &mtg_engine::state::GameState| mtg_engine::invariants::check_core(s, &registry)
         .into_iter().filter(|v| v.contains("sba_check_starts")).count();
     assert_eq!(core(&state), 0);
-    state.forget_events();
+    // The events alone, as nothing in the engine does (`forget_events`).
+    state.events.clear();
     assert_eq!(core(&state), 1, "starts past a cleared event list are a violation");
 }

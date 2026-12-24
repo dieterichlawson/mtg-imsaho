@@ -7824,6 +7824,7 @@ fn play_from(state: &GameState, registry: &CardRegistry, spell: Option<ObjectId>
     let mut trouble = None;
     let mut unanswered = None;
     let mut decisions = 0;
+    let mut declared = None;
     let turn = state.turn_number;
     let step = state.step;
     engine::run_game_loop(&mut state, registry, |s: &GameState, _acting: PlayerId, legal: &engine::LegalActions| {
@@ -7844,10 +7845,21 @@ fn play_from(state: &GameState, registry: &CardRegistry, spell: Option<ObjectId>
             return Action::AbandonGame;
         }
         if let Some(prompt) = &legal.combat_prompt {
-            let (attackers, blocks) = match scene {
+            let (attackers, mut blocks) = match scene {
                 Scene::Combat((attackers, blocks)) => (attackers.clone(), blocks.clone()),
                 _ => (Vec::new(), Vec::new()),
             };
+            // The blocks are chosen before the attack is, and what triggers
+            // on it may have taken a creature of them away: that one is not
+            // there to be named. A block of two that are there the engine
+            // must take, and one asked for again it has refused.
+            let there = |id: ObjectId| s.objects.get(&id).is_some_and(|o| o.zone == Zone::Battlefield);
+            blocks.retain(|&(b, a)| there(b) && there(a));
+            if declared == Some((s.turn_number, s.step)) {
+                trouble = Some(format!("the declaration is refused in the {:?} step: {attackers:?}, {blocks:?}", s.step));
+                return Action::AbandonGame;
+            }
+            declared = Some((s.turn_number, s.step));
             return match prompt {
                 CombatPrompt::ChooseAttackers { .. } => Action::DeclareAttackers {
                     attackers: attackers.iter().filter_map(|(a, t)| match t { Target::Player(p) => Some((*a, *p)), _ => None }).collect(),
