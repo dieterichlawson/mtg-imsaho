@@ -1,0 +1,2070 @@
+//! The official rulings that stand on more than one card, word for word:
+//! flashback's, and those of a creature card exiled or a creature sacrificed
+//! to cast a spell. Each is played for every card it is a ruling of, through
+//! the engine's own game loop, over every combination of what it speaks of.
+//!
+//! The cards a ruling is of, and what they print (type, costs, flashback),
+//! are read from the Oracle cache (`data/oracle_cache.json`), not from the
+//! engine. Mana is put into a player's pool by hand, just what a cost asks
+//! for or one short of it; everything else a player does is an action the
+//! engine offers them. Where the rules in force are cited, they are those
+//! effective November 6, 2026.
+
+mod common;
+use common::*;
+#[path = "common/every.rs"]
+mod every;
+use every::every;
+use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
+use mtg_engine::cards::{CardBehavior, CardData, CardRegistry};
+use mtg_engine::engine::{self, LegalActions};
+use mtg_engine::funding;
+use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind, TemporaryEffect};
+use mtg_engine::types::*;
+use mtg_engine::view::GameView;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+fn cards() -> &'static CardRegistry {
+    static CARDS: OnceLock<CardRegistry> = OnceLock::new();
+    CARDS.get_or_init(registry)
+}
+fn obj(id: ObjectId) -> Target { Target::Object(id) }
+fn other(p: PlayerId) -> PlayerId { if p == P0 { P1 } else { P0 } }
+fn seat(p: PlayerId) -> usize { usize::from(p.0) }
+const COLORS: [ManaType; 5] = [ManaType::White, ManaType::Blue, ManaType::Black, ManaType::Red, ManaType::Green];
+
+// ------------------------------------------- what the cards print, and which
+
+/// A mana cost by its symbols: how many {X}, how much generic mana, and how
+/// many symbols of white, blue, black, red and green.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Cost { x: u32, any: u32, of: [u32; 5] }
+
+impl Cost {
+    /// Read off a text: "{X}{R}{R}{R}".
+    fn read(text: &str) -> Cost {
+        let mut cost = Cost { x: 0, any: 0, of: [0; 5] };
+        for symbol in text.split('{').skip(1) {
+            match symbol.trim_end_matches('}') {
+                "X" => cost.x += 1,
+                c if "WUBRG".contains(c) => cost.of["WUBRG".find(c).unwrap()] += 1,
+                n => cost.any += n.parse::<u32>().unwrap_or_else(|_| panic!("{text}: what is {{{n}}}?")),
+            }
+        }
+        cost
+    }
+    fn of(cost: &ManaCost) -> Cost { Cost::read(&cost.to_string()) }
+    /// How much mana it is, X counted as nothing.
+    fn total(&self) -> u32 { self.any + self.of.iter().sum::<u32>() }
+    /// Just the mana that pays it with `x` for X: its colours, and colourless
+    /// for the rest.
+    fn just(&self, x: u32) -> [u32; 6] {
+        [self.of[0], self.of[1], self.of[2], self.of[3], self.of[4], self.any + self.x * x]
+    }
+    /// Whether that mana pays it (X being nothing): of each colour what it
+    /// asks for of that colour, and enough in all.
+    fn paid_by(&self, mana: &[u32; 6]) -> bool {
+        (0..5).all(|c| mana[c] >= self.of[c]) && mana.iter().sum::<u32>() >= self.total()
+    }
+}
+
+/// A card as the Oracle cache has it.
+#[derive(Clone, Debug)]
+struct Printed { name: String, line: String, cost: Option<Cost>, flashback: Option<Cost>, text: String }
+
+impl Printed {
+    fn instant(&self) -> bool { self.line.contains("Instant") }
+}
+
+fn cache() -> &'static serde_json::Value {
+    static CACHE: OnceLock<serde_json::Value> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/oracle_cache.json");
+        serde_json::from_str(&std::fs::read_to_string(path).expect("the Oracle cache")).expect("is JSON")
+    })
+}
+
+fn printed(name: &str) -> Printed {
+    let card = &cache()["cards"][name];
+    let word = |key: &str| card[key].as_str().unwrap_or("").to_string();
+    let text = word("oracle_text");
+    Printed {
+        name: name.to_string(),
+        line: word("type_line"),
+        cost: Some(word("mana_cost")).filter(|c| !c.is_empty()).map(|c| Cost::read(&c)),
+        flashback: text.lines().find_map(|l| l.strip_prefix("Flashback "))
+            .map(|l| Cost::read(l.split(' ').next().unwrap())),
+        text,
+    }
+}
+
+/// The cards of the pool a ruling that begins so is a ruling of.
+fn cards_of(ruling: &str) -> Vec<String> {
+    let mut names: Vec<String> = cache()["rulings"].as_object().unwrap().iter()
+        .filter(|(name, _)| cards().get_id_by_name(name).is_some())
+        .filter(|(_, rulings)| rulings.as_array().unwrap().iter()
+            .any(|r| r["text"].as_str().unwrap().starts_with(ruling)))
+        .map(|(name, _)| name.clone()).collect();
+    names.sort();
+    names
+}
+
+/// Every card of the pool that prints flashback: 27 of them. A ruling on
+/// flashback is played for all of these, those it is a ruling of among them.
+fn flashback_cards(ruling: &str) -> Vec<Printed> {
+    let all: Vec<Printed> = spells().into_iter().filter(|p| p.flashback.is_some()).collect();
+    assert_eq!(all.len(), 27);
+    let its = cards_of(ruling);
+    assert!(its.len() >= 26, "{ruling}: {its:?}");
+    for name in its {
+        assert!(name == "Snapcaster Mage" || all.iter().any(|p| p.name == name), "{name} is left out");
+    }
+    all
+}
+
+/// Every instant and sorcery card of the pool: what Snapcaster Mage and
+/// Past in Flames may give flashback.
+fn spells() -> Vec<Printed> {
+    let mut names: Vec<&str> = cards().all_names().into_iter().collect();
+    names.sort_unstable();
+    let all: Vec<Printed> = names.into_iter().map(printed)
+        .filter(|p| p.line.contains("Instant") || p.line.contains("Sorcery")).collect();
+    assert_eq!(all.len(), 69);
+    all
+}
+
+// ------------------------------------------------------------------ the game
+
+/// A game played one decision at a time through the engine's loop.
+#[derive(Clone)]
+struct Game {
+    state: GameState,
+    reg: &'static CardRegistry,
+    /// Whom the loop asked next, after the last action: the next player who
+    /// may do anything.
+    next: Option<PlayerId>,
+    /// Everyone asked since [`Game::start`], in order.
+    asked: Vec<PlayerId>,
+    /// What to choose where a resolving spell or ability asks: the first of
+    /// these that is offered, or else the first thing offered.
+    prefer: Vec<ObjectId>,
+}
+
+impl Game {
+    fn new(step: Step, active: PlayerId) -> Self { Self::with(cards(), step, active) }
+    fn with(reg: &'static CardRegistry, step: Step, active: PlayerId) -> Self {
+        let mut state = game_at_step(step, active);
+        state.observe_every_submit = true;
+        Self { state, reg, next: None, asked: vec![], prefer: vec![] }
+    }
+    fn put(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        named_permanent(&mut self.state, self.reg, name, who)
+    }
+    fn hand(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        spell_in_hand(&mut self.state, self.reg, name, who)
+    }
+    /// A card at the bottom of `who`'s library: the first put there is on top.
+    fn library(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        stock_library_with(&mut self.state, self.reg, who, name, 1)[0]
+    }
+    fn graveyard(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        named_card_in_graveyard(&mut self.state, self.reg, name, who)
+    }
+    fn exile(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        let id = self.graveyard(name, who);
+        self.state.move_object(id, Zone::Exile, self.reg);
+        id
+    }
+    /// Just this mana in `who`'s pool, and none besides.
+    fn mana(&mut self, who: PlayerId, mana: [u32; 6]) {
+        let pool = &mut self.state.get_player_mut(who).mana_pool;
+        pool.mana.clear();
+        for (kind, n) in COLORS.into_iter().chain([ManaType::Colorless]).zip(mana) {
+            if n > 0 { pool.add(kind, n); }
+        }
+    }
+    fn pool(&self, who: PlayerId) -> [u32; 6] {
+        let pool = &self.state.get_player(who).mana_pool;
+        [0, 1, 2, 3, 4, 5].map(|i| pool.get(*COLORS.iter().chain([&ManaType::Colorless]).nth(i).unwrap()))
+    }
+
+    /// Setup done: nothing that placing the board queued is an event of the game.
+    fn start(&mut self) {
+        self.state.forget_events();
+        self.state.pending_triggers.clear();
+        self.state.creature_died_this_turn = false;
+        self.settle();
+        self.asked.clear();
+    }
+    /// Run the loop up to the next decision and stop there.
+    fn settle(&mut self) {
+        engine::resume_game_loop(&mut self.state, self.reg, |_, _, _| Action::AbandonGame);
+    }
+
+    /// `who` takes `action`, which must be offered to them now; the loop then
+    /// runs to the next decision.
+    fn act(&mut self, who: PlayerId, action: &Action) {
+        let (mut played, mut next) = (false, None);
+        engine::resume_game_loop(&mut self.state, self.reg, |s, p, legal| {
+            if played { next = Some(p); return Action::AbandonGame; }
+            assert_eq!(p, who, "p{} is asked, not p{}, for {action:?}; awaiting {:?}",
+                p.0, who.0, s.awaiting_action);
+            assert!(legal.permits(action), "not offered to p{}: {action:?}; offered {:?}",
+                p.0, legal.actions);
+            played = true;
+            action.clone()
+        });
+        assert!(played, "nobody was asked");
+        self.asked.push(who);
+        self.next = next;
+    }
+
+    fn legal(&self) -> LegalActions { engine::legal_actions(&self.state, self.reg) }
+    fn asking(&self) -> bool { self.state.awaiting_action.is_some() }
+    fn holder(&self) -> PlayerId {
+        assert!(!self.asking(), "a question is open: {:?}\n{}", self.state.awaiting_action, self.log());
+        self.state.priority_player.expect("someone has priority")
+    }
+    fn pass(&mut self) { let p = self.holder(); self.act(p, &Action::PassPriority); }
+    fn give_priority(&mut self, who: PlayerId) {
+        if self.holder() != who { self.pass(); }
+        assert_eq!(self.holder(), who);
+    }
+    /// Both players pass: the top of the stack resolves, and what it asks is
+    /// answered.
+    fn resolve_top(&mut self) {
+        let (there, put) = (self.state.stack.len(), self.state.stack_puts);
+        assert!(there > 0, "nothing to resolve\n{}", self.log());
+        while self.state.stack.len() as u64 == there as u64 + self.state.stack_puts - put
+            && self.state.result.is_none() && !self.asking() { self.pass(); }
+        self.answer_all();
+    }
+    fn resolve_all(&mut self) {
+        self.answer_all();
+        while self.state.result.is_none() && !self.state.stack.is_empty() { self.resolve_top(); }
+    }
+
+    fn prompt(&self) -> (PlayerId, ResolutionChoiceKind) {
+        match &self.state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, choice, .. }) => (*player, choice.clone()),
+            other => panic!("expected a question, got {other:?}\n{}", self.log()),
+        }
+    }
+    fn answer(&mut self, choice: ResolvedChoice) {
+        let (who, _) = self.prompt();
+        self.act(who, &Action::ResolveChoice { choice });
+    }
+    /// Answer every open question of a resolution: with what is preferred if
+    /// it is offered, or else the first answer that takes something, and yes
+    /// to a "may" and to a payment.
+    fn answer_all(&mut self) {
+        while matches!(self.state.awaiting_action, Some(AwaitingAction::ResolutionChoice { .. })) {
+            let (_, kind) = self.prompt();
+            let first = |of: &[ObjectId]| *self.prefer.iter().find(|p| of.contains(p)).unwrap_or(&of[0]);
+            let choice = match kind {
+                ResolutionChoiceKind::ChooseTarget { options, .. } => {
+                    let liked = self.prefer.iter().map(|&p| obj(p)).find(|t| options.contains(t));
+                    ResolvedChoice::ChosenTarget(Some(liked.unwrap_or_else(|| options[0].clone())))
+                }
+                ResolutionChoiceKind::ChooseCardFromHand { cards, .. } => ResolvedChoice::ChosenCard(first(&cards)),
+                ResolutionChoiceKind::ChooseFromLookedAt { looked_at, .. } => ResolvedChoice::ChosenCard(first(&looked_at)),
+                ResolutionChoiceKind::ChooseTriggerOrder { options, .. } =>
+                    ResolvedChoice::ChosenOrder((0..options.len()).collect()),
+                ResolutionChoiceKind::ChooseObjectSet { options, min, .. } =>
+                    ResolvedChoice::ChosenObjectSet(options[..min].to_vec()),
+                ResolutionChoiceKind::PayOrNot { .. } => ResolvedChoice::PayDecision(self.legal().actions
+                    .contains(&Action::ResolveChoice { choice: ResolvedChoice::PayDecision(true) })),
+                ResolutionChoiceKind::YesNo { .. } => ResolvedChoice::YesNoDecision(true),
+                ResolutionChoiceKind::DividePermanentsIntoPiles { .. } => ResolvedChoice::ChosenSubset(vec![]),
+                ResolutionChoiceKind::ChooseCardType { options, .. } => {
+                    let creature = options.iter().position(|o| o.eq_ignore_ascii_case("creature")).unwrap();
+                    ResolvedChoice::ChosenIndex(creature, options[creature].clone())
+                }
+                _ => match self.legal().actions.into_iter().next() {
+                    Some(Action::ResolveChoice { choice }) => choice,
+                    other => panic!("{kind:?}: {other:?}"),
+                },
+            };
+            self.answer(choice);
+        }
+    }
+
+    /// The ways `who` may cast `card` now: for each cast offered, the cost
+    /// that replaces the mana cost, or none if it is cast for its mana cost.
+    fn ways(&self, card: ObjectId) -> BTreeSet<Option<Cost>> {
+        self.legal().actions.iter().filter_map(|a| match a {
+            Action::CastSpell { object_id, alternative_cost, .. } if *object_id == card =>
+                Some(alternative_cost.as_ref().map(Cost::of)),
+            _ => None,
+        }).collect()
+    }
+    /// The ways `who` could cast `card` now with all the mana there is.
+    fn ways_with_plenty(&self, who: PlayerId, card: ObjectId) -> BTreeSet<Option<Cost>> {
+        let mut rich = self.clone();
+        rich.mana(who, [12; 6]);
+        rich.ways(card)
+    }
+
+    /// `who`, having priority, casts `card` at `targets` with `x` for X: for
+    /// `instead`, a cost that replaces its mana cost (flashback), or for its
+    /// mana cost. Every question on the way is theirs, and answered before
+    /// anyone may do anything else. `gone` are the cards exiled to pay an
+    /// additional cost, or the creature sacrificed. With no targets named it
+    /// is cast at the first the engine offers, and paid for with the first.
+    fn cast_for(&mut self, who: PlayerId, card: ObjectId, instead: Option<&Cost>, targets: Option<&[Target]>, x: u32, gone: &[ObjectId]) {
+        assert_eq!(self.holder(), who, "p{} has not priority", who.0);
+        let legal = self.legal();
+        let action = legal.actions.iter().filter(|a| match a {
+            Action::CastSpell { object_id, targets: t, alternative_cost, sacrifice, .. } => *object_id == card
+                && targets.is_none_or(|all| all.starts_with(t)) && alternative_cost.as_ref().map(Cost::of).as_ref() == instead
+                && sacrifice.is_none_or(|s| gone.contains(&s) || targets.is_none() && gone.is_empty()),
+            _ => false,
+        }).rev().max_by_key(|a| match a { Action::CastSpell { targets, .. } => targets.len(), _ => 0 })
+            .unwrap_or_else(|| panic!("p{} is not offered {} for {instead:?} at {targets:?}; offered {:?}\n{}",
+                who.0, self.name(card), legal.actions, self.log())).clone();
+        self.act(who, &action);
+        while self.zone(card) != Some(Zone::Stack) {
+            let (asked, kind) = self.prompt();
+            assert_eq!(asked, who, "only the caster is asked while they cast");
+            match kind {
+                ResolutionChoiceKind::ChooseTargetSet { fixed, options, min, max, .. } => {
+                    let rest = match targets {
+                        Some(all) => all.iter().skip(fixed.len()).take(max).cloned().collect(),
+                        None => options[..min.max(1)].to_vec(),
+                    };
+                    assert!(rest.len() >= min && rest.iter().all(|t| options.contains(t)), "{rest:?} of {options:?}");
+                    self.answer(ResolvedChoice::ChosenTargetSet(rest));
+                }
+                ResolutionChoiceKind::ChooseXFunding { options, .. } => {
+                    let (funds, short) = funding::allocate_for_x(&options, x);
+                    assert_eq!(short, 0, "an X of {x} cannot be paid for");
+                    self.answer(ResolvedChoice::XFunding(funds));
+                }
+                ResolutionChoiceKind::ChooseExileFromGraveyard { options, min, max, .. } => {
+                    let pay = if gone.is_empty() { options[..max.min(min.max(1))].to_vec() } else { gone.to_vec() };
+                    self.answer(ResolvedChoice::ChosenExileSet(pay));
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+    /// The same from the hand, for the mana cost, with just that mana.
+    fn cast(&mut self, who: PlayerId, card: ObjectId, targets: &[Target]) {
+        self.give_priority(who);
+        let cost = printed(&self.name(card)).cost.unwrap();
+        self.mana(who, cost.just(0));
+        self.cast_for(who, card, None, Some(targets), 0, &[]);
+    }
+    /// `who` activates the ability of `source` that the engine numbers
+    /// `index`, at these targets, with plenty of mana.
+    fn activate(&mut self, who: PlayerId, source: ObjectId, index: usize, targets: &[Target]) {
+        self.give_priority(who);
+        self.mana(who, [12; 6]);
+        let action = self.legal().actions.iter().find(|a| match a {
+            Action::ActivateAbility { object_id, ability_index, targets: t, .. }
+            | Action::ActivateLoyaltyAbility { object_id, ability_index, targets: t } =>
+                *object_id == source && *ability_index == index && t.as_slice() == targets,
+            _ => false,
+        }).cloned().unwrap_or_else(|| panic!("no ability {index} of {} at {targets:?}; offered {:?}",
+            self.name(source), self.legal().actions));
+        self.act(who, &action);
+    }
+
+    /// Pass (declaring no attack and no block) until `step` has begun and
+    /// somebody is asked something there.
+    fn advance_to(&mut self, step: Step) {
+        for _ in 0..200 {
+            if self.state.step == step { return; }
+            match &self.state.awaiting_action {
+                Some(AwaitingAction::DeclareAttackers) => self.attack(&[]),
+                Some(AwaitingAction::DeclareBlockers { .. }) => self.block(&[]),
+                Some(AwaitingAction::ResolutionChoice { .. }) => self.answer_all(),
+                None => self.pass(),
+                other => panic!("on the way to {step:?}: {other:?}"),
+            }
+        }
+        panic!("never reached {step:?}");
+    }
+    /// On to the first step of the next turn in which anybody is asked anything.
+    fn next_turn(&mut self) {
+        let turn = self.state.turn_number;
+        while self.state.turn_number == turn {
+            match &self.state.awaiting_action {
+                Some(AwaitingAction::DeclareAttackers) => self.attack(&[]),
+                Some(AwaitingAction::DeclareBlockers { .. }) => self.block(&[]),
+                Some(AwaitingAction::ResolutionChoice { .. }) => self.answer_all(),
+                None => self.pass(),
+                other => panic!("on the way to the next turn: {other:?}"),
+            }
+        }
+    }
+    fn attack(&mut self, attackers: &[ObjectId]) {
+        self.advance_to(Step::DeclareAttackers);
+        let active = self.state.active_player;
+        let Some(CombatPrompt::ChooseAttackers { eligible, .. }) = self.legal().combat_prompt else {
+            panic!("no attack to declare: {:?}", self.state.awaiting_action)
+        };
+        for a in attackers { assert!(eligible.contains(a), "{a:?} may not attack"); }
+        self.act(active, &Action::DeclareAttackers {
+            attackers: attackers.iter().map(|&a| (a, other(active))).collect(), planeswalker_attacks: vec![] });
+    }
+    fn block(&mut self, blocks: &[(ObjectId, ObjectId)]) {
+        self.advance_to(Step::DeclareBlockers);
+        let defender = other(self.state.active_player);
+        let Some(CombatPrompt::ChooseBlockers { legal_blocks, .. }) = self.legal().combat_prompt else {
+            panic!("no block to declare: {:?}", self.state.awaiting_action)
+        };
+        for (b, a) in blocks { assert!(legal_blocks[b].contains(a), "{b:?} may not block {a:?}"); }
+        self.act(defender, &Action::DeclareBlockers { assignments: blocks.to_vec() });
+    }
+
+    fn zone(&self, id: ObjectId) -> Option<Zone> { self.state.get_object(id).map(|o| o.zone) }
+    fn name(&self, id: ObjectId) -> String { self.state.name_of(id, self.reg) }
+    fn size(&self, id: ObjectId) -> (i32, i32) {
+        (self.state.effective_power(id, self.reg).unwrap(), self.state.effective_toughness(id, self.reg).unwrap())
+    }
+    fn log(&self) -> String {
+        self.state.game_log.iter().rev().take(40).rev().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n")
+    }
+}
+
+// ------------------------------------------------- the whole of a small game
+
+/// A permanent, as far as a spell of these can change it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Thing {
+    who: usize, name: String, size: Option<(i32, i32)>, tapped: bool, hurt: u32, counters: u32, blocks: bool,
+}
+
+/// Where everything is: the life totals, each player's hand, library (top
+/// card first), graveyard and exiled cards, the permanents that are cards,
+/// the tokens, how many spells and abilities are on the stack, and which
+/// cards the player with priority could cast from their graveyard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct World {
+    life: [i32; 2],
+    hand: [BTreeSet<ObjectId>; 2],
+    library: [Vec<ObjectId>; 2],
+    graveyard: [BTreeSet<ObjectId>; 2],
+    exile: [BTreeSet<ObjectId>; 2],
+    field: BTreeMap<ObjectId, Thing>,
+    tokens: Vec<Thing>,
+    stack: usize,
+    from_graveyard: BTreeSet<ObjectId>,
+}
+
+impl World {
+    fn of(g: &Game) -> World {
+        let zone = |z: Zone| [P0, P1].map(|p| g.state.each_object()
+            .filter(|o| o.zone == z && o.owner == p).map(|o| o.id).collect::<BTreeSet<_>>());
+        let thing = |o: &mtg_engine::state::GameObject| Thing {
+            who: seat(o.controller),
+            name: g.name(o.id),
+            size: g.state.is_creature(o.id, g.reg).then(|| g.size(o.id)),
+            tapped: o.tapped,
+            hurt: o.damage_marked,
+            counters: g.state.get_counter_count(o.id, CounterType::PlusOnePlusOne),
+            blocks: !g.state.until_end_of_turn.iter()
+                .any(|e| matches!(e, TemporaryEffect::CantBlock { target } if *target == o.id)),
+        };
+        let field = || g.state.each_object().filter(|o| o.zone == Zone::Battlefield);
+        let mut tokens: Vec<Thing> = field().filter(|o| o.is_token).map(thing).collect();
+        tokens.sort();
+        let holder = g.holder();
+        let mut rich = g.clone();
+        rich.mana(holder, [12; 6]);
+        World {
+            life: [P0, P1].map(|p| g.state.get_player(p).life),
+            hand: zone(Zone::Hand),
+            library: [P0, P1].map(|p| g.state.get_player(p).library_order.clone()),
+            graveyard: zone(Zone::Graveyard),
+            exile: zone(Zone::Exile),
+            field: field().filter(|o| !o.is_token).map(|o| (o.id, thing(o))).collect(),
+            tokens,
+            stack: g.state.stack.len(),
+            from_graveyard: rich.legal().actions.iter().filter_map(|a| match a {
+                Action::CastSpell { object_id, .. } if g.zone(*object_id) == Some(Zone::Graveyard) => Some(*object_id),
+                _ => None,
+            }).collect(),
+        }
+    }
+    /// Take it out of wherever it is. What it was as a permanent.
+    fn take(&mut self, id: ObjectId) -> Option<Thing> {
+        for p in 0..2 {
+            self.hand[p].remove(&id);
+            self.library[p].retain(|&c| c != id);
+            self.graveyard[p].remove(&id);
+            self.exile[p].remove(&id);
+        }
+        self.field.remove(&id)
+    }
+    fn to_graveyard(&mut self, id: ObjectId, owner: usize) { self.take(id); self.graveyard[owner].insert(id); }
+    fn to_exile(&mut self, id: ObjectId, owner: usize) { self.take(id); self.exile[owner].insert(id); }
+    fn to_hand(&mut self, id: ObjectId, owner: usize) { self.take(id); self.hand[owner].insert(id); }
+    fn token(&mut self, n: usize, who: usize, name: &str, size: (i32, i32), tapped: bool) {
+        for _ in 0..n {
+            self.tokens.push(Thing { who, name: name.into(), size: Some(size), tapped, hurt: 0, counters: 0, blocks: true });
+        }
+        self.tokens.sort();
+    }
+}
+
+/// The board the flashback cards are played on: `me` has the card, and
+/// everything any of them can be aimed at is there.
+struct Board {
+    me: usize,
+    bears: ObjectId, corpse: ObjectId,
+    tusker: ObjectId, heron: ObjectId, ring: ObjectId,
+    lions: ObjectId, bolt: ObjectId, piker: ObjectId, divination: ObjectId,
+    spare: ObjectId,
+    library: [Vec<ObjectId>; 2],
+}
+
+impl Board {
+    fn on(g: &mut Game, me: PlayerId) -> Board {
+        let you = other(me);
+        let library = [P0, P1].map(|p| ["Forest", "Coral Merfolk", "Plains", "Walking Corpse", "Island", "Swamp"]
+            .map(|n| g.library(n, p)).to_vec());
+        Board {
+            me: seat(me),
+            bears: g.put("Grizzly Bears", me), corpse: g.put("Walking Corpse", me),
+            tusker: g.put("Kalonian Tusker", you), heron: g.put("Moon Heron", you), ring: g.put("Sol Ring", you),
+            lions: g.graveyard("Savannah Lions", me), bolt: g.graveyard("Lightning Bolt", me),
+            piker: g.graveyard("Goblin Piker", you), divination: g.graveyard("Divination", you),
+            spare: g.hand("Mountain", me),
+            library,
+        }
+    }
+
+    /// What each flashback card is aimed at here, and the value of its X.
+    fn aim(&self, name: &str) -> (Vec<Target>, u32) {
+        let you = Target::Player(PlayerId(1 - self.me as u8));
+        let at = match name {
+            "Ancient Grudge" => vec![obj(self.ring)],
+            "Bump in the Night" | "Devil's Play" | "Dream Twist" | "Geistflame" => vec![you],
+            "Cackling Counterpart" => vec![obj(self.bears)],
+            "Feeling of Dread" => vec![obj(self.bears), obj(self.tusker)],
+            "Grasp of Phantoms" | "Sever the Bloodline" | "Silent Departure" => vec![obj(self.tusker)],
+            "Memory's Journey" => vec![you, obj(self.piker), obj(self.divination)],
+            "Nightbird's Clutches" => vec![obj(self.tusker), obj(self.heron)],
+            "Purify the Grave" => vec![obj(self.piker)],
+            "Travel Preparations" => vec![obj(self.bears), obj(self.corpse)],
+            "Unburial Rites" => vec![obj(self.lions)],
+            _ => vec![],
+        };
+        (at, if name == "Devil's Play" { 2 } else { 0 })
+    }
+
+    /// What the spell does to that world by its text, each way it can come
+    /// out; the choices it asks for are answered with the bears, the tusker,
+    /// the second card of the library, and creature cards.
+    fn resolved(&self, name: &str, before: &World) -> Vec<World> {
+        let (me, you) = (self.me, 1 - self.me);
+        let mine = &self.library[me];
+        let mut w = before.clone();
+        let dies = |w: &mut World, id: ObjectId, whose: usize| w.to_graveyard(id, whose);
+        match name {
+            "Ancient Grudge" => dies(&mut w, self.ring, you),
+            "Army of the Damned" => w.token(13, me, "Zombie Token", (2, 2), true),
+            "Bump in the Night" => w.life[you] -= 3,
+            "Cackling Counterpart" => w.token(1, me, "Grizzly Bears", (2, 2), false),
+            "Creeping Renaissance" => w.to_hand(self.lions, me),
+            "Desperate Ravings" => {
+                w.to_hand(mine[0], me);
+                w.to_hand(mine[1], me);
+                return [self.spare, mine[0], mine[1]].map(|gone| {
+                    let mut w = w.clone();
+                    w.to_graveyard(gone, me);
+                    w
+                }).to_vec();
+            }
+            "Devil's Play" => w.life[you] -= 2,
+            "Divine Reckoning" => {
+                dies(&mut w, self.corpse, me);
+                dies(&mut w, self.heron, you);
+            }
+            "Dream Twist" => for i in 0..3 { w.to_graveyard(self.library[you][i], you); },
+            "Feeling of Dread" => for id in [self.bears, self.tusker] { w.field.get_mut(&id).unwrap().tapped = true; },
+            "Forbidden Alchemy" => {
+                for i in [0, 2, 3] { w.to_graveyard(mine[i], me); }
+                w.to_hand(mine[1], me);
+            }
+            "Geistflame" => w.life[you] -= 1,
+            "Gnaw to the Bone" => w.life[me] += 2,
+            "Grasp of Phantoms" => { w.take(self.tusker); w.library[you].insert(0, self.tusker); }
+            "Memory's Journey" => for id in [self.piker, self.divination] { w.take(id); w.library[you].push(id); },
+            "Moan of the Unhallowed" => w.token(2, me, "Zombie Token", (2, 2), false),
+            "Nightbird's Clutches" => for id in [self.tusker, self.heron] { w.field.get_mut(&id).unwrap().blocks = false; },
+            "Past in Flames" => { w.from_graveyard.insert(self.bolt); }
+            "Purify the Grave" => w.to_exile(self.piker, you),
+            "Rally the Peasants" => for id in [self.bears, self.corpse] { w.field.get_mut(&id).unwrap().size = Some((4, 2)); },
+            "Rolling Temblor" => {
+                dies(&mut w, self.bears, me);
+                dies(&mut w, self.corpse, me);
+                w.field.get_mut(&self.tusker).unwrap().hurt = 2;
+            }
+            "Sever the Bloodline" => w.to_exile(self.tusker, you),
+            "Silent Departure" => w.to_hand(self.tusker, you),
+            "Spider Spawning" => w.token(1, me, "Spider Token", (1, 2), false),
+            "Think Twice" => w.to_hand(mine[0], me),
+            "Travel Preparations" => for id in [self.bears, self.corpse] {
+                let t = w.field.get_mut(&id).unwrap();
+                (t.size, t.counters) = (Some((3, 3)), 1);
+            },
+            "Unburial Rites" => {
+                w.take(self.lions);
+                w.field.insert(self.lions, Thing { who: me, name: "Savannah Lions".into(), size: Some((2, 1)),
+                    tapped: false, hurt: 0, counters: 0, blocks: true });
+            }
+            _ => panic!("{name}: say here what it does"),
+        }
+        vec![w]
+    }
+}
+
+/// How a spell comes to leave the stack in this pool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Leaves {
+    /// It resolves.
+    Resolves,
+    /// The other player counters it with this card.
+    Countered(&'static str),
+    /// The other player's Frightful Delusion resolves and its controller
+    /// pays the {1}: it resolves after all.
+    PaidFor,
+    /// The other player has every one of its targets gone before it would
+    /// resolve (CR 608.2b).
+    TargetsGone,
+}
+use Leaves::*;
+
+const COUNTERS: [&str; 4] = ["Counterspell", "Dissipate", "Frightful Delusion", "Lost in the Mist"];
+
+/// The spell or card that takes a target away, and what comes of it.
+fn takes_away(g: &Game, target: ObjectId) -> Option<&'static str> {
+    match g.zone(target) {
+        Some(Zone::Battlefield) if g.state.is_creature(target, g.reg) => Some("Swords to Plowshares"),
+        Some(Zone::Battlefield) if g.state.has_card_type(target, CardType::Artifact, g.reg)
+            || g.state.has_card_type(target, CardType::Enchantment, g.reg) => Some("Naturalize"),
+        Some(Zone::Graveyard) => Some("Purify the Grave"),
+        _ => None,
+    }
+}
+
+/// "A spell cast using flashback will always be exiled afterward, whether it
+/// resolves, is countered, or leaves the stack in some other way." (CR
+/// 702.34a: "If the flashback cost was paid, exile this card instead of
+/// putting it anywhere else any time it would leave the stack.")
+///
+/// Every card of the pool with flashback, cast from its owner's graveyard
+/// for its flashback cost and just that mana, by either player, a sorcery in
+/// their own turn and an instant in either's; and it resolves, or is
+/// countered by each card of the pool that counters a spell, or its
+/// controller pays for Frightful Delusion, or every target of it is taken
+/// away first, where it has one that can be. The whole game afterwards is
+/// what the card's text makes of it, or untouched, but for the card, which
+/// is in its owner's exile and may not be cast again.
+#[test]
+fn every_flashback_card_cast_by_flashback_is_exiled_however_it_leaves_the_stack() {
+    let its = flashback_cards("A spell cast using flashback will always be exiled afterward");
+    every("each card with flashback, cast by either player for it (an instant in either's turn), resolving, \
+        countered by each of the four cards that counter, paid for, or with every target it has taken away", |e| {
+        let card = e.one(&its);
+        let me = e.one(&[P0, P1]);
+        let active = if card.instant() { e.one(&[me, other(me)]) } else { me };
+        let you = other(me);
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let b = Board::on(&mut g, me);
+        let spell = g.graveyard(&card.name, me);
+        let counters: Vec<ObjectId> = COUNTERS.iter().map(|c| g.hand(c, you)).collect();
+        let takers: BTreeMap<&str, Vec<ObjectId>> = ["Swords to Plowshares", "Naturalize", "Purify the Grave"].into_iter()
+            .map(|c| (c, vec![g.hand(c, you), g.hand(c, you)])).collect();
+        g.prefer = vec![b.bears, b.tusker, b.library[seat(me)][1]];
+        g.start();
+
+        let cost = card.flashback.clone().unwrap();
+        let (targets, x) = b.aim(&card.name);
+        let aimed: Vec<ObjectId> = targets.iter().filter_map(|t| match t { Target::Object(id) => Some(*id), _ => None }).collect();
+        let mut ways = vec![Resolves, PaidFor];
+        ways.extend(COUNTERS.map(Countered));
+        if !aimed.is_empty() { ways.push(TargetsGone); }
+        let way = e.one(&ways);
+
+        let mut w = World::of(&g);
+        assert_eq!(w.from_graveyard.remove(&spell), me == active, "offered to its owner alone");
+        w.take(spell);
+        g.give_priority(me);
+        g.mana(me, cost.just(x));
+        g.cast_for(me, spell, Some(&cost), Some(&targets), x, &[]);
+        assert_eq!(g.pool(me), [0; 6], "its flashback cost is what was paid");
+        let mut worlds = vec![];
+        match way {
+            Resolves => worlds = b.resolved(&card.name, &w),
+            PaidFor | Countered(_) => {
+                let by = if let Countered(c) = way { c } else { "Frightful Delusion" };
+                let counter = counters[COUNTERS.iter().position(|&c| c == by).unwrap()];
+                let mut at = vec![obj(spell)];
+                if by == "Lost in the Mist" { at.push(obj(b.bears)); }
+                g.cast(you, counter, &at);
+                w.to_graveyard(counter, seat(you));
+                if way == PaidFor { g.mana(me, [0, 0, 0, 0, 0, 1]); }
+                g.resolve_top();
+                assert_eq!(g.pool(me), [0; 6], "the {{1}} is paid if it can be");
+                if by == "Frightful Delusion" { w.to_graveyard(b.spare, seat(me)); }
+                if by == "Lost in the Mist" { w.to_hand(b.bears, seat(me)); }
+                if way == PaidFor {
+                    worlds = b.resolved(&card.name, &w);
+                    // The hand Desperate Ravings discards from is without the card.
+                    if card.name == "Desperate Ravings" { worlds.retain(|w| w.hand[seat(me)].len() == 1); }
+                } else {
+                    assert_eq!(g.zone(spell), Some(Zone::Exile), "{}: countered by {by}\n{}", card.name, g.log());
+                }
+            }
+            TargetsGone => {
+                let mut left = takers;
+                for &t in &aimed {
+                    let by = takes_away(&g, t).unwrap();
+                    let taker = left.get_mut(by).unwrap().pop().unwrap();
+                    g.cast(you, taker, &[obj(t)]);
+                    g.resolve_top();
+                    w.to_graveyard(taker, seat(you));
+                    let owner = seat(g.state.get_object(t).unwrap().owner);
+                    if let Some(was) = w.take(t) {
+                        if by == "Swords to Plowshares" { w.life[owner] += was.size.unwrap().0; }
+                    }
+                    if by == "Naturalize" { w.to_graveyard(t, owner); } else { w.to_exile(t, owner); }
+                    // It has flashback itself, for the player who cast it.
+                    if by == "Purify the Grave" && active == you { w.from_graveyard.insert(taker); }
+                    assert_eq!(g.zone(spell), Some(Zone::Stack));
+                }
+            }
+        }
+        g.resolve_all();
+        if worlds.is_empty() { worlds.push(w); }
+        for w in &mut worlds {
+            assert!(w.exile[seat(me)].insert(spell));
+            w.stack = 0;
+        }
+        g.give_priority(active);
+        let mut after = World::of(&g);
+        if card.name == "Memory's Journey" {
+            // The library was shuffled: which cards it has is all that is known.
+            for w in worlds.iter_mut().chain([&mut after]) { w.library[seat(you)].sort_unstable(); }
+        }
+        assert!(worlds.contains(&after), "{} by p{}, {way:?}: {after:#?}\nis none of {worlds:#?}\n{}", card.name, me.0, g.log());
+        assert!(g.ways_with_plenty(active, spell).is_empty());
+        let seen = GameView::for_player(&g.state, you, g.reg);
+        assert!(seen.exile.iter().any(|c| c.object_id == spell && c.owner == me && c.name == card.name), "exiled face up");
+    });
+}
+
+// ------------------------------------- flashback given by another card
+
+/// What gives a card in a graveyard flashback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Giver { Snapcaster, PastInFlames }
+use Giver::*;
+
+impl Giver {
+    fn name(self) -> &'static str { if self == Snapcaster { "Snapcaster Mage" } else { "Past in Flames" } }
+}
+const GIVERS: [Giver; 2] = [Snapcaster, PastInFlames];
+
+/// A board on which every instant and sorcery card of the pool has a legal
+/// target, once a spell is on the stack and a creature attacks.
+struct Rich { bears: ObjectId, tusker: ObjectId, forest: ObjectId, bolt: ObjectId }
+
+impl Rich {
+    fn on(g: &mut Game, me: PlayerId) -> Rich {
+        let you = other(me);
+        for p in [P0, P1] {
+            for name in ["Forest", "Savannah Lions", "Plains", "Goblin Piker", "Island", "Walking Corpse"] { g.library(name, p); }
+        }
+        // No source of mana for `me`: the mana in their pool is all they have.
+        g.put("Kindercatch", me);
+        g.put("Chapel Geist", you);
+        g.put("Sol Ring", you);
+        g.put("Intangible Virtue", you);
+        g.graveyard("Walking Corpse", me);
+        g.graveyard("Diregraf Ghoul", me);
+        g.graveyard("Goblin Piker", you);
+        g.exile("Think Twice", me);
+        g.hand("Mountain", me);
+        g.hand("Swamp", you);
+        Rich { bears: g.put("Grizzly Bears", me), tusker: g.put("Kalonian Tusker", you), forest: g.put("Forest", you),
+            bolt: g.hand("Lightning Bolt", me) }
+    }
+    /// `me` brings about what `card` needs besides: a spell of theirs on the
+    /// stack for one that counters, an attack for Rebuke.
+    fn ready_for(&self, g: &mut Game, me: PlayerId, card: &Printed) {
+        if COUNTERS.contains(&card.name.as_str()) {
+            g.cast(me, self.bolt, &[Target::Player(other(me))]);
+        }
+        if card.name == "Rebuke" {
+            g.attack(&[if g.state.active_player == me { self.bears } else { self.tusker }]);
+            g.give_priority(me);
+        }
+    }
+}
+
+/// What a card's mana cost comes to with the game as it is: Blasphemous Act
+/// "costs {1} less to cast for each creature on the battlefield"; nothing
+/// else of the pool changes what an instant or sorcery costs.
+fn mana_cost_now(g: &Game, card: &Printed) -> Cost {
+    let mut cost = card.cost.clone().unwrap();
+    if card.name == "Blasphemous Act" {
+        let creatures = g.state.each_object()
+            .filter(|o| o.zone == Zone::Battlefield && g.state.is_creature(o.id, g.reg)).count() as u32;
+        cost.any = cost.any.saturating_sub(creatures);
+    }
+    cost
+}
+
+/// `me` casts the giver from their hand, and `card`, in their graveyard, has
+/// flashback once it (or its ability) has resolved.
+fn give(g: &mut Game, me: PlayerId, giver: Giver, by: ObjectId, card: ObjectId) {
+    let liked = std::mem::replace(&mut g.prefer, vec![card]);
+    g.cast(me, by, &[]);
+    g.resolve_top();
+    if giver == Snapcaster {
+        assert_eq!(g.zone(by), Some(Zone::Battlefield), "{}", g.log());
+        g.resolve_top();
+    }
+    g.prefer = liked;
+}
+
+/// The same ruling of the flashback `giver` gives: every instant and sorcery
+/// card of the pool, given flashback by it, cast from the graveyard for that
+/// by either player, an instant given it by Snapcaster Mage in either
+/// player's turn; and it resolves, is countered by each card that counters,
+/// is paid for, or has every target taken away. It is exiled, whatever it is.
+fn exiled_however_it_leaves(giver: Giver, range: &str) {
+    let its = cards_of("A spell cast using flashback will always be exiled afterward");
+    assert!(its.contains(&giver.name().to_string()), "{its:?}");
+    let all = spells();
+    every(range, |e| {
+        let card = e.one(&all);
+        let me = e.one(&[P0, P1]);
+        let you = other(me);
+        let active = if card.instant() && giver == Snapcaster { e.one(&[me, you]) } else { me };
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let b = Rich::on(&mut g, me);
+        let spell = g.graveyard(&card.name, me);
+        let by = g.hand(giver.name(), me);
+        let counters: Vec<ObjectId> = COUNTERS.iter().map(|c| g.hand(c, you)).collect();
+        let mut takers: BTreeMap<&str, Vec<ObjectId>> = ["Swords to Plowshares", "Naturalize", "Purify the Grave"].into_iter()
+            .map(|c| (c, vec![g.hand(c, you), g.hand(c, you)])).collect();
+        g.start();
+        give(&mut g, me, giver, by, spell);
+        b.ready_for(&mut g, me, &card);
+        let cost = mana_cost_now(&g, &card);
+        g.give_priority(me);
+        g.mana(me, cost.just(1));
+        g.cast_for(me, spell, Some(&cost), None, 1, &[]);
+        assert_eq!(g.pool(me), [0; 6]);
+
+        let aimed: Vec<ObjectId> = g.state.get_object(spell).unwrap().targets.iter()
+            .filter_map(|t| match t { Target::Object(id) => Some(*id), _ => None }).collect();
+        let mut ways = vec![Resolves, PaidFor];
+        ways.extend(COUNTERS.map(Countered));
+        if !aimed.is_empty() && aimed.iter().all(|&t| takes_away(&g, t).is_some()) { ways.push(TargetsGone); }
+        let way = e.one(&ways);
+        match way {
+            Resolves => {}
+            PaidFor | Countered(_) => {
+                let by = if let Countered(c) = way { c } else { "Frightful Delusion" };
+                let mut at = vec![obj(spell)];
+                if by == "Lost in the Mist" { at.push(obj(b.forest)); }
+                g.cast(you, counters[COUNTERS.iter().position(|&c| c == by).unwrap()], &at);
+                if way == PaidFor { g.mana(me, [0, 0, 0, 0, 0, 1]); }
+                let there = g.state.stack.len();
+                g.resolve_top();
+                assert_eq!(g.pool(me), [0; 6]);
+                assert_eq!(g.zone(spell), Some(if way == PaidFor { Zone::Stack } else { Zone::Exile }),
+                    "{} after {by}\n{}", card.name, g.log());
+                assert_eq!(g.state.stack.len(), there - if way == PaidFor { 1 } else { 2 });
+            }
+            TargetsGone => for &t in &aimed {
+                let taker = takers.get_mut(takes_away(&g, t).unwrap()).unwrap().pop().unwrap();
+                g.cast(you, taker, &[obj(t)]);
+                g.resolve_top();
+                assert_eq!(g.zone(spell), Some(Zone::Stack));
+            },
+        }
+        g.resolve_all();
+        let it = g.state.get_object(spell).unwrap();
+        assert_eq!((it.zone, it.owner), (Zone::Exile, me), "{} given flashback by {giver:?}, {way:?}\n{}", card.name, g.log());
+        if g.state.result.is_none() { assert!(g.ways_with_plenty(g.holder(), spell).is_empty()); }
+    });
+}
+
+#[test]
+fn every_spell_snapcaster_mage_gives_flashback_is_exiled_however_it_leaves_the_stack() {
+    exiled_however_it_leaves(Snapcaster, "each instant and sorcery card, given flashback by Snapcaster Mage and cast for it by \
+        either player, a sorcery in their own turn and an instant in either's, resolving, countered by each of the four \
+        cards that counter, paid for, or with every target it has taken away");
+}
+
+#[test]
+fn every_spell_past_in_flames_gives_flashback_is_exiled_however_it_leaves_the_stack() {
+    exiled_however_it_leaves(PastInFlames, "each instant and sorcery card, given flashback by Past in Flames and cast for it by \
+        either player, resolving, countered by each of the four cards that counter, paid for, or with every target it has \
+        taken away");
+}
+
+/// "'Flashback [cost]' means 'You may cast this card from your graveyard by
+/// paying [cost] rather than paying its mana cost' and 'If the flashback
+/// cost was paid, exile this card instead of putting it anywhere else any
+/// time it would leave the stack.'" And: "To determine the total cost of a
+/// spell, start with the mana cost or alternative cost (such as a flashback
+/// cost) you're paying, add any cost increases, then apply any cost
+/// reductions. The mana value of the spell is determined only by its mana
+/// cost, no matter what the total cost to cast the spell was." (CR 702.34a,
+/// 601.2f, 202.3)
+///
+/// Every card with flashback, in its owner's graveyard, in the other
+/// player's, in its owner's hand, in exile and in their library, with just
+/// the mana of its flashback cost, one less, each colour of it replaced by
+/// colourless mana, just the mana of its mana cost, one less, and plenty;
+/// its owner with a Heartless Summoning and a Rooftop Storm, which take from
+/// what creature spells cost, and without. It may be cast from its owner's
+/// graveyard exactly when the mana pays the flashback cost, for that alone,
+/// and is exiled; from the hand exactly when the mana pays the mana cost,
+/// and goes to the graveyard; and from nowhere else. What is paid is that
+/// cost, and on the stack both players see the mana cost it prints.
+///
+/// No card of the pool increases a cost. What reduces the cost of a spell
+/// with flashback is Blasphemous Act's own ability
+/// ([`every_spell_given_flashback_costs_its_mana_cost`]).
+#[test]
+fn every_flashback_card_is_cast_from_its_owners_graveyard_for_its_flashback_cost() {
+    let its = flashback_cards("\"Flashback [cost]\" means");
+    assert_eq!(cards_of("To determine the total cost of a spell, start with the mana cost or alternative cost (such as a flashback cost)").len(), 28);
+    every("each card with flashback in its owner's graveyard, the other player's, its owner's hand, exile and library; \
+        with just the mana of the flashback cost, one less, each colour of it colourless, just the mana of the mana \
+        cost, one less, and plenty; beside the pool's two cards that make creature spells cheaper or not; either player its owner", |e| {
+        let card = e.one(&its);
+        let me = e.one(&[P0, P1]);
+        let you = other(me);
+        let place = e.one(&["my graveyard", "their graveyard", "my hand", "exile", "my library"]);
+        let cheaper = e.yes();
+        let (cost, back) = (card.cost.clone().unwrap(), card.flashback.clone().unwrap());
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let b = Board::on(&mut g, me);
+        let (targets, aim_x) = b.aim(&card.name);
+        let spell = match place {
+            "my graveyard" => g.graveyard(&card.name, me),
+            "their graveyard" => g.graveyard(&card.name, you),
+            "my hand" => g.hand(&card.name, me),
+            "exile" => g.exile(&card.name, me),
+            _ => g.library(&card.name, me),
+        };
+        if cheaper { for name in ["Heartless Summoning", "Rooftop Storm"] { g.put(name, me); } }
+        g.start();
+
+        let one_less = |c: &Cost| {
+            let mut mana = c.just(0);
+            let from = if c.any > 0 { 5 } else { (0..5).find(|&i| c.of[i] > 0).unwrap() };
+            mana[from] -= 1;
+            mana
+        };
+        let mut pools = vec![(back.just(aim_x), aim_x), (one_less(&back), 0), (cost.just(aim_x), aim_x), (one_less(&cost), 0), ([4; 6], 0)];
+        for c in 0..5 {
+            if back.of[c] > 0 {
+                let mut mana = back.just(0);
+                mana[5] += mana[c];
+                mana[c] = 0;
+                pools.push((mana, 0));
+            }
+        }
+        let (mana, x) = e.one(&pools);
+        g.mana(me, mana);
+
+        let paid = match place { "my graveyard" => Some(&back), "my hand" => Some(&cost), _ => None };
+        let may = paid.is_some_and(|c| c.paid_by(&mana));
+        let instead = (place == "my graveyard").then_some(&back);
+        assert_eq!(g.ways(spell), if may { BTreeSet::from([instead.cloned()]) } else { BTreeSet::new() },
+            "{} in {place} with {mana:?}: flashback {back:?}, mana cost {cost:?}", card.name);
+        if place != "their graveyard" || !card.instant() {
+            let mut theirs = g.clone();
+            theirs.pass();
+            assert!(theirs.ways_with_plenty(you, spell).is_empty(), "{} in {place}: p{} may not cast it", card.name, you.0);
+        }
+        if !may { return; }
+        // From a pool of the other cost's mana an X of none is announced.
+        let x = if paid.unwrap().just(x) == mana { x } else { 0 };
+        g.cast_for(me, spell, instead, Some(&targets), x, &[]);
+        let left = g.pool(me);
+        assert_eq!(left.iter().sum::<u32>() + paid.unwrap().total() + x, mana.iter().sum::<u32>(), "{}", card.name);
+        for who in [P0, P1] {
+            let seen = GameView::for_player(&g.state, who, g.reg);
+            let it = seen.stack.iter().find(|i| i.object_id == spell).expect("the stack is public");
+            assert_eq!((it.name.as_str(), it.cost.as_ref().map(Cost::of)), (card.name.as_str(), Some(cost.clone())));
+        }
+        g.resolve_all();
+        assert_eq!(g.zone(spell), Some(if place == "my hand" { Zone::Graveyard } else { Zone::Exile }), "{}", g.log());
+    });
+}
+
+/// The same two rulings of a card given flashback: "The flashback cost is
+/// equal to its mana cost." Every instant and sorcery card of the pool,
+/// given flashback by either card, with just the mana of its mana cost, one
+/// less, each colour of it replaced, and plenty; beside a Rooftop Storm, the
+/// one card of the pool with an alternative cost, and Heartless Summoning or
+/// not. It may be cast exactly when the mana pays the flashback cost, for
+/// that (or for the flashback cost it prints, when that is what is paid), and
+/// that is what is paid. Blasphemous Act costs {1} less for each creature:
+/// "start with the ... alternative cost ... then apply any cost reductions".
+#[test]
+fn every_spell_given_flashback_costs_its_mana_cost() {
+    let its = cards_of("To determine the total cost of a spell, start with the mana cost or alternative cost (such as a flashback cost)");
+    assert!(GIVERS.iter().all(|g| its.contains(&g.name().to_string())), "{its:?}");
+    let all = spells();
+    every("each instant and sorcery card, given flashback by Snapcaster Mage or Past in Flames, with just the mana of its \
+        mana cost, one less, each colour of it colourless, and plenty; beside the pool's two cards that make creature \
+        spells cheaper or not; either player its owner", |e| {
+        let card = e.one(&all);
+        let giver = e.one(&GIVERS);
+        let me = e.one(&[P0, P1]);
+        let cheaper = e.yes();
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let b = Rich::on(&mut g, me);
+        let spell = g.graveyard(&card.name, me);
+        let by = g.hand(giver.name(), me);
+        g.start();
+        give(&mut g, me, giver, by, spell);
+        if cheaper {
+            for name in ["Heartless Summoning", "Rooftop Storm"] { g.put(name, me); }
+            g.settle();
+        }
+        b.ready_for(&mut g, me, &card);
+
+        let cost = mana_cost_now(&g, &card);
+        let mut one_less = cost.just(0);
+        one_less[if cost.any > 0 { 5 } else { (0..5).find(|&i| cost.of[i] > 0).unwrap() }] -= 1;
+        let mut pools = vec![cost.just(0), one_less, [4; 6]];
+        for c in 0..5 {
+            if cost.of[c] > 0 {
+                let mut mana = cost.just(0);
+                mana[5] += mana[c];
+                mana[c] = 0;
+                pools.push(mana);
+            }
+        }
+        let mana = e.one(&pools);
+        g.mana(me, mana);
+        let costs: BTreeSet<Option<Cost>> = card.flashback.iter().chain([&cost]).filter(|c| c.paid_by(&mana)).cloned().map(Some).collect();
+        assert_eq!(g.ways(spell), costs, "{} given flashback by {giver:?}, with {mana:?}\n{}", card.name, g.log());
+        if !cost.paid_by(&mana) { return; }
+        g.cast_for(me, spell, Some(&cost), None, 0, &[]);
+        assert_eq!(g.pool(me).iter().sum::<u32>() + cost.total(), mana.iter().sum::<u32>(), "{}", card.name);
+        let seen = GameView::for_player(&g.state, other(me), g.reg);
+        let it = seen.stack.iter().find(|i| i.object_id == spell).expect("the stack is public");
+        assert_eq!(it.cost.as_ref().map(Cost::of), card.cost, "the mana cost is the printed one");
+    });
+}
+
+/// Blasphemous Act given flashback: its flashback cost, equal to its mana
+/// cost, is {1} less for each creature on the battlefield, and never less
+/// than {R}, as from the hand
+/// (`rules_in_force_3::every_number_of_creatures_takes_that_much_off_a_blasphemous_act`).
+#[test]
+fn every_number_of_creatures_takes_that_much_off_a_blasphemous_act_given_flashback() {
+    every("a Blasphemous Act given flashback by Snapcaster Mage or Past in Flames, none to ten creatures of either player \
+        beside it, the mana one short or just enough, either player its owner", |e| {
+        let giver = e.one(&GIVERS);
+        let me = e.one(&[P0, P1]);
+        let there = e.of(11);
+        let theirs = e.yes();
+        let mut g = Game::new(Step::PrecombatMain, me);
+        for _ in 0..there { g.put("Grizzly Bears", if theirs { other(me) } else { me }); }
+        let act = g.graveyard("Blasphemous Act", me);
+        let by = g.hand(giver.name(), me);
+        g.start();
+        give(&mut g, me, giver, by, act);
+        let creatures = there as u32 + u32::from(giver == Snapcaster);
+        let any = 8u32.saturating_sub(creatures);
+        let cost = Cost { x: 0, any, of: [0, 0, 0, 1, 0] };
+        let enough = e.yes();
+        let mana = if enough { [0, 0, 0, 1, 0, any] } else if any > 0 { [0, 0, 0, 1, 0, any - 1] } else { [0, 0, 0, 0, 0, 9] };
+        g.mana(me, mana);
+        assert_eq!(g.ways(act), if enough { BTreeSet::from([Some(cost.clone())]) } else { BTreeSet::new() }, "{creatures} creatures");
+        if !enough { return; }
+        g.cast_for(me, act, Some(&cost), Some(&[]), 0, &[]);
+        assert_eq!(g.pool(me), [0; 6]);
+        g.resolve_all();
+        assert_eq!(g.zone(act), Some(Zone::Exile));
+    });
+}
+
+// --------------------------------------------------------- at what time
+
+/// Play a turn of `active`'s from where it is to its cleanup step, `at` told
+/// of every time a player has priority: who, in which step, and whether the
+/// stack is empty. The active player answers the first empty stack of each
+/// step with one of `bolts` at the other's face, attacks with `attacker`,
+/// and `blocker` blocks it.
+fn through_the_turn(g: &mut Game, active: PlayerId, bolts: &[ObjectId], attacker: ObjectId, blocker: ObjectId,
+    at: &mut dyn FnMut(&Game, PlayerId, Step, bool)) -> usize
+{
+    let turn = g.state.turn_number;
+    let (mut left, mut last, mut answered, mut steps) = (bolts.iter(), None, false, 0);
+    while g.state.turn_number == turn && g.state.step != Step::Cleanup {
+        match &g.state.awaiting_action {
+            Some(AwaitingAction::DeclareAttackers) => { g.attack(&[attacker]); continue; }
+            Some(AwaitingAction::DeclareBlockers { .. }) => { g.block(&[(blocker, attacker)]); continue; }
+            Some(other) => panic!("{other:?}"),
+            None => {}
+        }
+        let (step, who, empty) = (g.state.step, g.holder(), g.state.stack.is_empty());
+        if last != Some(step) { (last, answered, steps) = (Some(step), false, steps + 1); }
+        at(g, who, step, empty);
+        if who == active && empty && !answered {
+            answered = true;
+            let bolt = *left.next().expect("a Bolt for each step");
+            g.cast(active, bolt, &[Target::Player(other(active))]);
+        } else {
+            g.pass();
+        }
+    }
+    steps
+}
+
+/// When a player may cast a card of its type: an instant whenever they have
+/// priority; a sorcery in a main phase of their own turn, the stack empty
+/// (CR 117.1a, 307.1).
+fn its_time(card: &Printed, whose: PlayerId, active: PlayerId, who: PlayerId, step: Step, empty: bool) -> bool {
+    who == whose && (card.instant()
+        || who == active && empty && matches!(step, Step::PrecombatMain | Step::PostcombatMain))
+}
+
+/// "You must still follow any timing restrictions and permissions, including
+/// those based on the card's type. For instance, you can cast a sorcery
+/// using flashback only when you could normally cast a sorcery." (CR
+/// 702.34a, 117.1a, 307.1)
+///
+/// Every card with flashback in both players' graveyards, each with a legal
+/// target and all the mana there is, at every time either has priority in a
+/// turn of either's, with the stack empty and with a spell on it: it is
+/// offered to its owner alone, an instant each time, a sorcery in their own
+/// main phases with the stack empty.
+#[test]
+fn every_flashback_card_is_offered_at_its_types_time() {
+    let its = flashback_cards("You must still follow any timing restrictions");
+    let moments = std::cell::RefCell::new(BTreeSet::new());
+    every("each card with flashback in each player's graveyard, at every time a player has priority in each step of a \
+        turn of either player's, with the stack empty and with a spell on it", |e| {
+        let active = e.one(&[P0, P1]);
+        let mut g = Game::new(Step::Upkeep, active);
+        let mut fighters = vec![];
+        for p in [P0, P1] {
+            g.state.get_player_mut(p).life = 200;
+            for name in ["Grizzly Bears", "Sol Ring", "Forest"] { g.put(name, p); }
+            fighters.push(g.put("Fortress Crab", p));
+            for name in ["Savannah Lions", "Lightning Bolt"] { g.graveyard(name, p); }
+            for _ in 0..6 { g.library("Forest", p); }
+        }
+        let owned: Vec<(PlayerId, ObjectId, &Printed)> = [P0, P1].into_iter()
+            .flat_map(|p| its.iter().map(move |c| (p, c))).collect::<Vec<_>>().into_iter()
+            .map(|(p, c)| (p, g.graveyard(&c.name, p), c)).collect();
+        let bolts: Vec<ObjectId> = (0..12).map(|_| g.hand("Lightning Bolt", active)).collect();
+        g.start();
+        let (a, b) = (fighters[seat(active)], fighters[seat(other(active))]);
+        let steps = through_the_turn(&mut g, active, &bolts, a, b, &mut |g, who, step, empty| {
+            let mut rich = g.clone();
+            rich.mana(who, [12; 6]);
+            let offered: BTreeSet<ObjectId> = rich.legal().actions.iter()
+                .filter_map(|a| match a { Action::CastSpell { object_id, .. } => Some(*object_id), _ => None }).collect();
+            for &(whose, id, card) in &owned {
+                assert_eq!(offered.contains(&id), its_time(card, whose, active, who, step, empty),
+                    "p{}'s {}, p{} having priority in p{}'s {step:?}, the stack empty: {empty}", whose.0, card.name, who.0, active.0);
+            }
+            moments.borrow_mut().insert((active, who, format!("{step:?}"), empty));
+        });
+        assert_eq!(steps, 10, "every step but untap and cleanup, in which nobody has priority");
+    });
+    assert_eq!(moments.borrow().len(), 2 * 2 * 10 * 2, "either player's turn, either having priority, each step, the stack empty or not");
+}
+
+/// Whether `card` has something to aim at, on the board [`given_at_its_time`]
+/// plays on: a spell on the stack for one that counters, an attacking
+/// creature for Rebuke; the rest always.
+fn has_a_target(g: &Game, card: &Printed) -> bool {
+    if COUNTERS.contains(&card.name.as_str()) { return !g.state.stack.is_empty(); }
+    card.name != "Rebuke" || g.state.combat.as_ref().is_some_and(|c| !c.attackers.is_empty())
+}
+
+/// The board of the two tests below: a turn of `active`'s that begins in
+/// `step`, `me` with the cards named in their graveyard.
+fn given_at_its_time(step: Step, active: PlayerId, me: PlayerId, names: &[&str], givers: &[Giver])
+    -> (Game, Vec<ObjectId>, Vec<ObjectId>, Vec<ObjectId>, [ObjectId; 2])
+{
+    let mut g = Game::new(step, active);
+    let mut fighters = vec![];
+    for p in [P0, P1] {
+        g.state.get_player_mut(p).life = 200;
+        fighters.push(g.put("Fortress Crab", p));
+        for _ in 0..6 { g.library("Forest", p); }
+    }
+    for name in ["Chapel Geist", "Sol Ring", "Intangible Virtue", "Forest", "Kindercatch"] { g.put(name, other(me)); }
+    g.put("Grizzly Bears", me);
+    g.graveyard("Savannah Lions", me);
+    g.exile("Think Twice", me);
+    let given: Vec<ObjectId> = names.iter().map(|n| g.graveyard(n, me)).collect();
+    let by = givers.iter().map(|b| g.hand(b.name(), me)).collect();
+    let bolts: Vec<ObjectId> = (0..12).map(|_| g.hand("Lightning Bolt", active)).collect();
+    g.start();
+    (g, given, by, bolts, [fighters[seat(active)], fighters[seat(other(active))]])
+}
+
+/// Hold what is offered through the rest of the turn to [`its_time`]: `given`
+/// may be cast from the graveyard for their mana costs, each at its own time
+/// and where it has a target, by `me`; and not in the next turn.
+fn held_to_its_time(g: &mut Game, active: PlayerId, me: PlayerId, given: &[(ObjectId, &Printed)], bolts: &[ObjectId], fight: [ObjectId; 2]) {
+    let turn = g.state.turn_number;
+    let check = |g: &Game, who: PlayerId, step: Step, empty: bool| {
+        let mut rich = g.clone();
+        rich.mana(who, [12; 6]);
+        let legal = rich.legal();
+        for &(id, card) in given {
+            let cost = mana_cost_now(g, card);
+            let offered = legal.actions.iter().any(|a| matches!(a, Action::CastSpell { object_id, alternative_cost: Some(c), .. }
+                if *object_id == id && Cost::of(c) == cost));
+            assert_eq!(offered, its_time(card, me, active, who, step, empty) && has_a_target(g, card),
+                "p{}'s {}, p{} having priority in p{}'s {step:?}, the stack empty: {empty}\n{}", me.0, card.name, who.0, active.0, g.log());
+        }
+    };
+    through_the_turn(g, active, bolts, fight[0], fight[1], &mut |g, who, step, empty| check(g, who, step, empty));
+    // "Until end of turn": in the caster's next main phase it is gone.
+    while g.state.active_player != me || g.state.turn_number == turn { g.next_turn(); }
+    g.advance_to(Step::PrecombatMain);
+    let mut rich = g.clone();
+    rich.mana(me, [12; 6]);
+    for &(id, card) in given {
+        let left: BTreeSet<Option<Cost>> = card.flashback.iter().cloned().map(Some).collect();
+        assert_eq!(rich.ways(id), if has_a_target(g, card) { left } else { BTreeSet::new() }, "{} in the next turn", card.name);
+    }
+}
+
+/// The same ruling of the flashback Past in Flames gives, to every instant
+/// and sorcery card of the pool at once: from its resolving in its caster's
+/// main phase to the end of that turn.
+#[test]
+fn every_spell_past_in_flames_gives_flashback_is_offered_at_its_types_time() {
+    assert!(cards_of("You must still follow any timing restrictions").contains(&"Past in Flames".to_string()));
+    let all = spells();
+    let names: Vec<&str> = all.iter().map(|c| c.name.as_str()).collect();
+    every("each instant and sorcery card in the graveyard of either player as their Past in Flames resolves, at every \
+        time a player has priority from then on in each step of that turn, with the stack empty and with a spell on it", |e| {
+        let me = e.one(&[P0, P1]);
+        let (mut g, given, by, bolts, fight) = given_at_its_time(Step::PrecombatMain, me, me, &names, &[PastInFlames]);
+        g.cast(me, by[0], &[]);
+        g.resolve_top();
+        let given: Vec<(ObjectId, &Printed)> = given.into_iter().zip(&all).collect();
+        held_to_its_time(&mut g, me, me, &given, &bolts, fight);
+    });
+}
+
+/// The same ruling of the flashback Snapcaster Mage gives, to each instant
+/// and sorcery card of the pool: from its ability's resolving in the upkeep
+/// of either player's turn (it has flash) to the end of that turn. Eight
+/// cards are given it in a game, by a Snapcaster Mage each.
+#[test]
+fn every_spell_snapcaster_mage_gives_flashback_is_offered_at_its_types_time() {
+    assert!(cards_of("You must still follow any timing restrictions").contains(&"Snapcaster Mage".to_string()));
+    let all = spells();
+    let eights: Vec<&[Printed]> = all.chunks(8).collect();
+    every("each instant and sorcery card given flashback by a Snapcaster Mage of either player in the upkeep of a turn of \
+        either's, eight cards to a game, at every time a player has priority from then on in each step of that turn, \
+        with the stack empty and with a spell on it", |e| {
+        let cards = e.one(&eights);
+        let me = e.one(&[P0, P1]);
+        let active = e.one(&[P0, P1]);
+        let names: Vec<&str> = cards.iter().map(|c| c.name.as_str()).collect();
+        let (mut g, given, by, bolts, fight) = given_at_its_time(Step::Upkeep, active, me, &names, &vec![Snapcaster; names.len()]);
+        for (&id, by) in given.iter().zip(by) { give(&mut g, me, Snapcaster, by, id); }
+        let given: Vec<(ObjectId, &Printed)> = given.into_iter().zip(cards).collect();
+        held_to_its_time(&mut g, active, me, &given, &bolts, fight);
+    });
+}
+
+// ----------------------------------- put into the graveyard, and cast at once
+
+/// How a card comes to be in its owner's graveyard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Arrives {
+    /// From the top of the library, by the owner's Ghoulcaller's Bell or the
+    /// other player's.
+    Milled, MilledByTheOther,
+    /// From the bottom of the library, by the owner's Cellar Door.
+    FromTheBottom,
+    /// Off the top four, by the owner's Mulch or their Forbidden Alchemy.
+    Revealed, LookedAt,
+    /// From the hand, by Liliana of the Veil's +1, the active player's.
+    Discarded,
+    /// From the hand, as a cost of the owner's Grimoire of the Dead.
+    DiscardedAsACost,
+    /// From the top of the library, by a Curse of the Bloody Tome on them,
+    /// in their upkeep.
+    MilledInTheUpkeep,
+    /// From the stack: cast from the hand, it was countered, or resolved.
+    CounteredFromTheHand, ResolvedFromTheHand,
+}
+use Arrives::*;
+
+impl Arrives {
+    const ALL: [Arrives; 10] = [Milled, MilledByTheOther, FromTheBottom, Revealed, LookedAt, Discarded, DiscardedAsACost,
+        MilledInTheUpkeep, CounteredFromTheHand, ResolvedFromTheHand];
+    fn never_cast(self) -> bool { !matches!(self, CounteredFromTheHand | ResolvedFromTheHand) }
+    /// Whether it can happen in that turn: a sorcery's effect and a cast at a
+    /// sorcery's time only in the owner's own.
+    fn can(self, instant: bool, own_turn: bool) -> bool {
+        match self {
+            Revealed | MilledInTheUpkeep => own_turn,
+            CounteredFromTheHand | ResolvedFromTheHand => own_turn || instant,
+            _ => true,
+        }
+    }
+    /// Put what it takes on the board, `me` the owner of the card named; the
+    /// card, and what brings it about.
+    fn set(self, g: &mut Game, me: PlayerId, active: PlayerId, name: &str) -> (ObjectId, Option<ObjectId>) {
+        let you = other(me);
+        let by = match self {
+            Milled => Some(g.put("Ghoulcaller's Bell", me)),
+            MilledByTheOther => Some(g.put("Ghoulcaller's Bell", you)),
+            FromTheBottom => Some(g.put("Cellar Door", me)),
+            Revealed => Some(g.hand("Mulch", me)),
+            LookedAt => Some(g.hand("Forbidden Alchemy", me)),
+            Discarded => Some(g.put("Liliana of the Veil", active)),
+            DiscardedAsACost => Some(g.put("Grimoire of the Dead", me)),
+            MilledInTheUpkeep => {
+                attach_curse_to_player(&mut g.state, g.reg, "Curse of the Bloody Tome", you, me);
+                None
+            }
+            CounteredFromTheHand => Some(g.hand("Counterspell", you)),
+            ResolvedFromTheHand => None,
+        };
+        for p in [P0, P1] { for _ in 0..8 { g.library("Forest", p); } }
+        let card = match self {
+            Discarded | DiscardedAsACost | CounteredFromTheHand | ResolvedFromTheHand => g.hand(name, me),
+            FromTheBottom => g.library(name, me),
+            _ => {
+                let card = g.library(name, me);
+                g.state.get_player_mut(me).library_order.rotate_right(1);
+                card
+            }
+        };
+        (card, by)
+    }
+    /// Play it: the card is in the graveyard as this returns, `aim` its
+    /// targets and X where it is cast.
+    fn play(self, g: &mut Game, me: PlayerId, active: PlayerId, card: ObjectId, by: Option<ObjectId>, aim: (&[Target], u32)) {
+        let source = by.unwrap_or(card);
+        match self {
+            Milled => { g.activate(me, source, 0, &[]); g.resolve_top(); }
+            MilledByTheOther => { g.activate(other(me), source, 0, &[]); g.resolve_top(); }
+            FromTheBottom => { g.activate(me, source, 0, &[Target::Player(me)]); g.resolve_top(); }
+            Revealed => { g.cast(me, source, &[]); g.resolve_top(); }
+            LookedAt => {
+                // The second of the four is the one to keep.
+                let keep = g.state.get_player(me).library_order[1];
+                g.prefer.insert(0, keep);
+                g.cast(me, source, &[]);
+                g.resolve_top();
+            }
+            Discarded => {
+                g.prefer.insert(0, card);
+                g.activate(active, source, 0, &[]);
+                g.resolve_top();
+            }
+            DiscardedAsACost => {
+                g.prefer.insert(0, card);
+                g.activate(me, source, 0, &[]);
+                g.answer_all();
+            }
+            MilledInTheUpkeep => g.resolve_top(),
+            CounteredFromTheHand | ResolvedFromTheHand => {
+                g.give_priority(me);
+                let cost = printed(&g.name(card)).cost.unwrap();
+                g.mana(me, cost.just(aim.1));
+                g.cast_for(me, card, None, Some(aim.0), aim.1, &[]);
+                if self == CounteredFromTheHand { g.cast(other(me), source, &[obj(card)]); }
+                g.resolve_top();
+            }
+        }
+        for p in [P0, P1] { g.mana(p, [0; 6]); }
+        assert_eq!(g.zone(card), Some(Zone::Graveyard), "{self:?}\n{}", g.log());
+    }
+}
+
+/// "You can cast a spell using flashback even if it was somehow put into
+/// your graveyard without having been cast." And: "If a card with flashback
+/// is put into your graveyard during your turn, you can cast it if it's
+/// legal to do so before any other player can take any actions." (CR
+/// 702.34a, 117.3b: "The active player receives priority after a spell or
+/// ability (other than a mana ability) resolves.")
+///
+/// Every card with flashback, put into its owner's graveyard each way the
+/// pool has (milled, from the bottom, revealed, looked at, discarded to an
+/// ability or as a cost, and, having been cast, countered or resolved), in a
+/// turn of either player's. In its owner's turn the owner is the next to be
+/// asked, and may cast it there and then when it is a time for its type: an
+/// instant always, a sorcery when it came in a main phase and left the stack
+/// empty. Otherwise it is cast as soon as there is such a time. It costs its
+/// flashback cost, and is exiled.
+#[test]
+fn every_flashback_card_put_into_a_graveyard_may_be_cast_from_there_before_anybody_else_acts() {
+    let its = flashback_cards("You can cast a spell using flashback even if it was somehow put into your graveyard");
+    assert_eq!(flashback_cards("If a card with flashback is put into your graveyard during your turn").len(), its.len());
+    let ways = std::cell::RefCell::new(BTreeSet::new());
+    every("each card with flashback, put into its owner's graveyard milled by either player, from the bottom, revealed, \
+        looked at, discarded to an ability or as a cost, milled in the upkeep, countered or resolved, in a turn of either \
+        player's in which that can happen, either player its owner", |e| {
+        let card = e.one(&its);
+        let me = e.one(&[P0, P1]);
+        let own_turn = e.yes();
+        let active = if own_turn { me } else { other(me) };
+        let can: Vec<Arrives> = Arrives::ALL.into_iter().filter(|w| w.can(card.instant(), own_turn)).collect();
+        let way = e.one(&can);
+        let mut g = Game::new(if way == MilledInTheUpkeep { Step::Upkeep } else { Step::PrecombatMain }, active);
+        let library = [vec![], vec![]];
+        let you = other(me);
+        // Two of everything a card of these is aimed at: it may be cast twice.
+        let b = Board {
+            me: seat(me), library,
+            bears: g.put("Grizzly Bears", me), corpse: g.put("Walking Corpse", me),
+            tusker: g.put("Kalonian Tusker", you), heron: g.put("Moon Heron", you), ring: g.put("Sol Ring", you),
+            lions: g.graveyard("Savannah Lions", me), bolt: g.graveyard("Lightning Bolt", me),
+            piker: g.graveyard("Goblin Piker", you), divination: g.graveyard("Divination", you),
+            spare: g.exile("Mountain", me),
+        };
+        let again = Board {
+            me: seat(me), library: [vec![], vec![]],
+            bears: g.put("Coral Merfolk", me), corpse: g.put("Goblin Piker", me),
+            tusker: g.put("Thraben Purebloods", you), heron: g.put("Abbey Griffin", you), ring: g.put("Sol Ring", you),
+            lions: g.graveyard("Savannah Lions", me), bolt: b.bolt,
+            piker: g.graveyard("Goblin Piker", you), divination: g.graveyard("Divination", you), spare: b.spare,
+        };
+        let (spell, by) = way.set(&mut g, me, active, &card.name);
+        g.prefer = vec![b.bears, b.tusker];
+        if way == MilledInTheUpkeep {
+            // The curse's ability triggers as the upkeep begins: begin in the
+            // turn before.
+            g.state.active_player = you;
+            g.state.priority_player = Some(you);
+            g.state.step = Step::EndStep;
+            g.start();
+            g.next_turn();
+            assert_eq!((g.state.active_player, g.state.step, g.state.stack.len()), (me, Step::Upkeep, 1), "{}", g.log());
+        } else {
+            g.start();
+        }
+        let (aim, x) = b.aim(&card.name);
+        way.play(&mut g, me, active, spell, by, (&aim, x));
+        // It is there: whoever is asked next is the first to do anything.
+        g.asked.clear();
+        assert_eq!(g.next, Some(if way == DiscardedAsACost { me } else { active }), "{way:?}\n{}", g.log());
+        let (aim, x) = again.aim(&card.name);
+        let cost = card.flashback.clone().unwrap();
+        let at_once = card.instant() || own_turn && g.state.step == Step::PrecombatMain && g.state.stack.is_empty();
+        assert_eq!(at_once, card.instant() || own_turn && !matches!(way, DiscardedAsACost | MilledInTheUpkeep));
+        if own_turn || g.holder() == me {
+            assert_eq!(!g.ways_with_plenty(me, spell).is_empty(), at_once, "{} {way:?}\n{}", card.name, g.log());
+        }
+        if at_once {
+            if !own_turn { g.give_priority(me); }
+        } else {
+            if way == DiscardedAsACost { g.resolve_top(); }
+            while !(g.state.active_player == me && g.state.step == Step::PrecombatMain && g.state.stack.is_empty()) {
+                if g.state.active_player != me { g.next_turn(); }
+                g.resolve_all();
+                g.advance_to(Step::PrecombatMain);
+            }
+        }
+        g.mana(me, cost.just(x));
+        g.cast_for(me, spell, Some(&cost), Some(&aim), x, &[]);
+        if own_turn && at_once { assert!(g.asked.iter().all(|&p| p == me), "nobody else did anything: {:?}", g.asked); }
+        assert_eq!((g.zone(spell), g.pool(me)), (Some(Zone::Stack), [0; 6]));
+        g.resolve_all();
+        assert_eq!(g.zone(spell), Some(Zone::Exile), "{} {way:?}\n{}", card.name, g.log());
+        ways.borrow_mut().insert((format!("{way:?}"), own_turn));
+    });
+    assert_eq!(ways.borrow().len(), 18, "ten ways, two of them in the owner's turn alone: {ways:?}");
+}
+
+/// The same two rulings of the flashback Snapcaster Mage and Past in Flames
+/// give: every instant and sorcery card of the pool, put into its owner's
+/// graveyard without having been cast in that same main phase, is given it
+/// by either; its owner is the next to be asked as that resolves, and casts
+/// it there and then before anybody else does anything. (Rebuke waits for
+/// an attack, and one that counters is cast at a Lightning Bolt its owner
+/// casts first.)
+#[test]
+fn every_spell_never_cast_may_be_cast_at_once_when_it_is_given_flashback() {
+    for ruling in ["You can cast a spell using flashback even if it was somehow put into your graveyard",
+        "If a card with flashback is put into your graveyard during your turn"] {
+        assert!(GIVERS.iter().all(|g| cards_of(ruling).contains(&g.name().to_string())), "{ruling}");
+    }
+    let all = spells();
+    let ways: Vec<Arrives> = Arrives::ALL.into_iter().filter(|w| w.never_cast() && *w != MilledInTheUpkeep).collect();
+    every("each instant and sorcery card, put into its owner's graveyard milled by either player, from the bottom, \
+        revealed, looked at, discarded to an ability or as a cost, and given flashback by Snapcaster Mage or Past in \
+        Flames in that main phase, either player its owner", |e| {
+        let card = e.one(&all);
+        let giver = e.one(&GIVERS);
+        let me = e.one(&[P0, P1]);
+        let way = e.one(&ways);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let b = Rich::on(&mut g, me);
+        let (spell, by) = way.set(&mut g, me, me, &card.name);
+        let giving = g.hand(giver.name(), me);
+        g.prefer = vec![spell];
+        g.start();
+        way.play(&mut g, me, me, spell, by, (&[], 0));
+        g.resolve_all();
+        let print = BTreeSet::from_iter(card.flashback.iter().cloned().map(Some));
+        give(&mut g, me, giver, giving, spell);
+        assert_eq!(g.next, Some(me), "{}", g.log());
+        g.asked.clear();
+        b.ready_for(&mut g, me, &card);
+        let cost = mana_cost_now(&g, &card);
+        let mut ways = print;
+        ways.insert(Some(cost.clone()));
+        assert_eq!(g.ways_with_plenty(me, spell), ways, "{} {way:?} given flashback by {giver:?}\n{}", card.name, g.log());
+        g.mana(me, cost.just(1));
+        g.cast_for(me, spell, Some(&cost), None, 1, &[]);
+        if card.name != "Rebuke" { assert!(g.asked.iter().all(|&p| p == me), "nobody else did anything: {:?}", g.asked); }
+        g.resolve_all();
+        assert_eq!(g.zone(spell), Some(Zone::Exile), "{} {way:?}\n{}", card.name, g.log());
+    });
+}
+
+// ------------------------------------------ what a flashback cost may be
+
+/// The two cards that give flashback, of which the rulings below are.
+fn of_the_givers(ruling: &str) {
+    assert_eq!(cards_of(ruling), ["Past in Flames", "Snapcaster Mage"], "{ruling}");
+}
+
+/// "If you cast an instant or sorcery with {X} in its mana cost this way,
+/// you still choose the value of X as part of casting the spell and pay
+/// that cost." (CR 601.2b, 601.2f)
+///
+/// Devil's Play, the one such card of the pool, given flashback by either
+/// card, cast for that ({X}{R}) or for the flashback it prints
+/// ({X}{R}{R}{R}), at a player or a creature, with mana for an X of none to
+/// six and each X up to that chosen: the X chosen is paid and shown to both
+/// players, that much damage is dealt, and the rest of the mana is left.
+#[test]
+fn every_x_of_a_spell_given_flashback_is_chosen_and_paid_for() {
+    of_the_givers("If you cast an instant or sorcery with {X} in its mana cost this way");
+    let with_x: Vec<Printed> = spells().into_iter().filter(|c| c.cost.as_ref().unwrap().x > 0).collect();
+    assert_eq!(with_x.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Devil's Play"]);
+    every("a Devil's Play given flashback by Snapcaster Mage or Past in Flames, cast by either player for that or for the \
+        flashback it prints, at either player or a creature, the mana for an X of none to six, and each X up to that", |e| {
+        let card = &with_x[0];
+        let giver = e.one(&GIVERS);
+        let me = e.one(&[P0, P1]);
+        let cost = if e.yes() { card.flashback.clone().unwrap() } else { card.cost.clone().unwrap() };
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let spell = g.graveyard(&card.name, me);
+        let crab = g.put("Kindercatch", other(me));
+        let by = g.hand(giver.name(), me);
+        g.start();
+        give(&mut g, me, giver, by, spell);
+        let at = e.one(&[Target::Player(P0), Target::Player(P1), obj(crab)]);
+        let there = e.of(7) as u32;
+        let x = e.of(there as usize + 1) as u32;
+        let mut mana = cost.just(0);
+        mana[5] += there;
+        g.mana(me, mana);
+        g.cast_for(me, spell, Some(&cost), Some(std::slice::from_ref(&at)), x, &[]);
+        assert_eq!(g.pool(me), [0, 0, 0, 0, 0, there - x], "X is what is paid for it");
+        for who in [P0, P1] {
+            let seen = GameView::for_player(&g.state, who, g.reg);
+            assert_eq!(seen.stack[0].x_value, Some(x));
+        }
+        g.resolve_all();
+        let life = [P0, P1].map(|p| 20 - g.state.get_player(p).life);
+        let hurt = if g.zone(crab) == Some(Zone::Battlefield) { g.state.get_object(crab).unwrap().damage_marked } else { 6 };
+        let dealt = |t: Target| if t == at { x } else { 0 };
+        assert_eq!((life, hurt), ([dealt(Target::Player(P0)) as i32, dealt(Target::Player(P1)) as i32], dealt(obj(crab))));
+        assert_eq!(g.zone(spell), Some(Zone::Exile));
+    });
+}
+
+/// "If a card has multiple instances of flashback, you may choose any of its
+/// flashback costs to pay." Every card that prints flashback, given it once
+/// or twice more by Snapcaster Mage and Past in Flames: it may be cast for
+/// its mana cost and for the flashback cost it prints, whichever the mana
+/// pays, the one chosen is what is paid, and it is exiled.
+#[test]
+fn every_flashback_cost_of_a_card_with_several_may_be_paid() {
+    of_the_givers("If a card has multiple instances of flashback");
+    let all: Vec<Printed> = spells().into_iter().filter(|c| c.flashback.is_some()).collect();
+    assert_eq!(all.len(), 27);
+    every("each card that prints flashback, given it also by a Snapcaster Mage, a Past in Flames, two of either or one of \
+        each, cast by either player for its mana cost or for the flashback it prints, with just that mana", |e| {
+        let card = e.one(&all);
+        let givers = e.one(&[vec![Snapcaster], vec![PastInFlames], vec![Snapcaster, Snapcaster],
+            vec![Snapcaster, PastInFlames], vec![PastInFlames, Snapcaster], vec![PastInFlames, PastInFlames]]);
+        let me = e.one(&[P0, P1]);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        Rich::on(&mut g, me);
+        let spell = g.graveyard(&card.name, me);
+        let by: Vec<ObjectId> = givers.iter().map(|b| g.hand(b.name(), me)).collect();
+        g.start();
+        for (&giver, by) in givers.iter().zip(by) { give(&mut g, me, giver, by, spell); }
+        let (given, own) = (card.cost.clone().unwrap(), card.flashback.clone().unwrap());
+        let both = BTreeSet::from([Some(given.clone()), Some(own.clone())]);
+        assert_eq!(g.ways_with_plenty(me, spell), both, "{}\n{}", card.name, g.log());
+        for who in [P0, P1] {
+            let seen = GameView::for_player(&g.state, who, g.reg);
+            let it = seen.graveyards.iter().flat_map(|(_, cards)| cards).find(|c| c.object_id == spell).unwrap();
+            assert_eq!(it.flashback_costs.iter().map(Cost::of).map(Some).collect::<BTreeSet<_>>(), both, "both are shown to p{}", who.0);
+        }
+        let paid = if e.yes() { own } else { given };
+        let mana = paid.just(1);
+        g.mana(me, mana);
+        assert_eq!(g.ways(spell), both.into_iter().filter(|c| c.as_ref().unwrap().paid_by(&mana)).collect(), "{}", card.name);
+        g.cast_for(me, spell, Some(&paid), None, 1, &[]);
+        assert_eq!(g.pool(me), [0; 6], "{}: {paid:?}", card.name);
+        g.resolve_all();
+        assert_eq!(g.zone(spell), Some(Zone::Exile));
+    });
+}
+
+/// A card made for the test below: an instant or sorcery with no effect,
+/// and this mana cost or none.
+struct Blank { name: &'static str, instant: bool, cost: Option<ManaCost> }
+
+impl CardBehavior for Blank {
+    fn card_data(&self) -> CardData {
+        CardData {
+            name: self.name.into(),
+            cost: self.cost.clone(),
+            card_types: vec![if self.instant { CardType::Instant } else { CardType::Sorcery }],
+            ..CardData::default()
+        }
+    }
+}
+
+/// "If a card with no mana cost gains flashback, it has no flashback cost.
+/// It can't be cast this way." (CR 118.6: "Some objects have no mana cost.
+/// This represents an unpayable cost.")
+///
+/// No instant or sorcery card of the pool is without a mana cost, so one of
+/// each is made for this, and beside them one of each whose mana cost is
+/// {0}: given flashback by either card, the first may not be cast with any
+/// mana, and shows no flashback cost; the second is cast for nothing, and
+/// exiled.
+#[test]
+fn every_card_without_a_mana_cost_given_flashback_may_not_be_cast() {
+    of_the_givers("If a card with no mana cost gains flashback");
+    static MADE: OnceLock<CardRegistry> = OnceLock::new();
+    let made = MADE.get_or_init(|| {
+        let mut made = registry();
+        for (name, instant, cost) in [
+            ("Sorcery Without A Cost", false, None), ("Instant Without A Cost", true, None),
+            ("Sorcery For Nothing", false, Some(ManaCost::free())), ("Instant For Nothing", true, Some(ManaCost::free())),
+        ] { made.register(Box::new(Blank { name, instant, cost })); }
+        made
+    });
+    every("an instant or a sorcery with no mana cost or one of nothing, given flashback by Snapcaster Mage or Past in \
+        Flames, with no mana and with plenty, either player its owner", |e| {
+        let costs_nothing = e.yes();
+        let kind = e.one(&["Instant", "Sorcery"]);
+        let giver = e.one(&GIVERS);
+        let me = e.one(&[P0, P1]);
+        let mut g = Game::with(made, Step::PrecombatMain, me);
+        let spell = g.graveyard(&format!("{kind} {}", if costs_nothing { "For Nothing" } else { "Without A Cost" }), me);
+        let by = g.hand(giver.name(), me);
+        g.start();
+        give(&mut g, me, giver, by, spell);
+        g.mana(me, if e.yes() { [12; 6] } else { [0; 6] });
+        let nothing = Cost { x: 0, any: 0, of: [0; 5] };
+        assert_eq!(g.ways(spell), if costs_nothing { BTreeSet::from([Some(nothing.clone())]) } else { BTreeSet::new() }, "{}", g.log());
+        let seen = GameView::for_player(&g.state, me, g.reg);
+        let it = seen.graveyards.iter().flat_map(|(_, cards)| cards).find(|c| c.object_id == spell).unwrap();
+        assert_eq!(it.flashback_costs.len(), usize::from(costs_nothing));
+        // Nor does the engine take a cast it did not offer.
+        if !costs_nothing {
+            for alternative_cost in [None, Some(ManaCost::free())] {
+                let cast = Action::CastSpell { object_id: spell, targets: vec![], sacrifice: None, exile_count: None,
+                    exile_ids: vec![], alternative_cost, tap_plan: vec![] };
+                assert!(!g.legal().permits(&cast));
+            }
+            return;
+        }
+        let pool = g.pool(me);
+        g.cast_for(me, spell, Some(&nothing), Some(&[]), 0, &[]);
+        assert_eq!(g.pool(me), pool);
+        g.resolve_all();
+        assert_eq!(g.zone(spell), Some(Zone::Exile));
+    });
+}
+
+/// "If you cast a spell with flashback, you can't pay any alternative costs
+/// such as overload costs. You can pay additional costs such as kicker
+/// costs. If the spell has any mandatory additional costs, you must pay
+/// those to cast the spell with flashback." (CR 118.9a: "Only one
+/// alternative cost can be applied to any one spell as it's being cast.")
+///
+/// Every instant and sorcery card of the pool with an additional cost, each
+/// of them mandatory, given flashback by either card, beside none to three
+/// of what it is paid with, and beside a Rooftop Storm, the one card of the
+/// pool with an alternative cost, or not: it may be cast for its flashback
+/// cost, and no other, exactly when there is enough to pay with, and each
+/// way of paying it is paid. That no other instant or sorcery is offered
+/// for an alternative cost beside a Rooftop Storm either is held by
+/// [`every_spell_given_flashback_costs_its_mana_cost`].
+#[test]
+fn every_additional_cost_of_a_spell_given_flashback_must_be_paid() {
+    of_the_givers("If you cast a spell with flashback, you can't pay any alternative costs");
+    let its: Vec<Printed> = spells().into_iter().filter(|c| c.text.contains("As an additional cost")).collect();
+    assert_eq!(its.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Altar's Reap", "Corpse Lunge", "Harvest Pyre", "Infernal Plunge"]);
+    every("each instant and sorcery card with an additional cost, given flashback by Snapcaster Mage or Past in Flames, \
+        beside none to three creatures or cards to pay it with and a Rooftop Storm or not, cast by either player \
+        paying with each of them, or for Harvest Pyre with the first of them, however many", |e| {
+        let card = e.one(&its);
+        let giver = e.one(&GIVERS);
+        let me = e.one(&[P0, P1]);
+        let there = e.of(4);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let (sacrifices, any_card) = (card.text.contains("sacrifice a creature"), card.name == "Harvest Pyre");
+        let spell = g.graveyard(&card.name, me);
+        let mut fodder: Vec<ObjectId> = (0..there).map(|_| if sacrifices { g.put("Grizzly Bears", me) }
+            else { g.graveyard(if any_card { "Lightning Bolt" } else { "Grizzly Bears" }, me) }).collect();
+        // The other player's pay for nothing.
+        if sacrifices { g.put("Goblin Piker", other(me)); } else { g.graveyard("Goblin Piker", other(me)); }
+        g.put("Fortress Crab", other(me));
+        for _ in 0..4 { g.library("Forest", me); }
+        if e.yes() { g.put("Rooftop Storm", me); }
+        let by = g.hand(giver.name(), me);
+        g.start();
+        give(&mut g, me, giver, by, spell);
+        if sacrifices && giver == Snapcaster || any_card && giver == PastInFlames { fodder.push(by); }
+        let cost = card.cost.clone().unwrap();
+        let may = any_card || !fodder.is_empty();
+        assert_eq!(g.ways_with_plenty(me, spell), if may { BTreeSet::from([Some(cost.clone())]) } else { BTreeSet::new() },
+            "{} beside {}\n{}", card.name, fodder.len(), g.log());
+        if !may { return; }
+        let paid = if any_card { fodder[..e.of(fodder.len() + 1)].to_vec() } else { vec![e.one(&fodder)] };
+        g.mana(me, cost.just(0));
+        if any_card && paid.is_empty() && !fodder.is_empty() {
+            // Nothing exiled is an answer too: X is nothing.
+            let action = g.legal().actions.into_iter().find(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == spell)).unwrap();
+            g.act(me, &action);
+            g.answer(ResolvedChoice::ChosenExileSet(vec![]));
+        } else {
+            g.cast_for(me, spell, Some(&cost), None, 0, &paid);
+        }
+        assert_eq!((g.zone(spell), g.pool(me)), (Some(Zone::Stack), [0; 6]));
+        let went = if sacrifices { Zone::Graveyard } else { Zone::Exile };
+        let was = if sacrifices { Zone::Battlefield } else { Zone::Graveyard };
+        for &c in &fodder {
+            assert_eq!(g.zone(c), Some(if paid.contains(&c) { went } else { was }), "{}: just what was chosen pays\n{}", card.name, g.log());
+        }
+        g.resolve_all();
+        assert_eq!(g.zone(spell), Some(Zone::Exile));
+    });
+}
+
+// ------------------- a creature card exiled, a creature sacrificed, to cast it
+
+/// How a spell with an additional cost is cast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum How {
+    /// From the hand, for its mana cost, or for {0} beside a Rooftop Storm.
+    FromTheHand, ForNothing,
+    /// From the graveyard, by the flashback this gives it.
+    Given(Giver),
+}
+use How::*;
+
+impl How {
+    /// The ways the card can be cast: a Zombie creature card for nothing, an
+    /// instant or sorcery by flashback.
+    fn of(card: &Printed) -> Vec<How> {
+        if card.line.contains("Creature") {
+            assert!(card.line.contains("Zombie"));
+            vec![FromTheHand, ForNothing]
+        } else {
+            vec![FromTheHand, Given(Snapcaster), Given(PastInFlames)]
+        }
+    }
+    /// The game with the card where it is cast from, begun: the card, and
+    /// the cost that replaces its mana cost.
+    fn begin(self, g: &mut Game, me: PlayerId, card: &Printed) -> (ObjectId, Option<Cost>, Option<ObjectId>) {
+        let id = if matches!(self, Given(_)) { g.graveyard(&card.name, me) } else { g.hand(&card.name, me) };
+        if self == ForNothing { g.put("Rooftop Storm", me); }
+        let by = if let Given(giver) = self { Some(g.hand(giver.name(), me)) } else { None };
+        g.start();
+        if let Given(giver) = self { give(g, me, giver, by.unwrap(), id); }
+        let instead = match self {
+            FromTheHand => None,
+            ForNothing => Some(Cost { x: 0, any: 0, of: [0; 5] }),
+            Given(_) => card.cost.clone(),
+        };
+        (id, instead, by)
+    }
+}
+
+/// "You must exile exactly one creature card from your graveyard to cast
+/// this spell; you cannot cast it without exiling a creature card, and you
+/// cannot exile additional creature cards." (CR 118.8, 601.2h)
+///
+/// Corpse Lunge, Makeshift Mauler and Stitched Drake, cast from the hand,
+/// the Zombies also for Rooftop Storm's {0} and Corpse Lunge also by
+/// flashback given it, beside none to three creature cards and none to two
+/// others in its owner's graveyard and none to two creature cards in the
+/// other player's: it may be cast exactly when there is a creature card in
+/// its owner's. The question is which one of those; an answer of none, of
+/// two, of another card or of the other player's is not taken, and the cast
+/// stays as it was; and the one chosen is exiled, and nothing else.
+#[test]
+fn every_spell_that_exiles_a_creature_card_exiles_exactly_one() {
+    let its: Vec<Printed> = cards_of("You must exile exactly one creature card from your graveyard").iter().map(|n| printed(n)).collect();
+    assert_eq!(its.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Corpse Lunge", "Makeshift Mauler", "Stitched Drake"]);
+    every("each of the three cards that exile a creature card, cast by either player each way the pool allows, beside \
+        none to three creature cards and none to two others in their graveyard and none to two creature cards in the \
+        other's, exiling each of them", |e| {
+        let card = e.one(&its);
+        let how = e.one(&How::of(&card));
+        let me = e.one(&[P0, P1]);
+        let (mine, others, theirs) = (e.of(4), e.of(3), e.of(3));
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let bodies: Vec<ObjectId> = ["Grizzly Bears", "Kalonian Tusker", "Fortress Crab"][..mine].iter().map(|n| g.graveyard(n, me)).collect();
+        let rest: Vec<ObjectId> = ["Lightning Bolt", "Sol Ring"][..others].iter().map(|n| g.graveyard(n, me)).collect();
+        let their: Vec<ObjectId> = (0..theirs).map(|_| g.graveyard("Goblin Piker", other(me))).collect();
+        let crab = g.put("Fortress Crab", other(me));
+        let (spell, instead, _) = how.begin(&mut g, me, &card);
+        let cost = instead.clone().or(card.cost.clone()).unwrap();
+        let ways = g.ways_with_plenty(me, spell);
+        if mine == 0 {
+            assert!(ways.is_empty(), "{} with no creature card\n{}", card.name, g.log());
+            return;
+        }
+        assert!(ways.contains(&instead), "{}: {ways:?}", card.name);
+        g.mana(me, cost.just(0));
+        let offered: Vec<Action> = g.legal().actions.into_iter().filter(|a| matches!(a,
+            Action::CastSpell { object_id, alternative_cost, targets, .. } if *object_id == spell
+                && alternative_cost.as_ref().map(Cost::of) == instead && targets.iter().all(|t| *t == obj(crab)))).collect();
+        assert_eq!(offered.len(), 1);
+        g.act(me, &offered[0]);
+        let everything: BTreeMap<ObjectId, Zone> = g.state.each_object().map(|o| (o.id, o.zone)).collect();
+        let ResolutionChoiceKind::ChooseExileFromGraveyard { options, min, max, .. } = g.prompt().1 else { panic!("{:?}", g.prompt()) };
+        assert_eq!((g.prompt().0, options.iter().copied().collect::<BTreeSet<_>>(), min, max),
+            (me, bodies.iter().copied().collect(), 1, 1));
+
+        let mut wrong = vec![vec![], vec![spell], vec![crab]];
+        if mine > 1 { wrong.push(bodies[..2].to_vec()); wrong.push(bodies.clone()); }
+        for &c in rest.iter().chain(&their) { wrong.push(vec![c]); wrong.push(vec![bodies[0], c]); }
+        wrong.push(vec![bodies[0], bodies[0]]);
+        for answer in wrong {
+            // It is asked again, or the cast is taken back (CR 734.1).
+            let mut g = g.clone();
+            g.answer(ResolvedChoice::ChosenExileSet(answer.clone()));
+            if g.asking() {
+                assert!(matches!(g.prompt().1, ResolutionChoiceKind::ChooseExileFromGraveyard { .. }), "{answer:?} is taken\n{}", g.log());
+            } else {
+                assert!(g.state.stack.is_empty() && g.ways(spell).contains(&instead), "{answer:?}\n{}", g.log());
+            }
+            assert_eq!(g.state.each_object().map(|o| (o.id, o.zone)).collect::<BTreeMap<_, _>>(), everything, "{answer:?}");
+            assert_eq!(g.pool(me), cost.just(0), "nothing is paid");
+        }
+        let one = e.one(&bodies);
+        let power = g.size(one).0;
+        g.answer(ResolvedChoice::ChosenExileSet(vec![one]));
+        let mut after = everything;
+        after.insert(spell, Zone::Stack);
+        after.insert(one, Zone::Exile);
+        assert_eq!(g.state.each_object().map(|o| (o.id, o.zone)).collect::<BTreeMap<_, _>>(), after, "just that one, and the spell is cast");
+        assert_eq!(g.pool(me), [0; 6]);
+        g.resolve_all();
+        if card.name == "Corpse Lunge" {
+            assert_eq!(g.state.get_object(crab).unwrap().damage_marked, power as u32);
+        } else {
+            assert_eq!(g.zone(spell), Some(Zone::Battlefield));
+        }
+    });
+}
+
+/// "Players can only respond once this spell has been cast and all its costs
+/// have been paid. No one can try to otherwise remove the creature card you
+/// exiled in order to prevent you from casting this spell." (CR 601.2,
+/// 601.2i, 117.3c)
+///
+/// The same three cards each way they are cast, the other player with a
+/// Purify the Grave, a Memory's Journey and all the mana they want: from the
+/// cast's beginning until it is paid for nobody but its caster is asked
+/// anything, and its caster is the first to have priority. When the other
+/// player has it, the creature card is in exile and they may aim at each
+/// other card of a graveyard and not at that; and whatever they answer with,
+/// at whatever it may be aimed, the spell resolves.
+#[test]
+fn every_answer_to_a_spell_that_exiled_a_creature_card_comes_too_late() {
+    let its: Vec<Printed> = cards_of("Players can only respond once this spell has been cast and all its costs have been paid. No one can try to otherwise remove")
+        .iter().map(|n| printed(n)).collect();
+    assert_eq!(its.len(), 3);
+    every("each of the three cards that exile a creature card, cast by either player each way the pool allows, from a \
+        graveyard with one to three creature cards and none or one other, exiling each; the other player answering \
+        with nothing, a Purify the Grave at each card it may be aimed at, or a Memory's Journey for up to three", |e| {
+        let card = e.one(&its);
+        let how = e.one(&How::of(&card));
+        let me = e.one(&[P0, P1]);
+        let you = other(me);
+        let (mine, others) = (1 + e.of(3), e.of(2));
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let bodies: Vec<ObjectId> = ["Grizzly Bears", "Kalonian Tusker", "Fortress Crab"][..mine].iter().map(|n| g.graveyard(n, me)).collect();
+        if others > 0 { g.graveyard("Lightning Bolt", me); }
+        g.graveyard("Goblin Piker", you);
+        let crab = g.put("Fortress Crab", you);
+        let (purify, journey) = (g.hand("Purify the Grave", you), g.hand("Memory's Journey", you));
+        let (spell, instead, _) = how.begin(&mut g, me, &card);
+        let one = e.one(&bodies);
+        let power = g.size(one).0;
+        g.mana(me, instead.clone().or(card.cost.clone()).unwrap().just(0));
+        g.asked.clear();
+        g.cast_for(me, spell, instead.as_ref(), None, 0, &[one]);
+        assert!(g.asked.iter().all(|&p| p == me), "nobody else is asked anything: {:?}", g.asked);
+        assert_eq!(g.next, Some(me), "its caster has priority first");
+        g.pass();
+        assert_eq!((g.holder(), g.zone(spell), g.zone(one), g.pool(me)), (you, Some(Zone::Stack), Some(Zone::Exile), [0; 6]));
+
+        g.mana(you, [12; 6]);
+        let aims: BTreeSet<ObjectId> = g.legal().actions.iter().filter_map(|a| match a {
+            Action::CastSpell { object_id, targets, .. } if *object_id == purify => match targets[..] { [Target::Object(t)] => Some(t), _ => None },
+            _ => None,
+        }).collect();
+        let buried: BTreeSet<ObjectId> = g.state.each_object().filter(|o| o.zone == Zone::Graveyard).map(|o| o.id).collect();
+        assert_eq!(aims, buried, "every card in a graveyard, and not the exiled one");
+        assert!(!aims.contains(&one));
+        let answer = e.of(aims.len() + 2);
+        if answer < aims.len() {
+            let at = *aims.iter().nth(answer).unwrap();
+            g.cast(you, purify, &[obj(at)]);
+        } else if answer == aims.len() {
+            let all: Vec<Target> = buried.iter().filter(|&&c| g.state.get_object(c).unwrap().owner == me).take(3).map(|&c| obj(c)).collect();
+            g.cast(you, journey, &[vec![Target::Player(me)], all].concat());
+        }
+        g.resolve_all();
+        assert_eq!(g.zone(one), Some(Zone::Exile));
+        if card.name == "Corpse Lunge" {
+            assert_eq!(g.state.get_object(crab).unwrap().damage_marked, power as u32, "{}", g.log());
+        } else {
+            assert_eq!(g.zone(spell), Some(Zone::Battlefield), "{}", g.log());
+        }
+    });
+}
+
+/// "You must sacrifice exactly one creature to cast this spell; you cannot
+/// cast it without sacrificing a creature, and you cannot sacrifice
+/// additional creatures." (CR 118.8, 601.2h)
+///
+/// Altar's Reap and Infernal Plunge, from the hand and by flashback given
+/// them, beside none to three creatures of their caster's, none to two of
+/// the other player's and an artifact: they may be cast exactly when their
+/// caster has a creature, once for each, naming that one; no cast without
+/// one, with the other player's or with the artifact is taken; and the one
+/// named is sacrificed, and nothing else.
+#[test]
+fn every_spell_that_sacrifices_a_creature_sacrifices_exactly_one() {
+    let its: Vec<Printed> = cards_of("You must sacrifice exactly one creature to cast this spell").iter().map(|n| printed(n)).collect();
+    assert_eq!(its.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Altar's Reap", "Infernal Plunge"]);
+    every("each of the two cards that sacrifice a creature, cast by either player from the hand or by flashback given by \
+        Snapcaster Mage or Past in Flames, beside none to three creatures of theirs and none to two of the other \
+        player's, sacrificing each", |e| {
+        let card = e.one(&its);
+        let how = e.one(&How::of(&card));
+        let me = e.one(&[P0, P1]);
+        let (mine, theirs) = (e.of(4), e.of(3));
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let mut bodies: Vec<ObjectId> = ["Grizzly Bears", "Kalonian Tusker", "Fortress Crab"][..mine].iter().map(|n| g.put(n, me)).collect();
+        let their: Vec<ObjectId> = (0..theirs).map(|_| g.put("Goblin Piker", other(me))).collect();
+        let cleaver = g.put("Butcher's Cleaver", me);
+        let library: Vec<ObjectId> = (0..4).map(|_| g.library("Forest", me)).collect();
+        let (spell, instead, by) = how.begin(&mut g, me, &card);
+        if how == Given(Snapcaster) { bodies.extend(by); }
+        g.mana(me, card.cost.clone().unwrap().just(0));
+        let casts: Vec<Action> = g.legal().actions.into_iter().filter(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == spell)).collect();
+        let named: Vec<ObjectId> = casts.iter().map(|a| match a { Action::CastSpell { sacrifice: Some(s), .. } => *s, _ => panic!("{a:?}") }).collect();
+        assert_eq!((named.len(), named.iter().collect::<BTreeSet<_>>()), (bodies.len(), bodies.iter().collect()), "one for each creature of theirs");
+        let Some(first) = casts.first() else { return };
+        for wrong in [None, Some(cleaver), Some(spell)].into_iter().chain(their.iter().map(|&t| Some(t))) {
+            let mut cast = first.clone();
+            if let Action::CastSpell { sacrifice, .. } = &mut cast { *sacrifice = wrong; }
+            assert!(!g.legal().permits(&cast), "{wrong:?}");
+        }
+        let one = e.one(&bodies);
+        let mut after: BTreeMap<ObjectId, Zone> = g.state.each_object().map(|o| (o.id, o.zone)).collect();
+        g.cast_for(me, spell, instead.as_ref(), Some(&[]), 0, &[one]);
+        after.insert(spell, Zone::Stack);
+        after.insert(one, Zone::Graveyard);
+        let zones = |g: &Game| g.state.each_object().map(|o| (o.id, o.zone)).collect::<BTreeMap<_, _>>();
+        assert_eq!((zones(&g), g.pool(me)), (after.clone(), [0; 6]), "{}", g.log());
+        g.resolve_all();
+        after.insert(spell, if matches!(how, Given(_)) { Zone::Exile } else { Zone::Graveyard });
+        let reap = card.name == "Altar's Reap";
+        if reap { for &c in &library[..2] { after.insert(c, Zone::Hand); } }
+        assert_eq!((zones(&g), g.pool(me)), (after, [0, 0, 0, if reap { 0 } else { 3 }, 0, 0]), "{}", g.log());
+    });
+}
+
+/// "Players can only respond once this spell has been cast and all its costs
+/// have been paid. No one can try to destroy the creature you sacrificed to
+/// prevent you from casting this spell." (CR 601.2, 601.2i, 117.3c)
+///
+/// The same two cards, the other player with a Lightning Bolt, a Doom Blade
+/// and a Swords to Plowshares and all the mana they want: from the cast's
+/// beginning until it is paid for nobody but its caster is asked anything.
+/// When the other player has priority the creature is in the graveyard, they
+/// may aim at every other creature and not at that, and whatever they answer
+/// with, the spell resolves.
+#[test]
+fn every_answer_to_a_spell_that_sacrificed_a_creature_comes_too_late() {
+    let its: Vec<Printed> = cards_of("Players can only respond once this spell has been cast and all its costs have been paid. No one can try to destroy")
+        .iter().map(|n| printed(n)).collect();
+    assert_eq!(its.len(), 2);
+    every("each of the two cards that sacrifice a creature, cast by either player from the hand or by flashback given by \
+        Snapcaster Mage or Past in Flames, beside one to three creatures of theirs, sacrificing each; the other player \
+        answering with nothing, or with a Lightning Bolt, a Doom Blade or a Swords to Plowshares at each creature there is", |e| {
+        let card = e.one(&its);
+        let how = e.one(&How::of(&card));
+        let me = e.one(&[P0, P1]);
+        let you = other(me);
+        let mine = 1 + e.of(3);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let bodies: Vec<ObjectId> = ["Grizzly Bears", "Kalonian Tusker", "Fortress Crab"][..mine].iter().map(|n| g.put(n, me)).collect();
+        g.put("Goblin Piker", you);
+        let answers = ["Lightning Bolt", "Doom Blade", "Swords to Plowshares"].map(|n| g.hand(n, you));
+        let library: Vec<ObjectId> = (0..4).map(|_| g.library("Forest", me)).collect();
+        let (spell, instead, _) = how.begin(&mut g, me, &card);
+        let one = e.one(&bodies);
+        g.mana(me, card.cost.clone().unwrap().just(0));
+        g.asked.clear();
+        g.cast_for(me, spell, instead.as_ref(), Some(&[]), 0, &[one]);
+        assert_eq!((g.asked.as_slice(), g.next), (&[me][..], Some(me)), "nobody else is asked anything");
+        g.pass();
+        assert_eq!((g.holder(), g.zone(spell), g.zone(one), g.pool(me)), (you, Some(Zone::Stack), Some(Zone::Graveyard), [0; 6]));
+        g.mana(you, [12; 6]);
+        let alive: Vec<ObjectId> = g.state.each_object().filter(|o| o.zone == Zone::Battlefield).map(|o| o.id).collect();
+        for with in answers {
+            let aims: BTreeSet<ObjectId> = g.legal().actions.iter().filter_map(|a| match a {
+                Action::CastSpell { object_id, targets, .. } if *object_id == with => match targets[..] { [Target::Object(t)] => Some(t), _ => None },
+                _ => None,
+            }).collect();
+            assert_eq!(aims, alive.iter().copied().collect(), "every creature there is, none of them black, and not the sacrificed one");
+        }
+        let answer = e.of(1 + 3 * alive.len());
+        if answer > 0 { g.cast(you, answers[(answer - 1) / alive.len()], &[obj(alive[(answer - 1) % alive.len()])]); }
+        g.resolve_all();
+        if card.name == "Altar's Reap" {
+            assert!(library[..2].iter().all(|&c| g.zone(c) == Some(Zone::Hand)), "{}", g.log());
+        } else {
+            assert_eq!(g.pool(me), [0, 0, 0, 3, 0, 0], "{}", g.log());
+        }
+        assert_eq!(g.zone(spell), Some(if how == FromTheHand { Zone::Graveyard } else { Zone::Exile }));
+    });
+}

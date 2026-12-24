@@ -64,6 +64,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | tokens and counters | `tokens_counters_triggers.rs`, `token_is_not_a_card.rs`, `token_copy.rs` |
 | the rules in force, where a reading of all of them found the engine did otherwise | `rules_in_force_1.rs`, `rules_in_force_2.rs`, `rules_in_force_3.rs`, `rules_in_force_5.rs` |
 | the rules of a card's parts, the zones and the turn that no other test plays (CR 200-514) | `rules_in_force_4.rs` |
+| the official rulings that stand on more than one card (flashback's, the double-faced cards', a creature exiled or sacrificed to cast a spell, a token's name), each for every card it is of | `rulings_shared.rs` |
 | games of rules on keywords, copies, double-faced cards and loops that nothing else plays | `rules_in_force_6.rs` |
 | what a source, a sacrifice, an enchanted creature or an exiled card is once something has died and come back, or two abilities resolve after their source is gone (CR 400.7, 607.2a); what a copy of a copy of a token is (707.3) | `engine_review_1.rs` |
 | games of what a second reading of the engine found it did otherwise than the rules | `engine_review_2.rs` |
