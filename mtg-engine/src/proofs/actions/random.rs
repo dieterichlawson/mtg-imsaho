@@ -8,8 +8,10 @@
 //! that was not offered, and as many as asked for when there are that many.
 //! The proofs here hold every action to that for every answer the random
 //! numbers can give, with `random_below` standing in as any number below
-//! its bound (its own proof shows it is one); that each answer is equally
-//! likely is the random numbers' own business, and not proved.
+//! its bound (its own proof shows it is one). That each answer is equally
+//! likely is proved of a coin's two
+//! (`a_coin_is_won_from_as_many_states_as_it_is_lost_from`), and of a choice
+//! among more it is the random numbers' own business, and not proved.
 
 use crate::events::GameEvent;
 use crate::ids::{ObjectId, PlayerId};
@@ -179,5 +181,26 @@ fn a_coin_flip_can_be_won_and_can_be_lost() {
     let won = state.flip_coin();
     kani::cover!(won, "won");
     kani::cover!(!won, "lost");
+    std::mem::forget(state);
+}
+
+#[kani::proof]
+#[kani::unwind(3)]
+#[kani::solver(cadical)]
+/// "Equal likelihood that either side lands face up" (CR 705.1). No two of
+/// the 2^64 states the random numbers can be in give the same number, so
+/// each of the 2^64 numbers comes of one state and no more; and a flip is
+/// won on the odd ones, which are half of them. So a coin is won from exactly
+/// as many states as it is lost from. For any two states.
+fn a_coin_is_won_from_as_many_states_as_it_is_lost_from() {
+    let mut state = new_game();
+    let (one, another): (u64, u64) = (kani::any(), kani::any());
+    kani::assume(one != another);
+    state.rng_state = one;
+    let number = state.next_random();
+    state.rng_state = another;
+    assert!(state.next_random() != number);
+    state.rng_state = one;
+    assert!(state.flip_coin() == (number % 2 == 1));
     std::mem::forget(state);
 }
