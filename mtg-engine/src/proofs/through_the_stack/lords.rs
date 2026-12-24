@@ -86,7 +86,7 @@ pub(super) fn is_used(state: &mut GameState, registry: &CardRegistry, expected: 
 /// A card of the player `whose` names in their hand, for them to answer
 /// with.
 pub(super) fn an_answer(state: &mut GameState, registry: &mut CardRegistry, card: Box<dyn CardBehavior>, whose: u8) -> ObjectId {
-    let card = registry.register(card);
+    let card = registry.the_card(card);
     state.create_card(card, PlayerId(whose), Zone::Hand, registry)
 }
 
@@ -110,7 +110,7 @@ pub(super) fn is_answered_with(state: &mut GameState, registry: &CardRegistry, e
 /// Olivia Voldaren, a 3/3, on the battlefield under the player `whose`
 /// names, there since before this turn.
 pub(super) fn an_olivia(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
-    let olivias = registry.register(Box::new(OliviaVoldaren));
+    let olivias = registry.the_card(Box::new(OliviaVoldaren));
     on_the_battlefield(state, registry, olivias, whose)
 }
 
@@ -931,17 +931,17 @@ fn mikaeus_is_cast((x, spare, of, beside, cast): (u32, u32, ManaType, Beside, Ca
     let (more, less) = match beside {
         Beside::NothingOfNote => (0, 0),
         Beside::AGloriousAnthem => {
-            let anthems = registry.register(Box::new(GloriousAnthem));
+            let anthems = registry.the_card(Box::new(GloriousAnthem));
             on_the_battlefield(&mut state, &registry, anthems, cast.by);
             (1, 0)
         }
         Beside::AHeartlessSummoning => {
-            let summonings = registry.register(Box::new(HeartlessSummoning));
+            let summonings = registry.the_card(Box::new(HeartlessSummoning));
             on_the_battlefield(&mut state, &registry, summonings, cast.by);
             (-1, 2)
         }
         Beside::AMentorOfTheMeek => {
-            let mentors = registry.register(Box::new(MentorOfTheMeek));
+            let mentors = registry.the_card(Box::new(MentorOfTheMeek));
             on_the_battlefield(&mut state, &registry, mentors, cast.by);
             (0, 0)
         }
@@ -1074,7 +1074,7 @@ fn mikaeus_is_paid_for_with_a_land(cast: Cast) {
 fn mikaeus_is_returned(cast: Cast) {
     let (mut registry, mut state, card) = board(Box::new(MikaeusTheLunarch));
     let you = PlayerId(cast.by);
-    let anthems = registry.register(Box::new(GloriousAnthem));
+    let anthems = registry.the_card(Box::new(GloriousAnthem));
     on_the_battlefield(&mut state, &registry, anthems, cast.by);
     let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), 1 - cast.by);
     let rites = an_answer(&mut state, &mut registry, Box::new(UnburialRites), cast.by);
@@ -1288,7 +1288,7 @@ fn mikaeus_grows((counters, how, whose): (u32, Growing, u8)) {
     a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
     a_creature_of(&mut state, &mut registry, A_CREATURE, other);
     if counters == 0 {
-        let anthems = registry.register(Box::new(GloriousAnthem));
+        let anthems = registry.the_card(Box::new(GloriousAnthem));
         on_the_battlefield(&mut state, &registry, anthems, whose);
     }
     let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
@@ -1458,7 +1458,7 @@ fn mikaeus_gives((others, how, whose): (usize, Giving, u8)) {
     let olivia = (how == Giving::TakenInResponse).then(|| an_olivia(&mut state, &mut registry, other));
     let cannot_pay = how == Giving::WithNoCounter || how == Giving::WithACounterOfAnotherKind;
     if cannot_pay {
-        let anthems = registry.register(Box::new(GloriousAnthem));
+        let anthems = registry.the_card(Box::new(GloriousAnthem));
         on_the_battlefield(&mut state, &registry, anthems, whose);
     }
     if how == Giving::WithACounterOfAnotherKind {

@@ -221,7 +221,7 @@ fn silverchase_fox((how, whose): (Fox, u8)) {
     let creature = a_permanent(&mut state, &mut registry, Permanent::Stout, (other, other));
     let mut aura = None;
     if how == Fox::AtAnAura {
-        let flight = registry.register(Box::new(SpectralFlight));
+        let flight = registry.the_card(Box::new(SpectralFlight));
         let id = on_the_battlefield(&mut state, &registry, flight, other);
         assert!(state.attach(id, creature));
         assert!(state.effective_power(creature, &registry) == Some(4) && state.effective_toughness(creature, &registry) == Some(8));
@@ -302,7 +302,7 @@ pub(super) fn in_the_library(state: &mut GameState, registry: &mut CardRegistry,
             };
             let basic = match registry.get_id_by_name(name) {
                 Some(id) => id,
-                None => registry.register(card),
+                None => registry.the_card(card),
             };
             state.create_card(basic, PlayerId(whose), Zone::Library, registry)
         }
@@ -475,7 +475,7 @@ fn full_moons_rise((how, whose): (Rise, u8)) {
     }
     a_permanent(&mut state, &mut registry, Permanent::Creature, (whose, whose));
     a_permanent(&mut state, &mut registry, Permanent::Werewolf, (1 - whose, 1 - whose));
-    let a_blade = registry.register(Box::new(DoomBlade));
+    let a_blade = registry.the_card(Box::new(DoomBlade));
     let blade = state.create_card(a_blade, you, Zone::Hand, &registry);
     for werewolf in werewolves.iter().take(there) {
         assert!(state.effective_power(*werewolf, &registry) == Some(3) && state.effective_toughness(*werewolf, &registry) == Some(2));
@@ -867,7 +867,7 @@ fn grimgrin((how, whose): (Grim, u8)) {
     }
     let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (whose, whose));
     let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
-    let a_smite = registry.register(Box::new(SmiteTheMonstrous));
+    let a_smite = registry.the_card(Box::new(SmiteTheMonstrous));
     let smite = state.create_card(a_smite, PlayerId(other), Zone::Hand, &registry);
     assert!(state.effective_power(grimgrin, &registry) == Some(5) && state.effective_toughness(grimgrin, &registry) == Some(5));
     let turn = if how == Grim::InTheOtherPlayersTurn { other } else { whose };

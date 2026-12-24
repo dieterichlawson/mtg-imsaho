@@ -998,7 +998,7 @@ pub(super) fn a_basic_land(state: &mut GameState, registry: &mut CardRegistry, b
     };
     let id = match registry.get_id_by_name(name) {
         Some(id) => id,
-        None => registry.register(card),
+        None => registry.the_card(card),
     };
     state.create_card(id, PlayerId(whose), Zone::Battlefield, registry)
 }

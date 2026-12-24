@@ -241,7 +241,7 @@ fn shimmering_grotto_is_not_tapped((why, whose): (NoMana, u8)) {
 fn shimmering_grotto_pays_for_doom_blade((there, whose): (u32, u8)) {
     let (mut registry, mut state, card) = board(Box::new(DoomBlade));
     let you = PlayerId(whose);
-    let grottos = registry.register(Box::new(ShimmeringGrotto));
+    let grottos = registry.the_card(Box::new(ShimmeringGrotto));
     let grotto = state.create_card(grottos, you, Zone::Battlefield, &registry);
     let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
     let blade = state.create_card(card, you, Zone::Hand, &registry);
@@ -344,14 +344,14 @@ fn is_answered_by(state: &mut GameState, registry: &CardRegistry, expected: &mut
 
 /// A card of the player `whose` names in their hand, to answer with.
 fn an_answer_of(state: &mut GameState, registry: &mut CardRegistry, card: Box<dyn CardBehavior>, whose: u8) -> ObjectId {
-    let card = registry.register(card);
+    let card = registry.the_card(card);
     state.create_card(card, PlayerId(whose), Zone::Hand, registry)
 }
 
 /// Ghost Quarter under the player `whose` names, and a card that is no
 /// land in the library of the other, whose land it will be aimed at.
 fn a_quarter(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
-    let quarters = registry.register(Box::new(GhostQuarter));
+    let quarters = registry.the_card(Box::new(GhostQuarter));
     a_library(state, registry, 1 - whose, 1);
     on_the_battlefield(state, registry, quarters, whose)
 }
@@ -1137,11 +1137,11 @@ fn the_library_is(state: &mut GameState, registry: &mut CardRegistry, whose: u8,
             Worth::Three => a_card_of(state, registry, A_RITE, whose, Zone::Library),
             Worth::Five => a_card_of(state, registry, A_COLOSSUS, whose, Zone::Library),
             Worth::OneAndX => {
-                let card = registry.register(Box::new(DevilsPlay));
+                let card = registry.the_card(Box::new(DevilsPlay));
                 state.create_card(card, PlayerId(whose), Zone::Library, registry)
             }
             Worth::TwoOnItsFront => {
-                let card = registry.register(Box::new(LudevicsTestSubject));
+                let card = registry.the_card(Box::new(LudevicsTestSubject));
                 state.create_card(card, PlayerId(whose), Zone::Library, registry)
             }
         };
@@ -1374,7 +1374,7 @@ fn heretics_punishment_is_not_activated((hidden, whose): (bool, u8)) {
         *slot = Target::Object(a_permanent(&mut state, &mut registry, what, (1 - whose, 1 - whose)));
     }
     if hidden {
-        let orb = registry.register(Box::new(WitchbaneOrb));
+        let orb = registry.the_card(Box::new(WitchbaneOrb));
         on_the_battlefield(&mut state, &registry, orb, 1 - whose);
         at.swap(1, 0);
         not[0] = at[0].clone();
@@ -1551,7 +1551,7 @@ fn mindshrieker_is_not_activated((hidden, whose): (Option<u8>, u8)) {
         *slot = Target::Object(a_permanent(&mut state, &mut registry, what, (of, of)));
     }
     if let Some(player) = hidden {
-        let orb = registry.register(Box::new(WitchbaneOrb));
+        let orb = registry.the_card(Box::new(WitchbaneOrb));
         on_the_battlefield(&mut state, &registry, orb, player);
     }
     let at = [Target::Player(PlayerId(whose)), Target::Player(PlayerId(1 - whose))];
@@ -2088,7 +2088,7 @@ fn skirsdag_high_priest_is_not_activated((why, whose): (NoRite, u8)) {
         }
         NoRite::ACreatureCardWasMilled => {
             the_library_is(&mut state, &mut registry, whose, &[Worth::Two, Worth::Five]);
-            let shriekers = registry.register(Box::new(Mindshrieker));
+            let shriekers = registry.the_card(Box::new(Mindshrieker));
             let shrieker = on_the_battlefield(&mut state, &registry, shriekers, whose);
             let mut expected = everything(&state, &registry);
             is_paid_for(&mut state, &registry, &mut expected, shrieker, SHRIEKS, Some(&Target::Player(PlayerId(whose))));

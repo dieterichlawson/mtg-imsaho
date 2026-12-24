@@ -152,8 +152,8 @@ enum Aimed {
 fn snapcaster_mage_aims((how, by): (Aimed, u8)) {
     let (caster, other) = (PlayerId(by), PlayerId(1 - by));
     let (mut registry, mut state, card) = board(Box::new(SnapcasterMage));
-    let bolt = registry.register(Box::new(LightningBolt));
-    let divination = registry.register(Box::new(Divination));
+    let bolt = registry.the_card(Box::new(LightningBolt));
+    let divination = registry.the_card(Box::new(Divination));
     if how != Aimed::ItsTargetBackInTheGraveyard {
         a_library(&mut state, &mut registry, by, 2);
     }
@@ -165,7 +165,7 @@ fn snapcaster_mage_aims((how, by): (Aimed, u8)) {
         Aimed::AtTheOneNamed => Some(a_buried_card(&mut state, &registry, divination, by)),
         Aimed::AtOneOfTwoAlike => Some(a_buried_card(&mut state, &registry, bolt, by)),
         Aimed::AtThinkTwice => {
-            let twice = registry.register(Box::new(crate::cards::isd::think_twice::ThinkTwice));
+            let twice = registry.the_card(Box::new(crate::cards::isd::think_twice::ThinkTwice));
             Some(a_buried_card(&mut state, &registry, twice, by))
         }
         _ => None,
@@ -176,12 +176,12 @@ fn snapcaster_mage_aims((how, by): (Aimed, u8)) {
     let (mut held, mut also) = (None, None);
     match how {
         Aimed::ItsTargetExiledInResponse => {
-            let purify = registry.register(Box::new(crate::cards::isd::purify_the_grave::PurifyTheGrave));
+            let purify = registry.the_card(Box::new(crate::cards::isd::purify_the_grave::PurifyTheGrave));
             held = Some(state.create_card(purify, other, Zone::Hand, &registry));
         }
         Aimed::ItsTargetBackInTheGraveyard => {
-            let journey = registry.register(Box::new(crate::cards::isd::memorys_journey::MemorysJourney));
-            let twist = registry.register(Box::new(crate::cards::isd::dream_twist::DreamTwist));
+            let journey = registry.the_card(Box::new(crate::cards::isd::memorys_journey::MemorysJourney));
+            let twist = registry.the_card(Box::new(crate::cards::isd::dream_twist::DreamTwist));
             held = Some(state.create_card(journey, caster, Zone::Hand, &registry));
             also = Some(state.create_card(twist, caster, Zone::Hand, &registry));
         }
@@ -362,7 +362,7 @@ enum Flashes {
 fn snapcaster_mage_flashes((when, by): (Flashes, u8)) {
     let (caster, other) = (PlayerId(by), PlayerId(1 - by));
     let (mut registry, mut state, card) = board(Box::new(SnapcasterMage));
-    let (instant, sorcery) = (registry.register(Box::new(LightningBolt)), registry.register(Box::new(Divination)));
+    let (instant, sorcery) = (registry.the_card(Box::new(LightningBolt)), registry.the_card(Box::new(Divination)));
     let buried = a_buried_card(&mut state, &registry, if when == Flashes::InTheOtherPlayersTurnForASorcery { sorcery } else { instant }, by);
     let mage = state.create_card(card, caster, Zone::Hand, &registry);
     in_the_main_phase_of(&mut state, by);
@@ -498,7 +498,7 @@ fn snapcaster_mage_is_put_there(how: PutThere) {
     let printed = oracle::printed("Snapcaster Mage");
     let owner = u8::from(how == PutThere::ByTheOtherPlayer);
     let (you, other) = (PlayerId(0), PlayerId(1));
-    let bolt = registry.register(Box::new(LightningBolt));
+    let bolt = registry.the_card(Box::new(LightningBolt));
     let mage = a_buried_card(&mut state, &registry, card, owner);
     let instant = a_buried_card(&mut state, &registry, bolt, 0);
     let theirs = a_buried_card(&mut state, &registry, bolt, 1);
@@ -507,7 +507,7 @@ fn snapcaster_mage_is_put_there(how: PutThere) {
     let mut expected;
     let another;
     if how == PutThere::ByItsOwner {
-        let rites = registry.register(Box::new(crate::cards::isd::unburial_rites::UnburialRites));
+        let rites = registry.the_card(Box::new(crate::cards::isd::unburial_rites::UnburialRites));
         let rites = state.create_card(rites, you, Zone::Hand, &registry);
         expected = everything(&state, &registry);
         has_the_mana(&mut state, &mut expected, 0, oracle::cost("Unburial Rites"));
@@ -518,7 +518,7 @@ fn snapcaster_mage_is_put_there(how: PutThere) {
         another = rites;
     } else {
         another = in_the_graveyard(&mut state, &mut registry, AN_INSTANT_CARD, 0);
-        let grimoire = registry.register(Box::new(crate::cards::isd::grimoire_of_the_dead::GrimoireOfTheDead));
+        let grimoire = registry.the_card(Box::new(crate::cards::isd::grimoire_of_the_dead::GrimoireOfTheDead));
         let grimoire = steps::on_the_battlefield(&mut state, &registry, grimoire, 0);
         state.get_object_mut(grimoire).expect("just created").counters.insert(crate::types::CounterType::Study, 3);
         expected = everything(&state, &registry);

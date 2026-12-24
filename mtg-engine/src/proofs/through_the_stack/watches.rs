@@ -112,13 +112,13 @@ impl Spell {
 /// graveyard that a Skaab Ruinator is cast with ([`exiled_for`]).
 fn a_card_to_cast(state: &mut GameState, registry: &mut CardRegistry, spell: Spell, by: u8) -> ObjectId {
     let card = match spell {
-        Spell::AnInstant | Spell::AnInstantFlashedBack => registry.register(Box::new(ThinkTwice)),
-        Spell::ASorcery | Spell::ASorceryFlashedBack => registry.register(Box::new(BumpInTheNight)),
+        Spell::AnInstant | Spell::AnInstantFlashedBack => registry.the_card(Box::new(ThinkTwice)),
+        Spell::ASorcery | Spell::ASorceryFlashedBack => registry.the_card(Box::new(BumpInTheNight)),
         Spell::ACreature | Spell::ACreatureFromTheGraveyard => {
             for _ in 0..3 {
                 in_the_graveyard(state, registry, A_CREATURE, by);
             }
-            registry.register(Box::new(SkaabRuinator))
+            registry.the_card(Box::new(SkaabRuinator))
         }
         Spell::AnArtifact => A_RELIC.id_in(registry),
     };
@@ -248,7 +248,7 @@ fn puts_two_triggers_on_the_stack(state: &mut GameState, registry: &CardRegistry
 /// The Grimoire of the Dead of the player `whose` names, with three study
 /// counters on it.
 fn a_grimoire(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
-    let card = registry.register(Box::new(GrimoireOfTheDead));
+    let card = registry.the_card(Box::new(GrimoireOfTheDead));
     let id = on_the_battlefield(state, registry, card, whose);
     state.get_object_mut(id).expect("just created").counters.insert(CounterType::Study, 3);
     id
@@ -607,7 +607,7 @@ through_the_stack! {
 /// exile (702.34a). Nothing else of the game has changed.
 fn burning_vengeance_burns_the_spells_own_target(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
-    let geistflame = registry.register(Box::new(Geistflame));
+    let geistflame = registry.the_card(Box::new(Geistflame));
     let vengeance = on_the_battlefield(&mut state, &registry, card, whose);
     let creature = a_permanent(&mut state, &mut registry, Permanent::Creature, (1 - whose, 1 - whose));
     let spell = a_buried_card(&mut state, &registry, geistflame, whose);
@@ -689,7 +689,7 @@ through_the_stack! {
 /// game has changed.
 fn burning_vengeance_and_past_in_flames(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
-    let (flames, divination) = (registry.register(Box::new(PastInFlames)), registry.register(Box::new(Divination)));
+    let (flames, divination) = (registry.the_card(Box::new(PastInFlames)), registry.the_card(Box::new(Divination)));
     let vengeance = on_the_battlefield(&mut state, &registry, card, whose);
     a_library(&mut state, &mut registry, whose, 3);
     let id = a_buried_card(&mut state, &registry, divination, whose);
@@ -726,7 +726,7 @@ fn burning_vengeance_and_past_in_flames(whose: u8) {
 /// stack, and it resolves. Nothing else of the game has changed.
 fn burning_vengeance_and_moorland_haunt(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
-    let haunt = registry.register(Box::new(MoorlandHaunt));
+    let haunt = registry.the_card(Box::new(MoorlandHaunt));
     on_the_battlefield(&mut state, &registry, card, whose);
     let haunt = on_the_battlefield(&mut state, &registry, haunt, whose);
     let dead = in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
@@ -831,7 +831,7 @@ fn burning_vengeance_for_each_spell((in_response, whose): (bool, u8)) {
 fn burning_vengeance_and_devils_play(((x, most), whose): ((u32, u32), u8)) {
     let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
     let vengeance = on_the_battlefield(&mut state, &registry, card, whose);
-    let plays = registry.register(Box::new(DevilsPlay));
+    let plays = registry.the_card(Box::new(DevilsPlay));
     let spell = a_buried_card(&mut state, &registry, plays, whose);
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
     let mut expected = everything(&state, &registry);
@@ -864,7 +864,7 @@ fn burning_vengeance_and_devils_play(((x, most), whose): ((u32, u32), u8)) {
 fn burning_vengeance_and_rooftop_storm(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
     let vengeance = on_the_battlefield(&mut state, &registry, card, whose);
-    let storm = registry.register(Box::new(RooftopStorm));
+    let storm = registry.the_card(Box::new(RooftopStorm));
     on_the_battlefield(&mut state, &registry, storm, whose);
     let id = a_card_to_cast(&mut state, &mut registry, Spell::ACreatureFromTheGraveyard, whose);
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
@@ -1252,8 +1252,8 @@ impl Held {
         let card = match self {
             Held::ACreature => A_CREATURE.id_in(registry),
             Held::AnArtifactCreature => A_GOLEM.id_in(registry),
-            Held::ATwoFacedCreature => registry.register(Box::new(VillagersOfEstwald)),
-            Held::ACreatureOnItsBackOnly => registry.register(Box::new(AnOmen)),
+            Held::ATwoFacedCreature => registry.the_card(Box::new(VillagersOfEstwald)),
+            Held::ACreatureOnItsBackOnly => registry.the_card(Box::new(AnOmen)),
             Held::ASorcery => A_SORCERY_CARD.id_in(registry),
             Held::ALand => Permanent::Land.card().id_in(registry),
         };
@@ -1876,7 +1876,7 @@ impl Draws {
 
     /// Its card, in the hand or the graveyard of the player `by` names.
     fn held(self, state: &mut GameState, registry: &mut CardRegistry, by: u8) -> ObjectId {
-        let card = if self == Draws::Two { registry.register(Box::new(Divination)) } else { registry.register(Box::new(ThinkTwice)) };
+        let card = if self == Draws::Two { registry.the_card(Box::new(Divination)) } else { registry.the_card(Box::new(ThinkTwice)) };
         is_somewhere(state, registry, card, if self == Draws::OneFlashedBack { Zone::Graveyard } else { Zone::Hand }, by)
     }
 
@@ -2050,7 +2050,7 @@ fn laboratory_maniac_and_the_rest((what, whose): (Besides, u8)) {
             assert!(!state.is_game_over());
         }
         Besides::ADrawThenADiscard => {
-            let scholars = registry.register(Box::new(CivilizedScholar));
+            let scholars = registry.the_card(Box::new(CivilizedScholar));
             let scholar = on_the_battlefield(&mut state, &registry, scholars, whose);
             for creature in [true, false] {
                 a_card_in(&mut state, &mut registry, whose, Zone::Hand, creature);
@@ -2062,7 +2062,7 @@ fn laboratory_maniac_and_the_rest((what, whose): (Besides, u8)) {
             has_won(&state, &registry, &mut expected, maniac, whose);
         }
         Besides::ADrawThenALoss | Besides::TheOtherPlayersDraw => {
-            let demons = registry.register(Box::new(BloodgiftDemon));
+            let demons = registry.the_card(Box::new(BloodgiftDemon));
             let theirs = if what == Besides::ADrawThenALoss { whose } else { other };
             let demon = on_the_battlefield(&mut state, &registry, demons, theirs);
             state.players[usize::from(whose)].life = 1;
@@ -2568,7 +2568,7 @@ impl Maker {
             Maker::GarrukRelentless => (Box::new(GarrukRelentless), Zone::Battlefield),
             Maker::DoomedTraveler => (Box::new(DoomedTraveler), Zone::Battlefield),
         };
-        let card = registry.register(card);
+        let card = registry.the_card(card);
         let id = is_somewhere(state, registry, card, there, whose);
         if self == Maker::GarrukRelentless {
             state.get_object_mut(id).expect("just created").counters.insert(CounterType::Loyalty, 3);
@@ -2798,13 +2798,13 @@ fn parallel_lives_and_a_copy((what, lives, whose): (Copied, u8, u8)) {
     let original = match what {
         Copied::AGolem => a_creature_of(&mut state, &mut registry, A_GOLEM, whose),
         Copied::AHowlpack => {
-            let card = registry.register(Box::new(VillagersOfEstwald));
+            let card = registry.the_card(Box::new(VillagersOfEstwald));
             let id = on_the_battlefield(&mut state, &registry, card, whose);
             state.get_object_mut(id).expect("just created").is_transformed = true;
             id
         }
         Copied::ATwinOfNothing => {
-            let card = registry.register(Box::new(EvilTwin));
+            let card = registry.the_card(Box::new(EvilTwin));
             let id = on_the_battlefield(&mut state, &registry, card, whose);
             state.get_object_mut(id).expect("just created").counters.insert(CounterType::PlusOnePlusOne, 1);
             id
@@ -2929,7 +2929,7 @@ fn parallel_lives_and_an_attack((attack, whose): (Attack, u8)) {
         Attack::AGeist => (Box::new(GeistOfSaintTraft), 2, 2, (4, 4), Color::White, "Angel", &[Keyword::Flying]),
         Attack::TheCagebreakers => (Box::new(KessigCagebreakers), 3, 4, (2, 2), Color::Green, "Wolf", &[]),
     };
-    let attacker = registry.register(attacker);
+    let attacker = registry.the_card(attacker);
     let attacker = on_the_battlefield(&mut state, &registry, attacker, whose);
     if attack == Attack::TheCagebreakers {
         in_the_graveyard(&mut state, &mut registry, A_CREATURE, whose);
@@ -2984,7 +2984,7 @@ through_the_stack! {
 fn parallel_lives_and_gutter_grime(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(ParallelLives));
     on_the_battlefield(&mut state, &registry, card, whose);
-    let grimes = registry.register(Box::new(GutterGrime));
+    let grimes = registry.the_card(Box::new(GutterGrime));
     let grime = on_the_battlefield(&mut state, &registry, grimes, whose);
     let dying = [a_creature_of(&mut state, &mut registry, A_CREATURE, whose), a_creature_of(&mut state, &mut registry, A_CREATURE, whose)];
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
@@ -3025,7 +3025,7 @@ fn parallel_lives_and_stitchers_apprentice(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(ParallelLives));
     let you = PlayerId(whose);
     on_the_battlefield(&mut state, &registry, card, whose);
-    let apprentices = registry.register(Box::new(StitchersApprentice));
+    let apprentices = registry.the_card(Box::new(StitchersApprentice));
     let apprentice = on_the_battlefield(&mut state, &registry, apprentices, whose);
     has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
     let mut expected = everything(&state, &registry);

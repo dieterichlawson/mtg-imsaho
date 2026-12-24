@@ -348,7 +348,7 @@ fn garruk_fights_the_horde((counters, loyalty, whose): (u32, u32, u8)) {
     let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
     let other = 1 - whose;
     let garruk = a_walker(&mut state, &registry, card, whose, loyalty);
-    let a_horde = registry.register(Box::new(UnbreathingHorde));
+    let a_horde = registry.the_card(Box::new(UnbreathingHorde));
     let horde = on_the_battlefield(&mut state, &registry, a_horde, other);
     state.get_object_mut(horde).expect("just created").counters.insert(CounterType::PlusOnePlusOne, counters);
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
@@ -434,7 +434,7 @@ fn garruk_is_replied_to((how, whose): (Reply, u8)) {
         Reply::DestroysGarruk => ("Lightning Bolt", Box::new(LightningBolt)),
         Reply::TransformsGarruk => ("Geistflame", Box::new(Geistflame)),
     };
-    let spell = registry.register(spell);
+    let spell = registry.the_card(spell);
     let spell = state.create_card(spell, PlayerId(other), Zone::Hand, &registry);
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
     let mut expected = everything(&state, &registry);
@@ -621,8 +621,8 @@ fn garruk_is_struck((loyalty, spells, by, turn, whose): (u32, &'static [&'static
     for (slot, name) in hand.iter_mut().zip(spells) {
         let spell = match registry.get_id_by_name(name) {
             Some(spell) => spell,
-            None if *name == "Geistflame" => registry.register(Box::new(Geistflame)),
-            None => registry.register(Box::new(LightningBolt)),
+            None if *name == "Geistflame" => registry.the_card(Box::new(Geistflame)),
+            None => registry.the_card(Box::new(LightningBolt)),
         };
         *slot = state.create_card(spell, PlayerId(by), Zone::Hand, &registry);
     }
@@ -941,7 +941,7 @@ fn garruk_hunts((how, seed, whose): (Hunt, u64, u8)) {
         _ => None,
     };
     let spell = spell.map(|(name, card, at)| {
-        let card = registry.register(card);
+        let card = registry.the_card(card);
         (name, state.create_card(card, PlayerId(other), Zone::Hand, &registry), at)
     });
     state.rng_state = seed;
@@ -1142,11 +1142,11 @@ fn garruk_overruns((how, cards, loyalty, whose): (Overrun, usize, u32, u8)) {
     let hand = match how {
         Overrun::ThenACreatureEnters => a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand),
         Overrun::ThenACreatureChangesSides => {
-            let blood = registry.register(Box::new(TraitorousBlood));
+            let blood = registry.the_card(Box::new(TraitorousBlood));
             state.create_card(blood, PlayerId(whose), Zone::Hand, &registry)
         }
         Overrun::ThenACreatureDies | Overrun::ACreatureDiesInResponse => {
-            let blade = registry.register(Box::new(DoomBlade));
+            let blade = registry.the_card(Box::new(DoomBlade));
             state.create_card(blade, PlayerId(other), Zone::Hand, &registry)
         }
         _ => garruk,
@@ -1342,7 +1342,7 @@ fn is_not_used_at_another_time((walker, when, whose): (Walker, When, u8)) {
         When::InTheOtherPlayersTurn => has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), other),
         When::ByTheOtherPlayer => has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(other), other),
         When::WithASpellOnTheStack => {
-            let card = registry.register(Box::new(Geistflame));
+            let card = registry.the_card(Box::new(Geistflame));
             let spell = state.create_card(card, PlayerId(whose), Zone::Hand, &registry);
             mana_for_symbols(&mut state, PlayerId(whose), oracle::cost("Geistflame"));
             casts(&mut state, &registry, spell, vec![Target::Player(PlayerId(other))]);
@@ -1498,7 +1498,7 @@ fn is_used_the_turn_it_is_cast((walker, by): (Walker, u8)) {
 fn two_walkers_are_each_used(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(GarrukRelentless));
     let garruk = a_walker(&mut state, &registry, card, whose, 3);
-    let hers = registry.register(Box::new(LilianaOfTheVeil));
+    let hers = registry.the_card(Box::new(LilianaOfTheVeil));
     let liliana = a_walker(&mut state, &registry, hers, whose, 3);
     let last = a_permanent(&mut state, &mut registry, Permanent::Artifact, (whose, whose));
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
@@ -1530,7 +1530,7 @@ fn two_garruks((keeps_the_first, whose): (bool, u8)) {
     let other = 1 - whose;
     let first = the_veil_cursed(&mut state, &registry, card, whose, 1);
     let second = state.create_card(card, PlayerId(whose), Zone::Hand, &registry);
-    let flame = registry.register(Box::new(Geistflame));
+    let flame = registry.the_card(Box::new(Geistflame));
     let flame = state.create_card(flame, PlayerId(other), Zone::Hand, &registry);
     let mut expected = everything(&state, &registry);
 
@@ -1616,7 +1616,7 @@ fn each_player_discards((hands, picks, between, whose): ((usize, usize), (usize,
     a_creature_of(&mut state, &mut registry, A_CREATURE, other);
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
     let bolt = if between == Meanwhile::LilianaDies {
-        let bolt = registry.register(Box::new(LightningBolt));
+        let bolt = registry.the_card(Box::new(LightningBolt));
         Some(state.create_card(bolt, PlayerId(whose), Zone::Hand, &registry))
     } else {
         None
@@ -1755,7 +1755,7 @@ fn a_player_sacrifices((how, at, whose): (Victim, u8, u8)) {
     a_permanent(&mut state, &mut registry, Permanent::Artifact, (at, at));
     a_permanent(&mut state, &mut registry, Permanent::Creature, (at, 1 - at));
     let blade = (how == Victim::GoneInResponse).then(|| {
-        let blade = registry.register(Box::new(DoomBlade));
+        let blade = registry.the_card(Box::new(DoomBlade));
         state.create_card(blade, PlayerId(at), Zone::Hand, &registry)
     });
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
@@ -1803,7 +1803,7 @@ fn liliana_is_aimed_only_at_a_player((hidden, whose): (bool, u8)) {
     let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
     let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
     if hidden {
-        let orb = registry.register(Box::new(WitchbaneOrb));
+        let orb = registry.the_card(Box::new(WitchbaneOrb));
         on_the_battlefield(&mut state, &registry, orb, 1 - whose);
     }
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
@@ -2035,7 +2035,7 @@ fn more_is_split((what, whose): (Split, u8)) {
         }
         Split::ACreatureFromItsAura | Split::AnAuraFromItsCreature => {
             theirs[0] = a_creature_of(&mut state, &mut registry, A_CREATURE, at);
-            let flight = registry.register(Box::new(SpectralFlight));
+            let flight = registry.the_card(Box::new(SpectralFlight));
             theirs[1] = on_the_battlefield(&mut state, &registry, flight, at);
             state.attach(theirs[1], theirs[0]);
             2
@@ -2056,7 +2056,7 @@ fn more_is_split((what, whose): (Split, u8)) {
         _ => None,
     };
     let spell = spell.map(|(name, card, at)| {
-        let card = registry.register(card);
+        let card = registry.the_card(card);
         (name, state.create_card(card, PlayerId(other), Zone::Hand, &registry), at)
     });
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
@@ -2137,9 +2137,9 @@ const AN_ELDER: Plain = Plain { name: "Plain Elder", power: Some(0), toughness: 
 fn a_pile_is_sacrificed_at_once(mayor_first: bool) {
     let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
     let liliana = a_walker(&mut state, &registry, card, 0, 7);
-    let ghoul = registry.register(Box::new(AbattoirGhoul));
+    let ghoul = registry.the_card(Box::new(AbattoirGhoul));
     let ghoul = on_the_battlefield(&mut state, &registry, ghoul, 0);
-    let mayor = registry.register(Box::new(MayorOfAvabruck));
+    let mayor = registry.the_card(Box::new(MayorOfAvabruck));
     let mayor = on_the_battlefield(&mut state, &registry, mayor, 1);
     let human = a_creature_of(&mut state, &mut registry, AN_ELDER, 1);
     at_the_beginning_of_combat_of(&mut state, 0);
@@ -2179,7 +2179,7 @@ fn a_pile_is_seen_by_what_is_in_it((mob_first, whose): (bool, u8)) {
     let (mut registry, mut state, card) = board(Box::new(LilianaOfTheVeil));
     let other = 1 - whose;
     let liliana = a_walker(&mut state, &registry, card, whose, 7);
-    let mob = registry.register(Box::new(UnrulyMob));
+    let mob = registry.the_card(Box::new(UnrulyMob));
     let mob = on_the_battlefield(&mut state, &registry, mob, other);
     let creature = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
     has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);

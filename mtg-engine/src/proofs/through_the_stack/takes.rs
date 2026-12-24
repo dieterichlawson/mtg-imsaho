@@ -249,9 +249,9 @@ fn fiend_hunter_leaves((how, (owner, controller), whose): (Leaves, (u8, u8), u8)
     let (you, other) = (PlayerId(whose), 1 - whose);
     let prey = a_creature_of(&mut state, &mut registry, A_CREATURE, owner);
     let beside = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
-    let flight = registry.register(Box::new(SpectralFlight));
+    let flight = registry.the_card(Box::new(SpectralFlight));
     let flight = on_the_battlefield(&mut state, &registry, flight, whose);
-    let cleaver = registry.register(Box::new(ButchersCleaver));
+    let cleaver = registry.the_card(Box::new(ButchersCleaver));
     let cleaver = on_the_battlefield(&mut state, &registry, cleaver, whose);
     state.attach(flight, prey);
     state.attach(cleaver, prey);
@@ -574,7 +574,7 @@ fn fiend_hunter_is_brought_back((exiles_again, by, whose): (bool, u8, u8)) {
     let (you, other) = (PlayerId(whose), 1 - whose);
     let first = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
     let second = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
-    let grimoire = registry.register(Box::new(GrimoireOfTheDead));
+    let grimoire = registry.the_card(Box::new(GrimoireOfTheDead));
     let grimoire = on_the_battlefield(&mut state, &registry, grimoire, by);
     state.get_object_mut(grimoire).expect("just created").counters.insert(CounterType::Study, 3);
     let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
@@ -633,7 +633,7 @@ fn fiend_hunter_is_replaced_before_it_exiles(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(FiendHunter));
     let (you, other) = (PlayerId(whose), 1 - whose);
     let prey = a_creature_of(&mut state, &mut registry, A_CREATURE, other);
-    let grimoire = registry.register(Box::new(GrimoireOfTheDead));
+    let grimoire = registry.the_card(Box::new(GrimoireOfTheDead));
     let grimoire = on_the_battlefield(&mut state, &registry, grimoire, whose);
     state.get_object_mut(grimoire).expect("just created").counters.insert(CounterType::Study, 3);
     let blade = an_answer(&mut state, &mut registry, Box::new(DoomBlade), other);
@@ -1183,7 +1183,7 @@ fn grimoire_raises_a((what, owner, whose): (Riser, u8, u8)) {
         Riser::VillageBellRinger => (Box::new(VillageBellRinger), "Village Bell-Ringer", &[Color::White, Color::Black]),
         Riser::DaybreakRanger => (Box::new(DaybreakRanger), "Daybreak Ranger", &[Color::Green, Color::Black]),
     };
-    let riser = registry.register(riser);
+    let riser = registry.the_card(riser);
     let riser = state.create_card(riser, PlayerId(owner), Zone::Graveyard, &registry);
     state.players[usize::from(owner)].graveyard_order.push(riser);
     let mut beside_it = [None; 4];
@@ -1330,7 +1330,7 @@ struct Answers {
 /// controller, the player `whose` names.
 fn answers_to_her(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> Answers {
     let other = 1 - whose;
-    let grimoire = registry.register(Box::new(GrimoireOfTheDead));
+    let grimoire = registry.the_card(Box::new(GrimoireOfTheDead));
     Answers {
         blade: an_answer(state, registry, Box::new(DoomBlade), other),
         guile: an_answer(state, registry, Box::new(RangersGuile), other),
@@ -1548,7 +1548,7 @@ fn olivia_is_aimed_only_as_she_says((n, whose): (usize, u8)) {
 fn olivia_bites_one_that_lives_as_a_vampire(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
     let olivia = on_the_battlefield(&mut state, &registry, card, whose);
-    let lord = registry.register(Box::new(BloodlineKeeper));
+    let lord = registry.the_card(Box::new(BloodlineKeeper));
     let lord = on_the_battlefield(&mut state, &registry, lord, whose);
     state.get_object_mut(lord).expect("just created").is_transformed = true;
     let whelp = a_creature_of(&mut state, &mut registry, A_WHELP, whose);
@@ -1575,7 +1575,7 @@ fn olivia_bites_one_that_lives_as_a_vampire(whose: u8) {
 fn olivia_bites_the_horde(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(OliviaVoldaren));
     let olivia = on_the_battlefield(&mut state, &registry, card, whose);
-    let horde = registry.register(Box::new(UnbreathingHorde));
+    let horde = registry.the_card(Box::new(UnbreathingHorde));
     let horde = on_the_battlefield(&mut state, &registry, horde, 1 - whose);
     state.get_object_mut(horde).expect("just created").counters.insert(CounterType::PlusOnePlusOne, 2);
     in_the_main_phase_of(&mut state, whose);
@@ -2266,7 +2266,7 @@ fn nightfall_predator_fights_itself((deprived, whose): (bool, u8)) {
     let (mut registry, mut state, card) = board(Box::new(DaybreakRanger));
     let ranger = on_the_battlefield(&mut state, &registry, card, whose);
     if deprived {
-        let aura = registry.register(Box::new(SensoryDeprivation));
+        let aura = registry.the_card(Box::new(SensoryDeprivation));
         let aura = on_the_battlefield(&mut state, &registry, aura, 1 - whose);
         state.get_object_mut(aura).expect("just created").attached_to = Some(ranger);
     }
@@ -2351,7 +2351,7 @@ fn an_essence(state: &mut GameState, registry: &mut CardRegistry, card: CardId, 
         o.tapped = true;
         o.damage_marked = 2;
         o.counters.insert(CounterType::PlusOnePlusOne, 1);
-        let flight = registry.register(Box::new(SpectralFlight));
+        let flight = registry.the_card(Box::new(SpectralFlight));
         let flight = on_the_battlefield(state, registry, flight, whose);
         state.get_object_mut(flight).expect("just created").attached_to = Some(essence);
     }
@@ -2508,7 +2508,7 @@ fn essence_and_two_tokens((by, whose): (u8, u8)) {
 fn essence_has_an_attacking_token_enter(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
     an_essence(&mut state, &mut registry, card, (whose, whose), false);
-    let geist = registry.register(Box::new(GeistOfSaintTraft));
+    let geist = registry.the_card(Box::new(GeistOfSaintTraft));
     let geist = on_the_battlefield(&mut state, &registry, geist, whose);
     let token = ObjectId(geist.0 + 1);
     at_the_beginning_of_combat_of(&mut state, whose);
@@ -2594,7 +2594,7 @@ enum Where {
 fn essence_and_the_grimoire((place, whose): (Where, u8)) {
     let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
     let other = 1 - whose;
-    let grimoire = registry.register(Box::new(GrimoireOfTheDead));
+    let grimoire = registry.the_card(Box::new(GrimoireOfTheDead));
     let grimoire = a_grimoire(&mut state, &registry, grimoire, 3, (whose, whose));
     if place != Where::AmongTheRaised {
         let whose = if place == Where::There { whose } else { other };
@@ -2686,7 +2686,7 @@ fn essence_has_a_creature_enter_that_says_how((what, whose): (Own, u8)) {
         Own::VillageBellRinger => (Box::new(VillageBellRinger), "Village Bell-Ringer"),
         Own::EvilTwin => (Box::new(EvilTwin), "Evil Twin"),
     };
-    let spell = registry.register(behaviour);
+    let spell = registry.the_card(behaviour);
     let spell = state.create_card(spell, PlayerId(whose), Zone::Hand, &registry);
     in_the_main_phase_of(&mut state, whose);
     let mut expected = everything(&state, &registry);
@@ -2715,9 +2715,9 @@ fn essence_and_a_human((yours, whose): (bool, u8)) {
     let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
     let essences = if yours { whose } else { 1 - whose };
     an_essence(&mut state, &mut registry, card, (essences, essences), false);
-    let champion = registry.register(Box::new(ChampionOfTheParish));
+    let champion = registry.the_card(Box::new(ChampionOfTheParish));
     let champion = on_the_battlefield(&mut state, &registry, champion, whose);
-    let departed = registry.register(Box::new(DearlyDeparted));
+    let departed = registry.the_card(Box::new(DearlyDeparted));
     let departed = state.create_card(departed, PlayerId(whose), Zone::Graveyard, &registry);
     state.players[usize::from(whose)].graveyard_order.push(departed);
     let spell = a_card_of(&mut state, &mut registry, A_HUMAN, whose, Zone::Hand);
@@ -2788,7 +2788,7 @@ fn essence_is_followed_by_its_copies(whose: u8) {
     let essence = an_essence(&mut state, &mut registry, card, (whose, whose), false);
     let first = a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand);
     let second = a_card_of(&mut state, &mut registry, A_WINGED_CREATURE_CARD, whose, Zone::Hand);
-    let blade = registry.register(Box::new(DoomBlade));
+    let blade = registry.the_card(Box::new(DoomBlade));
     let one = state.create_card(blade, PlayerId(other), Zone::Hand, &registry);
     let two = state.create_card(blade, PlayerId(other), Zone::Hand, &registry);
     in_the_main_phase_of(&mut state, whose);
@@ -2851,7 +2851,7 @@ fn essence_as_the_evil_twin_has_it((how, whose): (Essences, u8)) {
     let (mut registry, mut state, card) = board(Box::new(EssenceOfTheWild));
     let (you, other) = (PlayerId(whose), 1 - whose);
     let essence = an_essence(&mut state, &mut registry, card, (other, other), false);
-    let twin_card = registry.register(Box::new(EvilTwin));
+    let twin_card = registry.the_card(Box::new(EvilTwin));
     let twin = state.create_card(twin_card, you, Zone::Hand, &registry);
     let blood = an_answer(&mut state, &mut registry, Box::new(TraitorousBlood), whose);
     let spell = a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand);

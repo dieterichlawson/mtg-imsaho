@@ -291,7 +291,7 @@ fn play_in_the_game_loop(state: &mut GameState, registry: &CardRegistry, action:
 /// card that prints nothing, with what it is written onto it by the proof.
 fn board(card: Box<dyn CardBehavior>) -> (CardRegistry, GameState, CardId) {
     let mut registry = CardRegistry::new();
-    let card = registry.register(card);
+    let card = registry.the_card(card);
     THE_CARD.store(card.0, core::sync::atomic::Ordering::Relaxed);
     (registry, a_game(), card)
 }
@@ -321,6 +321,15 @@ const AN_INSTANT_CARD: Plain = Plain {
     power: None, toughness: None, ..A_CREATURE_CARD
 };
 
+impl CardRegistry {
+    /// The card of `behaviour`, registered now if it is not already: as in
+    /// the game, a card is registered once, however many copies of it a
+    /// board has.
+    fn the_card(&mut self, behaviour: Box<dyn CardBehavior>) -> CardId {
+        self.get_id_by_name(&behaviour.card_data().name).unwrap_or_else(|| self.register(behaviour))
+    }
+}
+
 /// A card of the plain card `card` in `zone`, its owner the player
 /// `whose`, made as a game's cards are (`GameState::create_card`).
 fn a_card_of(state: &mut GameState, registry: &mut CardRegistry, card: Plain, whose: u8, zone: Zone) -> ObjectId {
@@ -330,9 +339,6 @@ fn a_card_of(state: &mut GameState, registry: &mut CardRegistry, card: Plain, wh
 
 fn a_game() -> GameState {
     let mut state = GameState::new(2);
-    // The objects are a list to Kani and an ordered map to a game
-    // (`vec_map`), and a map has no room to be given.
-    #[cfg(kani)]
     state.objects.reserve(24);
     state.until_end_of_turn.reserve(8);
     // Room for 32 events and no more. The list is an action's own (each
@@ -1311,7 +1317,7 @@ fn is_not_cast_at((card, what, cast, controller): (Box<dyn CardBehavior>, Perman
 /// permanent beside the target is as it was.
 fn does_nothing_once_its_target_is_gone((card, what, answer, cast): (Box<dyn CardBehavior>, Permanent, Box<dyn CardBehavior>, Cast)) {
     let (mut registry, mut state, card) = board(card);
-    let answer = registry.register(answer);
+    let answer = registry.the_card(answer);
     let other = 1 - cast.by;
     let target = a_permanent(&mut state, &mut registry, what, (other, other));
     let beside = a_permanent(&mut state, &mut registry, what, (other, other));
@@ -2411,7 +2417,7 @@ fn is_not_cast_at_the_card((card, zone, creature, cast, whose): (Box<dyn CardBeh
 /// (`yours` false), the engine refuses the cast and nothing moves.
 fn runic_repetition((cast, yours): (Cast, bool)) {
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::runic_repetition::RunicRepetition));
-    let flashback = registry.register(Box::new(ThinkTwice));
+    let flashback = registry.the_card(Box::new(ThinkTwice));
     let owner = if yours { cast.by } else { 1 - cast.by };
     let target = state.create_card(flashback, PlayerId(owner), Zone::Exile, &registry);
     let beside = a_card_in(&mut state, &mut registry, cast.by, Zone::Exile, false);
@@ -2532,7 +2538,7 @@ enum Countered {
 /// was (702.34a).
 fn counters((card, fate, first, by, flashback): (Box<dyn CardBehavior>, Countered, u8, u8, bool)) {
     let (mut registry, mut state, card) = board(card);
-    let victim_card = registry.register(if flashback { Box::new(ThinkTwice) as Box<dyn CardBehavior> } else { Box::new(Divination) });
+    let victim_card = registry.the_card(if flashback { Box::new(ThinkTwice) as Box<dyn CardBehavior> } else { Box::new(Divination) });
     let library = a_library(&mut state, &mut registry, first, 2);
     let victim = a_spell(&mut state, &registry, victim_card, Cast { by: first, flashback });
     let counter = holds(&mut state, &registry, card, PlayerId(by));
@@ -2588,7 +2594,7 @@ fn counters((card, fate, first, by, flashback): (Box<dyn CardBehavior>, Countere
 /// is as it was.
 fn lost_in_the_mist(controller: u8) {
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::lost_in_the_mist::LostInTheMist));
-    let victim_card = registry.register(Box::new(Divination));
+    let victim_card = registry.the_card(Box::new(Divination));
     let library = a_library(&mut state, &mut registry, 0, 2);
     let permanent = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
     let beside = a_permanent(&mut state, &mut registry, Permanent::Creature, (controller, controller));
@@ -3138,8 +3144,8 @@ through_the_stack! {
 fn moonmist(cast: Cast) {
     use crate::cards::isd::{moonmist::Moonmist, thraben_sentry::ThrabenSentry, villagers_of_estwald::VillagersOfEstwald};
     let (mut registry, mut state, card) = board(Box::new(Moonmist));
-    let the_villagers = registry.register(Box::new(VillagersOfEstwald));
-    let the_sentry = registry.register(Box::new(ThrabenSentry));
+    let the_villagers = registry.the_card(Box::new(VillagersOfEstwald));
+    let the_sentry = registry.the_card(Box::new(ThrabenSentry));
     let (caster, other) = (PlayerId(cast.by), PlayerId(1 - cast.by));
     let villagers = state.create_card(the_villagers, caster, Zone::Battlefield, &registry);
     let militia = state.create_card(the_sentry, other, Zone::Battlefield, &registry);
@@ -4938,7 +4944,7 @@ fn memorys_journey((how, cast): (Journey, Cast)) {
     let by = cast.by;
     let at = if how == Journey::AtItsCaster { by } else { 1 - by };
     let (mut registry, mut state, card) = board(Box::new(MemorysJourney));
-    let twice = registry.register(Box::new(crate::cards::isd::think_twice::ThinkTwice));
+    let twice = registry.the_card(Box::new(crate::cards::isd::think_twice::ThinkTwice));
     let library = a_library(&mut state, &mut registry, at, 2);
     a_library(&mut state, &mut registry, 1 - at, 1);
     let mut buried = [ObjectId(0); 4];
@@ -5344,7 +5350,7 @@ fn ghoulcallers_chant((how, cast): (Chant, Cast)) {
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
     let by = cast.by;
     let (mut registry, mut state, card) = board(Box::new(GhoulcallersChant));
-    let journey = registry.register(Box::new(crate::cards::isd::memorys_journey::MemorysJourney));
+    let journey = registry.the_card(Box::new(crate::cards::isd::memorys_journey::MemorysJourney));
     let library = a_library(&mut state, &mut registry, by, 1);
     a_library(&mut state, &mut registry, 1 - by, 1);
     let kinds: &[Option<Permanent>] = match how {
@@ -5691,7 +5697,7 @@ enum Reply {
 fn devils_play_answered((reply, cast): (Reply, Cast)) {
     let (mut registry, mut state, card) = board(Box::new(DevilsPlay));
     let other = 1 - cast.by;
-    let answer = registry.register(match reply {
+    let answer = registry.the_card(match reply {
         Reply::Destroys => Box::new(DoomBlade) as Box<dyn CardBehavior>,
         Reply::GivesHexproof => Box::new(RangersGuile),
         Reply::Counters => Box::new(Counterspell),
@@ -5766,7 +5772,7 @@ fn devils_play_paid_for((how, by): (Paid, u8)) {
     let (caster, other) = (PlayerId(by), 1 - by);
     let mut mountains = [None; 3];
     if how == Paid::WithThreeMountains {
-        let mountain = registry.register(Box::new(crate::cards::mountain::Mountain));
+        let mountain = registry.the_card(Box::new(crate::cards::mountain::Mountain));
         for slot in &mut mountains {
             *slot = Some(state.create_card(mountain, caster, Zone::Battlefield, &registry));
         }
@@ -5920,7 +5926,7 @@ fn is_not_flashed_back_by_the_other_player((card, name, creature): (Box<dyn Card
 /// spell of the first player's, or a creature of its caster's.
 fn is_not_cast_with_colourless_mana_for_a_coloured((card, name, at_a_spell): (Box<dyn CardBehavior>, &'static str, bool)) {
     let (mut registry, mut state, card) = board(card);
-    let sorcery = registry.register(Box::new(Divination));
+    let sorcery = registry.the_card(Box::new(Divination));
     let caster = PlayerId(1);
     let theirs = a_permanent(&mut state, &mut registry, Permanent::Creature, (1, 1));
     let first = a_spell(&mut state, &registry, sorcery, FIRST);
@@ -6073,7 +6079,7 @@ fn frightful_delusion((victim, toll, (cards, named), (first, by)): (Victim, Toll
     let (mut registry, mut state, card) = board(Box::new(FrightfulDelusion));
     let (payer, me) = (PlayerId(first), usize::from(first));
     let cast = Cast { by: first, flashback: victim == Victim::FlashedBack };
-    let victim_card = registry.register(match victim {
+    let victim_card = registry.the_card(match victim {
         Victim::ASorcery => Box::new(Divination) as Box<dyn CardBehavior>,
         Victim::ACreature => Box::new(crate::cards::isd::walking_corpse::WalkingCorpse),
         Victim::AnInstant | Victim::FlashedBack => Box::new(ThinkTwice),
@@ -6083,7 +6089,7 @@ fn frightful_delusion((victim, toll, (cards, named), (first, by)): (Victim, Toll
     let anothers = a_hand(&mut state, &mut registry, 1 - first, 1)[0].expect("made");
     let mut islands = [None; 3];
     if toll == Toll::TapsAnIsland {
-        let island = registry.register(Box::new(crate::cards::island::Island));
+        let island = registry.the_card(Box::new(crate::cards::island::Island));
         for (slot, whose) in islands.iter_mut().zip([first, first, 1 - first]) {
             *slot = Some(state.create_card(island, PlayerId(whose), Zone::Battlefield, &registry));
         }
@@ -6243,8 +6249,8 @@ fn frightful_delusion((victim, toll, (cards, named), (first, by)): (Victim, Toll
 /// what they cast and drew.
 fn frightful_delusion_answered(at_its_target: bool) {
     let (mut registry, mut state, card) = board(Box::new(FrightfulDelusion));
-    let victim_card = registry.register(Box::new(Divination));
-    let answer = registry.register(Box::new(Counterspell));
+    let victim_card = registry.the_card(Box::new(Divination));
+    let answer = registry.the_card(Box::new(Counterspell));
     a_library(&mut state, &mut registry, 0, 2);
     a_hand(&mut state, &mut registry, 0, 2);
     let victim = a_spell(&mut state, &registry, victim_card, FIRST);
@@ -6295,7 +6301,7 @@ fn frightful_delusion_at_one_of_two(at_the_newer: bool) {
     use crate::actions::ResolvedChoice;
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
     let (mut registry, mut state, card) = board(Box::new(FrightfulDelusion));
-    let (sorcery, instant) = (registry.register(Box::new(Divination)), registry.register(Box::new(ThinkTwice)));
+    let (sorcery, instant) = (registry.the_card(Box::new(Divination)), registry.the_card(Box::new(ThinkTwice)));
     let mut hands = [[None; 3]; 2];
     for whose in 0..2u8 {
         a_library(&mut state, &mut registry, whose, 3);
@@ -6376,8 +6382,8 @@ fn frightful_delusion_at_one_of_two(at_the_newer: bool) {
 /// player discard a card.").
 fn frightful_delusion_is_aimed(on_the_stack: bool) {
     let (mut registry, mut state, card) = board(Box::new(FrightfulDelusion));
-    let tree = registry.register(Box::new(crate::cards::isd::tree_of_redemption::TreeOfRedemption));
-    let (sorcery, instant) = (registry.register(Box::new(Divination)), registry.register(Box::new(ThinkTwice)));
+    let tree = registry.the_card(Box::new(crate::cards::isd::tree_of_redemption::TreeOfRedemption));
+    let (sorcery, instant) = (registry.the_card(Box::new(Divination)), registry.the_card(Box::new(ThinkTwice)));
     let tree = state.create_card(tree, PlayerId(0), Zone::Battlefield, &registry);
     state.get_object_mut(tree).expect("just created").summoning_sick = false;
     for whose in 0..2u8 {
@@ -6559,7 +6565,7 @@ fn cackling_counterpart((of, cast): (Original, Cast)) {
         _ => None,
     };
     if let Some(attached) = attached {
-        let attached = registry.register(attached);
+        let attached = registry.the_card(attached);
         let attached = state.create_card(attached, PlayerId(you), Zone::Battlefield, &registry);
         assert!(state.attach(attached, original));
     }
@@ -6638,7 +6644,7 @@ fn cackling_counterpart_of_a_werewolf(by: u8) {
     use crate::actions::ResolvedChoice;
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
-    let villagers = registry.register(Box::new(crate::cards::isd::villagers_of_estwald::VillagersOfEstwald));
+    let villagers = registry.the_card(Box::new(crate::cards::isd::villagers_of_estwald::VillagersOfEstwald));
     let (caster, other) = (PlayerId(by), PlayerId(1 - by));
     let original = state.create_card(villagers, caster, Zone::Battlefield, &registry);
     let o = state.get_object_mut(original).expect("just created");
@@ -6703,7 +6709,7 @@ fn cackling_counterpart_of_a_werewolf(by: u8) {
 /// an artifact of theirs and the other player's creature staying tapped.
 fn cackling_counterpart_of_a_bell_ringer(by: u8) {
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
-    let ringer = registry.register(Box::new(crate::cards::isd::village_bell_ringer::VillageBellRinger));
+    let ringer = registry.the_card(Box::new(crate::cards::isd::village_bell_ringer::VillageBellRinger));
     let caster = PlayerId(by);
     let original = state.create_card(ringer, caster, Zone::Battlefield, &registry);
     let yours = a_permanent(&mut state, &mut registry, Permanent::Creature, (by, by));
@@ -6746,9 +6752,9 @@ fn cackling_counterpart_of_one_that_enters_otherwise(horde: bool) {
     use crate::types::CounterType;
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
     let (name, original) = if horde {
-        ("Unbreathing Horde", registry.register(Box::new(crate::cards::isd::unbreathing_horde::UnbreathingHorde)))
+        ("Unbreathing Horde", registry.the_card(Box::new(crate::cards::isd::unbreathing_horde::UnbreathingHorde)))
     } else {
-        ("Diregraf Ghoul", registry.register(Box::new(crate::cards::isd::diregraf_ghoul::DiregrafGhoul)))
+        ("Diregraf Ghoul", registry.the_card(Box::new(crate::cards::isd::diregraf_ghoul::DiregrafGhoul)))
     };
     let original = state.create_card(original, PlayerId(0), Zone::Battlefield, &registry);
     if horde {
@@ -6800,8 +6806,8 @@ fn cackling_counterpart_of_a_legend(keeps_the_token: bool) {
     use crate::actions::ResolvedChoice;
     use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
-    let mikaeus = registry.register(Box::new(crate::cards::isd::mikaeus_the_lunarch::MikaeusTheLunarch));
-    let anthem = registry.register(Box::new(crate::cards::glorious_anthem::GloriousAnthem));
+    let mikaeus = registry.the_card(Box::new(crate::cards::isd::mikaeus_the_lunarch::MikaeusTheLunarch));
+    let anthem = registry.the_card(Box::new(crate::cards::glorious_anthem::GloriousAnthem));
     let original = state.create_card(mikaeus, PlayerId(0), Zone::Battlefield, &registry);
     state.get_object_mut(original).expect("just created").counters.insert(crate::types::CounterType::PlusOnePlusOne, 2);
     state.create_card(anthem, PlayerId(0), Zone::Battlefield, &registry);
@@ -6861,7 +6867,7 @@ fn cackling_counterpart_of_a_legend(keeps_the_token: bool) {
 fn cackling_counterpart_of_an_evil_twin(by: u8) {
     use crate::actions::ResolvedChoice;
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
-    let twin_card = registry.register(Box::new(crate::cards::isd::evil_twin::EvilTwin));
+    let twin_card = registry.the_card(Box::new(crate::cards::isd::evil_twin::EvilTwin));
     let caster = PlayerId(by);
     let theirs = a_card_of(&mut state, &mut registry, A_HASTY_CREATURE_CARD, 1 - by, Zone::Battlefield);
     a_permanent(&mut state, &mut registry, Permanent::Creature, (by, by));
@@ -6920,7 +6926,7 @@ fn cackling_counterpart_of_a_twin_of_nothing((copies, cast, turn): (bool, Cast, 
     use crate::actions::ResolvedChoice;
     use crate::state::{AwaitingAction, PendingEffect, ResolutionChoiceKind};
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
-    let twin_card = registry.register(Box::new(crate::cards::isd::evil_twin::EvilTwin));
+    let twin_card = registry.the_card(Box::new(crate::cards::isd::evil_twin::EvilTwin));
     let (you, other) = (cast.by, 1 - cast.by);
     let twin = state.create_card(twin_card, PlayerId(you), Zone::Battlefield, &registry);
     state.get_object_mut(twin).expect("just created").counters.insert(crate::types::CounterType::PlusOnePlusOne, 1);
@@ -6977,7 +6983,7 @@ fn cackling_counterpart_of_a_twin_of_nothing((copies, cast, turn): (bool, Cast, 
 /// creature of theirs has died.
 fn cackling_counterpart_of_a_boneyard_wurm(by: u8) {
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
-    let wurm = registry.register(Box::new(crate::cards::isd::boneyard_wurm::BoneyardWurm));
+    let wurm = registry.the_card(Box::new(crate::cards::isd::boneyard_wurm::BoneyardWurm));
     let caster = PlayerId(by);
     let original = state.create_card(wurm, caster, Zone::Battlefield, &registry);
     for whose in [by, by, 1 - by, 1 - by, 1 - by] {
@@ -7025,7 +7031,7 @@ fn cackling_counterpart_of_a_boneyard_wurm(by: u8) {
 fn cackling_counterpart_of_an_ooze(by: u8) {
     let (mut registry, mut state, card) = board(Box::new(CacklingCounterpart));
     let caster = PlayerId(by);
-    let grime = registry.register(Box::new(crate::cards::isd::gutter_grime::GutterGrime));
+    let grime = registry.the_card(Box::new(crate::cards::isd::gutter_grime::GutterGrime));
     let grime = steps::on_the_battlefield(&mut state, &registry, grime, by);
     let last = a_permanent(&mut state, &mut registry, Permanent::Creature, (by, by));
     enters::in_the_main_phase_of(&mut state, by);
@@ -7090,15 +7096,15 @@ fn cackling_counterpart_answered((foiled, cast): (Foiled, Cast)) {
     let spell = a_spell(&mut state, &registry, card, cast);
     let response = match foiled {
         Foiled::ByABolt => {
-            let bolt = registry.register(Box::new(LightningBolt));
+            let bolt = registry.the_card(Box::new(LightningBolt));
             holds(&mut state, &registry, bolt, PlayerId(other))
         }
         Foiled::ByACounterspell => {
-            let counterspell = registry.register(Box::new(Counterspell));
+            let counterspell = registry.the_card(Box::new(Counterspell));
             holds(&mut state, &registry, counterspell, PlayerId(other))
         }
         Foiled::ByOlivia => {
-            let olivia = registry.register(Box::new(crate::cards::isd::olivia_voldaren::OliviaVoldaren));
+            let olivia = registry.the_card(Box::new(crate::cards::isd::olivia_voldaren::OliviaVoldaren));
             mana_for_symbols(&mut state, PlayerId(other), oracle::ability_cost("Olivia Voldaren", 1));
             steps::on_the_battlefield(&mut state, &registry, olivia, other)
         }
@@ -7494,7 +7500,7 @@ enum Lunge {
 fn corpse_lunge((how, cast): (Lunge, Cast)) {
     let by = cast.by;
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge));
-    let blade = registry.register(Box::new(crate::cards::doom_blade::DoomBlade));
+    let blade = registry.the_card(Box::new(crate::cards::doom_blade::DoomBlade));
     let whose = if matches!(how, Lunge::AtItsCastersOwnCreature(_)) { by } else { 1 - by };
     let target = if how == Lunge::ExilingACardWithLifelinkAndDeathtouch {
         a_card_of(&mut state, &mut registry, A_CARD_WITH_LIFELINK_AND_DEATHTOUCH, whose, Zone::Battlefield)
@@ -7511,11 +7517,11 @@ fn corpse_lunge((how, cast): (Lunge, Cast)) {
         dead.push(enters::in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by));
         dead.push(match how {
             Lunge::ExilingABoneyardWurm => {
-                let wurm = registry.register(Box::new(crate::cards::isd::boneyard_wurm::BoneyardWurm));
+                let wurm = registry.the_card(Box::new(crate::cards::isd::boneyard_wurm::BoneyardWurm));
                 a_buried_card(&mut state, &registry, wurm, by)
             }
             Lunge::ExilingASturmgeist => {
-                let geist = registry.register(Box::new(crate::cards::isd::sturmgeist::Sturmgeist));
+                let geist = registry.the_card(Box::new(crate::cards::isd::sturmgeist::Sturmgeist));
                 let geist = a_buried_card(&mut state, &registry, geist, by);
                 a_card_of(&mut state, &mut registry, A_CREATURE_CARD, by, Zone::Hand);
                 a_card_of(&mut state, &mut registry, A_SORCERY_CARD, by, Zone::Hand);
@@ -7680,7 +7686,7 @@ enum Pyre {
 fn harvest_pyre((how, cast): (Pyre, Cast)) {
     let by = cast.by;
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::harvest_pyre::HarvestPyre));
-    let blade = registry.register(Box::new(crate::cards::doom_blade::DoomBlade));
+    let blade = registry.the_card(Box::new(crate::cards::doom_blade::DoomBlade));
     let whose = if matches!(how, Pyre::AtItsCastersOwnCreature(_)) { by } else { 1 - by };
     let (kind, toughness) = if matches!(how, Pyre::AtASmallCreature(_)) { (Permanent::Creature, 2) } else { (Permanent::Stout, 6) };
     let lifelink = how == Pyre::ExilingACardWithLifelinkAndDeathtouch;
@@ -7963,19 +7969,19 @@ fn is_laid(state: &mut GameState, registry: &mut CardRegistry, what: Regained, b
     let card = match what {
         Regained::NotACardWithNoManaCost => A_CARD_WITH_NO_MANA_COST.id_in(registry),
         Regained::TheInstant | Regained::TheInstantCountered | Regained::TheInstantItsTargetGone | Regained::TheInstantInTheEndStep | Regained::TheInstantNotInTheNextTurn => {
-            registry.register(Box::new(LightningBolt))
+            registry.the_card(Box::new(LightningBolt))
         }
         Regained::TheSorcery | Regained::TheSorceryNotForOneManaLess | Regained::TheSorceryNotWithASpellOnTheStack | Regained::TheSorceryNotInTheEndStep => {
-            registry.register(Box::new(Divination))
+            registry.the_card(Box::new(Divination))
         }
         Regained::ThinkTwiceForItsManaCost | Regained::ThinkTwiceForTheFlashbackCostItPrints | Regained::ThinkTwiceNotOnceMore => {
-            registry.register(Box::new(crate::cards::isd::think_twice::ThinkTwice))
+            registry.the_card(Box::new(crate::cards::isd::think_twice::ThinkTwice))
         }
-        Regained::DevilsPlay => registry.register(Box::new(crate::cards::isd::devils_play::DevilsPlay)),
-        Regained::CorpseLunge | Regained::CorpseLungeOnceUndone => registry.register(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge)),
-        Regained::HarvestPyre => registry.register(Box::new(crate::cards::isd::harvest_pyre::HarvestPyre)),
-        Regained::AltarsReap => registry.register(Box::new(crate::cards::isd::altars_reap::AltarsReap)),
-        Regained::BlasphemousAct => registry.register(Box::new(crate::cards::isd::blasphemous_act::BlasphemousAct)),
+        Regained::DevilsPlay => registry.the_card(Box::new(crate::cards::isd::devils_play::DevilsPlay)),
+        Regained::CorpseLunge | Regained::CorpseLungeOnceUndone => registry.the_card(Box::new(crate::cards::isd::corpse_lunge::CorpseLunge)),
+        Regained::HarvestPyre => registry.the_card(Box::new(crate::cards::isd::harvest_pyre::HarvestPyre)),
+        Regained::AltarsReap => registry.the_card(Box::new(crate::cards::isd::altars_reap::AltarsReap)),
+        Regained::BlasphemousAct => registry.the_card(Box::new(crate::cards::isd::blasphemous_act::BlasphemousAct)),
     };
     let card = a_buried_card(state, registry, card, by);
     let mut beside = [None; 3];
@@ -7984,16 +7990,16 @@ fn is_laid(state: &mut GameState, registry: &mut CardRegistry, what: Regained, b
             beside[0] = Some(a_card_of(state, registry, AN_INSTANT_CARD, by, Zone::Hand));
         }
         Regained::TheInstantCountered => {
-            let counterspell = registry.register(Box::new(Counterspell));
+            let counterspell = registry.the_card(Box::new(Counterspell));
             beside[0] = Some(state.create_card(counterspell, PlayerId(1 - by), Zone::Hand, registry));
         }
         Regained::TheInstantItsTargetGone => {
-            let blade = registry.register(Box::new(crate::cards::doom_blade::DoomBlade));
+            let blade = registry.the_card(Box::new(crate::cards::doom_blade::DoomBlade));
             beside[0] = Some(state.create_card(blade, PlayerId(1 - by), Zone::Hand, registry));
             beside[1] = Some(a_permanent(state, registry, Permanent::Creature, (1 - by, 1 - by)));
         }
         Regained::ThinkTwiceNotOnceMore => {
-            let repetition = registry.register(Box::new(crate::cards::isd::runic_repetition::RunicRepetition));
+            let repetition = registry.the_card(Box::new(crate::cards::isd::runic_repetition::RunicRepetition));
             beside[0] = Some(state.create_card(repetition, PlayerId(by), Zone::Hand, registry));
         }
         Regained::CorpseLunge | Regained::CorpseLungeOnceUndone => {
@@ -8325,9 +8331,9 @@ fn past_in_flames_costs(cast: Cast) {
     const BLUE: ManaSymbol = ManaSymbol::Colored(crate::types::Color::Blue);
     let by = cast.by;
     let (mut registry, mut state, card) = board(Box::new(PastInFlames));
-    let bolt = registry.register(Box::new(LightningBolt));
-    let divination = registry.register(Box::new(Divination));
-    let twice = registry.register(Box::new(crate::cards::isd::think_twice::ThinkTwice));
+    let bolt = registry.the_card(Box::new(LightningBolt));
+    let divination = registry.the_card(Box::new(Divination));
+    let twice = registry.the_card(Box::new(crate::cards::isd::think_twice::ThinkTwice));
     let [bolt, divination, twice] = [bolt, divination, twice].map(|card| a_buried_card(&mut state, &registry, card, by));
     let costless = enters::in_the_graveyard(&mut state, &mut registry, A_CARD_WITH_NO_MANA_COST, by);
     let creature = enters::in_the_graveyard(&mut state, &mut registry, A_CREATURE_CARD, by);
@@ -8404,8 +8410,8 @@ fn past_in_flames_gives((which, cast): (Flames, Cast)) {
     assert!(!cast.flashback);
     let (caster, other) = (PlayerId(by), PlayerId(1 - by));
     let (mut registry, mut state, card) = board(Box::new(PastInFlames));
-    let bolt = registry.register(Box::new(LightningBolt));
-    let divination = registry.register(Box::new(Divination));
+    let bolt = registry.the_card(Box::new(LightningBolt));
+    let divination = registry.the_card(Box::new(Divination));
     a_library(&mut state, &mut registry, by, 3);
     a_library(&mut state, &mut registry, 1 - by, 1);
     let there = which != Flames::WithNoCardThere;

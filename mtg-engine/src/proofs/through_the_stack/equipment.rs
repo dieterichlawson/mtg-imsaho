@@ -144,7 +144,7 @@ through_the_stack! {
 fn while_it_is_a_human((which, on_its_back, whose): (Arms, bool, u8)) {
     let (mut registry, mut state, card) = board(which.card());
     let arms = on_the_battlefield(&mut state, &registry, card, whose);
-    let a_pariah = registry.register(Box::new(TormentedPariah));
+    let a_pariah = registry.the_card(Box::new(TormentedPariah));
     let pariah = on_the_battlefield(&mut state, &registry, a_pariah, whose);
     state.get_object_mut(pariah).expect("just created").is_transformed = on_its_back;
     assert!(state.attach(arms, pariah));

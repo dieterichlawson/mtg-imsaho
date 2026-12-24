@@ -252,7 +252,7 @@ fn announces(x: u32, mana: u32) -> Action {
 /// and he is put into his owner's graveyard (704.5f).
 fn heartless_summoning_and_x((x, spare, by): (u32, u32, u8)) {
     let (mut registry, mut state, summoning) = board(Box::new(HeartlessSummoning));
-    let mikaeus = registry.register(Box::new(MikaeusTheLunarch));
+    let mikaeus = registry.the_card(Box::new(MikaeusTheLunarch));
     on_the_battlefield(&mut state, &registry, summoning, by);
     in_the_main_phase_of(&mut state, by);
     let spell = state.create_card(mikaeus, PlayerId(by), Zone::Hand, &registry);
@@ -336,7 +336,7 @@ fn is_naturalized(state: &mut GameState, registry: &mut CardRegistry, expected: 
 
 /// A Naturalize in the hand of the player `whose` names.
 fn a_naturalize(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> ObjectId {
-    let card = registry.register(Box::new(Naturalize));
+    let card = registry.the_card(Box::new(Naturalize));
     state.create_card(card, PlayerId(whose), Zone::Hand, registry)
 }
 
@@ -584,7 +584,7 @@ through_the_stack! {
 /// what the Oracle prints.
 fn rooftop_storm_and_an_additional_cost((card, name, exiles, there, for_nothing, by): (Box<dyn CardBehavior>, &'static str, usize, usize, bool, u8)) {
     let (mut registry, mut state, storm) = board(Box::new(RooftopStorm));
-    let card = registry.register(card);
+    let card = registry.the_card(card);
     let (caster, printed) = (PlayerId(by), oracle::printed(name));
     on_the_battlefield(&mut state, &registry, storm, by);
     in_the_main_phase_of(&mut state, by);
@@ -690,11 +690,11 @@ fn skaab_ruinator_rises((others, beside, by): (usize, Alongside, u8)) {
     match beside {
         Alongside::NothingOfNote => {}
         Alongside::AHeartlessSummoning => {
-            let summonings = registry.register(Box::new(HeartlessSummoning));
+            let summonings = registry.the_card(Box::new(HeartlessSummoning));
             on_the_battlefield(&mut state, &registry, summonings, by);
         }
         Alongside::ARooftopStorm | Alongside::ARooftopStormNotUsed => {
-            let storms = registry.register(Box::new(RooftopStorm));
+            let storms = registry.the_card(Box::new(RooftopStorm));
             on_the_battlefield(&mut state, &registry, storms, by);
         }
     }
@@ -938,7 +938,7 @@ fn skaab_ruinator_rises_again((how, by): (Fell, u8)) {
     for _ in 0..there {
         dead.push(in_the_graveyard(&mut state, &mut registry, A_CREATURE, by));
     }
-    let answer = if how == Fell::Destroyed { registry.register(Box::new(DoomBlade)) } else { registry.register(Box::new(Counterspell)) };
+    let answer = if how == Fell::Destroyed { registry.the_card(Box::new(DoomBlade)) } else { registry.the_card(Box::new(Counterspell)) };
     let answer = state.create_card(answer, PlayerId(other), Zone::Hand, &registry);
     let mut expected = everything(&state, &registry);
     if how == Fell::Destroyed {
@@ -1081,7 +1081,7 @@ impl OfAnArtifact {
 /// print nothing, a 2/2 and a 2/6, the first with the Cleaver attached to
 /// it where that is the artifact.
 fn an_artifact(state: &mut GameState, registry: &mut CardRegistry, what: OfAnArtifact, whose: u8) -> ObjectId {
-    let card = registry.register(what.card().1);
+    let card = registry.the_card(what.card().1);
     let artifact = on_the_battlefield(state, registry, card, whose);
     let bearer = a_creature_of(state, registry, A_CREATURE, whose);
     a_creature_of(state, registry, A_STOUT_CREATURE, whose);
@@ -1170,7 +1170,7 @@ through_the_stack! {
 /// same nothing is done: the Ring is untapped and the card in their hand.
 fn stony_silence_and_a_spell_a_sol_ring_would_pay_for((of, whose): (u8, u8)) {
     let (mut registry, mut state, silence) = board(Box::new(StonySilence));
-    let rings = registry.register(Box::new(SolRing));
+    let rings = registry.the_card(Box::new(SolRing));
     let ring = on_the_battlefield(&mut state, &registry, rings, whose);
     let spell = a_card_of(&mut state, &mut registry, A_CREATURE, whose, Zone::Hand);
     in_the_main_phase_of(&mut state, whose);
@@ -1231,20 +1231,20 @@ fn stony_silence_does_not_stop((what, of, whose): (OfNoArtifact, u8, u8)) {
     let mut torch = None;
     let source = match what {
         OfNoArtifact::ACreature => {
-            let card = registry.register(Box::new(AvacynianPriest));
+            let card = registry.the_card(Box::new(AvacynianPriest));
             on_the_battlefield(&mut state, &registry, card, whose)
         }
         OfNoArtifact::ALand => {
-            let card = registry.register(Box::new(StensiaBloodhall));
+            let card = registry.the_card(Box::new(StensiaBloodhall));
             on_the_battlefield(&mut state, &registry, card, whose)
         }
         OfNoArtifact::ALandsMana => a_basic_land(&mut state, &mut registry, Basic::Forest, whose),
         OfNoArtifact::ACreaturesMana => {
-            let card = registry.register(Box::new(AvacynsPilgrim));
+            let card = registry.the_card(Box::new(AvacynsPilgrim));
             on_the_battlefield(&mut state, &registry, card, whose)
         }
         OfNoArtifact::ACreatureWithABlazingTorch => {
-            let card = registry.register(Box::new(BlazingTorch));
+            let card = registry.the_card(Box::new(BlazingTorch));
             let carried = on_the_battlefield(&mut state, &registry, card, whose);
             let bearer = a_creature_of(&mut state, &mut registry, A_CREATURE, whose);
             assert!(state.attach(carried, bearer));
@@ -1314,10 +1314,10 @@ fn stony_silence_and_an_artifact_that_triggers((of, whose): (u8, u8)) {
     let (mut registry, mut state, silence) = board(Box::new(StonySilence));
     let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
     on_the_battlefield(&mut state, &registry, silence, of);
-    let curses = registry.register(Box::new(CurseOfThePiercedHeart));
+    let curses = registry.the_card(Box::new(CurseOfThePiercedHeart));
     let curse = super::steps::a_curse_on(&mut state, &registry, curses, whose);
-    let orbs = registry.register(Box::new(WitchbaneOrb));
-    let bolts = registry.register(Box::new(LightningBolt));
+    let orbs = registry.the_card(Box::new(WitchbaneOrb));
+    let bolts = registry.the_card(Box::new(LightningBolt));
     let bolt = state.create_card(bolts, other, Zone::Hand, &registry);
     in_the_main_phase_of(&mut state, whose);
     let orb = holds(&mut state, &registry, orbs, you);
@@ -1369,7 +1369,7 @@ fn the_gargoyle_takes_wing(state: &mut GameState, registry: &CardRegistry, expec
 fn stony_silence_from_first_to_last(whose: u8) {
     let (mut registry, mut state, silence) = board(Box::new(StonySilence));
     let (you, by) = (PlayerId(whose), 1 - whose);
-    let gargoyle = registry.register(Box::new(ManorGargoyle));
+    let gargoyle = registry.the_card(Box::new(ManorGargoyle));
     let gargoyle = on_the_battlefield(&mut state, &registry, gargoyle, whose);
     let naturalize = a_naturalize(&mut state, &mut registry, whose);
     in_the_main_phase_of(&mut state, by);
@@ -1509,9 +1509,9 @@ fn nevermore_asks((name, by): (&'static str, u8)) {
     A_CREATURE.id_in(&mut registry);
     AN_INSTANT_CARD.id_in(&mut registry);
     Permanent::Land.card().id_in(&mut registry);
-    registry.register(Box::new(crate::cards::forest::Forest));
-    registry.register(Box::new(VillagersOfEstwald));
-    registry.register(Box::new(GarrukRelentless));
+    registry.the_card(Box::new(crate::cards::forest::Forest));
+    registry.the_card(Box::new(VillagersOfEstwald));
+    registry.the_card(Box::new(GarrukRelentless));
     in_the_main_phase_of(&mut state, by);
     let spell = holds(&mut state, &registry, card, PlayerId(by));
     let mut expected = everything(&state, &registry);
@@ -1575,10 +1575,10 @@ enum CastFrom {
 /// is on the stack.
 fn nevermore_bars((card, name, named, barred, from, by, whose): (Box<dyn CardBehavior>, &'static str, &'static str, bool, CastFrom, u8, u8)) {
     let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
-    let card = registry.register(card);
+    let card = registry.the_card(card);
     let (you, me) = (PlayerId(whose), usize::from(whose));
     if from == CastFrom::TheHandForNothing {
-        let storm = registry.register(Box::new(RooftopStorm));
+        let storm = registry.the_card(Box::new(RooftopStorm));
         on_the_battlefield(&mut state, &registry, storm, whose);
     }
     let (spell, cost) = match from {
@@ -1645,7 +1645,7 @@ through_the_stack! {
 /// player's creature and activates it, and it taps the creature.
 fn nevermore_does_nothing_to_a_permanent((by, whose): (u8, u8)) {
     let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
-    let priests = registry.register(Box::new(AvacynianPriest));
+    let priests = registry.the_card(Box::new(AvacynianPriest));
     let priest = on_the_battlefield(&mut state, &registry, priests, whose);
     let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - whose);
     a_nevermore_names(&mut state, &registry, nevermore, by, "Avacynian Priest");
@@ -1671,8 +1671,8 @@ fn nevermore_does_nothing_to_a_permanent((by, whose): (u8, u8)) {
 /// it, and it is on the battlefield under their control.
 fn nevermore_does_not_stop_a_card_put_onto_the_battlefield(by: u8) {
     let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
-    let corpses = registry.register(Box::new(WalkingCorpse));
-    let rites = registry.register(Box::new(UnburialRites));
+    let corpses = registry.the_card(Box::new(WalkingCorpse));
+    let rites = registry.the_card(Box::new(UnburialRites));
     let corpse = a_buried_card(&mut state, &registry, corpses, by);
     let (_, mut expected) = a_nevermore_names(&mut state, &registry, nevermore, by, "Walking Corpse");
     let spell = state.create_card(rites, PlayerId(by), Zone::Hand, &registry);
@@ -1696,7 +1696,7 @@ fn nevermore_does_not_stop_a_card_put_onto_the_battlefield(by: u8) {
 /// and it resolves.
 fn nevermore_leaves(by: u8) {
     let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
-    let corpses = registry.register(Box::new(WalkingCorpse));
+    let corpses = registry.the_card(Box::new(WalkingCorpse));
     let corpse = state.create_card(corpses, PlayerId(by), Zone::Hand, &registry);
     let naturalize = a_naturalize(&mut state, &mut registry, 1 - by);
     let printed = oracle::printed("Walking Corpse");
@@ -1732,7 +1732,7 @@ fn nevermore_leaves(by: u8) {
 /// stack nor after.
 fn nevermore_and_a_spell_on_the_stack((beneath, by): (bool, u8)) {
     let (mut registry, mut state, nevermore) = board(Box::new(Nevermore));
-    let bolts = registry.register(Box::new(LightningBolt));
+    let bolts = registry.the_card(Box::new(LightningBolt));
     let (other, me) = (PlayerId(1 - by), usize::from(by));
     let bolt = state.create_card(bolts, other, Zone::Hand, &registry);
     let second = state.create_card(bolts, other, Zone::Hand, &registry);
@@ -1850,10 +1850,10 @@ enum AnAura {
 fn witchbane_orb_enters((there, answered, by): (&'static [AnAura], bool, u8)) {
     let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
     let other = 1 - by;
-    let heart = registry.register(Box::new(CurseOfThePiercedHeart));
-    let hold = registry.register(Box::new(CurseOfDeathsHold));
-    let plain = registry.register(Box::new(AnAuraOfAPlayer));
-    let claustrophobia = registry.register(Box::new(Claustrophobia));
+    let heart = registry.the_card(Box::new(CurseOfThePiercedHeart));
+    let hold = registry.the_card(Box::new(CurseOfDeathsHold));
+    let plain = registry.the_card(Box::new(AnAuraOfAPlayer));
+    let claustrophobia = registry.the_card(Box::new(Claustrophobia));
     let yours = a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, by);
     a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, other);
     let naturalize = a_naturalize(&mut state, &mut registry, other);
@@ -1987,8 +1987,8 @@ fn witchbane_orb_and((what, whose, by): (AimedAt, u8, u8)) {
         }
     }
     let ability = match what {
-        AimedAt::CellarDoor => Some((registry.register(Box::new(CellarDoor)), ("Cellar Door", 0))),
-        AimedAt::NephaliaDrownyard => Some((registry.register(Box::new(NephaliaDrownyard)), ("Nephalia Drownyard", 1))),
+        AimedAt::CellarDoor => Some((registry.the_card(Box::new(CellarDoor)), ("Cellar Door", 0))),
+        AimedAt::NephaliaDrownyard => Some((registry.the_card(Box::new(NephaliaDrownyard)), ("Nephalia Drownyard", 1))),
         _ => None,
     };
     if let Some((source, printed)) = ability {
@@ -2007,7 +2007,7 @@ fn witchbane_orb_and((what, whose, by): (AimedAt, u8, u8)) {
         AimedAt::BumpInTheNight => (Box::new(BumpInTheNight), "Bump in the Night"),
         _ => (Box::new(LightningBolt), "Lightning Bolt"),
     };
-    let spell = registry.register(spell);
+    let spell = registry.the_card(spell);
     let spell = state.create_card(spell, you, Zone::Hand, &registry);
     mana_for_symbols(&mut state, you, oracle::cost(name));
     is_offered_at_exactly(&mut state, &registry, spell, &before);
@@ -2049,7 +2049,7 @@ fn witchbane_orb_lets_its_controller_aim_at_themself((curse, by): (bool, u8)) {
     a_library(&mut state, &mut registry, 0, 4);
     a_library(&mut state, &mut registry, 1, 4);
     in_the_main_phase_of(&mut state, by);
-    let spell = registry.register(if curse { Box::new(CurseOfThePiercedHeart) as Box<dyn CardBehavior> } else { Box::new(DreamTwist) });
+    let spell = registry.the_card(if curse { Box::new(CurseOfThePiercedHeart) as Box<dyn CardBehavior> } else { Box::new(DreamTwist) });
     let spell = holds(&mut state, &registry, spell, PlayerId(by));
     let mut expected = everything(&state, &registry);
     casts(&mut state, &registry, spell, vec![Target::Player(PlayerId(by))]);
@@ -2079,7 +2079,7 @@ fn witchbane_orb_lets_its_controller_aim_at_themself((curse, by): (bool, u8)) {
 /// themself. The player it is aimed at mills a card.
 fn witchbane_orb_and_a_trigger((whose, by): (u8, u8)) {
     let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
-    let occultists = registry.register(Box::new(SelhoffOccultist));
+    let occultists = registry.the_card(Box::new(SelhoffOccultist));
     on_the_battlefield(&mut state, &registry, card, by);
     let occultist = on_the_battlefield(&mut state, &registry, occultists, whose);
     a_library(&mut state, &mut registry, 0, 2);
@@ -2108,7 +2108,7 @@ fn witchbane_orb_and_a_trigger((whose, by): (u8, u8)) {
 /// a card.", with a Witchbane Orb under the other: each player mills a card.
 fn witchbane_orb_and_what_has_no_target(whose: u8) {
     let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
-    let bells = registry.register(Box::new(GhoulcallersBell));
+    let bells = registry.the_card(Box::new(GhoulcallersBell));
     on_the_battlefield(&mut state, &registry, card, 1 - whose);
     let bell = on_the_battlefield(&mut state, &registry, bells, whose);
     a_library(&mut state, &mut registry, 0, 2);
@@ -2134,7 +2134,7 @@ fn witchbane_orb_and_what_has_no_target(whose: u8) {
 /// both again, is cast at the Orb's controller and resolves.
 fn witchbane_orb_from_first_to_last(by: u8) {
     let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
-    let bolts = registry.register(Box::new(LightningBolt));
+    let bolts = registry.the_card(Box::new(LightningBolt));
     let (other, me) = (1 - by, usize::from(by));
     let first = state.create_card(bolts, PlayerId(other), Zone::Hand, &registry);
     let second = state.create_card(bolts, PlayerId(other), Zone::Hand, &registry);
@@ -2192,7 +2192,7 @@ fn witchbane_orb_from_first_to_last(by: u8) {
 /// (CR 608.2b). It is put into its owner's graveyard and deals no damage.
 fn witchbane_orb_enters_above_a_spell_aimed_at_its_controller(by: u8) {
     let (mut registry, mut state, card) = board(Box::new(WitchbaneOrb));
-    let bolts = registry.register(Box::new(LightningBolt));
+    let bolts = registry.the_card(Box::new(LightningBolt));
     let other = 1 - by;
     let bolt = state.create_card(bolts, PlayerId(other), Zone::Hand, &registry);
     in_the_main_phase_of(&mut state, by);
@@ -2558,10 +2558,10 @@ through_the_stack! {
 /// exist (111.7).
 fn back_from_the_brink_and_x((spare, anthem, by): (u32, bool, u8)) {
     let (mut registry, mut state, brink) = a_brink(by);
-    let mikaeus = registry.register(Box::new(MikaeusTheLunarch));
+    let mikaeus = registry.the_card(Box::new(MikaeusTheLunarch));
     let exiled = a_buried_card(&mut state, &registry, mikaeus, by);
     if anthem {
-        let card = registry.register(Box::new(GloriousAnthem));
+        let card = registry.the_card(Box::new(GloriousAnthem));
         on_the_battlefield(&mut state, &registry, card, by);
     }
     let mut expected = everything(&state, &registry);
@@ -2626,7 +2626,7 @@ through_the_stack! {
 /// the token is Howlpack of Estwald.
 fn back_from_the_brink_of_a_double_faced_card(by: u8) {
     let (mut registry, mut state, brink) = a_brink(by);
-    let villagers = registry.register(Box::new(VillagersOfEstwald));
+    let villagers = registry.the_card(Box::new(VillagersOfEstwald));
     let exiled = a_buried_card(&mut state, &registry, villagers, by);
     state.is_first_turn = false;
     state.step = Step::PostcombatMain;
@@ -2668,7 +2668,7 @@ fn back_from_the_brink_of_a_double_faced_card(by: u8) {
 /// staying tapped.
 fn back_from_the_brink_of_a_bell_ringer(by: u8) {
     let (mut registry, mut state, brink) = a_brink(by);
-    let ringer = registry.register(Box::new(VillageBellRinger));
+    let ringer = registry.the_card(Box::new(VillageBellRinger));
     let exiled = a_buried_card(&mut state, &registry, ringer, by);
     let yours = a_permanent(&mut state, &mut registry, Permanent::Creature, (by, by));
     let artifact = a_permanent(&mut state, &mut registry, Permanent::Artifact, (by, by));
@@ -2701,9 +2701,9 @@ fn back_from_the_brink_of_a_bell_ringer(by: u8) {
 fn back_from_the_brink_of_one_that_enters_otherwise((horde, by): (bool, u8)) {
     let (mut registry, mut state, brink) = a_brink(by);
     let (name, card) = if horde {
-        ("Unbreathing Horde", registry.register(Box::new(UnbreathingHorde)))
+        ("Unbreathing Horde", registry.the_card(Box::new(UnbreathingHorde)))
     } else {
-        ("Diregraf Ghoul", registry.register(Box::new(DiregrafGhoul)))
+        ("Diregraf Ghoul", registry.the_card(Box::new(DiregrafGhoul)))
     };
     let exiled = a_buried_card(&mut state, &registry, card, by);
     if horde {
@@ -2745,7 +2745,7 @@ fn back_from_the_brink_of_one_that_enters_otherwise((horde, by): (bool, u8)) {
 /// graveyard (704.5f) and ceases to exist there (111.7).
 fn back_from_the_brink_of_an_evil_twin((copies, by): (bool, u8)) {
     let (mut registry, mut state, brink) = a_brink(by);
-    let twins = registry.register(Box::new(EvilTwin));
+    let twins = registry.the_card(Box::new(EvilTwin));
     let exiled = a_buried_card(&mut state, &registry, twins, by);
     let yours = a_permanent(&mut state, &mut registry, Permanent::Monstrous, (by, by));
     let theirs = a_permanent(&mut state, &mut registry, Permanent::Stout, (1 - by, 1 - by));
@@ -2834,22 +2834,22 @@ fn back_from_the_brink_casts_nothing((beside, by): (OfCasting, u8)) {
     } else {
         ("Walking Corpse", Box::new(WalkingCorpse))
     };
-    let card = registry.register(card);
+    let card = registry.the_card(card);
     let exiled = a_buried_card(&mut state, &registry, card, by);
     let short: Option<&[ManaSymbol]> = match beside {
         OfCasting::AnAdditionalCost => None,
         OfCasting::HeartlessSummoning => {
-            let summoning = registry.register(Box::new(HeartlessSummoning));
+            let summoning = registry.the_card(Box::new(HeartlessSummoning));
             on_the_battlefield(&mut state, &registry, summoning, by);
             Some(&[BLACK])
         }
         OfCasting::RooftopStorm => {
-            let storm = registry.register(Box::new(RooftopStorm));
+            let storm = registry.the_card(Box::new(RooftopStorm));
             on_the_battlefield(&mut state, &registry, storm, by);
             Some(&[])
         }
         OfCasting::Nevermore => {
-            let nevermore = registry.register(Box::new(Nevermore));
+            let nevermore = registry.the_card(Box::new(Nevermore));
             a_nevermore_names(&mut state, &registry, nevermore, by, name);
             None
         }

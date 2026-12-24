@@ -957,7 +957,7 @@ pub(super) fn is_shuffled_from(state: &mut GameState, expected: &mut Everything,
 fn bitterheart_witch((how, at, whose): (Witch, u8, u8)) {
     let (mut registry, mut state, card) = board(Box::new(BitterheartWitch));
     let witch = on_the_battlefield(&mut state, &registry, card, whose);
-    let curse_card = registry.register(Box::new(CurseOfTheBloodyTome));
+    let curse_card = registry.the_card(Box::new(CurseOfTheBloodyTome));
     let mut library = [witch; 3];
     for (i, slot) in library.iter_mut().enumerate() {
         let id = if i == 1 && how != Witch::HasNoCurse {

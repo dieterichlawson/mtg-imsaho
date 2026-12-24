@@ -1899,7 +1899,7 @@ fn inquisitors_flail((how, whose): (Flail, u8)) {
             nothing_has_triggered(&state, &registry, &expected);
         }
         Flail::BlocksTheHound => {
-            let hound_card = registry.register(Box::new(AshmouthHound));
+            let hound_card = registry.the_card(Box::new(AshmouthHound));
             let hound = on_the_battlefield(&mut state, &registry, hound_card, them);
             at_the_beginning_of_combat_of(&mut state, active);
             let mut expected = everything(&state, &registry);
@@ -2090,7 +2090,7 @@ fn ghostly_possession((how, whose, by): (Possessed, u8, u8)) {
             nothing_has_triggered(&state, &registry, &expected);
         }
         Possessed::BlocksTheHound => {
-            let hound_card = registry.register(Box::new(AshmouthHound));
+            let hound_card = registry.the_card(Box::new(AshmouthHound));
             let hound = on_the_battlefield(&mut state, &registry, hound_card, them);
             at_the_beginning_of_combat_of(&mut state, active);
             let mut expected = everything(&state, &registry);
@@ -2341,7 +2341,7 @@ fn unbreathing_horde((how, counters, whose): (Horde, u32, u8)) {
         Horde::BlocksAGiant | Horde::BlocksAGiantUnderSpectralFlight => {
             let under = how == Horde::BlocksAGiantUnderSpectralFlight;
             if under {
-                let flight_card = registry.register(Box::new(SpectralFlight));
+                let flight_card = registry.the_card(Box::new(SpectralFlight));
                 let flight = on_the_battlefield(&mut state, &registry, flight_card, whose);
                 state.attach(flight, horde);
             }
@@ -2408,7 +2408,7 @@ fn unbreathing_horde((how, counters, whose): (Horde, u32, u8)) {
         }
         Horde::BlocksTheHound => {
             assert!(counters == 3);
-            let hound_card = registry.register(Box::new(AshmouthHound));
+            let hound_card = registry.the_card(Box::new(AshmouthHound));
             let hound = on_the_battlefield(&mut state, &registry, hound_card, them);
             at_the_beginning_of_combat_of(&mut state, active);
             let mut expected = everything(&state, &registry);
@@ -2576,7 +2576,7 @@ fn is_no_target_of_a_zombies_ability((card, name, alone, whose): (Box<dyn CardBe
     let (mut registry, mut state, card) = board(card);
     let creature = on_the_battlefield(&mut state, &registry, card, whose);
     let them = 1 - whose;
-    let grimgrin_card = registry.register(Box::new(GrimgrinCorpseBorn));
+    let grimgrin_card = registry.the_card(Box::new(GrimgrinCorpseBorn));
     let grimgrin = on_the_battlefield(&mut state, &registry, grimgrin_card, them);
     let beside = if alone { creature } else { a_creature_of(&mut state, &mut registry, A_CREATURE, whose) };
     at_the_beginning_of_combat_of(&mut state, them);
@@ -2840,7 +2840,7 @@ fn manor_gargoyle((how, whose): (Gargoyle, u8)) {
     let (mut registry, mut state, card) = board(Box::new(ManorGargoyle));
     let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
     let gargoyle = on_the_battlefield(&mut state, &registry, card, whose);
-    let a_forest = registry.register(Box::new(Forest));
+    let a_forest = registry.the_card(Box::new(Forest));
     let forest = on_the_battlefield(&mut state, &registry, a_forest, whose);
     has_what_is_printed(&state, &registry, gargoyle, oracle::printed("Manor Gargoyle"));
     the_gargoyle_is(&state, &registry, gargoyle, true);
@@ -2864,7 +2864,7 @@ fn manor_gargoyle((how, whose): (Gargoyle, u8)) {
             }
         }
         Gargoyle::IsTheVictimOfNight | Gargoyle::TakesWingAndIsTheVictimOfNight => {
-            let a_victim = registry.register(Box::new(VictimOfNight));
+            let a_victim = registry.the_card(Box::new(VictimOfNight));
             state.active_player = you;
             state.step = Step::PrecombatMain;
             state.priority_player = Some(you);
@@ -3182,8 +3182,8 @@ fn moonmist_meets((what, by, whose): (Mist, u8, u8)) {
     let defender = usize::from(1 - whose);
     match what {
         Mist::TheHumansItTransforms => {
-            let the_villagers = registry.register(Box::new(VillagersOfEstwald));
-            let the_sentry = registry.register(Box::new(ThrabenSentry));
+            let the_villagers = registry.the_card(Box::new(VillagersOfEstwald));
+            let the_sentry = registry.the_card(Box::new(ThrabenSentry));
             let villagers = on_the_battlefield(&mut state, &registry, the_villagers, whose);
             let sentry = on_the_battlefield(&mut state, &registry, the_sentry, whose);
             at_the_beginning_of_combat_of(&mut state, whose);
@@ -3207,7 +3207,7 @@ fn moonmist_meets((what, by, whose): (Mist, u8, u8)) {
         }
         Mist::KessigCagebreakers | Mist::GeistOfSaintTraft => {
             let wolves = what == Mist::KessigCagebreakers;
-            let its_card = registry.register(if wolves { Box::new(KessigCagebreakers) } else { Box::new(GeistOfSaintTraft) });
+            let its_card = registry.the_card(if wolves { Box::new(KessigCagebreakers) } else { Box::new(GeistOfSaintTraft) });
             let attacker = on_the_battlefield(&mut state, &registry, its_card, whose);
             a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, true);
             a_card_in(&mut state, &mut registry, whose, Zone::Graveyard, true);
@@ -3238,7 +3238,7 @@ fn moonmist_meets((what, by, whose): (Mist, u8, u8)) {
             nothing_has_triggered(&state, &registry, &expected);
         }
         Mist::AshmouthHound => {
-            let the_hound = registry.register(Box::new(AshmouthHound));
+            let the_hound = registry.the_card(Box::new(AshmouthHound));
             let hound = on_the_battlefield(&mut state, &registry, the_hound, whose);
             let blocker = a_creature_of(&mut state, &mut registry, A_STOUT_CREATURE, 1 - whose);
             at_the_beginning_of_combat_of(&mut state, whose);
@@ -3258,7 +3258,7 @@ fn moonmist_meets((what, by, whose): (Mist, u8, u8)) {
             nothing_has_triggered(&state, &registry, &expected);
         }
         Mist::StromkirkNoble => {
-            let the_noble = registry.register(Box::new(StromkirkNoble));
+            let the_noble = registry.the_card(Box::new(StromkirkNoble));
             let noble = on_the_battlefield(&mut state, &registry, the_noble, whose);
             at_the_beginning_of_combat_of(&mut state, whose);
             let mist = holds(&mut state, &registry, card, PlayerId(by));

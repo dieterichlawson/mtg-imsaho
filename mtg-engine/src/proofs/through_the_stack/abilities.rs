@@ -768,7 +768,7 @@ fn regenerates((which, how, whose): (Regenerator, Regenerate, u8)) {
         Regenerate::IsDestroyed | Regenerate::ThenIsDestroyed | Regenerate::TwiceThenIsDestroyed | Regenerate::InResponse => {
             let werewolf = which == Regenerator::UlvenwaldPrimordials;
             let a_spell: Box<dyn CardBehavior> = if werewolf { Box::new(DoomBlade) } else { Box::new(VictimOfNight) };
-            let a_spell = registry.register(a_spell);
+            let a_spell = registry.the_card(a_spell);
             let in_your_turn = how == Regenerate::ThenIsDestroyed || how == Regenerate::TwiceThenIsDestroyed;
             let active = if in_your_turn { you } else { other };
             state.active_player = active;
@@ -922,7 +922,7 @@ a_colour_short! { Black
 fn ulvenwald_primordials_regenerates_before_it_transforms(whose: u8) {
     let (mut registry, mut state, it) = a_regenerator(Regenerator::UlvenwaldPrimordials, whose);
     let (you, other) = (PlayerId(whose), PlayerId(1 - whose));
-    let a_doom_blade = registry.register(Box::new(DoomBlade));
+    let a_doom_blade = registry.the_card(Box::new(DoomBlade));
     let blade = state.create_card(a_doom_blade, other, Zone::Hand, &registry);
     state.num_spells_cast_this_turn.insert(PlayerId(0), 2);
     before_the_turn_of(&mut state, 0);
@@ -1074,7 +1074,7 @@ fn lantern_spirit((how, whose): (Lantern, u8)) {
             is_not_activated(&mut state, &registry, spirit, ITS_ABILITY, None, why);
         }
         Lantern::InResponseToVictimOfNight => {
-            let a_victim = registry.register(Box::new(VictimOfNight));
+            let a_victim = registry.the_card(Box::new(VictimOfNight));
             has_priority_in_a_main_phase_of(&mut state, &registry, other, 1 - whose);
             let victim = holds(&mut state, &registry, a_victim, other);
             let mut expected = everything(&state, &registry);
@@ -2120,7 +2120,7 @@ fn deranged_assistant((how, whose): (Assistant, u8)) {
             assert!(!state.players[usize::from(whose)].has_drawn_from_empty);
         }
         Assistant::InResponseToDoomBlade | Assistant::DestroyedInResponse => {
-            let a_blade = registry.register(Box::new(DoomBlade));
+            let a_blade = registry.the_card(Box::new(DoomBlade));
             let blade = holds(&mut state, &registry, a_blade, other);
             let first = how == Assistant::DestroyedInResponse;
             has_priority_in_a_main_phase_of(&mut state, &registry, if first { you } else { other }, if first { whose } else { 1 - whose });
@@ -2318,7 +2318,7 @@ fn tree_of_redemption((how, whose): (Tree, u8)) {
             assert!(is(&state, 13, life));
         }
         Tree::WithSkeletalGrimace => {
-            let a_grimace = registry.register(Box::new(SkeletalGrimace));
+            let a_grimace = registry.the_card(Box::new(SkeletalGrimace));
             let aura = on_the_battlefield(&mut state, &registry, a_grimace, whose);
             state.attach(aura, tree);
             assert!(state.effective_power(tree, &registry) == Some(1) && state.effective_toughness(tree, &registry) == Some(14));
@@ -2330,7 +2330,7 @@ fn tree_of_redemption((how, whose): (Tree, u8)) {
             assert!(state.effective_power(tree, &registry) == Some(1) && state.effective_toughness(tree, &registry) == Some(8));
         }
         Tree::DestroyedInResponse => {
-            let a_victim = registry.register(Box::new(VictimOfNight));
+            let a_victim = registry.the_card(Box::new(VictimOfNight));
             has_priority_in_a_main_phase_of(&mut state, &registry, you, whose);
             let victim = holds(&mut state, &registry, a_victim, other);
             let mut expected = everything(&state, &registry);

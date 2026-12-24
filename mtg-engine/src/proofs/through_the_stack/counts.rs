@@ -275,7 +275,7 @@ fn follows_what_it_counts((which, how, (owner, controller)): (Counts, Follows, (
     what_it_counts(&mut state, &mut registry, which, controller, if how == Follows::WithTheirLastCard { 0 } else { 1 });
     let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, controller);
     let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - controller);
-    let a_blade = registry.register(Box::new(DoomBlade));
+    let a_blade = registry.the_card(Box::new(DoomBlade));
     state.active_player = you;
     state.step = Step::PrecombatMain;
     state.priority_player = Some(you);
@@ -551,7 +551,7 @@ fn what_is_worn_follows((which, how, by): (Worn, Follows, u8)) {
     assert!(state.attach(worn, bearer));
     let yours = a_creature_of(&mut state, &mut registry, A_CREATURE, by);
     let theirs = a_creature_of(&mut state, &mut registry, A_CREATURE, 1 - by);
-    let a_blade = registry.register(Box::new(DoomBlade));
+    let a_blade = registry.the_card(Box::new(DoomBlade));
     state.active_player = you;
     state.step = Step::PrecombatMain;
     state.priority_player = Some(you);
