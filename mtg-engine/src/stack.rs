@@ -331,18 +331,28 @@ fn resolve_top_of_stack_inner(state: &mut GameState, registry: &CardRegistry) {
             let chosen = targets;
             let mut any_newly_illegal = false;
             let targets: Vec<Target> = chosen.iter().enumerate()
-                .map(|(i, t)| match *t {
-                    // A new object since, as for a spell (CR 400.7).
-                    Target::Object(id)
-                        if !still_the_object(state, t, target_zone_changes, i)
-                            || !crate::engine::can_be_targeted_by(state, id, controller, Some(source_id), registry)
-                            || !target_requirement.as_ref().is_none_or(|req|
-                                    is_target_legal(state, &Target::Object(id), req, controller, Some(source_id), registry))
-                            || !behavior.is_none_or(|b| b.is_valid_target(state, controller, &Target::Object(id), registry)) => {
+                .map(|(i, t)| {
+                    // A player is asked of as an object is: one who has gained
+                    // hexproof since is no legal target (CR 702.11c), and an
+                    // ability with no other does not resolve. Only objects
+                    // were, and Heretic's Punishment milled and dealt its
+                    // damage to a player with a Witchbane Orb.
+                    let legal = !matches!(t, Target::Illegal)
+                        // A new object since, as for a spell (CR 400.7).
+                        && still_the_object(state, t, target_zone_changes, i)
+                        && match *t {
+                            Target::Object(id) => crate::engine::can_be_targeted_by(state, id, controller, Some(source_id), registry),
+                            _ => true,
+                        }
+                        && target_requirement.as_ref().is_none_or(|req|
+                            is_target_legal(state, t, requirement_of_slot(req, i), controller, Some(source_id), registry))
+                        && behavior.is_none_or(|b| b.is_valid_target(state, controller, t, registry));
+                    if legal {
+                        t.clone()
+                    } else {
                         any_newly_illegal = true;
                         Target::Illegal
                     }
-                    _ => t.clone(),
                 })
                 .collect();
             if !targets.is_empty() && targets.iter().all(|t| matches!(t, Target::Illegal)) {

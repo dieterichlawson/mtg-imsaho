@@ -688,6 +688,64 @@ impl Game {
     }
 }
 
+/// Heretic's Punishment, 2011-09-22: "If the targeted permanent or player is
+/// an illegal target by the time the ability resolves, the entire ability
+/// won't resolve. No cards will be put into your graveyard, and no damage
+/// will be dealt." No card of the pool makes a player an illegal target at
+/// instant speed, so a Witchbane Orb is put onto the battlefield by hand.
+#[test]
+fn every_heretics_punishment_whose_target_is_illegal_mills_and_deals_nothing() {
+    let reg = cards();
+    every("Heretic's Punishment of either player, in either player's turn, aimed at the other player's creature or their own, at \
+           a planeswalker of either, or at the other player; the creature destroyed, exiled, sacrificed or given hexproof by \
+           the other player, the planeswalker burned out or returned to hand, the player given hexproof, all in response", |e| {
+        let (who, active) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
+        let aim = e.one(&["their creature", "my creature", "their planeswalker", "my planeswalker", "them"]);
+        let way = match aim {
+            "their creature" => e.one(&CREATURE_GONE),
+            "my creature" => e.one(&CREATURE_GONE[..3]),
+            "them" => "an Orb",
+            _ => e.one(&["burned", "returned"]),
+        };
+        let owner = if aim.starts_with("my") { who } else { other(who) };
+        let mut g = Game::new(&reg, Step::PrecombatMain, active);
+        let punishment = g.put("Heretic's Punishment", who);
+        let bears = g.put("Grizzly Bears", owner);
+        let liliana = g.put("Liliana of the Veil", owner);
+        g.library("Blasphemous Act", P0, 6);
+        g.library("Blasphemous Act", P1, 6);
+        g.start();
+        g.give_priority(who);
+        g.mana(who, &[(ManaType::Red, 4)]);
+        let target = match aim {
+            "them" => Target::Player(other(who)),
+            _ if aim.ends_with("creature") => obj(bears),
+            _ => obj(liliana),
+        };
+        g.activate(who, punishment, 0, &[target]);
+        match way {
+            "an Orb" => { g.put("Witchbane Orb", other(who)); }
+            "burned" => {
+                g.cast_new(other(owner), "Lightning Bolt", &[obj(liliana)]);
+                g.resolve_top();
+            }
+            "returned" => {
+                let bolt = g.cast_new(owner, "Lightning Bolt", &[Target::Player(owner)]);
+                let mist = g.hand("Lost in the Mist", owner);
+                g.cast_asked(owner, mist, &[vec![obj(bolt)], vec![obj(liliana)]]);
+                g.resolve_top();
+            }
+            _ => g.make_illegal(bears, way),
+        }
+        if aim.ends_with("planeswalker") { assert!(!g.on_battlefield(liliana), "{}", g.log()); }
+        assert_eq!(g.state.stack.len(), 1);
+        let before = g.table();
+        g.resolve_top();
+        assert!(g.state.stack.is_empty() && g.state.awaiting_action.is_none());
+        g.table().is(&before, &g, "the ability does not resolve");
+    });
+}
+
 // ----------------------------------------------------- Hysterical Blindness
 
 /// Hysterical Blindness, 2011-09-22: "Only creatures controlled by your
