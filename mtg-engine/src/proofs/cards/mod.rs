@@ -37,7 +37,7 @@
 //! is for people and which no rule reads ([`no_log`]), and dropping the
 //! state at the end, which frees memory and decides nothing
 //! (`std::mem::forget`). The engine's maps are
-//! `vec_map::VecMap` under Kani, which `proofs::vec_map` holds to
+//! `vec_map::VecMap`s, which `proofs::vec_map` holds to
 //! `BTreeMap`.
 //!
 //! Bounds, for every proof here unless its own doc says otherwise: two

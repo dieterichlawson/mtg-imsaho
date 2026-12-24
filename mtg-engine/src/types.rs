@@ -217,7 +217,7 @@ impl std::fmt::Display for ManaCost {
 
 /// Floating mana a player has available.
 ///
-/// A `BTreeMap` rather than a `HashMap` because the pool gets iterated —
+/// An ordered map rather than a `HashMap` because the pool gets iterated —
 /// displayed, cloned into funding options, drained type by type — and a
 /// `HashMap`'s iteration order is seeded per process, so the same seeded
 /// game replayed would show (and could spend) mana in a different order.
@@ -226,13 +226,9 @@ pub struct ManaPool {
     pub mana: ManaMap,
 }
 
-/// The mana in a pool, by type: a `BTreeMap`, except in the proofs, which
-/// keep one slot per type (`crate::kind_map` says why). The engine asks it
-/// for `get`, `insert`, `entry(..).or_insert(..)`, `clear` and iteration
-/// in type order.
-#[cfg(not(kani))]
-pub type ManaMap = std::collections::BTreeMap<ManaType, u32>;
-#[cfg(kani)]
+/// The mana in a pool, by type: one slot per type (`crate::kind_map` says
+/// why it is no `BTreeMap`). The engine asks it for `get`, `insert`,
+/// `entry(..).or_insert(..)`, `clear` and iteration in type order.
 pub type ManaMap = crate::kind_map::KindMap<ManaType>;
 
 impl ManaPool {

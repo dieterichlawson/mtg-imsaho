@@ -779,13 +779,16 @@ mod tests {
         let in_hand = crate::types::ManaCost::new(vec![
             crate::types::ManaSymbol::Colored(crate::types::Color::White),
         ]);
+        let mut floating = crate::types::ManaPool::new();
+        for (mana, n) in &pool {
+            floating.add(*mana, *n);
+        }
         let options = FundingOptions {
-            pool: pool.clone(),
+            pool,
             groups: vec![],
             max_x: 3,
             x_discount: 0,
-            pool_order: crate::mana::generic_payment_order(
-                &crate::types::ManaPool { mana: pool }, &in_hand),
+            pool_order: crate::mana::generic_payment_order(&floating, &in_hand),
             pool_keep: crate::mana::specific_by_type(&in_hand),
         };
         let (response, shortfall) = allocate_for_x(&options, 2);

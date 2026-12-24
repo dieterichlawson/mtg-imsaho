@@ -1,7 +1,7 @@
-//! The counters on an object, and the mana in a pool, as a Kani build keeps
-//! them: one slot per kind, in the place of a `BTreeMap` keyed by the kind.
+//! The counters on an object, and the mana in a pool: one slot per kind, a
+//! `BTreeMap` keyed by the kind in all it answers.
 //!
-//! `vec_map` says why a Kani build keeps no `BTreeMap`. A `VecMap` serves
+//! `vec_map` says why the engine keeps no `BTreeMap`. A `VecMap` serves
 //! for the objects, whose keys arrive in order, but counters of two kinds
 //! the solver leaves open sit in an order it leaves open, and putting one
 //! in writes at an offset it leaves open; CBMC then follows the buffer as a
@@ -14,7 +14,8 @@
 
 use std::marker::PhantomData;
 
-use serde::{Deserialize, Serialize};
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::types::{CounterType, ManaType};
 
@@ -71,10 +72,9 @@ impl Kind for ManaType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct KindMap<K> {
     slots: [Option<u32>; 6],
-    #[serde(skip)]
     kind: PhantomData<K>,
 }
 
@@ -183,6 +183,42 @@ impl<'a, K: Kind> IntoIterator for &'a KindMap<K> {
     }
 }
 
+impl<K: Kind + std::fmt::Debug> std::fmt::Debug for KindMap<K> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_map().entries(self).finish()
+    }
+}
+
+/// Written as a map of the kinds held, as `BTreeMap` is.
+impl<K: Kind + Serialize> Serialize for KindMap<K> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self)
+    }
+}
+
+/// Read as a map, as `BTreeMap` is.
+impl<'de, K: Kind + Deserialize<'de>> Deserialize<'de> for KindMap<K> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Kinds<K>(PhantomData<K>);
+        impl<'de, K: Kind + Deserialize<'de>> Visitor<'de> for Kinds<K> {
+            type Value = KindMap<K>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a map")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Self::Value, A::Error> {
+                let mut map = KindMap::new();
+                while let Some((kind, n)) = entries.next_entry()? {
+                    map.insert(kind, n);
+                }
+                Ok(map)
+            }
+        }
+        deserializer.deserialize_map(Kinds(PhantomData))
+    }
+}
+
 /// `KindMap` against `BTreeMap`, under `cargo test`, as `vec_map`'s tests
 /// hold `VecMap` to it: `proofs::kind_map` proves one operation from any
 /// map, and these play long random sequences, so a change is caught by
@@ -258,6 +294,29 @@ mod tests {
                 agrees(&map, &reference, &what);
             }
         }
+    }
+
+    /// Written out and read back as a `BTreeMap` is, as JSON and by `{:?}`,
+    /// whichever kinds it holds.
+    fn is_written_as_a_btree_map<K: Kind + Ord + std::fmt::Debug + serde::Serialize + serde::de::DeserializeOwned>() {
+        for held in 0..1_u32 << K::ALL.len() {
+            let (mut map, mut reference) = (KindMap::new(), BTreeMap::new());
+            for (i, kind) in K::ALL.iter().enumerate().filter(|(i, _)| held >> i & 1 == 1) {
+                let n = u32::try_from(i).expect("six") * 7;
+                map.insert(*kind, n);
+                reference.insert(*kind, n);
+            }
+            let written = serde_json::to_string(&map).unwrap();
+            assert_eq!(written, serde_json::to_string(&reference).unwrap());
+            assert_eq!(format!("{map:?} {map:#?}"), format!("{reference:?} {reference:#?}"));
+            assert_eq!(serde_json::from_str::<KindMap<K>>(&written).unwrap(), map);
+        }
+    }
+
+    #[test]
+    fn a_kind_map_is_written_as_a_btree_map_is() {
+        is_written_as_a_btree_map::<CounterType>();
+        is_written_as_a_btree_map::<ManaType>();
     }
 
     #[test]

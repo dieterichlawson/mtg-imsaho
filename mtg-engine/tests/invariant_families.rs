@@ -5067,7 +5067,7 @@ fn an_activation_in_progress_is_described_consistently_by_its_stash() {
     flags_core(&s, &reg, "offers 4 Red");
 
     let mut s = state.clone();
-    let floating = s.get_player(P0).mana_pool.mana.clone();
+    let floating = s.get_player(P0).mana_pool.mana.iter().map(|(mana, n)| (*mana, *n)).collect();
     if let Some(AwaitingAction::ResolutionChoice {
         choice: ResolutionChoiceKind::ChooseXFunding { options, .. }, .. }) = &mut s.awaiting_action {
         options.pool = floating;

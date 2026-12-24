@@ -8401,11 +8401,12 @@ fn check_cast_on(card: &Printed, spec: &Spec, which: &str, (mut state, mut world
         // A card of that name already in the caster's hand is the one
         // cast: the engine offers one cast for copies of an untargeted
         // spell.
-        let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == card.name) {
-            Some(o) => {
+        let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == card.name).map(|o| o.id);
+        let spell = match held {
+            Some(id) => {
                 let at = world.hand[0].iter().position(|h| *h == card.name).expect("in the reference's hand too");
                 world.hand[0].remove(at);
-                o.id
+                id
             }
             None => spell_in_hand(&mut state, &registry, &card.name, P0),
         };
@@ -10022,11 +10023,12 @@ fn check_enter_watcher_on(card: &Printed, spec: &Spec, (creature, caster, broke,
         return;
     }
     *casts += 1;
-    let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == creature) {
-        Some(o) => {
+    let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == creature).map(|o| o.id);
+    let spell = match held {
+        Some(id) => {
             let at = world.hand[caster.0 as usize].iter().position(|h| h == creature).expect("in the reference's hand");
             world.hand[caster.0 as usize].remove(at);
-            o.id
+            id
         }
         None => spell_in_hand(&mut state, &registry, creature, caster),
     };
@@ -10177,11 +10179,12 @@ fn check_cast_watcher_on(card: &Printed, spec: &Spec, (cast, borrowed): (CastBes
         }
         CastBeside::GrizzlyBears => {
             let (bears, bears_spec) = (&cache["Grizzly Bears"], read_creature(&cache["Grizzly Bears"]).expect("Grizzly Bears reads"));
-            let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == "Grizzly Bears") {
-                Some(o) => {
+            let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == "Grizzly Bears").map(|o| o.id);
+            let spell = match held {
+                Some(id) => {
                     let at = world.hand[0].iter().position(|n| n == "Grizzly Bears").expect("in the reference's hand");
                     world.hand[0].remove(at);
-                    o.id
+                    id
                 }
                 None => spell_in_hand(&mut state, &registry, "Grizzly Bears", P0),
             };
@@ -12403,8 +12406,9 @@ fn every_cost_reduction_is_what_its_text_says() {
                     }
                     // A copy already in that hand is the one offered: the
                     // engine offers one cast for copies of a spell.
-                    let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == creature) {
-                        Some(o) => o.id,
+                    let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == creature).map(|o| o.id);
+                    let spell = match held {
+                        Some(id) => id,
                         None => spell_in_hand(&mut state, &registry, creature, caster),
                     };
                     fund(&mut state, caster, &floating, 0);
@@ -12532,8 +12536,9 @@ fn every_name_ban_is_what_its_text_says() {
         for (caster, name, castable) in [(P0, "Grizzly Bears", false), (P1, "Grizzly Bears", false), (P0, "Lightning Bolt", true)] {
             checked += 1;
             let mut s = state.clone();
-            let spell = match s.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == name) {
-                Some(o) => o.id,
+            let held = s.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == name).map(|o| o.id);
+            let spell = match held {
+                Some(id) => id,
                 None => spell_in_hand(&mut s, &registry, name, caster),
             };
             fund(&mut s, caster, &mana_cost("{3}{W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}").expect("a cost"), 0);
@@ -12681,8 +12686,9 @@ fn every_alternative_cost_is_what_its_text_says() {
                     m.tapped = true;
                     state.get_object_mut(*id).expect("on the battlefield").tapped = true;
                 }
-                let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == creature) {
-                    Some(o) => o.id,
+                let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == creature).map(|o| o.id);
+                let spell = match held {
+                    Some(id) => id,
                     None => spell_in_hand(&mut state, &registry, creature, caster),
                 };
                 state.active_player = caster;
@@ -12730,8 +12736,9 @@ fn every_artifact_prohibition_is_what_its_text_says() {
                 }
                 // A copy already on the board is the one offered: the
                 // engine lists one mana ability for copies of a card.
-                let id = match state.objects.values().find(|o| o.zone == Zone::Battlefield && o.controller == P0 && o.name == artifact.name) {
-                    Some(o) => o.id,
+                let held = state.objects.values().find(|o| o.zone == Zone::Battlefield && o.controller == P0 && o.name == artifact.name).map(|o| o.id);
+                let id = match held {
+                    Some(id) => id,
                     None => place_face(&mut state, &mut world, &registry, artifact, aspec, P0),
                 };
                 fund(&mut state, P0, &mana_cost("{3}{W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}").expect("a cost"), 0);
@@ -12787,8 +12794,9 @@ fn every_token_doubling_is_what_its_text_says() {
                 let (mut state, mut world) = board(&registry, &cache);
                 place_face(&mut state, &mut world, &registry, card, spec, side);
                 world.refresh();
-                let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == spell_card.name) {
-                    Some(o) => o.id,
+                let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == spell_card.name).map(|o| o.id);
+                let spell = match held {
+                    Some(id) => id,
                     None => spell_in_hand(&mut state, &registry, &spell_card.name, P0),
                 };
                 fund(&mut state, P0, &mana_cost(&spell_card.mana_cost).expect("a cost"), 0);
@@ -12864,11 +12872,12 @@ fn every_enter_as_a_copy_is_what_its_text_says() {
                 place_face(&mut state, &mut world, &registry, card, spec, side);
                 world.refresh();
             }
-            let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == creature) {
-                Some(o) => {
+            let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == creature).map(|o| o.id);
+            let spell = match held {
+                Some(id) => {
                     let at = world.hand[0].iter().position(|h| h == creature).expect("in the reference's hand");
                     world.hand[0].remove(at);
-                    o.id
+                    id
                 }
                 None => spell_in_hand(&mut state, &registry, creature, P0),
             };
@@ -13343,11 +13352,12 @@ fn every_graveyard_counter_is_what_its_text_says() {
                 world.yard.insert(id, Model::printed(card, owner));
                 world.graveyard[owner.0 as usize].push(card.name.clone());
             }
-            let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == creature) {
-                Some(o) => {
+            let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == caster && o.name == creature).map(|o| o.id);
+            let spell = match held {
+                Some(id) => {
                     let at = world.hand[caster.0 as usize].iter().position(|h| h == creature).expect("in the reference's hand");
                     world.hand[caster.0 as usize].remove(at);
-                    o.id
+                    id
                 }
                 None => spell_in_hand(&mut state, &registry, creature, caster),
             };
@@ -13438,8 +13448,9 @@ fn every_player_hexproof_is_what_its_text_says() {
                 let (mut state, mut world) = board(&registry, &cache);
                 place_face(&mut state, &mut world, &registry, card, spec, side);
                 world.refresh();
-                let spell = match state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == spell_card.name) {
-                    Some(o) => o.id,
+                let held = state.objects.values().find(|o| o.zone == Zone::Hand && o.owner == P0 && o.name == spell_card.name).map(|o| o.id);
+                let spell = match held {
+                    Some(id) => id,
                     None => spell_in_hand(&mut state, &registry, &spell_card.name, P0),
                 };
                 fund(&mut state, P0, &mana_cost(&spell_card.mana_cost).expect("a cost"), 0);

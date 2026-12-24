@@ -126,57 +126,35 @@ pub struct EndOfCombatExileEntry {
 
 /// Every object in the game, by id, in id order.
 ///
-/// A `BTreeMap`, except in the proofs: CBMC does not finish inserting one
-/// `GameObject` into a `BTreeMap` (`crate::vec_map` says why), so a Kani
-/// build keeps the objects in a vector in id order instead, which answers
-/// the same. The engine asks this map only for `get`, `get_mut`, `insert`,
-/// `remove`, `values` and `values_mut`. Both iterate in id order, which the
-/// zone listings (`objects_in_zone` and the rest) rely on.
-#[cfg(not(kani))]
-pub type ObjectMap = std::collections::BTreeMap<ObjectId, GameObject>;
-#[cfg(kani)]
+/// A vector in id order, which answers as a `BTreeMap` does and which the
+/// proofs can follow: CBMC does not finish inserting one `GameObject` into a
+/// `BTreeMap` (`crate::vec_map` says why). The engine asks it only for `get`,
+/// `get_mut`, `insert`, `remove`, `values` and `values_mut`. It iterates in id
+/// order, which the zone listings (`objects_in_zone` and the rest) rely on.
 pub type ObjectMap = crate::vec_map::VecMap<ObjectId, GameObject>;
 
-/// The counters on an object: a `BTreeMap`, except in the proofs, which
-/// keep one slot per kind (`crate::kind_map` says why). The engine asks
-/// it for `get`, `get_mut`, `insert`, `remove`, `entry(..).or_insert(..)`,
-/// `clear` and iteration in counter order.
-#[cfg(not(kani))]
-pub type CounterMap = std::collections::BTreeMap<crate::types::CounterType, u32>;
-#[cfg(kani)]
+/// The counters on an object: one slot per kind (`crate::kind_map` says why
+/// it is no `BTreeMap`). The engine asks it for `get`, `get_mut`, `insert`,
+/// `remove`, `entry(..).or_insert(..)`, `clear` and iteration in counter order.
 pub type CounterMap = crate::kind_map::KindMap<crate::types::CounterType>;
 
-/// What a card keeps on its object (`GameObject::card_state`): a
-/// `BTreeMap`, except in the proofs, which keep it as a vector in key order
-/// (`crate::vec_map` says why: a proof follows a B-tree's rebalancing, and
-/// Divine Reckoning's, clearing the ids it kept, ran out of memory in it).
+/// What a card keeps on its object (`GameObject::card_state`): a vector in
+/// key order (`crate::vec_map` says why it is no `BTreeMap`: a proof follows
+/// a B-tree's rebalancing, and Divine Reckoning's, clearing the ids it kept,
+/// ran out of memory in it).
 /// The engine asks it for `get`, `insert`, `remove`, `len`, `is_empty` and
 /// `clear`.
-#[cfg(not(kani))]
-pub type CardState = std::collections::BTreeMap<String, ObjectId>;
-#[cfg(kani)]
 pub type CardState = crate::vec_map::VecMap<String, ObjectId>;
 
 /// A map from object ids, and a set of them, as the combat keeps its
-/// attackers, blockers and the rest (`CombatState`): a `BTreeMap` and a
-/// `BTreeSet`, except in the proofs, which keep each as a vector in id
+/// attackers, blockers and the rest (`CombatState`): each a vector in id
 /// order (`crate::vec_map` says why: every proof of a combat ran out of
 /// memory in a B-tree's inserts and searches).
-#[cfg(not(kani))]
-pub type IdMap<V> = std::collections::BTreeMap<ObjectId, V>;
-#[cfg(kani)]
 pub type IdMap<V> = crate::vec_map::VecMap<ObjectId, V>;
-#[cfg(not(kani))]
-pub type IdSet = std::collections::BTreeSet<ObjectId>;
-#[cfg(kani)]
 pub type IdSet = crate::vec_map::VecSet<ObjectId>;
-/// The indices of the abilities an object has activated this turn: a
-/// B-tree set everywhere but the proofs, the indices in order in them, as
-/// [`IdSet`] (the proofs of an ability's costs and of the loyalty
+/// The indices of the abilities an object has activated this turn, in
+/// order, as [`IdSet`] (the proofs of an ability's costs and of the loyalty
 /// abilities offered ran out of memory in its tree's inserts and lookups).
-#[cfg(not(kani))]
-pub type IndexSet = std::collections::BTreeSet<usize>;
-#[cfg(kani)]
 pub type IndexSet = crate::vec_map::VecSet<usize>;
 
 /// The complete, immutable game state. Clone to produce new states.
@@ -186,7 +164,7 @@ pub struct GameState {
     /// Ordered by id, not hashed: `HashMap`'s iteration order is seeded per
     /// process, so two identical seeded runs serialized the same game to
     /// byte-different saves and `cmp`/`sha256sum` could not confirm they
-    /// matched (issue #199). Same reason `ManaPool` is a `BTreeMap`. Also
+    /// matched (issue #199). Same reason `ManaPool` is ordered. Also
     /// makes every iteration over the objects deterministic rather than
     /// merely usually-consistent.
     #[serde(deserialize_with = "objects_from_save")]
@@ -5625,7 +5603,7 @@ pub struct SetPtEffect {
 
 /// Combat state, tracking attackers and blockers.
 ///
-/// Ordered collections (`BTreeMap`/`BTreeSet`), not hashed ones: combat
+/// Ordered collections ([`IdMap`], [`IdSet`]), not hashed ones: combat
 /// damage is dealt and prompts are built by iterating these, and a
 /// `HashMap`'s per-process iteration order made the same seeded game deal
 /// its damage — and offer its blocker choices — in a different order on

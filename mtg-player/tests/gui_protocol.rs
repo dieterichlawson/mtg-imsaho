@@ -227,7 +227,10 @@ fn the_page_is_given_the_engines_x_funding_answers() {
             let in_hand = mtg_engine::types::ManaCost::new(vec![
                 mtg_engine::types::ManaSymbol::Colored(mtg_engine::types::Color::White),
             ]);
-            let floating = mtg_engine::types::ManaPool { mana: pool.clone() };
+            let mut floating = mtg_engine::types::ManaPool::new();
+            for (mana, n) in &pool {
+                floating.add(*mana, *n);
+            }
             let around_hand = (
                 "/around-a-W-in-hand",
                 mtg_engine::mana::generic_payment_order(&floating, &in_hand),

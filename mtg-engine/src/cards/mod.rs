@@ -25,9 +25,6 @@ pub mod coral_merfolk;
 pub mod isd;
 pub use isd::*;
 
-#[cfg(not(kani))]
-use std::collections::HashMap;
-
 use crate::actions::Target;
 use crate::ids::{CardId, ObjectId, PlayerId};
 use crate::state::GameState;
@@ -1147,14 +1144,6 @@ pub trait CardBehavior: Send + Sync {
     }
 }
 
-/// A card name to the card that prints it: a `HashMap`, except in the
-/// proofs, where a `HashMap` cannot be built at all (it seeds its hasher
-/// from the operating system) and [`NameList`] stands in.
-#[cfg(not(kani))]
-type NameMap = HashMap<String, CardId>;
-#[cfg(kani)]
-type NameMap = NameList;
-
 /// A value built to be read and then dropped: the value itself, except in
 /// the proofs, where it is not dropped.
 ///
@@ -1193,25 +1182,23 @@ pub(crate) fn discard<T>(value: T) {
     std::mem::forget(value);
 }
 
-/// The proofs' name map: each name with its card, in the order the cards
-/// were registered.
+/// A card name to the card that prints it: each name with its card, in the
+/// order the cards were registered.
 ///
-/// Not a map kept in key order, as `VecMap` is: that finds each name's
+/// Not a `HashMap`, which the proofs cannot build at all (it seeds its hasher
+/// from the operating system): the engine proved is the engine shipped. And
+/// not a map kept in key order, as `VecMap` is: that finds each name's
 /// place by comparing it with the names before it, and Kani cannot tell
 /// how two names on the heap compare, so every name's place, and every id
 /// read back by position, was the solver's to choose. Nevermore, which
 /// lists the registry's names, ran out of memory in symbolic execution.
-/// The order a `HashMap` gives is no order at all, and nothing reads one
-/// but Nevermore, which sorts. Compiled for tests too, whose unit tests
-/// hold it to the `HashMap` it stands in for.
-#[cfg(any(kani, test))]
+/// Nothing reads the order but Nevermore, which sorts.
 struct NameList(Vec<(String, CardId)>);
 
-#[cfg(any(kani, test))]
 impl NameList {
     fn new() -> Self {
         // Room for every card a proof's board registers, so that no push
-        // reallocates (`proofs::cards::no_growing`).
+        // there reallocates (`proofs::cards::no_growing`).
         Self(Vec::with_capacity(16))
     }
 
@@ -1247,7 +1234,7 @@ pub struct CardRegistry {
     /// order, by `register` alone.
     cards: Vec<Box<dyn CardBehavior>>,
     next_id: u32,
-    name_to_id: NameMap,
+    name_to_id: NameList,
     /// BACK-face names, to the card that prints them.
     ///
     /// A card is named by its front face (CR 712.3), so that is what
@@ -1262,7 +1249,7 @@ pub struct CardRegistry {
     /// name and only `face_data_by_name` asks the wider question. It also
     /// means the two faces are told apart by which map answered, rather than
     /// by comparing a name against a name.
-    back_name_to_id: NameMap,
+    back_name_to_id: NameList,
     /// The continuous effects printed on each registered card's faces, built
     /// once at registration and indexed by `CardId.0 - 1`.
     ///
@@ -1311,8 +1298,8 @@ impl Default for CardRegistry {
         Self {
             cards: Vec::new(),
             next_id: 1,
-            name_to_id: NameMap::new(),
-            back_name_to_id: NameMap::new(),
+            name_to_id: NameList::new(),
+            back_name_to_id: NameList::new(),
             printed: Vec::new(),
         }
     }
@@ -1940,9 +1927,7 @@ pub fn ability_copied_from(state: &GameState, object_id: ObjectId) -> Option<Car
     obj.copied_ability.filter(|&card| card != obj.card_id)
 }
 
-/// `NameList`, the proofs' name map, against the `HashMap` every other
-/// build keeps, under `cargo test`: the proofs read names through it but
-/// hold it to nothing, and no `cargo test` sees it otherwise.
+/// `NameList` against a `HashMap`, which it answers as.
 #[cfg(test)]
 mod name_list_tests {
     use super::{CardId, CardRegistry, NameList};
@@ -1952,7 +1937,7 @@ mod name_list_tests {
     /// looks up its card, a name never registered looks up nothing, and
     /// the names and pairs listed are those registered, in that order.
     #[test]
-    fn a_name_list_answers_as_the_hash_map_it_stands_in_for() {
+    fn a_name_list_answers_as_a_hash_map_does() {
         let registry = CardRegistry::with_all_cards();
         let mut names: Vec<String> = registry.all_names().iter().map(ToString::to_string).collect();
         names.sort();

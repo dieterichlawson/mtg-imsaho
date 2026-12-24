@@ -1,7 +1,8 @@
-//! An ordered map kept as a vector in key order, which the proofs build the
-//! engine with in place of `BTreeMap` and `HashMap`.
+//! An ordered map kept as a vector in key order, which the engine keeps its
+//! objects, its combat and its cards' notes in.
 //!
-//! CBMC models memory byte by byte. A `BTreeMap` leaf holds eleven values
+//! It is a `BTreeMap` in all it answers, and is one no longer so that the
+//! engine proved is the engine shipped. CBMC models memory byte by byte. A `BTreeMap` leaf holds eleven values
 //! and shifts them on insert, so inserting one `GameObject` (dozens of
 //! fields, several of them heap-allocated) asked CBMC for more than 9 GB
 //! and did not finish; a `HashMap` seeds its hasher from the operating
@@ -9,16 +10,21 @@
 //! every question the engine asks of those maps the same way: the same
 //! value for a key, and the same entries in the same (key) order. The
 //! proofs in `proofs::vec_map` hold it to `BTreeMap` for every sequence of
-//! operations within their bounds.
-//!
-//! Only `#[cfg(kani)]` builds use it; every other build keeps the standard
-//! maps.
+//! operations within their bounds, and the unit tests here in long
+//! sequences. It is written out (`Debug`, and saved as JSON) as a map is.
 
 use std::borrow::Borrow;
 
-use serde::{Deserialize, Serialize};
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Up to so many entries a key is looked for from the first on; past it, by
+/// halves. A walk is what the proofs can follow, and is as fast on a short
+/// list; the objects of a game are more than a hundred, and those of the
+/// largest boards played are thousands.
+const WALKED: usize = 32;
+
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct VecMap<K, V> {
     /// Sorted by key, each key once; each value in an allocation of its
     /// own. CBMC models a heap allocation as bytes, and a reference read
@@ -49,6 +55,9 @@ impl<K: Ord, V> VecMap<K, V> {
         K: Borrow<Q>,
         Q: Ord + ?Sized,
     {
+        if self.entries.len() > WALKED {
+            return self.halved(key);
+        }
         for (i, (k, _)) in self.entries.iter().enumerate() {
             match k.borrow().cmp(key) {
                 std::cmp::Ordering::Less => {}
@@ -57,6 +66,15 @@ impl<K: Ord, V> VecMap<K, V> {
             }
         }
         Err(self.entries.len())
+    }
+
+    /// As `find`, by halves.
+    fn halved<Q>(&self, key: &Q) -> Result<usize, usize>
+    where
+        K: Borrow<Q>,
+        Q: Ord + ?Sized,
+    {
+        self.entries.binary_search_by(|(k, _)| k.borrow().cmp(key))
     }
 
     // `get` and `get_mut` return the entry from inside the search rather
@@ -70,6 +88,9 @@ impl<K: Ord, V> VecMap<K, V> {
         K: Borrow<Q>,
         Q: Ord + ?Sized,
     {
+        if self.entries.len() > WALKED {
+            return self.halved(key).ok().map(|i| &*self.entries[i].1);
+        }
         for (k, v) in &self.entries {
             match k.borrow().cmp(key) {
                 std::cmp::Ordering::Less => {}
@@ -85,6 +106,9 @@ impl<K: Ord, V> VecMap<K, V> {
         K: Borrow<Q>,
         Q: Ord + ?Sized,
     {
+        if self.entries.len() > WALKED {
+            return self.halved(key).ok().map(|i| &mut *self.entries[i].1);
+        }
         for (k, v) in &mut self.entries {
             match (*k).borrow().cmp(key) {
                 std::cmp::Ordering::Less => {}
@@ -249,16 +273,61 @@ impl<'a, K, V> IntoIterator for &'a VecMap<K, V> {
     }
 }
 
-/// An ordered set kept as a vector in order, which the proofs build the
-/// combat's sets with in place of `BTreeSet`, for the reason [`VecMap`]
-/// stands in for `BTreeMap`.
+/// As `BTreeMap`'s: the value of a key that is there.
+impl<K: Ord, V> std::ops::Index<&K> for VecMap<K, V> {
+    type Output = V;
+
+    fn index(&self, key: &K) -> &V {
+        self.get(key).expect("no entry found for key")
+    }
+}
+
+impl<K: std::fmt::Debug, V: std::fmt::Debug> std::fmt::Debug for VecMap<K, V> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_map().entries(self).finish()
+    }
+}
+
+/// Written as a map, as `BTreeMap` is: `{"3": ...}`.
+impl<K: Serialize, V: Serialize> Serialize for VecMap<K, V> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self)
+    }
+}
+
+/// Read as a map, as `BTreeMap` is: in any order, the last of a key twice
+/// written kept.
+impl<'de, K: Ord + Deserialize<'de>, V: Deserialize<'de>> Deserialize<'de> for VecMap<K, V> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Entries<K, V>(std::marker::PhantomData<(K, V)>);
+        impl<'de, K: Ord + Deserialize<'de>, V: Deserialize<'de>> Visitor<'de> for Entries<K, V> {
+            type Value = VecMap<K, V>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a map")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Self::Value, A::Error> {
+                let mut map = VecMap::new();
+                while let Some((key, value)) = entries.next_entry()? {
+                    map.insert(key, value);
+                }
+                Ok(map)
+            }
+        }
+        deserializer.deserialize_map(Entries(std::marker::PhantomData))
+    }
+}
+
+/// An ordered set kept as a vector in order, for the reason [`VecMap`] is an
+/// ordered map kept so: a `BTreeSet` in all it answers.
 ///
 /// The keys themselves, in order, and not a [`VecMap`] of nothing: a map's
 /// entry boxes its value, and a box of nothing is a dangling pointer,
 /// which Kani's checks of each pointer step (`same_allocation`) took
 /// gigabytes over: marking one creature as having dealt first-strike
 /// damage ran out of memory in 23,000 statements.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct VecSet<K> {
     keys: Vec<K>,
 }
@@ -362,6 +431,37 @@ impl<'a, K> IntoIterator for &'a VecSet<K> {
     }
 }
 
+impl<K: Ord> Extend<K> for VecSet<K> {
+    fn extend<I: IntoIterator<Item = K>>(&mut self, keys: I) {
+        for key in keys {
+            self.insert(key);
+        }
+    }
+}
+
+impl<K: std::fmt::Debug> std::fmt::Debug for VecSet<K> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_set().entries(self).finish()
+    }
+}
+
+/// Written as a list, as `BTreeSet` is.
+impl<K: Serialize> Serialize for VecSet<K> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.keys.serialize(serializer)
+    }
+}
+
+/// Read as a list, as `BTreeSet` is: in any order, a key twice written once.
+impl<'de, K: Ord + Deserialize<'de>> Deserialize<'de> for VecSet<K> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut keys = Vec::<K>::deserialize(deserializer)?;
+        keys.sort();
+        keys.dedup();
+        Ok(Self { keys })
+    }
+}
+
 /// `VecMap` and `VecSet` against `BTreeMap` and `BTreeSet`, under `cargo
 /// test`. The Kani proofs in `proofs::vec_map` hold them to an ordered map
 /// for one operation from any map of three keys; these play long random
@@ -377,8 +477,10 @@ mod tests {
 
     /// Distinct keys the sequences draw from: enough that a map holds some
     /// and lacks others at every step, and that a key goes in before, between
-    /// and after the ones there.
+    /// and after the ones there. The odd seeds draw from more, so that the
+    /// map is past what is walked ([`super::WALKED`]) and short of it by turns.
     const KEYS: u8 = 12;
+    const MANY: u8 = 90;
     const SEEDS: u64 = 64;
     const STEPS: usize = 400;
 
@@ -392,7 +494,7 @@ mod tests {
         assert_eq!(map.values().collect::<Vec<_>>(), reference.values().collect::<Vec<_>>(), "{what}: values");
         assert_eq!(map.len(), reference.len(), "{what}: len");
         assert_eq!(map.is_empty(), reference.is_empty(), "{what}: is_empty");
-        for k in 0..KEYS {
+        for k in 0..MANY {
             assert_eq!(map.get(&k), reference.get(&k), "{what}: get {k}");
             assert_eq!(map.contains_key(&k), reference.contains_key(&k), "{what}: contains_key {k}");
         }
@@ -405,12 +507,14 @@ mod tests {
     /// copy of bytes.
     #[test]
     fn a_vec_map_answers_every_operation_as_a_btree_map_does() {
+        let mut longest = 0;
         for seed in 0..SEEDS {
             let mut rng = StdRng::seed_from_u64(seed);
             let mut map: VecMap<u8, String> = VecMap::new();
             let mut reference: BTreeMap<u8, String> = BTreeMap::new();
+            let keys = if seed % 2 == 0 { KEYS } else { MANY };
             for step in 0..STEPS {
-                let k = rng.gen_range(0..KEYS);
+                let k = rng.gen_range(0..keys);
                 let v = format!("{seed}.{step}");
                 let what = format!("seed {seed} step {step}");
                 match rng.gen_range(0..10) {
@@ -448,8 +552,45 @@ mod tests {
                     }
                     _ => map.reserve(usize::from(k)),
                 }
+                longest = longest.max(map.len());
                 agrees(&map, &reference, &what);
             }
+        }
+        assert!(longest > super::WALKED + 5, "a key was never looked for by halves: {longest} entries at most");
+    }
+
+    /// Written out and read back as the standard map and set are, as JSON
+    /// and by `{:?}`: what a game was saved as before it is still.
+    #[test]
+    fn a_vec_map_and_a_vec_set_are_written_as_btrees_are() {
+        let pairs = [(9_u64, "nine"), (2, "two"), (41, "forty-one"), (0, "none")];
+        let (mut map, mut reference) = (VecMap::new(), BTreeMap::new());
+        let (mut set, mut reference_set) = (VecSet::new(), BTreeSet::new());
+        for (n, (key, value)) in pairs.into_iter().enumerate() {
+            for (written, wanted) in [
+                (serde_json::to_string(&map).unwrap(), serde_json::to_string(&reference).unwrap()),
+                (serde_json::to_string(&set).unwrap(), serde_json::to_string(&reference_set).unwrap()),
+                (format!("{map:?} {set:?}"), format!("{reference:?} {reference_set:?}")),
+                (format!("{map:#?} {set:#?}"), format!("{reference:#?} {reference_set:#?}")),
+            ] {
+                assert_eq!(written, wanted, "{n} entries");
+            }
+            let id = crate::ids::ObjectId(key);
+            map.insert(id, value.to_string());
+            reference.insert(id, value.to_string());
+            set.insert(id);
+            reference_set.insert(id);
+        }
+        // In any order, a key written twice kept as last written.
+        for text in [r#"{"7":"a","3":"b","7":"c"}"#, "{}"] {
+            let read: VecMap<crate::ids::ObjectId, String> = serde_json::from_str(text).unwrap();
+            let wanted: BTreeMap<crate::ids::ObjectId, String> = serde_json::from_str(text).unwrap();
+            assert_eq!(read.iter().collect::<Vec<_>>(), wanted.iter().collect::<Vec<_>>(), "{text}");
+        }
+        for text in ["[7,3,7,1]", "[]"] {
+            let read: VecSet<crate::ids::ObjectId> = serde_json::from_str(text).unwrap();
+            let wanted: BTreeSet<crate::ids::ObjectId> = serde_json::from_str(text).unwrap();
+            assert_eq!(read.iter().collect::<Vec<_>>(), wanted.iter().collect::<Vec<_>>(), "{text}");
         }
     }
 
