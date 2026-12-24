@@ -371,13 +371,16 @@ def main():
         if not os.path.exists(LEDGER) or open(LEDGER).read() != text:
             sys.exit('scripts/kani/claims.tsv is not what scripts/kani-claims.py writes: run it')
         bad = []
+        named = {h for rows_of_a_card in of.values() for h in rows_of_a_card}
         for module, face, line, claims in rows:
             for c in claims:
                 if c.startswith('rule:') and c[len('rule:'):] not in RULES:
                     bad.append(f'{module}: {c} claims "{line[:50]}" and is no rule kani-claims.py knows')
                 if c in ('-', 'reminder') or c.startswith('rule:'):
                     continue
-                if c not in of.get(module, []):
+                # A row of two cards bears the name of one first and names the
+                # other after it: `..._beside_heartless_summoning`.
+                if c not in of.get(module, []) and not (c in named and f'_{module}_' in f'_{c}_'):
                     bad.append(f'{module}: {c} claims "{line[:50]}" and is not a harness of this card in proofs::through_the_stack')
         claiming = {(module, c) for module, _, _, claims in rows for c in claims}
         bad += [f'{module}: {h} claims no line of its card: say in scripts/kani/claims.tsv what it is a proof of'
