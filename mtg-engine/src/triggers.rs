@@ -1159,7 +1159,10 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
 
 /// Process all triggers synchronously: collect from events, push to stack,
 /// and resolve all triggers in LIFO order. Used by tests and code that
-/// doesn't go through the full game loop.
+/// doesn't go through the full game loop. The events stay on record, and read:
+/// they used to be left to be read again, and the abilities they had set off
+/// triggered a second time in the next cleanup step, which looks for any that
+/// wait (CR 514.3a).
 pub fn process_triggers(state: &mut GameState, registry: &CardRegistry) {
     collect_triggers(state, registry);
 
@@ -1173,6 +1176,4 @@ pub fn process_triggers(state: &mut GameState, registry: &CardRegistry) {
         // Collect any new triggers that the resolution may have caused.
         collect_triggers(state, registry);
     }
-
-    state.trigger_event_index = 0;
 }
