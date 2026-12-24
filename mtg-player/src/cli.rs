@@ -3338,6 +3338,21 @@ impl CliPlayer {
             }
         }
 
+        // Priority 0: the cards the question itself shows, in the order they
+        // are asked about: the hand Night Terrors has revealed, the cards
+        // Forbidden Alchemy looks at. The hand and the library they are in
+        // are in no pane, so the menu's name was all that could be read of
+        // them, and of a double-faced card the player may look at both sides
+        // (CR 712.4).
+        let mut shown: Vec<(&ObjectId, &String)> = view.revealed_names.iter()
+            .filter(|(id, _)| !view.your_hand.iter().any(|c| c.object_id == **id))
+            .collect();
+        shown.sort();
+        for (_, name) in shown {
+            if let Some(card_id) = registry.get_id_by_name(name) {
+                add(registry, &mut seen, &mut entries, name, card_id);
+            }
+        }
         // Priority 1: cards in your hand
         for c in &view.your_hand {
             add(registry, &mut seen, &mut entries, &c.name, c.card_id);
@@ -13652,6 +13667,27 @@ Wolves or Werewolves is prevented".into()];
         let refs = CliPlayer::build_card_refs(&v, &registry, "");
         let named: Vec<&str> = refs.iter().map(|r| r.data.name.as_str()).collect();
         assert_eq!(named, vec!["Nephalia Drownyard"], "one entry for one card");
+    }
+
+    /// CR 701.20a, 712.4: a card of a hand Night Terrors has revealed was its
+    /// name in the menu and nothing else: neither side of it could be read.
+    /// The cards the question shows are listed first, and one of the seat's
+    /// own hand where the hand has it.
+    #[test]
+    fn the_cards_a_question_shows_are_in_the_panel_from_both_sides() {
+        let registry = mtg_engine::cards::CardRegistry::with_all_cards();
+        let mut v = view(Step::PrecombatMain, 5, true);
+        v.your_hand.clear();
+        v.battlefield = vec![];
+        let names = |v: &GameView, filter: &str| CliPlayer::build_card_refs(v, &registry, filter).iter()
+            .map(|r| (r.data.name.clone(), r.other_face.as_ref().map(|f| f.name.clone()))).collect::<Vec<_>>();
+        assert_eq!(names(&v, ""), vec![]);
+        v.revealed_names.insert(ObjectId(31), "Bloodline Keeper".to_string());
+        v.revealed_names.insert(ObjectId(30), "Moan of the Unhallowed".to_string());
+        v.revealed_names.insert(ObjectId(32), "Swamp".to_string());
+        let keeper = ("Bloodline Keeper".to_string(), Some("Lord of Lineage".to_string()));
+        assert_eq!(names(&v, ""), vec![("Moan of the Unhallowed".to_string(), None), keeper.clone()]);
+        assert_eq!(names(&v, "lineage"), vec![keeper], "and is found by the name of either");
     }
 
     /// Issue #766: the spell resolving now is on the stack, and its entry
