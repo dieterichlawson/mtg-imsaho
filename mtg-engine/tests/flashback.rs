@@ -703,12 +703,13 @@ fn travel_preparations_cannot_target_the_same_creature_twice() {
         "the duplicate was refused and the cast did not happen");
     assert!(refused.awaiting_action.is_none() && refused.pending_spell_cast.is_none());
 
-    // And the same list submitted by hand gets one counter, not two.
-    let state = cast_and_resolve(&state, &reg, prep,
+    // And the same list submitted by hand is no cast either (CR 734.1). The
+    // second name was dropped and the spell cast at the first.
+    let state = cast_onto_stack(&state, &reg, prep,
         vec![Target::Object(creature), Target::Object(creature)]);
-
-    assert_eq!(counters_of(&state, creature, CounterType::PlusOnePlusOne), 1,
-        "one instance of \"target\" means one counter, however the action was built");
+    assert_eq!(state.get_object(prep).unwrap().zone, Zone::Hand,
+        "one instance of \"target\" takes a creature once, however the action was built");
+    assert!(state.stack.is_empty() && counters_of(&state, creature, CounterType::PlusOnePlusOne) == 0);
 }
 
 /// A spell cast from a graveyard is not in that graveyard any more, so it can

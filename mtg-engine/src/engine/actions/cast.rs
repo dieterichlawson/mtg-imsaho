@@ -18,18 +18,16 @@ pub(crate) fn cast_spell(state: &mut GameState, object_id: ObjectId, targets: &[
         let card_id = state.get_object(object_id).expect("CastSpell object must exist").card_id;
         let data = registry.get(card_id).expect("card must be in registry").card_data();
         let behavior = registry.get(card_id).expect("card must be in registry");
-        // CR 601.2c: the same target cannot be chosen twice for one instance of
-        // the word "target". The offered action list already respects it; a
-        // list built by hand — which is how both clients assemble a cast — did
-        // not.
+        // CR 601.2c: "The same target can't be chosen multiple times for any
+        // one instance of the word 'target'". A list that does is an illegal
+        // cast, which is no cast at all (CR 734.1): the second name used to
+        // be dropped and the spell cast at the rest, a cast nobody made.
         let target_req = behavior.target_requirement();
-        let deduped = crate::engine::targeting::distinct_within_each_target_instance(
-            &target_req, targets);
-        if deduped.len() != targets.len() {
+        if crate::engine::targeting::names_a_target_twice(&target_req, targets) {
             state.log(crate::state::LogLevel::Debug, format!(
-                "{}: dropped a target named twice (CR 601.2c)", data.name));
+                "{}: cast refused, a target named twice (CR 601.2c)", data.name));
+            return Applied::ReturnNow;
         }
-        let targets: &[Target] = &deduped;
 
         // A slot that may be answered with nothing needs a marker to say it
         // was asked, because "none" leaves the target count exactly where
