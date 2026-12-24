@@ -2273,6 +2273,7 @@ fn every_token_severed_takes_those_of_its_subtypes_with_it() {
         let all = one_of_each(&mut g, me);
         let sever = if back { g.graveyard(&card.name, me) } else { g.hand(&card.name, me) };
         g.start();
+        for (id, its) in &all { assert_eq!(g.name(*id), *its); }
         let (at, name) = e.one(&all);
         if back {
             let cost = card.flashback.clone().unwrap();
