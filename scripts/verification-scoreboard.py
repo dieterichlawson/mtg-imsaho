@@ -31,11 +31,13 @@ What is counted:
   prover (`scripts/kani/times.txt`);
 - 4, pairs: the pairs of the pool's cards played beside one another
   against the independent reader of card text (`scripts/kani/sweeps.tsv`);
-- 5, realism: the harnesses of `proofs::engine_under_card`, which call a
-  card's hook directly; the engine functions a proof stands in for with
+- 5, realism: the harnesses that call a card's code directly and not
+  through a game, which are those of `proofs::engine_under_card` and those
+  of `proofs::cards`; the engine functions a proof stands in for with
   `kani::stub`, other than the five outside the rules (`format!`, an
-  object's name for the log, the log, the allocator's growing and freeing);
-  and the lines of the engine's source, outside the proofs and outside
+  object's name for the log, the log, the allocator's growing and freeing),
+  for which nothing shows that they do what the stand-in takes for granted
+  (`scripts/kani-standins.py`, `scripts/kani/standins.tsv`); and the lines of the engine's source, outside the proofs and outside
   comments, that name `kani` in a `cfg`, with how many something accounts
   for (`scripts/kani-differences.py`, `scripts/kani/differences.tsv`);
 - 6, teeth: the changes `scripts/mutants.py` makes to the cards and the
@@ -50,7 +52,6 @@ import collections, glob, importlib.util, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 THROUGH, HOOK, DECLARED = 'proofs::through_the_stack::', 'proofs::engine_under_card::', 'proofs::cards::'
-OUTSIDE = ('fmt::format', 'obj_name', 'GameState::log', 'grow_impl', 'deallocate')
 
 
 def load(name):
@@ -60,16 +61,6 @@ def load(name):
     spec.loader.exec_module(module)
     sys.argv = saved
     return module
-
-
-def stand_ins():
-    """The engine functions some proof replaces, by name."""
-    found = set()
-    for f in glob.glob(f'{ROOT}/mtg-engine/src/proofs/**/*.rs', recursive=True):
-        for m in re.finditer(r'kani::stub\(\s*\$?(?:crate::)?([A-Za-z0-9_:$]+)\s*,', open(f).read()):
-            if not any(o in m.group(1) for o in OUTSIDE):
-                found.add(m.group(1))
-    return found
 
 
 def proof_only():
@@ -119,7 +110,7 @@ def numbers():
     not_run = sorted(h for h, r in last.items() if r == 'NOT_RUN')
     stale = sorted(h for h, r in last.items() if r == 'STALE')
     current = sum(1 for r in last.values() if r == 'SUCCESSFUL')
-    return per, unplaced, sorted(stand_ins()), open_proofs, not_run, stale, current, len(last)
+    return per, unplaced, open_proofs, not_run, stale, current, len(last)
 
 
 def ledger_lines(name):
@@ -132,7 +123,7 @@ def ledger_lines(name):
 
 
 def render():
-    per, unplaced, stubs, open_proofs, not_run, stale, current, recorded = numbers()
+    per, unplaced, open_proofs, not_run, stale, current, recorded = numbers()
     claims = load('kani-claims')
     lines, claimed, lines_proved = claims.numbers()
     last = claims.results()
@@ -148,10 +139,13 @@ def render():
     rows = native.rows()
     passed = sum(1 for ok in native.current(rows).values() if ok)
     # The proofs of the engine's functions: the harnesses that are no row
-    # and call no card's hook.
-    of_functions = [h for h in last if not h.startswith((THROUGH, HOOK))]
+    # and call no card's code directly.
+    of_functions = [h for h in last if not h.startswith((THROUGH, HOOK, DECLARED))]
     functions_proved = sum(1 for h in of_functions if last[h] == 'SUCCESSFUL')
-    hooks = sum(c['hook'] for c in per.values()) + unplaced['hook']
+    hooks = sum(c['hook'] + c['declared'] for c in [*per.values(), unplaced])
+    stand_ins = load('kani-standins')
+    stood_in, stood_accounted, stood_checked, *_ = stand_ins.numbers(None, proofs)
+    unchecked = stood_in - stood_checked
     items = []
 
     def item(name, *lines):
@@ -192,7 +186,7 @@ def render():
           f'{cards * (cards + 1) // 2}', pairs[1]))
     item('5. Realism',
          ('harnesses that call a card\'s hook directly', f'{hooks}', '0', not hooks),
-         ('engine functions stood in for unchecked', f'{len(stubs)}', '0', not stubs),
+         ('engine functions stood in for unchecked', f'{unchecked} of {stood_in} ({stood_accounted} accounted for)', '0', not unchecked),
          ('lines of the engine\'s source that are another under `cfg(kani)`, and neither removed nor shown to change nothing',
           f'{differ_lines - differ_good} of {differ_lines}', '0', differ_lines == differ_good))
     mutants = ledger_lines('mutants.tsv')
@@ -218,17 +212,17 @@ def render():
     out += ['', f'Of the {recorded} proofs written, {current} are recorded as passed on the sources as they stand, {len(stale)} passed on',
             f'other sources and are to be run again, {len(not_run)} are written and not yet run, and {len(open_proofs)} do not finish.', '',
             '## Cards through the game loop', '',
-            '| card | games, passed of written | by its hook alone | declared |', '|---|---|---|---|']
+            '| card | games, passed of written | by its hook alone | its declarations alone |', '|---|---|---|---|']
     for m in sorted(per):
         c = per[m]
         mark = f'{c["proved"]} of {c["through"]}' if c['through'] else '-'
         out.append(f'| {m} | {mark} | {c["hook"]} | {c["declared"]} |')
-    out += ['', '## Engine functions stood in for', '', ', '.join(f'`{s}`' for s in stubs), '']
+    out += ['', '## Engine functions stood in for', '', ', '.join(f'`{s}`' for s in sorted({r[0] for r in stand_ins.render()[1]})), '']
     out += ['## Where the engine proved is not the engine shipped', '',
             'Lines of the engine\'s source, outside the proofs, that are another under `cfg(kani)`',
             f'(`scripts/kani/differences.tsv` has each, and what shows it changes nothing; {differ_accounted} of {differ_lines} accounted for):', '']
     out += [f'- `{f}`: {n}' for f, n in sorted(differs.items())] + ['']
-    return '\n'.join(out), (-hooks, -len(stubs), -len(open_proofs), claimed, accounted), len(not_run)
+    return '\n'.join(out), (-hooks, -unchecked, -len(open_proofs), claimed, accounted), len(not_run)
 
 
 def main():
