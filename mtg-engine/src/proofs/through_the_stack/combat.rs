@@ -2158,9 +2158,9 @@ enum Alchemy {
 /// 701.17b), are in their graveyard in that order. Two Alchemists
 /// replace the damage once between them (614.5). For each creature
 /// card among those milled the ability of each Alchemist that player's
-/// opponent controls is on the stack with no target, the abilities of
-/// two Alchemists in the order their controller is asked for (603.3b);
-/// each player passes for each, and they resolve: the card is exiled,
+/// opponent controls is on the stack with no target, two of them, of
+/// two Alchemists or of one for two cards, in the order their controller
+/// is asked for (603.3b); each player passes for each, and they resolve: the card is exiled,
 /// and for each ability its controller has a new 2/2 black Zombie
 /// creature token, the card already gone or not. The defending
 /// player's own Alchemist does not trigger: the graveyard is no
@@ -2225,10 +2225,11 @@ fn undead_alchemist((how, library, whose): (Alchemy, &'static [bool], u8)) {
     }
     let creatures = library[..milled].iter().filter(|creature| **creature).count();
     let triggers = if how == Alchemy::TwoOfThem { 2 * creatures } else { creatures };
-    if how == Alchemy::TwoOfThem {
-        // The abilities of two permanents, triggered at once: their
-        // controller is asked which goes on the stack first (CR
-        // 603.3b), and answers the first Alchemist's.
+    if triggers > 1 {
+        // Two abilities triggered at once, of two permanents or of one for
+        // two cards: their controller is asked which goes on the stack
+        // first (CR 603.3b), and answers the first Alchemist's, or the one
+        // for the first card.
         assert!(triggers == 2 && state.stack.is_empty());
         assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTriggerOrder { options, .. }, .. })
             if *player == PlayerId(whose) && options.len() == 2));

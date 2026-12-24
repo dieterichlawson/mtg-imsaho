@@ -6026,7 +6026,7 @@ enum Toll {
     Declines,
     /// They have no mana and nothing to tap for it.
     CannotPay,
-    /// The same, and they say that they pay it.
+    /// The same, and they say first that they pay it.
     SaysTheyPayWithNothing,
 }
 
@@ -6060,7 +6060,8 @@ fn goes_where_it_rests(expected: &mut Everything, spell: ObjectId, cast: Cast) {
 /// The spell's controller, and nobody else, is asked whether they pay
 /// {1}: with mana for it in their pool, or a land to tap for it, "pay" is
 /// one of their two answers (CR 608.2g), and with neither the one answer is
-/// not to (118.3). Paid, the spell is left on the stack, the {1} is spent
+/// not to (118.3): "pay" said all the same is no answer, nothing of the
+/// game changes, and they are asked still (734.1). Paid, the spell is left on the stack, the {1} is spent
 /// and no more, and the spell goes on to resolve; not paid, it is
 /// countered: put into its owner's graveyard with none of its effects
 /// (701.6a), or exiled if it was cast with flashback (702.34a).
@@ -6147,10 +6148,19 @@ fn frightful_delusion((victim, toll, (cards, named), (first, by)): (Victim, Toll
     assert!(may_pay == i32::from(able) && may_not == 1 && others == 0);
     assert!(state.get_object(spell).expect("still an object").zone == Zone::Stack);
 
-    let says = Action::ResolveChoice { choice: ResolvedChoice::PayDecision(!matches!(toll, Toll::Declines | Toll::CannotPay)) };
+    let paid = matches!(toll, Toll::PaysOf(_) | Toll::TapsAnIsland);
+    if toll == Toll::SaysTheyPayWithNothing {
+        let stands = everything(&state, &registry);
+        let says = Action::ResolveChoice { choice: ResolvedChoice::PayDecision(true) };
+        play(&mut state, &registry, &says);
+        std::mem::forget(says);
+        assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::PayOrNot { spell_id, .. }, .. })
+            if *player == payer && *spell_id == spell));
+        assert!(the_same(&everything(&state, &registry), &stands));
+    }
+    let says = Action::ResolveChoice { choice: ResolvedChoice::PayDecision(paid) };
     play(&mut state, &registry, &says);
     std::mem::forget(says);
-    let paid = matches!(toll, Toll::PaysOf(_) | Toll::TapsAnIsland);
     if cards > 1 {
         // The spell has been countered, or not, before a card is chosen.
         let now = state.get_object(spell).expect("still an object").zone;
