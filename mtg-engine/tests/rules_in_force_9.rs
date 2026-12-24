@@ -42,7 +42,9 @@ impl Game {
         spell_in_hand(&mut self.state, &self.reg, name, who)
     }
     fn library(&mut self, name: &str, who: PlayerId, n: usize) -> Vec<ObjectId> {
-        stock_library_with(&mut self.state, &self.reg, who, name, n)
+        let ids = stock_library_with(&mut self.state, &self.reg, who, name, n);
+        for &id in &ids { self.state.get_object_mut(id).unwrap().name = name.into(); } // as a deck's cards have
+        ids
     }
     fn graveyard(&mut self, name: &str, who: PlayerId) -> ObjectId {
         named_card_in_graveyard(&mut self.state, &self.reg, name, who)
@@ -1485,6 +1487,87 @@ fn every_ooze_is_the_size_of_the_grime_that_made_it() {
             assert_eq!(g.zone(again), Some(Zone::Battlefield), "{}", g.log());
             g.state.add_counters(again, CounterType::Slime, 3);
             check(&g, &gone);
+        }
+    });
+}
+
+/// CR 201.5a, of the other ability of the pool that names its giver:
+/// Blazing Torch, "Equipped creature has '{T}, Sacrifice Blazing Torch:
+/// Blazing Torch deals 2 damage to any target.'" The Torch sacrificed is
+/// the one that gives the ability and no other, so one the creature's
+/// controller does not control gives nothing they can use (its ruling);
+/// and since that ability "moved the first ability's source to a different
+/// public zone, the name refers to the object the source became in its new
+/// zone": that Torch in the graveyard deals the damage, whichever others
+/// are there.
+#[test]
+fn every_blazing_torch_is_sacrificed_and_deals_its_damage_by_itself() {
+    let reg = cards();
+    every("two Blazing Torches on one creature of either player's or on one each, either Torch its controller's or the other \
+           player's, both creatures' abilities used in either order, the second after the first has resolved or in response to it \
+           (the creature untapped by Spidery Grasp where it is the same), at the other player, at another creature or at the \
+           creature itself", |e| {
+        let who = e.one(&[P0, P1]);
+        let apart = e.yes();
+        let owned = [e.one(&[P0, P1]), e.one(&[P0, P1])];
+        let order = if apart { e.one(&[[0, 1], [1, 0]]) } else { [0, 0] };
+        let respond = e.yes();
+        let at = e.one(&["player", "other", "itself"]);
+
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let wearing = [g.put("Fortress Crab", who), g.put("Fortress Crab", who)]; // 1/6
+        let elsewhere = g.put("Fortress Crab", other(who));
+        let torches = [g.attach("Blazing Torch", owned[0], wearing[0]), g.attach("Blazing Torch", owned[1], wearing[usize::from(apart)])];
+        g.start();
+        let mut thrown: Vec<(ObjectId, Target)> = Vec::new();
+        let hit = |g: &Game, (torch, target): (ObjectId, Target), from: usize| {
+            let line = format!("{} dealt 2 damage to", g.state.obj_name(torch));
+            assert_eq!(g.state.game_log[from..].iter().filter(|e| e.message.starts_with(&line)).count(), 1,
+                "{line} {target:?}\n{}", g.log());
+        };
+        for (n, &c) in order.iter().enumerate() {
+            let creature = wearing[c];
+            if n == 1 && !apart {
+                let grasp = g.hand("Spidery Grasp", who);
+                g.cast_paid(who, grasp, &[obj(creature)]);
+                g.resolve_top();
+            }
+            g.give_priority(who);
+            // Those that give it an ability its controller can pay for.
+            let there: Vec<ObjectId> = torches.iter().zip(owned).filter(|&(&t, p)| p == who
+                && g.state.get_object(t).unwrap().attached_to == Some(creature) && g.zone(t) == Some(Zone::Battlefield))
+                .map(|(&t, _)| t).collect();
+            assert_eq!(g.may_activate(who, creature, 1), !there.is_empty(), "{}", g.log());
+            assert!(!g.given(other(who)).may_activate(other(who), creature, 1), "only its controller's");
+            if there.is_empty() { continue; }
+            let target = match at { "player" => Target::Player(other(who)), "other" => obj(elsewhere), _ => obj(creature) };
+            g.activate(who, creature, 1, std::slice::from_ref(&target));
+            let gone: Vec<ObjectId> = there.iter().copied().filter(|&t| g.zone(t) == Some(Zone::Graveyard)).collect();
+            assert_eq!(gone.len(), 1, "one Torch pays\n{}", g.log());
+            for t in torches {
+                if !gone.contains(&t) && thrown.iter().all(|&(x, _)| x != t) { assert_eq!(g.zone(t), Some(Zone::Battlefield)); }
+            }
+            assert!(g.tapped(creature));
+            thrown.push((gone[0], target));
+            if !respond {
+                let from = g.state.game_log.len();
+                g.resolve_top();
+                hit(&g, thrown.last().unwrap().clone(), from);
+            }
+        }
+        if respond {
+            for throw in thrown.iter().rev() {
+                let from = g.state.game_log.len();
+                g.resolve_top();
+                hit(&g, throw.clone(), from);
+            }
+        }
+        assert!(g.state.stack.is_empty());
+        // Two damage from each, where it was aimed and nowhere else.
+        let dealt = |t: Target| 2 * thrown.iter().filter(|(_, x)| *x == t).count() as i32;
+        assert_eq!((g.life(who), g.life(other(who))), (20, 20 - dealt(Target::Player(other(who)))));
+        for c in [wearing[0], wearing[1], elsewhere] {
+            assert_eq!(g.state.get_object(c).unwrap().damage_marked as i32, dealt(obj(c)), "{}", g.log());
         }
     });
 }

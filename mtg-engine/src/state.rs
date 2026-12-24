@@ -35,7 +35,9 @@ pub enum StackEntry {
         /// put on the stack (CR 400.7, 608.2b), as for a spell.
         #[serde(default)]
         target_zone_changes: Vec<u32>,
-        /// The creature sacrificed to pay this ability's cost, if any.
+        /// The permanent sacrificed to pay this ability's cost, if any: a
+        /// creature, the source itself, or the Blazing Torch that gave the
+        /// ability, which is what deals its damage (CR 201.5a).
         ///
         /// Disciple of Griselbrand's "you gain life equal to the sacrificed
         /// creature's toughness" needs to know *which* creature that was, and
@@ -351,7 +353,7 @@ pub struct GameState {
     /// Set by the engine before the ability goes on the stack; cards read this.
     #[serde(default)]
     pub last_activated_x_value: Option<u32>,
-    /// The creature sacrificed to pay the activated ability now resolving.
+    /// The permanent sacrificed to pay the activated ability now resolving.
     /// Threaded exactly like `last_activated_x_value`: set when the ability is
     /// activated, carried on the stack entry, restored on resolution.
     pub last_activated_sacrifice: Option<ObjectId>,

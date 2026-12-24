@@ -88,6 +88,10 @@ impl CardBehavior for BlazingTorch {
     fn pay_activation_cost(&self, state: &mut GameState, object_id: ObjectId, ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         if ability_index == 1 {
             if let Some(torch) = attached_torch(state, object_id, registry) {
+                // Which Torch paid goes on the stack with the ability, as a
+                // sacrificed creature does: it is the one that deals the
+                // damage (CR 201.5a).
+                state.last_activated_sacrifice = Some(torch);
                 // The ability is the equipped creature's (#763).
                 crate::destruction::sacrifice_for_ability(state, torch, object_id, registry);
             }
@@ -100,10 +104,11 @@ impl CardBehavior for BlazingTorch {
             crate::cards::helpers::resolve_equip(state, object_id, targets, registry);
         } else if ability_index == 1 {
             // Per ruling: "The source of the damage is Blazing Torch, not the
-            // equipped creature." The Torch was sacrificed to pay the cost, so
-            // it is found by the `last_attached_to` the engine records on every
-            // zone change — last known information, CR 608.2g.
-            let damage_source = sacrificed_torch(state, object_id, registry).unwrap_or(object_id);
+            // equipped creature." It is the Torch that paid for this ability
+            // and no other (CR 201.5a). Any Torch once attached to the
+            // creature used to do, the lowest id first, so the second Torch a
+            // creature threw had the first deal its damage.
+            let damage_source = state.last_activated_sacrifice.unwrap_or(object_id);
 
             if let Some(target) = targets.first() {
                 let damage_target = match target {
@@ -120,7 +125,6 @@ impl CardBehavior for BlazingTorch {
     }
 }
 
-/// The Blazing Torch attached to `creature_id` on the battlefield.
 /// A Blazing Torch attached to `creature_id` that the creature's controller
 /// controls: one they can sacrifice to activate the ability it grants.
 fn attached_torch(state: &GameState, creature_id: ObjectId, registry: &CardRegistry) -> Option<ObjectId> {
@@ -130,18 +134,5 @@ fn attached_torch(state: &GameState, creature_id: ObjectId, registry: &CardRegis
         .find(|o| o.attached_to == Some(creature_id)
             && o.card_id == torch_card_id
             && o.controller == controller)
-        .map(|o| o.id)
-}
-
-/// The Blazing Torch that was attached to `creature_id` before it was
-/// sacrificed to pay this ability's cost.
-fn sacrificed_torch(state: &GameState, creature_id: ObjectId, registry: &CardRegistry) -> Option<ObjectId> {
-    let torch_card_id = registry.get_id_by_name("Blazing Torch")?;
-    // In id order rather than map order: with two Torches that were both
-    // attached to this creature at some point, `find` must not pick a
-    // different one on a replay of the same game.
-    state.objects_in_id_order().into_iter()
-        .find(|o| o.card_id == torch_card_id
-            && o.card_state.get("last_attached_to") == Some(&creature_id))
         .map(|o| o.id)
 }
