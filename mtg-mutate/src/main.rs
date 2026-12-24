@@ -746,6 +746,13 @@ fn stands(moved: &[(usize, usize)], r: &Range<usize>) -> (usize, usize) {
     (first, last.max(first + 1))
 }
 
+/// Where a constant's `r` stands: nothing is written inside a constant, so it
+/// is as far past the last thing written before it as it was in the source.
+fn stands_whole(moved: &[(usize, usize)], r: &Range<usize>) -> (usize, usize) {
+    let first = moved.iter().rev().find(|(from, _)| *from <= r.start).map_or(r.start, |(from, to)| to + (r.start - from));
+    (first, first + r.len())
+}
+
 fn sources(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).expect("a directory").map(|e| e.expect("an entry").path()).collect();
     entries.sort();
@@ -802,7 +809,8 @@ fn main() {
         let (text, moved) = written(&source, &file.wraps, &file.replaced);
         let rel = f.strip_prefix(src).expect("under it").display().to_string();
         for c in &file.changes {
-            let (from, to) = stands(&moved, &c.at);
+            let (from, to) = if c.kind == "constant" { stands_whole(&moved, &c.at) } else { stands(&moved, &c.at) };
+            assert!(c.kind != "constant" || text[from..to] == c.was, "{rel}:{}: {} is not where it is said to be", c.line, c.was);
             let state = if c.kind == "constant" { "constant" } else if dropped.contains(&c.id) { "dropped" } else { "built" };
             writeln!(out, "{}\t{rel}\t{}\t{}\t{}\t{}\t{}\t{state}\t{from}\t{to}", c.id, c.line, c.kind, c.function,
                 c.was.replace('\t', " "), c.now.replace('\t', " ")).expect("a string");
