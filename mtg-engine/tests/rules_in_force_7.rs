@@ -10,7 +10,7 @@ mod every;
 
 use common::*;
 use every::every;
-use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
+use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, SetPromptKind, Target};
 use mtg_engine::cards::{AdditionalCost, CardBehavior, CardData, CardRegistry, TargetRequirement};
 use mtg_engine::engine::{self, Decklist, GameConfig, LegalActions};
 use mtg_engine::events::LossReason;
@@ -997,14 +997,24 @@ fn every_card_says_it_reads_its_event_exactly_when_its_text_speaks_of_it() {
 
 // ----------------------------------------------- 104.3a: a concede, any time
 
-/// The whole game but the records kept of its submissions: the log, how many
-/// there were, the events since the last of them and how far those are read.
-/// What an action that was no action leaves as it was.
-fn whole(g: &Game) -> serde_json::Value {
-    let mut v = serde_json::to_value(&g.state).expect("a game is saved");
-    let game = v.as_object_mut().expect("an object");
-    for kept in ["game_log", "submit_seq", "events", "trigger_event_index", "sba_check_starts"] { game.remove(kept).expect("a field of the game"); }
-    v
+/// The whole game, as it is saved, but the records kept of its submissions:
+/// the log, how many there were, the events since the last of them and how
+/// far those are read. What an action that was no action leaves as it was.
+fn whole(state: &GameState) -> String {
+    let mut s = state.clone();
+    s.game_log.clear();
+    s.submit_seq = 0;
+    s.forget_events();
+    serde_json::to_string(&s).expect("a game is saved")
+}
+
+/// Two games of [`whole`] are one: where they first part is said, if not.
+#[track_caller]
+fn unchanged(is: &str, was: &str, what: &dyn std::fmt::Display) {
+    if is == was { return; }
+    let at = is.bytes().zip(was.bytes()).position(|(a, b)| a != b).unwrap_or(is.len().min(was.len()));
+    let around = |s: &str| String::from_utf8_lossy(&s.as_bytes()[at.saturating_sub(120)..(at + 80).min(s.len())]).into_owned();
+    panic!("{what}\n  is: ..{}..\n was: ..{}..", around(is), around(was));
 }
 
 /// The next of a stream of numbers, below `n`: the same stream each run.
@@ -1155,17 +1165,12 @@ fn every_decision_of_a_game_is_a_time_at_which_either_player_can_concede() {
             let is = g.state.get_player(p);
             assert_eq!((is.lost, is.loss_reason), if p == who { (true, Some(LossReason::Conceded)) } else { (false, None) });
         }
-        let rest = |g: &Game| {
-            let mut v = serde_json::to_value((&g.state.objects, &g.state.players, &g.state.stack)).unwrap();
-            for p in v[1].as_array_mut().unwrap() {
-                let p = p.as_object_mut().unwrap();
-                for of_it in ["lost", "loss_reason"] { p.remove(of_it).expect("a field of a player"); }
-            }
-            v
-        };
-        assert_eq!(rest(&g), rest(at), "nothing else has changed");
         // Asked themselves, their own word is the same.
-        if who == *asked { assert_eq!(whole(&concedes(Action::Concede)), whole(&g)); }
+        if who == *asked { unchanged(&whole(&concedes(Action::Concede).state), &whole(&g.state), &"Concede"); }
+        let mut but_for_that = g.state;
+        for p in &mut but_for_that.players { (p.lost, p.loss_reason) = (false, None); }
+        but_for_that.result = None;
+        unchanged(&whole(&but_for_that), &whole(&at.state), &"nothing else has changed");
     });
 }
 
@@ -1247,7 +1252,7 @@ fn every_cast_and_activation_begun_and_not_finished_leaves_the_game_as_it_was() 
             Action::ActivateAbility { object_id, .. } => *object_id == it,
             _ => false,
         }).unwrap_or_else(|| panic!("{name} is not offered: {}", g.asked()));
-        let before = whole(&g);
+        let before = whole(&g.state);
         let start = g.clone();
         g.act(who, &begin);
         // On to one of its questions, those before it rightly answered.
@@ -1266,11 +1271,11 @@ fn every_cast_and_activation_begun_and_not_finished_leaves_the_game_as_it_was() 
                 }
                 1 => { g.answer(ResolvedChoice::CancelCast); n = 0; break; }
                 i => {
-                    let stands = whole(&g);
+                    let stands = whole(&g.state);
                     g.answer(bad[i - 2].clone());
                     // Refused, a cost still to be named is asked for again;
                     // a set that is wrong is the end of the cast.
-                    if whole(&g) == stands { g.answer(ResolvedChoice::CancelCast); }
+                    if whole(&g.state) == stands { g.answer(ResolvedChoice::CancelCast); }
                     n = 0;
                     break;
                 }
@@ -1283,14 +1288,14 @@ fn every_cast_and_activation_begun_and_not_finished_leaves_the_game_as_it_was() 
                 || is_ability && g.state.stack.len() == start.state.stack.len() + 1, "{name}: {}", g.asked());
             return;
         }
-        assert_eq!(whole(&g), before, "{name}, begun and not finished\n{}", g.log());
+        unchanged(&whole(&g.state), &before, &format_args!("{name}, begun and not finished\n{}", g.log()));
         // It may be done again, in a legal way, or left: a pass is the second
         // in succession where the first was passed before it was begun.
         let mut left = g.clone();
         left.pass();
         let mut never = start.clone();
         never.pass();
-        assert_eq!(whole(&left), whole(&never), "{name}: passing after it");
+        unchanged(&whole(&left.state), &whole(&never.state), &format_args!("{name}: passing after it"));
         g.act(who, &begin);
         while g.state.stack.len() == start.state.stack.len() {
             let (_, kind) = g.prompt();
@@ -1477,9 +1482,10 @@ fn answers(g: &Game, kind: &ResolutionChoiceKind, answer: &ResolvedChoice) -> bo
 #[test]
 fn every_answer_a_question_does_not_have_leaves_it_asked() {
     let reg = cards();
-    let asked: Vec<Vec<(&str, Game)>> = [P0, P1].iter().map(|&who| questions(&reg, who)).collect();
+    let asked: Vec<Vec<(&str, Game, String)>> = [P0, P1].iter().map(|&who| questions(&reg, who).into_iter()
+        .map(|(what, g)| { let before = whole(&g.state); (what, g, before) }).collect()).collect();
     let kinds: std::collections::BTreeSet<String> = asked[0].iter()
-        .map(|(_, g)| format!("{:?}", g.prompt().1).split([' ', '{']).next().unwrap().to_string()).collect();
+        .map(|(_, g, _)| format!("{:?}", g.prompt().1).split([' ', '{']).next().unwrap().to_string()).collect();
     println!("{} kinds: {kinds:?}", kinds.len());
     assert_eq!(kinds.len(), 14, "all but the three a cast asks: {kinds:?}");
     let wrong = std::cell::Cell::new(0);
@@ -1488,7 +1494,7 @@ fn every_answer_a_question_does_not_have_leaves_it_asked() {
         permanent, an offered object, the same twice, the first place, one past the last and one far past it", kinds.len(), 13), |e|
     {
         let who = e.one(&[P0, P1]);
-        let (what, at) = &asked[usize::from(who.0)][e.of(asked[0].len())];
+        let (what, at, before) = &asked[usize::from(who.0)][e.of(asked[0].len())];
         let (player, kind) = at.prompt();
         assert_eq!(player, who, "{what}");
         let of = |zone: Zone, p: PlayerId| at.state.objects_in_zone(zone, p).iter().map(|o| o.id).min();
@@ -1539,47 +1545,69 @@ fn every_answer_a_question_does_not_have_leaves_it_asked() {
         wrong.set(wrong.get() + 1);
         let mut g = at.clone();
         g.act(who, &Action::ResolveChoice { choice: answer.clone() });
-        assert_eq!(whole(&g), whole(at), "{what}: {answer:?}\n{}", g.log());
+        unchanged(&whole(&g.state), before, &format_args!("{what}: {answer:?}\n{}", g.log()));
     });
     println!("{} of them no answer", wrong.get());
 }
 
+/// Whether `action` is one of this moment: a row of what is offered, or a
+/// declaration of who can attack or block here, all of those who must among
+/// them and none against menace alone.
+fn of_this_moment(legal: &LegalActions, action: &Action) -> bool {
+    match (action, &legal.combat_prompt) {
+        (Action::DeclareAttackers { attackers, .. }, Some(CombatPrompt::ChooseAttackers { eligible, must_attack, defending_player, .. })) =>
+            attackers.iter().all(|(a, at)| eligible.contains(a) && at == defending_player)
+                && must_attack.iter().all(|m| attackers.iter().any(|(a, _)| a == m)),
+        (Action::DeclareBlockers { assignments }, Some(CombatPrompt::ChooseBlockers { legal_blocks, min_blockers, .. })) =>
+            assignments.iter().all(|(b, a)| legal_blocks.get(b).is_some_and(|may| may.contains(a))
+                && assignments.iter().filter(|(_, of)| of == a).count() >= min_blockers.get(a).map_or(1, |&n| n as usize)),
+        (Action::DiscardCards { cards } | Action::BottomCards { cards }, _) => legal.set_prompt.as_ref().is_some_and(|p|
+            (p.kind == SetPromptKind::DiscardToHandSize) == matches!(action, Action::DiscardCards { .. })
+                && cards.len() == p.min && cards.iter().all(|c| p.options.contains(c))),
+        _ => legal.actions.contains(action) || legal.mana_ability_copies.contains(action),
+    }
+}
+
 /// CR 734.1 at every decision of a game: an action the moment does not have,
 /// each that was offered or taken at another decision of the game among them,
-/// changes nothing, and the same player is asked the same again.
+/// changes nothing, and the same player is asked the same again. What an open
+/// question has for an answer is the range before this one.
 #[test]
 fn every_action_of_another_moment_is_reversed_and_the_player_asked_again() {
     let reg = cards();
     const MOST: usize = 60;
-    let of = decisions(&reg, P0, &DECK, false, MOST);
+    let of: Vec<(PlayerId, Game, LegalActions, String)> = decisions(&reg, P0, &DECK, false, MOST).into_iter()
+        .map(|(asked, g)| { let (legal, before) = (g.legal(), whole(&g.state)); (asked, g, legal, before) }).collect();
     let mut actions: Vec<Action> = Vec::new();
-    for (_, g) in &of {
-        let legal = g.legal();
-        for a in legal.actions.iter().cloned().chain([some_answer(&legal, &mut 3)]) {
-            if !actions.contains(&a) { actions.push(a); }
+    for (_, _, legal, _) in &of {
+        for a in legal.actions.iter().cloned().chain([some_answer(legal, &mut 3)]) {
+            // To concede has no moment of its own (104.3a, above).
+            if a != Action::Concede && !actions.contains(&a) { actions.push(a); }
         }
     }
     println!("{} actions", actions.len());
-    every(&format!("each of the first {MOST} decisions of a game from its opening hands; \
-        each of the {} actions offered or taken at any of them, where it is not offered", actions.len()), |e|
+    every(&format!("each of the first {MOST} decisions of a game from its opening hands; each of the {} actions \
+        offered or taken at any of them but to concede, and but an answer where a question is open", actions.len()), |e|
     {
-        let (asked, at) = &of[e.of(MOST)];
+        let (asked, at, legal, before) = &of[e.of(MOST)];
         let action = e.one(&actions);
-        let legal = at.legal();
-        // What an open question has for an answer is the test before this.
-        if legal.permits(&action) { return; }
-        assert!(!legal.actions.contains(&action), "offered and not taken: {action:?}");
+        if matches!((&action, &legal.resolution_prompt), (Action::ResolveChoice { .. }, Some(_))) { return; }
+        let taken = of_this_moment(legal, &action);
         let mut g = at.clone();
         let mut questions = 0;
-        engine::resume_game_loop(&mut g.state, &g.reg, |_, p, _| {
+        engine::resume_game_loop(&mut g.state, &g.reg, |s, p, _| {
             questions += 1;
-            assert_eq!(p, *asked);
-            if questions == 1 { action.clone() } else { Action::AbandonGame }
+            if questions == 1 { return action.clone(); }
+            if !taken {
+                assert_eq!(p, *asked, "the same player is asked again");
+                unchanged(&whole(s), before, &format_args!("{action:?}"));
+            }
+            Action::AbandonGame
         });
-        assert_eq!(questions, 2, "asked again");
-        assert_eq!((&g.state.awaiting_action.is_some(), g.state.priority_player, g.state.consecutive_passes, g.state.stack.len(), g.state.step),
-            (&at.state.awaiting_action.is_some(), at.state.priority_player, at.state.consecutive_passes, at.state.stack.len(), at.state.step));
-        assert_eq!(serde_json::to_value((&g.state.objects, &g.state.players)).unwrap(),
-            serde_json::to_value((&at.state.objects, &at.state.players)).unwrap(), "{action:?}");
+        if taken {
+            assert!(g.over() || whole(&g.state) != *before, "{action:?} is taken");
+        } else {
+            assert_eq!(questions, 2, "asked again, of {action:?}");
+        }
     });
 }
