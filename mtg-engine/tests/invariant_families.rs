@@ -2138,6 +2138,14 @@ fn the_life_and_loss_ledger_is_checked() {
     flags_transition(&p, None, &c, &reg, "conceded without being the player to act on a Concede action");
     let (p, c) = conceded(Some(P0));
     flags_transition(&p, Some(&concede), &c, &reg, "conceded without being the player to act on a Concede action");
+    // A concede that names who concedes is that player's, whoever is asked.
+    for asked in [P0, P1] {
+        let (p, c) = conceded(Some(asked));
+        quiet_transition_about(&p, Some(&Action::PlayerConcedes { player: P1 }), &c, &reg, "conceded without being the player to act");
+        let (p, c) = conceded(Some(asked));
+        flags_transition(&p, Some(&Action::PlayerConcedes { player: P0 }), &c, &reg,
+            "conceded without being the player to act on a Concede action");
+    }
 
     // #742: a forfeit is the harness's action, recorded as itself — not a
     // concede, and not without one.

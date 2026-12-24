@@ -542,9 +542,15 @@ fn life_and_loss(prev: &GameState, cur: &GameState, action: Option<&Action>, eve
                     // The conceder is the player being asked, as
                     // `lose_to_act` takes it (#559): at a mulligan nobody
                     // holds priority, and at a blocker prompt or the other
-                    // player's resolution choice priority is not theirs.
-                    if !matches!(action, Some(Action::Concede)) || prev.player_to_act() != Some(p) {
-                        v.push(format!("p{} conceded without being the player to act on a Concede action", p.0));
+                    // player's resolution choice priority is not theirs. Or
+                    // the player the action names, asked or not (CR 104.3a).
+                    let theirs = match action {
+                        Some(Action::Concede) => prev.player_to_act() == Some(p),
+                        Some(Action::PlayerConcedes { player }) => *player == p,
+                        _ => false,
+                    };
+                    if !theirs {
+                        v.push(format!("p{} conceded without being the player to act on a Concede action, or the one named", p.0));
                     }
                 }
                 Some(LossReason::Forfeited) => {
@@ -947,8 +953,12 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
                 }
             }
         }
-        Action::Concede => {
-            if let Some(who) = p {
+        Action::Concede | Action::PlayerConcedes { .. } => {
+            let who = match action {
+                Action::PlayerConcedes { player } => Some(*player),
+                _ => p,
+            };
+            if let Some(who) = who {
                 if !cur.get_player(who).lost || cur.get_player(who).loss_reason != Some(LossReason::Conceded) {
                     v.push(format!("p{} conceded but is not recorded as having lost that way", who.0));
                 }
@@ -1045,6 +1055,7 @@ fn action_name(a: &Action) -> &'static str {
         Action::MulliganMull => "MulliganMull",
         Action::BottomCards { .. } => "BottomCards",
         Action::Concede => "Concede",
+        Action::PlayerConcedes { .. } => "PlayerConcedes",
         Action::Forfeit => "Forfeit",
         Action::ResolveChoice { .. } => "ResolveChoice",
         Action::AbandonGame => "AbandonGame",

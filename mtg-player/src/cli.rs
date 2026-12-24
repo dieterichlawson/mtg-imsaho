@@ -4807,6 +4807,8 @@ impl CliPlayer {
                 format!("Bottom {}", names.join(", "))
             }
             Action::Concede => "Concede".into(),
+            // Never offered: the game's runner names who concedes.
+            Action::PlayerConcedes { player } => format!("p{} concedes", player.0),
             Action::ActivateLoyaltyAbility { object_id, ability_index, targets } => {
                 // Name the ability, not its index: "loyalty ability 1" told
                 // the player nothing, and two abilities rendered identically
@@ -9338,7 +9340,7 @@ impl CliPlayer {
                 // offer, and adding a number to them would say nothing.
                 _ => {}
             },
-            Action::PassPriority | Action::Concede | Action::AbandonGame | Action::Forfeit
+            Action::PassPriority | Action::Concede | Action::PlayerConcedes { .. } | Action::AbandonGame | Action::Forfeit
             | Action::MulliganKeep | Action::MulliganMull => {}
         }
         ids

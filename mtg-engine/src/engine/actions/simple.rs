@@ -3,7 +3,7 @@
 use super::super::Applied;
 use crate::cards::CardRegistry;
 use crate::events::GameEvent;
-use crate::ids::ObjectId;
+use crate::ids::{ObjectId, PlayerId};
 use crate::state::{AwaitingAction, GameState, LogLevel};
 use crate::types::Zone;
 use super::super::*;
@@ -61,6 +61,15 @@ pub(crate) fn concede(state: &mut GameState, _registry: &CardRegistry) -> Applie
     lose_to_act(state, crate::events::LossReason::Conceded)
 }
 
+/// `player` concedes, whoever is being asked something (CR 104.3a). Not one
+/// who is not in the game.
+pub(crate) fn player_concedes(state: &mut GameState, player: PlayerId, _registry: &CardRegistry) -> Applied {
+    if usize::from(player.0) < state.players.len() {
+        lose_at_once(state, player, crate::events::LossReason::Conceded);
+    }
+    Applied::Continue
+}
+
 /// The harness ending the game against the seat to act (#742): the same
 /// loss as a concede, recorded as what it was.
 pub(crate) fn forfeit(state: &mut GameState, _registry: &CardRegistry) -> Applied {
@@ -77,11 +86,15 @@ fn lose_to_act(state: &mut GameState, reason: crate::events::LossReason) -> Appl
         // seat at its mulligan was a silent no-op followed by the same prompt
         // forever (issue #559).
         if let Some(player) = state.player_to_act() {
-            state.player_loses(player, reason);
-            // CR 104.3a: the player leaves the game immediately, so the game
-            // ends now, not at the next state-based check — which a pending
-            // resolution choice or trigger target is asked before (#764).
-            state.end_game_if_decided();
+            lose_at_once(state, player, reason);
         }
     Applied::Continue
+}
+
+/// CR 104.3a: a player who concedes leaves the game immediately, so the game
+/// ends now, not at the next state-based check, which a pending resolution
+/// choice or trigger target is asked before (#764).
+fn lose_at_once(state: &mut GameState, player: PlayerId, reason: crate::events::LossReason) {
+    state.player_loses(player, reason);
+    state.end_game_if_decided();
 }

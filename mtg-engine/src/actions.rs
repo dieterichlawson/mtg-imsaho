@@ -104,8 +104,18 @@ pub enum Action {
     /// one card per mulligan taken.
     BottomCards { cards: Vec<ObjectId> },
 
-    /// Concede the game.
+    /// Concede the game: the player being asked does.
     Concede,
+
+    /// This player concedes, whoever is being asked something: "A player can
+    /// concede the game at any time" (CR 104.3a), the one who is asked
+    /// nothing while the other decides among them.
+    ///
+    /// The word of whoever runs the game, who heard it of that player: taken
+    /// at every decision and at every pass a watched loop shows, never
+    /// offered by `legal_actions`, and refused by every seat that takes
+    /// answers from outside, whose [`Action::Concede`] is its own.
+    PlayerConcedes { player: PlayerId },
 
     /// The harness ends the game against the seat to act because that seat
     /// stopped answering: its backend gave up, or the watchdog saw it make
@@ -480,6 +490,7 @@ impl std::fmt::Display for Action {
                 write!(f, "Bottom {} card(s)", cards.len()),
             Action::Forfeit => write!(f, "Forfeit (harness: the seat stopped answering)"),
             Action::Concede => write!(f, "Concede"),
+            Action::PlayerConcedes { player } => write!(f, "p{} concedes", player.0),
             Action::ActivateLoyaltyAbility { object_id, ability_index, .. } =>
                 write!(f, "Activate loyalty ability {ability_index} on {object_id}"),
             Action::ResolveChoice { choice } => write!(f, "Choice: {choice:?}"),

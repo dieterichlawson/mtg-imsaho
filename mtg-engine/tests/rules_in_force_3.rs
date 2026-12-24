@@ -468,11 +468,12 @@ fn questions(reg: &std::rc::Rc<CardRegistry>) -> Vec<(&'static str, PlayerId, Ga
 /// CR 104.3a: "A player can concede the game at any time. A player who
 /// concedes leaves the game immediately. That player loses the game." At
 /// each kind of question the engine asks, of each player: a concede ends the
-/// game there, the other player has won, and nobody is asked again.
+/// game there, the other player has won, and nobody is asked again. So does
+/// the other player's, whom nothing is asked.
 #[test]
 fn every_kind_of_question_takes_a_concede_that_ends_the_game_there() {
     let mut kinds = std::collections::BTreeSet::new();
-    for (what, who, mut g) in questions(&cards()) {
+    for (what, who, g) in questions(&cards()) {
         kinds.insert(match &g.state.awaiting_action {
             None => "priority",
             Some(AwaitingAction::DeclareAttackers) => "attackers",
@@ -482,36 +483,42 @@ fn every_kind_of_question_takes_a_concede_that_ends_the_game_there() {
             Some(AwaitingAction::MulliganDecision { .. }) => "mulligan",
             Some(AwaitingAction::BottomAfterMulligan { .. }) => "bottom",
         });
-        let mut asked = Vec::new();
-        engine::resume_game_loop(&mut g.state, &g.reg, |_, p, legal| {
-            asked.push(p);
-            assert!(legal.permits(&Action::Concede), "{what}: not admitted");
-            Action::Concede
-        });
-        assert_eq!(asked, [who], "{what}: one question, of p{}", who.0);
-        assert_eq!(g.winner(), Some(other(who)), "{what}: the other player has won\n{}", g.log());
+        for (concede, by) in [(Action::Concede, who), (Action::PlayerConcedes { player: who }, who),
+            (Action::PlayerConcedes { player: other(who) }, other(who))]
+        {
+            let mut g = g.clone();
+            let mut asked = Vec::new();
+            engine::resume_game_loop(&mut g.state, &g.reg, |_, p, legal| {
+                asked.push(p);
+                assert!(legal.permits(&concede), "{what}: {concede:?} not admitted");
+                concede.clone()
+            });
+            assert_eq!(asked, [who], "{what}: one question, of p{}", who.0);
+            assert_eq!(g.winner(), Some(other(by)), "{what}: p{} conceded\n{}", by.0, g.log());
+        }
     }
     assert_eq!(kinds.len(), 7, "every AwaitingAction, and priority: {kinds:?}");
 }
 
 /// CR 104.3a: "at any time". The loop asks a player who can do nothing
 /// nothing at all, unless it is told to (`observe_every_submit`), so while
-/// the other player decides through a whole turn there is no moment at which
-/// they could concede. This records what the engine does, not what the rule
-/// says: a way to concede between questions would change the first assertion.
+/// the other player decides through a whole turn there is no question at which
+/// they could concede. They need none: at each question of the other's, all
+/// through that turn, their concede is taken and the other has won.
 #[test]
-fn a_player_with_nothing_to_do_is_asked_nothing_through_the_others_turn() {
+fn a_player_with_nothing_to_do_can_concede_all_through_the_others_turn() {
     let reg = cards();
-    let asked = |observe: bool| {
+    // P1's turn, each of its questions answered with nothing, and the game at each.
+    let turn = |observe: bool| {
         let mut g = Game::new(&reg, Step::Upkeep, P1);
         for p in [P0, P1] { g.library("Forest", p, 5); }
         for _ in 0..2 { g.hand("Forest", P1); }
         g.start();
         g.state.observe_every_submit = observe;
-        let mut asked = [0, 0];
+        let mut asked = Vec::new();
         engine::resume_game_loop(&mut g.state, &g.reg, |s, p, _| {
             if s.active_player == P0 { return Action::AbandonGame; }
-            asked[usize::from(p.0)] += 1;
+            asked.push((p, s.clone()));
             match s.awaiting_action {
                 None => Action::PassPriority,
                 Some(AwaitingAction::DeclareAttackers) =>
@@ -521,10 +528,18 @@ fn a_player_with_nothing_to_do_is_asked_nothing_through_the_others_turn() {
         });
         asked
     };
-    let [p0, p1] = asked(false);
-    assert_eq!(p0, 0, "p0 is asked nothing in p1's turn");
-    assert!(p1 > 0, "p1 is");
-    assert!(asked(true)[0] > 0, "and with every pass shown p0 is asked too");
+    let asked = turn(false);
+    assert!(asked.iter().all(|(p, _)| *p == P1), "p0 is asked nothing in p1's turn");
+    assert!(asked.len() > 1, "p1 is");
+    for (_, state) in &asked {
+        let mut state = state.clone();
+        engine::resume_game_loop(&mut state, &reg, |_, p, _| {
+            assert_eq!(p, P1);
+            Action::PlayerConcedes { player: P0 }
+        });
+        assert!(matches!(state.result, Some(GameResult::Winner(P1))), "at {:?}: {:?}", state.step, state.result);
+    }
+    assert!(turn(true).iter().any(|(p, _)| *p == P0), "and with every pass shown p0 is asked too");
 }
 
 // ---------------------------------------------- 106.4: mana that is left over

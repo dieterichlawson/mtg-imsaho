@@ -239,8 +239,9 @@ impl LegalActions {
             // player (issue #233). The loop returns on it before asking.
             Action::AbandonGame => true,
             // CR 104.3a: a player may concede at any time. No prompt lists
-            // it, so no prompt may refuse it either.
-            Action::Concede => true,
+            // it, so no prompt may refuse it either: of the player asked,
+            // and of one who is not.
+            Action::Concede | Action::PlayerConcedes { .. } => true,
             // The harness's, for a seat that stopped answering (#742): like
             // `AbandonGame`, never listed and never refused here.
             Action::Forfeit => true,
@@ -630,6 +631,7 @@ fn apply_action(state: &mut GameState, action: &Action, registry: &CardRegistry)
         Action::DiscardCards { cards } =>
             actions::simple::discard_cards(state, cards, registry),
         Action::Concede => actions::simple::concede(state, registry),
+        Action::PlayerConcedes { player } => actions::simple::player_concedes(state, *player, registry),
         Action::Forfeit => actions::simple::forfeit(state, registry),
         // Not a game action: the harness is stopping. The game loop returns
         // before ever reaching here; a direct submit is a no-op (issue #233).
@@ -1814,6 +1816,7 @@ pub(crate) fn hand_on_priority(
         | Action::ActivateAbility { .. }
         | Action::ActivateLoyaltyAbility { .. }
         | Action::Concede
+        | Action::PlayerConcedes { .. }
         | Action::Forfeit
         | Action::PlayLand { .. }
         | Action::CastSpell { .. } => {

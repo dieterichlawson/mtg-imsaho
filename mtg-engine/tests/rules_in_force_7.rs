@@ -994,3 +994,177 @@ fn every_card_says_it_reads_its_event_exactly_when_its_text_speaks_of_it() {
     println!("abilities that read what set them off: {}", reading.join(", "));
     assert!(reading.len() >= 9, "{reading:?}");
 }
+
+// ----------------------------------------------- 104.3a: a concede, any time
+
+/// The whole game but the records kept of its submissions: the log, how many
+/// there were, the events since the last of them and how far those are read.
+/// What an action that was no action leaves as it was.
+fn whole(g: &Game) -> serde_json::Value {
+    let mut v = serde_json::to_value(&g.state).expect("a game is saved");
+    let game = v.as_object_mut().expect("an object");
+    for kept in ["game_log", "submit_seq", "events", "trigger_event_index", "sba_check_starts"] { game.remove(kept).expect("a field of the game"); }
+    v
+}
+
+/// The next of a stream of numbers, below `n`: the same stream each run.
+fn roll(of: &mut u64, n: usize) -> usize {
+    *of = of.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+    usize::try_from(*of >> 33).expect("31 bits") % n
+}
+
+/// Right answers to what a cast or an activation asks once it is begun, the
+/// first of them, and answers that are none of it: too few, too many, one it
+/// does not offer, one twice, more mana than there is.
+fn begun_answers(kind: &ResolutionChoiceKind, stray: ObjectId) -> (ResolvedChoice, Vec<ResolvedChoice>) {
+    fn sets<T: Clone>(options: &[T], min: usize, max: usize, stray: T) -> (Vec<T>, Vec<Vec<T>>) {
+        let good = options[..min.max(1)].to_vec();
+        let mut bad = vec![vec![stray.clone(); 1], {
+            let mut one_stray = good.clone();
+            *one_stray.last_mut().unwrap() = stray;
+            one_stray
+        }];
+        if max >= 2 { bad.push(vec![options[0].clone(); min.max(2)]); }
+        if min > 0 { bad.push(options[..min - 1].to_vec()); }
+        if options.len() > max { bad.push(options[..=max].to_vec()); }
+        (good, bad)
+    }
+    match kind {
+        ResolutionChoiceKind::ChooseTargetSet { options, min, max, by_count, .. } => {
+            // A mode's own candidates, where the modes ask for one or two.
+            let of_one = by_count.iter().find(|(k, _)| *k == 1).map(|(_, allowed)| allowed.clone());
+            let (good, bad) = sets(of_one.as_ref().unwrap_or(options), *min, *max, obj(stray));
+            (ResolvedChoice::ChosenTargetSet(good), bad.into_iter().map(ResolvedChoice::ChosenTargetSet).collect())
+        }
+        ResolutionChoiceKind::ChooseExileFromGraveyard { options, min, max, .. } => {
+            let (good, bad) = sets(options, *min, *max, stray);
+            (ResolvedChoice::ChosenExileSet(good), bad.into_iter().map(ResolvedChoice::ChosenExileSet).collect())
+        }
+        ResolutionChoiceKind::ChooseObjectSet { options, min, max, .. } => {
+            let (good, bad) = sets(options, *min, *max, stray);
+            (ResolvedChoice::ChosenObjectSet(good), bad.into_iter().map(ResolvedChoice::ChosenObjectSet).collect())
+        }
+        ResolutionChoiceKind::ChooseXFunding { options, .. } => {
+            let (good, _) = mtg_engine::funding::allocate_for_x(options, 1);
+            let mut over = mtg_engine::funding::FundingResponse::default();
+            over.pool.insert(ManaType::Colorless, options.pool.get(&ManaType::Colorless).copied().unwrap_or(0) + 1);
+            let mut nowhere = mtg_engine::funding::FundingResponse::default();
+            nowhere.taps.insert("Black Lotus".into(), 3);
+            (ResolvedChoice::XFunding(good), vec![ResolvedChoice::XFunding(over), ResolvedChoice::XFunding(nowhere)])
+        }
+        other => panic!("a cast or an activation asks {other:?}"),
+    }
+}
+
+/// One of the ways to answer what is asked: at a priority a card played or an
+/// ability used three times of four where there is one, and passed else; one of
+/// those who can attack, or none; one blocker for the first attacker it may
+/// block; the first cards or targets of a set; any answer to a question of
+/// one thing.
+fn some_answer(legal: &LegalActions, stream: &mut u64) -> Action {
+    if let Some(p) = &legal.set_prompt { return p.answer(p.options[..p.min].to_vec()); }
+    match &legal.combat_prompt {
+        Some(CombatPrompt::ChooseAttackers { eligible, defending_player, .. }) => {
+            let one = eligible.get(roll(stream, eligible.len() + 1));
+            return Action::DeclareAttackers {
+                attackers: one.into_iter().map(|&a| (a, *defending_player)).collect(), planeswalker_attacks: vec![] };
+        }
+        Some(CombatPrompt::ChooseBlockers { eligible_blockers, legal_blocks, .. }) => {
+            let pair = eligible_blockers.iter().find_map(|b| Some((*b, *legal_blocks.get(b)?.first()?)));
+            let block = Action::DeclareBlockers { assignments: pair.into_iter().collect() };
+            return if legal.permits(&block) { block } else { Action::DeclareBlockers { assignments: vec![] } };
+        }
+        None => {}
+    }
+    let rows: Vec<&Action> = legal.actions.iter()
+        .filter(|a| !matches!(a, Action::ActivateManaAbility { .. } | Action::Concede | Action::PassPriority)).collect();
+    if let (true, Some(kind)) = (rows.is_empty(), &legal.resolution_prompt) {
+        return Action::ResolveChoice { choice: begun_answers(kind, ObjectId(0)).0 };
+    }
+    if legal.permits(&Action::PassPriority) && (rows.is_empty() || roll(stream, 4) == 0) { return Action::PassPriority; }
+    rows[roll(stream, rows.len())].clone()
+}
+
+/// The first `most` decisions of a game from its opening hands, each as the
+/// player asked finds it, with every pass the loop would make for a player
+/// shown to them if `passes` says so.
+fn decisions(reg: &std::rc::Rc<CardRegistry>, first: PlayerId, deck: &[(&str, u32)], passes: bool, most: usize) -> Vec<(PlayerId, Game)> {
+    let deck = Decklist { entries: deck.iter().map(|&(name, n)| (name.to_string(), n)).collect() };
+    let mut state = engine::setup_game(&GameConfig {
+        player_names: vec!["P0".into(), "P1".into()], decklists: vec![deck.clone(), deck],
+        starting_life: 20, starting_player: Some(first), rng_seed: Some(7),
+    }, reg);
+    state.observe_every_submit = passes;
+    let (mut seen, mut stream) = (Vec::new(), 7);
+    engine::run_game_loop(&mut state, reg, |s, p, legal| {
+        if seen.len() == most { return Action::AbandonGame; }
+        seen.push((p, Game { state: s.clone(), reg: reg.clone() }));
+        some_answer(legal, &mut stream)
+    });
+    assert_eq!(seen.len(), most, "the game went on so long");
+    seen
+}
+
+const DECK: [(&str, u32); 9] = [("Forest", 9), ("Mountain", 9), ("Grizzly Bears", 4), ("Lightning Bolt", 2),
+    ("Kruin Outlaw", 3), ("Ashmouth Hound", 3), ("Traveler's Amulet", 4), ("Prey Upon", 4), ("Caravan Vigil", 2)];
+
+/// CR 104.3a: "A player can concede the game at any time. A player who
+/// concedes leaves the game immediately. That player loses the game." CR
+/// 104.2a: the player still in the game has won it. At every decision of two
+/// games, from the choice to mulligan on, whoever is asked and whatever is
+/// open, either player concedes: the game is over there and the other has won,
+/// nobody is asked again, and nothing else of the game has changed. The
+/// engine heard only the player it was asking.
+#[test]
+fn every_decision_of_a_game_is_a_time_at_which_either_player_can_concede() {
+    let reg = cards();
+    const MOST: usize = 300;
+    let games = [P0, P1].map(|first| decisions(&reg, first, &DECK, true, MOST));
+    // What the games come to: both players' turns, each asked in each, and
+    // the prompts of a game between the priorities.
+    for of in &games {
+        let has = |what: &str, it: &dyn Fn(PlayerId, &GameState) -> bool| assert!(of.iter().any(|(p, g)| it(*p, &g.state)), "no {what}");
+        for (asked, active) in [(P0, P0), (P0, P1), (P1, P0), (P1, P1)] {
+            has("priority", &|p, s| p == asked && s.active_player == active && s.awaiting_action.is_none());
+        }
+        has("mulligan", &|_, s| matches!(s.awaiting_action, Some(AwaitingAction::MulliganDecision { .. })));
+        has("attack", &|_, s| matches!(s.awaiting_action, Some(AwaitingAction::DeclareAttackers)));
+        has("block", &|_, s| matches!(s.awaiting_action, Some(AwaitingAction::DeclareBlockers { .. })));
+        has("spell on the stack", &|_, s| !s.stack.is_empty());
+        has("choice", &|_, s| matches!(s.awaiting_action, Some(AwaitingAction::ResolutionChoice { .. })));
+    }
+    every(&format!("each of the first {MOST} decisions, every pass shown, of a game from its opening hands, \
+        either player first in it; conceded there by either player, asked or not"), |e|
+    {
+        let (asked, at) = &games[e.of(2)][e.of(MOST)];
+        let who = e.one(&[P0, P1]);
+        let concedes = |with: Action| {
+            let mut g = at.clone();
+            let mut questions = 0;
+            engine::resume_game_loop(&mut g.state, &g.reg, |_, p, legal| {
+                questions += 1;
+                assert_eq!((p, questions), (*asked, 1), "p{} concedes, and p{} is asked", who.0, p.0);
+                assert!(legal.permits(&with), "{with:?} is not taken");
+                with.clone()
+            });
+            assert_eq!(g.winner(), Some(other(who)), "p{} concedes\n{}", who.0, g.log());
+            g
+        };
+        let g = concedes(Action::PlayerConcedes { player: who });
+        for p in [P0, P1] {
+            let is = g.state.get_player(p);
+            assert_eq!((is.lost, is.loss_reason), if p == who { (true, Some(LossReason::Conceded)) } else { (false, None) });
+        }
+        let rest = |g: &Game| {
+            let mut v = serde_json::to_value((&g.state.objects, &g.state.players, &g.state.stack)).unwrap();
+            for p in v[1].as_array_mut().unwrap() {
+                let p = p.as_object_mut().unwrap();
+                for of_it in ["lost", "loss_reason"] { p.remove(of_it).expect("a field of a player"); }
+            }
+            v
+        };
+        assert_eq!(rest(&g), rest(at), "nothing else has changed");
+        // Asked themselves, their own word is the same.
+        if who == *asked { assert_eq!(whole(&concedes(Action::Concede)), whole(&g)); }
+    });
+}
