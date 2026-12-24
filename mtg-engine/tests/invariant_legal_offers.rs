@@ -1609,3 +1609,55 @@ fn an_offered_ability_is_funded_by_its_tap_plan() {
     add_mana(&mut state, P0, &[(ManaType::Colorless, 1)]);
     quiet_about(&state, P0, &short, &reg, "cannot pay it");
 }
+
+/// CR 733.3, 733.5: what a player is not to choose again is told them and
+/// not offered, is something the prompt would have held, and is neither
+/// declining nor all they could answer.
+#[test]
+fn what_a_player_is_not_to_choose_again_is_left_out_and_said() {
+    let (mut state, reg) = base();
+    let hunter = named_permanent(&mut state, &reg, "Fiend Hunter", P0);
+    let theirs = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
+    state.priority_player = None;
+    state.awaiting_action = Some(AwaitingAction::ResolutionChoice {
+        player: P0,
+        source: hunter,
+        choice: ResolutionChoiceKind::ChooseTarget {
+            description: String::new(),
+            options: vec![Target::Object(theirs)],
+            optional: true,
+            effect: mtg_engine::state::PendingEffect::AttachTargetToPendingTrigger,
+        },
+    });
+    let answer = |t: Option<ObjectId>| Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(t.map(Target::Object)) };
+    let all = mtg_engine::engine::legal_actions(&state, &reg);
+    assert_eq!(all.actions, [answer(Some(theirs)), answer(None)]);
+    quiet_about(&state, P0, &all, &reg, "CR 733");
+    let without = |out: Action| {
+        let mut l = all.clone();
+        l.actions.retain(|a| *a != out);
+        l.not_again = vec![out];
+        l
+    };
+    quiet_about(&state, P0, &without(answer(Some(theirs))), &reg, "CR 733");
+    quiet_about(&state, P0, &without(answer(Some(theirs))), &reg, "the prompt enumerates");
+
+    // Left out and not said.
+    let mut l = without(answer(Some(theirs)));
+    l.not_again.clear();
+    flags(&state, P0, &l, &reg, "but the prompt enumerates to");
+    // Said and not left out.
+    let mut l = all.clone();
+    l.not_again = vec![answer(Some(theirs))];
+    flags(&state, P0, &l, &reg, "is offered and said not to be");
+    // Declining, which nobody can be kept from.
+    flags(&state, P0, &without(answer(None)), &reg, "who can always do nothing (CR 733.5)");
+    // An answer the prompt never held.
+    let mut l = all.clone();
+    l.not_again = vec![answer(Some(hunter))];
+    flags(&state, P0, &l, &reg, "left out of a prompt that never held it (CR 733.3)");
+    // Nothing left.
+    let mut l = LegalActions { actions: vec![], resolution_prompt: None, ..all.clone() };
+    l.not_again = vec![answer(Some(theirs))];
+    flags(&state, P0, &l, &reg, "everything a player could answer is taken from them (CR 733.3)");
+}

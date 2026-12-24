@@ -7820,6 +7820,7 @@ pub(crate) mod tests {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         }
     }
 
@@ -7954,6 +7955,7 @@ pub(crate) mod tests {
                 }),
                 set_prompt: None,
                 mana_ability_copies: vec![],
+                not_again: vec![],
             }
         };
 
@@ -8053,6 +8055,7 @@ pub(crate) mod tests {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         }
     }
 
@@ -8111,6 +8114,7 @@ pub(crate) mod tests {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         };
         let (_, rows) = LlmPlayer::build_action_rows(&view, &legal);
         let text: Vec<String> = rows.iter().map(|r| match r {
@@ -8219,6 +8223,7 @@ pub(crate) mod tests {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         }
     }
 
@@ -8317,6 +8322,7 @@ pub(crate) mod tests {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         };
 
         let view = empty_view();
@@ -8418,6 +8424,7 @@ pub(crate) mod tests {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         };
 
         let view = empty_view();
@@ -8491,6 +8498,7 @@ pub(crate) mod tests {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         };
 
         let view = empty_view();
@@ -8923,6 +8931,7 @@ pub(crate) mod tests {
             }),
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         }
     }
 
@@ -9236,6 +9245,62 @@ pub(crate) mod tests {
         let (mut player, prompts) = scripted_player(vec![serde_json::json!({"action": 0})]);
         let _ = player.choose_action(&view, &legal);
         assert!(prompts.borrow()[0].contains("[RESPOND TO your Lightning Bolt]"));
+    }
+
+    /// CR 733.3: where the game comes back to a position, what led back to it
+    /// is off the menu of the player who must choose otherwise, and the
+    /// question says so. Three Fiend Hunters, each exiling the one that
+    /// holds the next, are taken round once through the game loop, and this
+    /// seat is asked as the loop asks it.
+    #[test]
+    fn what_may_not_be_chosen_again_is_off_the_menu_and_said() {
+        use mtg_engine::actions::{ResolvedChoice, Target};
+        use mtg_engine::ids::PlayerId;
+        use mtg_engine::types::Zone;
+        let (mut state, registry) = view_for_contract_test();
+        let (you, opp) = (PlayerId(0), PlayerId(1));
+        let card = registry.get_id_by_name("Fiend Hunter").expect("it is in the pool");
+        let mut hunter = |owner: PlayerId, zone: Zone| {
+            let id = state.create_object(card, owner, zone, Some(1), Some(3));
+            state.get_object_mut(id).unwrap().name = "Fiend Hunter".into();
+            id
+        };
+        let (yours, theirs, held) = (hunter(you, Zone::Hand), hunter(opp, Zone::Battlefield), hunter(you, Zone::Exile));
+        state.get_object_mut(theirs).unwrap().card_state.insert("exiled_creature".into(), held);
+        for _ in 0..3 {
+            let plains = registry.get_id_by_name("Plains").unwrap();
+            let id = state.create_object(plains, you, Zone::Battlefield, None, None);
+            state.get_object_mut(id).unwrap().name = "Plains".into();
+        }
+        state.awaiting_action = None;
+        state.step = Step::PrecombatMain;
+        state.priority_player = Some(you);
+        state.turn_number = 3;
+
+        let mut asked = None;
+        let mut decisions = 0;
+        mtg_engine::engine::resume_game_loop(&mut state, &registry, |s, p, legal| {
+            decisions += 1;
+            if !legal.not_again.is_empty() || decisions > 60 {
+                asked = Some((p, GameView::for_player(s, p, &registry), legal.clone()));
+                return Action::AbandonGame;
+            }
+            if legal.resolution_prompt.is_some() {
+                return legal.actions[0].clone();
+            }
+            legal.actions.iter().find(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == yours))
+                .cloned().unwrap_or(Action::PassPriority)
+        });
+        let (who, view, legal) = asked.expect("the game comes back to where it was");
+        let answer = |t: Option<ObjectId>| Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(t.map(Target::Object)) };
+        assert_eq!((who, &legal.not_again, &legal.actions), (you, &vec![answer(Some(theirs))], &vec![answer(None)]), "after {decisions} decisions");
+
+        let (mut player, prompts) = scripted_player(vec![serde_json::json!({"action": 0})]);
+        assert_eq!(player.choose_action(&view, &legal), answer(None));
+        let asked = prompts.borrow();
+        let question = &asked[0][asked[0].find("Fiend Hunter: ").unwrap_or(0)..];
+        assert!(question.contains("you may not choose what led back here again (CR 733.3): Fiend Hunter"), "{}", asked[0]);
+        assert_eq!(asked[0].matches("\n1: ").count(), 0, "there is one answer left:\n{}", asked[0]);
     }
 
     /// Issue #463: the cleanup discard was the only in-game decision built

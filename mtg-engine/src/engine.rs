@@ -11,12 +11,14 @@
 //! - [`targeting`] — what a spell or ability may point at.
 //! - [`effects`] — applying a resolved effect.
 //! - [`cards_flow`] — drawing, milling, discarding.
+//! - [`loops`] — ending the loops the players' choices keep going (CR 733.3).
 
 pub(crate) mod actions;
 pub(crate) mod legal;
 pub(crate) mod cards_flow;
 pub(crate) mod costs;
 pub(crate) mod effects;
+mod loops;
 mod mana_sources;
 pub(crate) mod targeting;
 
@@ -127,6 +129,13 @@ pub struct LegalActions {
     /// (issue #1003). Only permanents that could activate now are here: a
     /// tapped Forest or a summoning-sick Elves is not.
     pub mana_ability_copies: Vec<Action>,
+    /// What the acting player would be offered and is not, because the game
+    /// has been in this position before, what they chose in it then led
+    /// back to it, and they are the one who must now choose otherwise (CR
+    /// 733.3). `context`, and the description of a prompt that has one, say
+    /// so in words. Only the game loop, which remembers where the game has
+    /// been, puts anything here ([`legal_actions`] cannot).
+    pub not_again: Vec<Action>,
 }
 
 impl LegalActions {
@@ -146,6 +155,7 @@ impl LegalActions {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         }
     }
 
@@ -360,7 +370,7 @@ pub fn legal_actions(state: &GameState, registry: &CardRegistry) -> LegalActions
     }
 
     if state.is_game_over() {
-        return LegalActions { actions: vec![], combat_prompt: None, castable_spells: vec![], activatable_abilities: vec![], context: None, resolution_prompt: None, set_prompt: None, mana_ability_copies: vec![] };
+        return LegalActions { actions: vec![], combat_prompt: None, castable_spells: vec![], activatable_abilities: vec![], context: None, resolution_prompt: None, set_prompt: None, mana_ability_copies: vec![], not_again: vec![] };
     }
 
     // If we're waiting for a specific action (attackers, blockers, discard),
@@ -370,7 +380,7 @@ pub fn legal_actions(state: &GameState, registry: &CardRegistry) -> LegalActions
     }
 
     let Some(player) = state.priority_player else {
-        return LegalActions { actions: vec![], combat_prompt: None, castable_spells: vec![], activatable_abilities: vec![], context: None, resolution_prompt: None, set_prompt: None, mana_ability_copies: vec![] };
+        return LegalActions { actions: vec![], combat_prompt: None, castable_spells: vec![], activatable_abilities: vec![], context: None, resolution_prompt: None, set_prompt: None, mana_ability_copies: vec![], not_again: vec![] };
     };
 
     let mut actions = Vec::new();
@@ -558,7 +568,7 @@ pub fn legal_actions(state: &GameState, registry: &CardRegistry) -> LegalActions
         })
         .collect();
 
-    LegalActions { actions, combat_prompt: None, castable_spells, activatable_abilities, context: Some(context), resolution_prompt: None, set_prompt: None, mana_ability_copies }
+    LegalActions { actions, combat_prompt: None, castable_spells, activatable_abilities, context: Some(context), resolution_prompt: None, set_prompt: None, mana_ability_copies, not_again: vec![] }
 }
 
 
@@ -1498,6 +1508,8 @@ fn run_game_loop_inner<F>(
     // bookkeeping the players did not do.
     let mut auto_pass_mark: Option<(u32, crate::types::Step, usize)> = None;
     let mut empty_offers = 0u32;
+    // Where the game has been, for the loops the players' choices make.
+    let mut loops = loops::Loops::default();
 
     // Opening-hand mulligan phase. When present, drive it first; it will
     // clear itself by setting awaiting_action = None and draining the
@@ -1577,7 +1589,12 @@ fn run_game_loop_inner<F>(
             continue;
         };
 
-        let legal = legal_actions(state, registry);
+        let mut legal = legal_actions(state, registry);
+        // CR 733.3: in a position the game comes back to, what led back to
+        // it is not on offer again to the player who has to end the loop.
+        if let Some(line) = loops.leave_out(state, acting_player, &mut legal) {
+            state.log(LogLevel::Info, line);
+        }
         // A structured prompt (X-funding, exile-from-graveyard costs)
         // enumerates no flat actions — the player builds the response from
         // `resolution_prompt` directly. Skipping the callback for "no legal
@@ -1697,14 +1714,16 @@ fn run_game_loop_inner<F>(
         // say so where the seat can read it, and ask again — the decision
         // is unchanged, so a seat that keeps answering this way is stopped
         // by the progress watchdog rather than spinning (issue #514).
-        if !legal.permits(&action) {
+        if !legal.permits(&action) || loops.refuses(&action) {
             state.log(LogLevel::Info, format!(
                 "p{}'s answer was not one this prompt offers, and was not played: {action:?}",
                 acting_player.0));
             continue;
         }
 
-        *state = submit_action(state, &action, registry);
+        let after = submit_action(state, &action, registry);
+        let before = std::mem::replace(state, after);
+        loops.chose(before, state, acting_player, &action, legal);
 
         // After submitting, handle priority flow.
         hand_on_priority(state, &action, num_players, registry);

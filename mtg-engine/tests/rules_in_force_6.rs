@@ -306,19 +306,26 @@ fn control_three_fiend_hunters_come_back_to_the_same_position() {
     assert!(stood[1] != stood[0] && stood[2] != stood[0] && stood[1] != stood[2]);
 }
 
-/// The engine keeps no record of the positions there have been, so it asks
-/// again for as long as each player says yes. It would have to keep the
-/// positions of a turn with the clock taken out (timestamps, counts of
-/// zone changes, the log), and where one comes back leave out, for the
-/// active player or the first involved after them, the choice made there.
+/// `hunters_go_round` runs the game loop anew for each answer, and a loop
+/// remembers where the game has been for as long as it runs. Run once, it
+/// asks each player for as long as each says yes, and the active player at
+/// the first position again, who may now say only no. Every way the three
+/// can be owned is in rules_in_force_8.rs.
 #[test]
-#[ignore = "CR 733.3: the engine does not end a loop the players' own choices keep going"]
 fn a_loop_of_three_fiend_hunters_is_ended_by_the_active_player() {
     let (mut g, hunters) = three_hunters();
-    let stood = hunters_go_round(&mut g, hunters, 60);
-    let first = stood.iter().filter(|s| **s == stood[0]).count();
-    println!("{} questions, the first position {first} times", stood.len());
-    assert!(first <= 2, "the first position stood {first} times in {} questions", stood.len());
+    let mut asked = Vec::new();
+    engine::resume_game_loop(&mut g.state, &g.reg, |s, p, legal| match &legal.resolution_prompt {
+        Some(ResolutionChoiceKind::ChooseTarget { options, .. }) => {
+            asked.push((p, options.clone()));
+            Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(options.first().cloned()) }
+        }
+        _ if s.stack.is_empty() => Action::AbandonGame,
+        _ => Action::PassPriority,
+    });
+    let [ours, theirs, exiled] = hunters;
+    assert_eq!(asked, [(P0, vec![obj(theirs)]), (P0, vec![obj(ours)]), (P1, vec![obj(exiled)]), (P0, vec![])], "{}", g.log());
+    assert_eq!([ours, theirs, exiled].map(|h| g.zone(h)), [Some(Zone::Battlefield), Some(Zone::Battlefield), Some(Zone::Exile)]);
 }
 
 // ---------------------------------------------------------------------------

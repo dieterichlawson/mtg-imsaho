@@ -869,6 +869,7 @@ mod rolls {
             resolution_prompt: Some(kind),
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         }
     }
 
@@ -1216,6 +1217,7 @@ mod rolls {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         };
         let mut p = RandomPlayer::with_seed("r", 7);
         let v = view();
@@ -1256,6 +1258,7 @@ mod rolls {
                 max: 1,
             }),
             mana_ability_copies: vec![],
+            not_again: vec![],
         };
         let mut seen = std::collections::HashSet::new();
         for a in answers(&legal, 400) {
@@ -1337,6 +1340,7 @@ mod decisions {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         }
     }
 
@@ -1426,6 +1430,7 @@ mod decisions {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         };
         let v = view();
 
@@ -1470,6 +1475,7 @@ mod decisions {
             resolution_prompt: None,
             set_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         };
         let v = view();
 

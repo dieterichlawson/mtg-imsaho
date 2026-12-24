@@ -159,9 +159,11 @@ fn a_row(row: impl FnOnce()) {
 ///
 /// What the loop has besides and this has not: it plays the answer on a
 /// copy of the game and keeps the copy (`submit_action`, where this is
-/// `submit_action_on`, the same function on the game itself), and it
-/// passes for a player it has nothing worth a decision to offer. What it
-/// does before it asks anyone is [`to_the_next_decision`].
+/// `submit_action_on`, the same function on the game itself), it passes
+/// for a player it has nothing worth a decision to offer, and it leaves
+/// out of an offer what led a player round a loop (CR 733.3, `engine::
+/// loops`), which a row's few actions do not. What it does before it asks
+/// anyone is [`to_the_next_decision`].
 /// [`play_in_the_game_loop`] is the loop itself.
 fn played(state: &mut GameState, registry: &CardRegistry, action: &Action) {
     if IN_THE_GAME_LOOP.load(core::sync::atomic::Ordering::Relaxed) {

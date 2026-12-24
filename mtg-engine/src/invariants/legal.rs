@@ -61,6 +61,7 @@ pub fn check_legal(state: &GameState, acting: PlayerId, legal: &LegalActions, re
         tap_plan_ok(state, acting, &a.tap_plan, Some(a.object_id), stony, registry, &mut v);
     }
     mana_copies(state, acting, legal, stony, registry, &mut v);
+    not_again(legal, &mut v);
     collapsed_views(legal, &mut v);
     if let Some(p) = &legal.combat_prompt {
         combat_prompt(state, acting, p, registry, &mut v);
@@ -103,6 +104,26 @@ fn mana_copies(state: &GameState, acting: PlayerId, legal: &LegalActions, stony:
         if !state.get_object(*object_id).is_some_and(|o| rows.contains(&(o.card_id, *ability_index))) {
             v.push(format!("mana ability {} of #{} is listed as a copy of no row the menu offers", ability_index, object_id.0));
         }
+    }
+}
+
+/// CR 733.3, 733.5: what a player is not to choose again is never passing or
+/// declining, is not on offer beside its being said not to be, and is not all
+/// there was.
+fn not_again(legal: &LegalActions, v: &mut Violations) {
+    for a in &legal.not_again {
+        let declines = matches!(a, Action::PassPriority | Action::Concede
+            | Action::ResolveChoice { choice: ResolvedChoice::PayDecision(false) | ResolvedChoice::YesNoDecision(false)
+                | ResolvedChoice::ChosenTarget(None) | ResolvedChoice::CancelCast });
+        if declines {
+            v.push(format!("{a:?} is taken from a player, who can always do nothing (CR 733.5)"));
+        }
+        if legal.actions.contains(a) {
+            v.push(format!("{a:?} is offered and said not to be"));
+        }
+    }
+    if !legal.not_again.is_empty() && legal.offers_nothing() {
+        v.push("everything a player could answer is taken from them (CR 733.3)".into());
     }
 }
 
@@ -749,8 +770,17 @@ fn prompt_offers(state: &GameState, acting: PlayerId, legal: &LegalActions, regi
                 Action::ResolveChoice { choice } => Some(choice),
                 _ => None,
             }).collect();
-            let expect = |v: &mut Violations, want: Vec<String>| {
+            let expect = |v: &mut Violations, mut want: Vec<String>| {
                 let got: Vec<String> = acts.iter().map(|c| format!("{c:?}")).collect();
+                // Less what CR 733.3 has this player not choose again.
+                for a in &legal.not_again {
+                    let Action::ResolveChoice { choice } = a else { continue };
+                    let left = format!("{choice:?}");
+                    match want.iter().position(|w| *w == left) {
+                        Some(i) => drop(want.remove(i)),
+                        None => v.push(format!("{left} is left out of a prompt that never held it (CR 733.3)")),
+                    }
+                }
                 if got != want {
                     v.push(format!("resolution offers {got:?} but the prompt enumerates to {want:?} (CR 608.2)"));
                 }

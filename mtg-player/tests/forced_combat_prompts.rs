@@ -96,6 +96,7 @@ fn empty_legal() -> LegalActions {
         resolution_prompt: None,
         set_prompt: None,
         mana_ability_copies: vec![],
+        not_again: vec![],
     }
 }
 

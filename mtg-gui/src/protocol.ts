@@ -357,6 +357,10 @@ export interface LegalActions {
   /** The mana abilities `actions` folded away: the same ability of the same
    *  card on every other permanent that could activate it now (#1003). */
   mana_ability_copies?: Action[];
+  /** What this player would be offered and is not, because it led back to
+   *  this very position before (CR 733.3). `context`, and a prompt's
+   *  description, say so. */
+  not_again?: Action[];
 }
 
 // ------------------------------------------------------------ messages

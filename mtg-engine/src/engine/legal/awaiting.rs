@@ -80,6 +80,7 @@ pub(crate) fn legal_actions_while_awaiting(
                 resolution_prompt: None,
                 set_prompt: None,
                 mana_ability_copies: vec![],
+                not_again: vec![],
             }
         }
         AwaitingAction::DeclareBlockers { defending_player } => {
@@ -112,6 +113,7 @@ pub(crate) fn legal_actions_while_awaiting(
                 resolution_prompt: None,
                 set_prompt: None,
                 mana_ability_copies: vec![],
+                not_again: vec![],
             }
         }
         AwaitingAction::DiscardToHandSize {
@@ -134,6 +136,7 @@ pub(crate) fn legal_actions_while_awaiting(
             )),
             resolution_prompt: None,
             mana_ability_copies: vec![],
+            not_again: vec![],
         },
         AwaitingAction::MulliganDecision { player } => {
             let mull_count = state.get_player(*player).mulligan_count;
@@ -157,6 +160,7 @@ pub(crate) fn legal_actions_while_awaiting(
                 resolution_prompt: None,
                 set_prompt: None,
                 mana_ability_copies: vec![],
+                not_again: vec![],
             }
         }
         AwaitingAction::BottomAfterMulligan { count, .. } => {
@@ -179,6 +183,7 @@ pub(crate) fn legal_actions_while_awaiting(
                 )),
                 resolution_prompt: None,
                 mana_ability_copies: vec![],
+                not_again: vec![],
             }
         }
         AwaitingAction::ResolutionChoice {
@@ -502,6 +507,7 @@ pub(crate) fn legal_actions_while_awaiting(
                 resolution_prompt: Some(choice.clone()),
                 set_prompt: None,
                 mana_ability_copies: vec![],
+                not_again: vec![],
             }
         }
     })
