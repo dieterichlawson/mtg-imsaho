@@ -1,8 +1,9 @@
 //! The official rulings that stand on more than one card, word for word:
-//! flashback's, those of a creature card exiled or a creature sacrificed to
-//! cast a spell, of a token's name, and of an Unruly Mob that dies with
-//! others. Each is played for every card it is a ruling of, through the
-//! engine's own game loop, over every combination of what it speaks of.
+//! flashback's, the double-faced cards', those of a creature card exiled or a
+//! creature sacrificed to cast a spell, of a token's name, and of an Unruly
+//! Mob that dies with others. Each is played for every card it is a ruling
+//! of, through the engine's own game loop, over every combination of what it
+//! speaks of.
 //!
 //! The cards a ruling is of, and what they print (type, costs, flashback),
 //! are read from the Oracle cache (`data/oracle_cache.json`), not from the
@@ -2437,5 +2438,495 @@ fn every_creature_that_dies_before_an_unruly_mob_counts_for_it() {
         g.cast(active, temblor, &[]);
         g.resolve_all();
         assert_eq!(g.zone(mob), Some(if others >= 2 { Zone::Battlefield } else { Zone::Graveyard }), "{}", g.log());
+    });
+}
+
+// ------------------------------------------------------- double-faced cards
+
+// "For more information on double-faced cards, see the Shadows over Innistrad
+// mechanics article." The ruling itself asks for nothing; what it points to
+// does. Read on December 24, 2026, the article says, of the cards themselves
+// rather than of sleeves and checklist cards: each face has its own name,
+// types, abilities, power and toughness; only the face that is up counts on
+// the battlefield, and only the front face anywhere else; the card is cast
+// by its front face for its mana cost and enters with that face up; one that
+// transforms never leaves the battlefield, so what is attached to it, its
+// counters, what applies to it, whether it is tapped, attacks or blocks and
+// how long it has been there are as they were; some transform back and most
+// do not; and an ability of its own transforms it only if it has not
+// transformed since that ability was put onto the stack. The five tests
+// below hold the engine to each of these, of each of the thirteen cards.
+
+/// One face of a card, as printed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Face { name: String, types: BTreeSet<String>, size: (i32, i32), text: String }
+
+/// A double-faced card: its mana cost and its faces.
+#[derive(Clone, Debug)]
+struct TwoFaces { cost: Cost, front: Face, back: Face }
+
+fn faces(name: &str) -> TwoFaces {
+    let card = &cache()["cards"][name];
+    let face = |of: &serde_json::Value| {
+        let word = |key: &str| of[key].as_str().unwrap().to_string();
+        Face {
+            name: word("name"),
+            types: word("type_line").split_once("Creature — ").unwrap().1.split(' ').map(String::from).collect(),
+            size: (word("power").parse().unwrap(), word("toughness").parse().unwrap()),
+            text: word("oracle_text"),
+        }
+    };
+    TwoFaces { cost: printed(name).cost.unwrap(), front: face(card), back: face(&card["back_face"]) }
+}
+
+/// The thirteen cards the ruling is of.
+fn double_faced() -> Vec<TwoFaces> {
+    let its: Vec<TwoFaces> = cards_of("For more information on double-faced cards, see the Shadows over Innistrad mechanics article")
+        .iter().map(|n| faces(n)).collect();
+    assert_eq!(its.len(), 13);
+    its
+}
+
+impl TwoFaces {
+    fn human(&self) -> bool { self.front.types.contains("Human") }
+    /// Whether its front face says it transforms when a turn has passed
+    /// without a spell, and its back face when a player has cast two.
+    fn werewolf(&self) -> bool { self.front.text.contains("if no spells were cast last turn, transform") }
+}
+
+/// Everything `id` is by the face that is up: its name, its creature types
+/// and its size.
+fn as_it_is(g: &Game, id: ObjectId) -> (String, BTreeSet<String>, Option<(i32, i32)>) {
+    let size = if g.zone(id) == Some(Zone::Battlefield) { Some(g.size(id)) } else { None };
+    (g.name(id), g.state.subtypes_of(id, g.reg).into_iter().collect(), size)
+}
+
+/// How a double-faced permanent comes to transform here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turns {
+    /// By its own ability, triggered at the beginning of an upkeep, or
+    /// activated.
+    Itself,
+    /// By its controller's Moonmist: "Transform all Humans."
+    Moonmist,
+}
+
+/// A game in which `id`, a permanent of `me`'s, is about to transform: with
+/// `back` its back face is up and it will show its front face. As `ready`
+/// returns, its own ability is on the stack, or Moonmist in its
+/// controller's hand and castable; the active player has priority.
+struct Turning { id: ObjectId, moonmist: ObjectId, how: Turns }
+
+impl Turning {
+    /// `more` puts what else there is on the board, before the game begins.
+    fn ready(g: &mut Game, card: &TwoFaces, back: bool, me: PlayerId, how: Turns, own_turn: bool, more: impl FnOnce(&mut Game, ObjectId)) -> Turning {
+        let active = if own_turn { me } else { other(me) };
+        let id = g.put(&card.front.name, me);
+        if back { turn_over(g, id); }
+        let moonmist = g.hand("Moonmist", me);
+        // Vampires enough for a Bloodline Keeper, and four hatchling counters
+        // for a Test Subject.
+        if card.front.name == "Bloodline Keeper" { for _ in 0..4 { g.put("Vampire Interloper", me); } }
+        if card.front.name == "Ludevic's Test Subject" && !back { g.state.add_counters(id, CounterType::Hatchling, 4); }
+        for p in [P0, P1] { for _ in 0..4 { g.library("Forest", p); } }
+        let bolts = [0, 1].map(|_| g.hand("Lightning Bolt", other(active)));
+        more(g, id);
+        let in_the_upkeep = how == Turns::Itself && !matches!(card.front.name.as_str(), "Bloodline Keeper" | "Ludevic's Test Subject");
+        g.state.active_player = active;
+        g.state.step = Step::PrecombatMain;
+        if in_the_upkeep {
+            // It triggers as the turn begins: from the end of the last one,
+            // in which no spell was cast, or two.
+            g.state.active_player = other(active);
+            g.state.step = Step::EndStep;
+        }
+        g.state.priority_player = Some(g.state.active_player);
+        g.start();
+        if in_the_upkeep {
+            if back && card.werewolf() {
+                for bolt in bolts { g.cast(other(active), bolt, &[Target::Player(active)]); }
+                g.resolve_all();
+            }
+            g.next_turn();
+            assert_eq!((g.state.active_player, g.state.step, g.state.stack.len()), (active, Step::Upkeep, 1), "{}", g.log());
+        } else if how == Turns::Itself {
+            g.activate(me, id, usize::from(card.front.name == "Bloodline Keeper"), &[]);
+        }
+        Turning { id, moonmist, how }
+    }
+    /// It transforms: its ability resolves, paid for and wanted where that is
+    /// asked, or Moonmist does.
+    fn turn(&self, g: &mut Game) {
+        let me = g.state.get_object(self.id).unwrap().controller;
+        if self.how == Turns::Moonmist {
+            g.cast(me, self.moonmist, &[]);
+        } else {
+            g.mana(me, [0, 0, 2, 0, 0, 2]);
+        }
+        g.resolve_top();
+        g.mana(me, [0; 6]);
+    }
+}
+
+/// Each double-faced card by each of its faces and each way it may be turned
+/// from it, on its controller's turn and, where it can happen there, the
+/// other player's.
+fn turns(all: &[TwoFaces]) -> Vec<(TwoFaces, bool, Turns, bool)> {
+    let mut each = vec![];
+    for card in all {
+        let own = card.front.name.as_str();
+        let any_turn = card.werewolf() || matches!(own, "Bloodline Keeper" | "Ludevic's Test Subject");
+        for own_turn in [true, false] {
+            if own_turn || any_turn { each.push((card.clone(), false, Turns::Itself, own_turn)); }
+            if card.human() { each.push((card.clone(), false, Turns::Moonmist, own_turn)); }
+            // Ten go back, the werewolves and the Stalking Vampire.
+            if card.werewolf() || own == "Screeching Bat" && own_turn { each.push((card.clone(), true, Turns::Itself, own_turn)); }
+        }
+    }
+    each
+}
+
+/// "Only the front face counts anywhere but on the battlefield": each of the
+/// cards, on the battlefield with either face up, returned to its owner's
+/// hand, exiled, put on top of its library, or killed, is there its front
+/// face to both players who may see it; it is cast from the hand alone, for
+/// the mana cost its front face prints and nothing else, one mana short of
+/// that not at all; on the stack it is its front face with that mana cost,
+/// and it enters with its front face up, as it does returned from the
+/// graveyard by Unburial Rites.
+#[test]
+fn every_double_faced_card_is_its_front_face_off_the_battlefield() {
+    let all = double_faced();
+    every("each of the thirteen double-faced cards with either face up, returned to the hand, exiled, put on top of the \
+        library or killed, by either player, its owner either", |e| {
+        let card = e.one(&all);
+        let up = e.yes();
+        let me = e.one(&[P0, P1]);
+        let by = e.one(&[P0, P1]);
+        let (with, to) = e.one(&[("Silent Departure", Zone::Hand), ("Swords to Plowshares", Zone::Exile),
+            ("Grasp of Phantoms", Zone::Library), ("Blasphemous Act", Zone::Graveyard)]);
+        let mut g = Game::new(Step::PrecombatMain, by);
+        let id = g.put(&card.front.name, me);
+        if up { turn_over(&mut g, id); }
+        let shown = if up { &card.back } else { &card.front };
+        for p in [P0, P1] { for _ in 0..4 { g.library("Forest", p); } }
+        let spell = g.hand(with, by);
+        let rites = g.hand("Unburial Rites", me);
+        g.start();
+        assert_eq!(as_it_is(&g, id), (shown.name.clone(), shown.types.clone(), Some(shown.size)));
+        g.mana(by, [12; 6]);
+        g.cast_for(by, spell, None, Some(&if to == Zone::Graveyard { vec![] } else { vec![obj(id)] }), 0, &[]);
+        g.resolve_all();
+        g.mana(by, [0; 6]);
+        assert_eq!(g.zone(id), Some(to), "{}", g.log());
+        assert_eq!(as_it_is(&g, id), (card.front.name.clone(), card.front.types.clone(), None));
+        let it = g.state.get_object(id).unwrap();
+        assert_eq!((it.is_transformed, it.power, it.toughness), (false, Some(card.front.size.0), Some(card.front.size.1)));
+        for who in [P0, P1] {
+            let seen = GameView::for_player(&g.state, who, g.reg);
+            let there = match to {
+                Zone::Hand => seen.your_hand.iter().find(|c| c.object_id == id),
+                Zone::Exile => seen.exile.iter().find(|c| c.object_id == id),
+                Zone::Graveyard => seen.graveyards.iter().flat_map(|(_, cards)| cards).find(|c| c.object_id == id),
+                _ => None,
+            };
+            assert_eq!(there.is_some(), matches!(to, Zone::Exile | Zone::Graveyard) || to == Zone::Hand && who == me);
+            if let Some(c) = there {
+                assert_eq!((c.name.as_str(), c.cost.as_ref().map(Cost::of), c.power, c.toughness),
+                    (card.front.name.as_str(), Some(card.cost.clone()), Some(card.front.size.0), Some(card.front.size.1)));
+            }
+        }
+
+        // In its owner's main phase.
+        while g.state.active_player != me { g.next_turn(); }
+        g.advance_to(Step::PrecombatMain);
+        let ways = g.ways_with_plenty(me, id);
+        // On top of its owner's library it may have been drawn.
+        let in_hand = g.zone(id) == Some(Zone::Hand);
+        assert_eq!(in_hand, to == Zone::Hand || to == Zone::Library && by != me);
+        assert_eq!(ways, if in_hand { BTreeSet::from([None]) } else { BTreeSet::new() });
+        if in_hand {
+            let mut mana = card.cost.just(0);
+            mana[if card.cost.any > 0 { 5 } else { 3 }] -= 1;
+            g.mana(me, mana);
+            assert!(g.ways(id).is_empty(), "one mana short");
+            g.mana(me, card.cost.just(0));
+            g.cast_for(me, id, None, Some(&[]), 0, &[]);
+            assert_eq!(g.pool(me), [0; 6]);
+            let seen = GameView::for_player(&g.state, other(me), g.reg);
+            assert_eq!((seen.stack[0].name.as_str(), seen.stack[0].cost.as_ref().map(Cost::of)), (card.front.name.as_str(), Some(card.cost.clone())));
+            g.resolve_top();
+        } else if to == Zone::Graveyard {
+            g.cast(me, rites, &[obj(id)]);
+            g.resolve_top();
+        } else {
+            return;
+        }
+        assert_eq!(g.zone(id), Some(Zone::Battlefield), "{}", g.log());
+        assert_eq!(as_it_is(&g, id), (card.front.name.clone(), card.front.types.clone(), Some(card.front.size)));
+    });
+}
+
+/// What may be on a permanent as it transforms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum On { Counter, Aura, Equipment, UntilEndOfTurn, Damage, Tapped }
+use On::*;
+
+/// "A permanent that transforms doesn't become a new object. Any effects
+/// that applied to that permanent will continue to apply to it." (CR
+/// 701.27c)
+///
+/// Each of the cards turned each way it can be, from its front face and,
+/// the ten that do, back again, in a turn of either player's, with a +1/+1
+/// counter, a Holy Strength, a Butcher's Cleaver, a Giant Growth, damage and
+/// a Holy Strength, tapped, with none of these and with them all: it is its
+/// other face, with all of that still there and counted; the whole of the
+/// rest of the game is as it was, a Human without another face among it, but
+/// for the Moonmist, and what a Lord of Lineage gives other Vampires.
+#[test]
+fn every_double_faced_card_keeps_all_that_is_on_it_as_it_transforms() {
+    let each = turns(&double_faced());
+    assert_eq!(each.len(), 63);
+    let with = [vec![], vec![Counter], vec![Aura], vec![Equipment], vec![UntilEndOfTurn], vec![Aura, Damage], vec![Tapped],
+        vec![Counter, Aura, Equipment, UntilEndOfTurn, Damage, Tapped]];
+    every("each of the thirteen double-faced cards turned from either face each way the pool has, in either player's turn \
+        where it can be, with a counter, an Aura, an Equipment, an effect until end of turn, damage, tapped, with none \
+        of these and with all, its controller either player", |e| {
+        let (card, back, how, own_turn) = e.one(&each);
+        let me = e.one(&[P0, P1]);
+        let on = e.one(&with);
+        let (was, is) = if back { (&card.back, &card.front) } else { (&card.front, &card.back) };
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let mut hand = vec![];
+        let t = Turning::ready(&mut g, &card, back, me, how, own_turn, |g, id| {
+            if on.contains(&Counter) { g.state.add_counters(id, CounterType::PlusOnePlusOne, 1); }
+            for (there, name) in [(Aura, "Holy Strength"), (Equipment, "Butcher's Cleaver")] {
+                if on.contains(&there) {
+                    let it = g.put(name, me);
+                    g.state.get_object_mut(it).unwrap().attached_to = Some(id);
+                }
+            }
+            for name in ["Giant Growth", "Geistflame", "Feeling of Dread"] { hand.push(g.hand(name, me)); }
+            g.put("Unruly Mob", me);
+            g.put("Grizzly Bears", other(me));
+        });
+        for (there, card) in [UntilEndOfTurn, Damage, Tapped].into_iter().zip(hand) {
+            if on.contains(&there) { g.cast(me, card, &[obj(t.id)]); g.resolve_top(); }
+        }
+        let bonus = |face: &Face| {
+            let mut size = face.size;
+            for (there, (p, t)) in [(Counter, (1, 1)), (Aura, (1, 2)), (Equipment, (3, 0)), (UntilEndOfTurn, (3, 3))] {
+                if on.contains(&there) { size = (size.0 + p, size.1 + t); }
+            }
+            size
+        };
+        g.give_priority(me);
+        let mut w = World::of(&g);
+        {
+            let it = &w.field[&t.id];
+            assert_eq!((&it.name, it.size, it.tapped, it.hurt, it.counters), (&was.name, Some(bonus(was)), on.contains(&Tapped),
+                u32::from(on.contains(&Damage)), u32::from(on.contains(&Counter))), "{}", g.log());
+        }
+        t.turn(&mut g);
+        g.give_priority(me);
+        if how == Turns::Moonmist { w.to_graveyard(t.moonmist, seat(me)); } else { w.stack -= 1; }
+        let it = w.field.get_mut(&t.id).unwrap();
+        (it.name, it.size) = (is.name.clone(), Some(bonus(is)));
+        if is.name == "Lord of Lineage" {
+            for it in w.field.values_mut().filter(|it| it.name == "Vampire Interloper") { it.size = Some((4, 3)); }
+        }
+        assert_eq!(World::of(&g), w, "{} by {how:?}, with {on:?}\n{}", was.name, g.log());
+        assert_eq!(as_it_is(&g, t.id).1, is.types);
+        assert_eq!(g.state.get_object(t.id).unwrap().is_transformed, !back);
+        for (there, name) in [(Aura, "Holy Strength"), (Equipment, "Butcher's Cleaver")] {
+            assert_eq!(g.state.each_object().filter(|o| o.name == name && o.attached_to == Some(t.id)).count(), usize::from(on.contains(&there)));
+        }
+        for who in [P0, P1] {
+            let seen = GameView::for_player(&g.state, who, g.reg);
+            let it = seen.battlefield.iter().find(|p| p.object_id == t.id).unwrap();
+            assert_eq!((it.name.as_str(), it.printed_power, it.printed_toughness), (is.name.as_str(), Some(is.size.0), Some(is.size.1)));
+            assert_eq!((it.effective_power, it.effective_toughness), (Some(bonus(is).0), Some(bonus(is).1)));
+        }
+    });
+}
+
+/// "Any effects that applied to that permanent will continue to apply to
+/// it", and it attacks or blocks on: each of the cards that can transform
+/// after attackers or blockers are declared (all but the Screeching Bat,
+/// which does in an upkeep), attacking, where it may, unblocked or blocked,
+/// or blocking, is turned once blockers are declared, is in the combat still
+/// and deals the damage of its back face's power; none where Moonmist has
+/// it prevented ("by creatures other than Werewolves and Wolves").
+#[test]
+fn every_double_faced_card_that_transforms_in_combat_stays_in_it() {
+    let each: Vec<(TwoFaces, Turns)> = double_faced().into_iter().filter_map(|c| {
+        let how = if c.human() { Turns::Moonmist } else { Turns::Itself };
+        (c.front.name != "Screeching Bat").then_some((c, how))
+    }).collect();
+    assert_eq!(each.len(), 12);
+    every("each of the twelve double-faced cards that can, transforming once blockers are declared, attacking unblocked, \
+        attacking blocked, or blocking, its controller either player", |e| {
+        let (card, how) = e.one(&each);
+        let me = e.one(&[P0, P1]);
+        let you = other(me);
+        let role = e.one(if card.front.text.starts_with("Defender") { &["blocks"][..] } else { &["attacks", "is blocked", "blocks"][..] });
+        let mut g = Game::new(Step::PrecombatMain, if role == "blocks" { you } else { me });
+        let id = g.put(&card.front.name, me);
+        let crab = g.put("Kindercatch", you);
+        if card.front.name == "Bloodline Keeper" { for _ in 0..4 { g.put("Vampire Interloper", me); } }
+        if card.front.name == "Ludevic's Test Subject" { g.state.add_counters(id, CounterType::Hatchling, 4); }
+        // A Bloodline Keeper flies, and is blocked by what does too.
+        let heron = g.put("Moon Heron", you);
+        let foe = if card.front.name == "Bloodline Keeper" { heron } else { crab };
+        let moonmist = g.hand("Moonmist", me);
+        g.start();
+        if role == "blocks" {
+            g.attack(&[foe]);
+            g.block(&[(id, foe)]);
+        } else {
+            g.attack(&[id]);
+            g.block(&if role == "is blocked" { vec![(foe, id)] } else { vec![] });
+        }
+        assert_eq!(g.state.step, Step::DeclareBlockers);
+        if how == Turns::Moonmist { g.cast(me, moonmist, &[]); }
+        else { g.activate(me, id, usize::from(card.front.name == "Bloodline Keeper"), &[]); }
+        g.resolve_top();
+        assert_eq!((g.name(id), g.state.step), (card.back.name.clone(), Step::DeclareBlockers), "{}", g.log());
+        let seen = GameView::for_player(&g.state, you, g.reg);
+        let it = seen.battlefield.iter().find(|p| p.object_id == id).unwrap();
+        assert_eq!((it.attacking.is_some(), it.blocking.is_empty()), (role != "blocks", role != "blocks"));
+
+        // "Attacking creatures you control get +3/+0", a Wildblood Pack.
+        let power = card.back.size.0 + if card.back.name == "Wildblood Pack" && role != "blocks" { 3 } else { 0 };
+        let dealt = if how == Turns::Moonmist && !card.back.types.contains("Werewolf") { 0 } else { power };
+        let (life, stands) = (g.state.get_player(you).life, g.size(foe).1);
+        let mine = g.state.get_player(me).life;
+        while g.state.step != Step::EndCombat {
+            if g.asking() {
+                let (who, kind) = g.prompt();
+                // Lethal damage to the blocker, and the rest tramples over.
+                let ResolutionChoiceKind::AssignCombatDamage { options, min, lethal, .. } = &kind else { panic!("{kind:?}") };
+                assert_eq!((who, card.back.text.contains("Trample")), (me, true), "{options:?}");
+                let i = (lethal - min) as usize;
+                g.answer(ResolvedChoice::ChosenIndex(i, options[i].clone()));
+            } else {
+                g.pass();
+            }
+        }
+        let lost = life - g.state.get_player(you).life;
+        let hurt = if g.zone(foe) == Some(Zone::Battlefield) { g.state.get_object(foe).unwrap().damage_marked as i32 } else { stands };
+        match role {
+            "attacks" => assert_eq!((lost, hurt), (dealt, 0), "{}", g.log()),
+            "is blocked" if card.back.text.contains("Trample") => assert_eq!((lost, hurt), ((dealt - stands).max(0), stands), "{}", g.log()),
+            _ => assert_eq!((lost, hurt), (0, dealt.min(stands)), "{}", g.log()),
+        }
+        assert_eq!(g.state.get_player(me).life, mine + if card.back.text.contains("lifelink") { dealt } else { 0 });
+    });
+}
+
+/// A permanent that transforms has been where it is as long as it had
+/// (CR 302.6, 701.27c): each of the cards that can transform in its
+/// controller's main phase, or earlier in the turn, there since before the
+/// turn or come this turn, may attack, and use an ability of its back face
+/// with {T} in its cost, exactly in the first case; whether or not its front
+/// face has defender.
+#[test]
+fn every_double_faced_card_that_transforms_is_as_able_to_attack_as_before() {
+    let each: Vec<(TwoFaces, bool, Turns, bool)> = turns(&double_faced()).into_iter().filter(|t| t.3).collect();
+    every("each of the thirteen double-faced cards turned in its controller's turn from either face each way the pool has, \
+        there since before the turn began, or come into play in it where it is turned after the untap step, its \
+        controller either player", |e| {
+        let (card, back, how, own_turn) = e.one(&each);
+        let me = e.one(&[P0, P1]);
+        let in_the_upkeep = how == Turns::Itself && !matches!(card.front.name.as_str(), "Bloodline Keeper" | "Ludevic's Test Subject");
+        let new = !in_the_upkeep && e.yes();
+        let is = if back { &card.front } else { &card.back };
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let mut other_one = None;
+        let t = Turning::ready(&mut g, &card, back, me, how, own_turn, |g, id| {
+            g.state.get_object_mut(id).unwrap().summoning_sick = new;
+            other_one = Some(g.put("Grizzly Bears", me));
+            // Something a Daybreak Ranger's ability may be aimed at.
+            g.put("Moon Heron", other(me));
+        });
+        t.turn(&mut g);
+        assert_eq!(g.name(t.id), is.name, "{}", g.log());
+        g.advance_to(Step::PrecombatMain);
+        g.mana(me, [12; 6]);
+        let taps = g.legal().actions.iter().any(|a| matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == t.id));
+        assert_eq!(taps, is.text.contains("{T}") && !new, "{}, new: {new}", is.name);
+        g.mana(me, [0; 6]);
+        g.advance_to(Step::DeclareAttackers);
+        let Some(CombatPrompt::ChooseAttackers { eligible, .. }) = g.legal().combat_prompt else { panic!("{:?}", g.state.awaiting_action) };
+        assert!(eligible.contains(&other_one.unwrap()));
+        assert_eq!(eligible.contains(&t.id), !new && !is.text.starts_with("Defender"), "{}, new: {new}", is.name);
+    });
+}
+
+/// "If an activated or triggered ability of a permanent that isn't a delayed
+/// triggered ability of that permanent tries to transform it, the permanent
+/// does so only if it hasn't transformed or converted since the ability was
+/// put onto the stack." (CR 701.27g)
+///
+/// Each of the cards that can be transformed with an ability of its own that
+/// would transform it on the stack: a Human by a Moonmist in response, a
+/// Bloodline Keeper by the same ability activated again, a Test Subject by
+/// one to six more activations that put it at five counters twice. It
+/// transforms once, and stays so. (Nothing of the pool transforms a
+/// Screeching Bat in response.) The three that do not turn back, back face
+/// up, are not turned by a turn with no spell or with two.
+#[test]
+fn every_double_faced_card_transforms_once_for_the_abilities_put_there_before() {
+    let all = double_faced();
+    let again: Vec<TwoFaces> = all.iter().filter(|c| c.front.name != "Screeching Bat").cloned().collect();
+    every("each of the twelve double-faced cards that can be, transformed by either player with one to six abilities of \
+        its own on the stack that would transform it", |e| {
+        let card = e.one(&again);
+        let me = e.one(&[P0, P1]);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let t = Turning::ready(&mut g, &card, false, me, Turns::Itself, true, |_, _| {});
+        let mut more = 0;
+        if card.human() {
+            g.cast(me, t.moonmist, &[]);
+            g.resolve_top();
+            assert_eq!((g.name(t.id), g.state.stack.len()), (card.back.name.clone(), 1), "{}", g.log());
+        } else {
+            more = 1 + e.of(6);
+            for _ in 0..more { g.activate(me, t.id, usize::from(card.front.name == "Bloodline Keeper"), &[]); }
+            assert_eq!(g.state.stack.len(), 1 + more);
+            g.resolve_top();
+        }
+        while !g.state.stack.is_empty() {
+            assert_eq!(g.name(t.id), card.back.name, "{}", g.log());
+            g.resolve_top();
+        }
+        assert_eq!(as_it_is(&g, t.id).0, card.back.name, "{}", g.log());
+        // The fifth counter took them all away; each ability after it put one
+        // on, and the fifth of those took them away again and turned nothing.
+        let left = if card.front.name == "Ludevic's Test Subject" { more as u32 % 5 } else { 0 };
+        assert_eq!(g.state.get_counter_count(t.id, CounterType::Hatchling), left);
+    });
+
+    let one_way: Vec<TwoFaces> = all.iter().filter(|c| !c.back.text.contains("transform")).cloned().collect();
+    assert_eq!(one_way.iter().map(|c| c.back.name.as_str()).collect::<Vec<_>>(), ["Lord of Lineage", "Unholy Fiend", "Ludevic's Abomination"]);
+    every("each of the three double-faced cards that do not turn back, back face up, through two turns with no spell cast \
+        in the first or two, and a Moonmist or not, its controller either player", |e| {
+        let card = e.one(&one_way);
+        let me = e.one(&[P0, P1]);
+        let active = e.one(&[P0, P1]);
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let id = g.put(&card.front.name, me);
+        turn_over(&mut g, id);
+        for p in [P0, P1] { for _ in 0..4 { g.library("Forest", p); } }
+        let spells: Vec<ObjectId> = (0..2).map(|_| g.hand("Lightning Bolt", active)).collect();
+        let moonmist = g.hand("Moonmist", active);
+        g.start();
+        if e.yes() { for s in spells { g.cast(active, s, &[Target::Player(P0)]); g.resolve_top(); } }
+        if e.yes() { g.cast(active, moonmist, &[]); g.resolve_top(); }
+        for _ in 0..2 {
+            g.next_turn();
+            g.advance_to(Step::PrecombatMain);
+            assert_eq!(as_it_is(&g, id), (card.back.name.clone(), card.back.types.clone(), Some(card.back.size)), "{}", g.log());
+        }
     });
 }
