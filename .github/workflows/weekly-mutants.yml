@@ -92,7 +92,8 @@ jobs:
       - name: Turn each change on, share ${{ matrix.shard }} of 20
         run: |
           tar -x --zstd -f /tmp/changes.tar.zst -C /
-          MUTANTS_WORKERS=4 MUTANTS_MINUTES=320 python3 scripts/mutants.py run /tmp/changes ${{ matrix.shard }}/20
+          MUTANTS_WORKERS=4 MUTANTS_MINUTES=300 python3 scripts/mutants.py run /tmp/changes ${{ matrix.shard }}/20
+          MUTANTS_MINUTES=20 python3 scripts/mutants.py constants /tmp/changes ${{ matrix.shard }}/20
           cp /tmp/changes/results.tsv /tmp/results-${{ matrix.shard }}.tsv
 
       - uses: actions/upload-artifact@v4

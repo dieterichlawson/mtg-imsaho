@@ -7,8 +7,12 @@
     scripts/mutants.py reach DIR             which test reaches which change
     scripts/mutants.py run DIR [K/N]         turn each change on and run the
                                              tests that reach it until one fails
+    scripts/mutants.py constants DIR [K/N]   the changes of constants, each
+                                             built by itself
     scripts/mutants.py count DIR             what became of them
     scripts/mutants.py left DIR              those no test failed for
+    scripts/mutants.py record DIR            write scripts/kani/mutants.tsv
+    scripts/mutants.py --count               the numbers of what is recorded
 
 All the changes are built into one engine; `MTG_MUTANT=ID` turns one on
 (`mtg-mutate/src/main.rs` says which changes there are). So a change costs the
@@ -19,10 +23,20 @@ is begun, so that what a machine with an end to its time has found is kept.
 `.github/workflows/weekly-mutants.yml`, run by hand with `what: changes`,
 shares the whole over 20 machines, DIR being the same path on each (the tests
 have it written into them).
+
+`scripts/kani/mutants.tsv` is the record: of which sources it is, how many
+changes were made and how many a test failed for, and a line for each of the
+others, with the reason no game can see it, written by hand in the last column
+and kept (`-` while there is none: that change is a hole in the tests). A
+change is known there by its file, function, kind, and what was and is now
+written, and by which of those alike it is, so that a reason stands while the
+code about it moves. One the compiler would not take is no change to the game,
+and is counted by itself.
 """
-import collections, concurrent.futures, json, os, pathlib, re, resource, shutil, subprocess, sys, time
+import collections, concurrent.futures, importlib.util, json, os, pathlib, re, resource, shutil, subprocess, sys, time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+RECORD = ROOT / "scripts/kani/mutants.tsv"
 ENV = dict(os.environ, CARGO_PROFILE_RELEASE_DEBUG="0", RUSTFLAGS="--cap-lints allow",
            CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16")
 WORKERS = int(os.environ.get("MUTANTS_WORKERS", "2"))
@@ -286,6 +300,42 @@ def run(d, shard):
     count(d)
 
 
+def constants(d, shard):
+    """The changes no switch can stand for, one build each: the change is
+    written into the engine that has all the others, none of them on."""
+    k, n = map(int, shard.split("/"))
+    file = d / "results.tsv"
+    done = {int(line.split("\t")[0]) for line in file.read_text().splitlines()} if file.exists() else set()
+    todo = [r for i, r in enumerate(r for r in table(d) if r["state"] == "constant") if i % n == k and r["id"] not in done]
+    first = ["--lib"] + [a for f in sorted((d / "tree/mtg-engine/tests").glob("rules_in_force_*.rs")) for a in ("--test", f.stem)]
+    for r in todo:
+        if time.time() > UNTIL:
+            break
+        source, began = d / "tree/mtg-engine/src" / r["file"], time.time()
+        was = source.read_bytes()
+        assert was[r["start"]:r["end"]].decode() == r["was"], r
+        source.write_bytes(was[:r["start"]] + r["now"].encode() + was[r["end"]:])
+        line = f"{r['id']}\tsurvived\t\t\t0"
+        try:
+            for which in (first, ["--tests", "--no-fail-fast"]):
+                run = subprocess.run(["cargo", "test", "--release", "-p", "mtg-engine", *which], cwd=d / "tree",
+                                     env=dict(ENV, CARGO_TARGET_DIR=str(d / "alone")), stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, text=True, errors="replace")
+                failed = re.search(r"(?m)^test (\S+) \.\.\. FAILED$", run.stdout)
+                if run.returncode and not failed:
+                    line = f"{r['id']}\tdoes not build\t\t\t0"
+                    print(run.stdout[-1500:], flush=True)
+                if run.returncode:
+                    if failed:
+                        line = f"{r['id']}\tcaught\tfails\t{failed.group(1)}\t0"
+                    break
+        finally:
+            source.write_bytes(was)
+        with file.open("a") as f:
+            f.write(f"{line}\t{time.time() - began:.2f}\n")
+        print(line, f"{time.time() - began:.0f} s", flush=True)
+
+
 def results(d):
     """What became of each change tried: {id: (what, how, by which test)}."""
     found = {}
@@ -304,27 +354,79 @@ def count(d):
         tally["cards" if rows[i]["file"].startswith("cards/") else "engine"][what] += 1
     for where, c in sorted(tally.items()):
         print(f"{where}: " + ", ".join(f"{n} {s}" for s, n in c.most_common()))
-    print(f"built and tried: {len(became)}; built and {sum(r['state'] == 'built' and r['id'] not in became for r in rows.values())} not tried")
+    waits = sum(r["state"] != "dropped" and i not in became for i, r in rows.items())
+    print(f"built and tried: {len(became)}; built and {waits} not tried")
 
 
 def left(d):
     """The changes no test failed for, and those that could not be built."""
     became = results(d)
     for r in table(d):
-        what = became.get(r["id"], ("not tried",))[0] if r["state"] == "built" else r["state"]
+        what = "dropped" if r["state"] == "dropped" else became.get(r["id"], ("not tried",))[0]
         if what != "caught":
             print("\t".join(str(x) for x in (r["id"], what, f"{r['file']}:{r['line']}", r["kind"], r["function"], r["was"], r["now"])))
 
 
+def sources():
+    """What the changes were made to: the engine's sources and the cards'."""
+    spec = importlib.util.spec_from_file_location("fingerprint", ROOT / "scripts/kani-fingerprint.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    of = module.Sources()
+    return of.said(f"{of.engine} {of.digest(of.cards)}")[:len(of.engine)]
+
+
+def recorded():
+    """The record: (its first line's fields, {a change: its reason})."""
+    lines = RECORD.read_text().splitlines()
+    head = dict(re.findall(r"(\w+):(\S+)", next(line for line in lines if line.startswith("# of:"))))
+    rows = [line.split("\t") for line in lines if line and not line.startswith("#")]
+    return head, {tuple(r[:6]): (r[6], r[7]) for r in rows}
+
+
+def record(d):
+    commit = (d / "commit.txt").read_text().strip()
+    if subprocess.run(["git", "diff", "--quiet", commit, "--", "mtg-engine/src", "mtg-kernel/src", ":!mtg-engine/src/proofs"], cwd=ROOT).returncode:
+        sys.exit(f"the engine is another than the one the changes were made to ({commit})")
+    became, rows = results(d), table(d)
+    reasons = {key: why for key, (_, why) in recorded()[1].items()} if RECORD.exists() else {}
+    alike, lines, tally = collections.Counter(), [], collections.Counter()
+    for r in rows:
+        key = tuple(str(r[k]) for k in ("file", "function", "kind", "was", "now"))
+        alike[key] += 1
+        key += (str(alike[key]),)
+        what = "dropped" if r["state"] == "dropped" else became.get(r["id"], ("not tried",))[0]
+        what = "does not build" if what == "dropped" else what
+        tally[what] += 1
+        if what not in ("caught", "does not build"):
+            lines.append("\t".join((*key, what, reasons.get(key, "-"))))
+    made = len(rows) - tally["does not build"]
+    RECORD.write_text("# Written by scripts/mutants.py record; the last column is kept.\n"
+                      f"# of:{sources()} made:{made} caught:{tally['caught']} unbuilt:{tally['does not build']}\n"
+                      "# file\tfunction\tkind\twas\tnow\twhich\twhat became of it\twhy no game sees it\n"
+                      + "".join(f"{line}\n" for line in lines))
+    print("made %d, caught %d, listed with a reason %d, of the sources as they stand: %s" % numbers())
+
+
+def numbers():
+    """How many changes were made, how many a test failed for, how many are
+    listed with a reason, and whether that is of the sources as they stand."""
+    head, rows = recorded()
+    listed = sum(1 for what, why in rows.values() if why != "-" and what in ("survived", "not reached"))
+    return int(head["made"]), int(head["caught"]), listed, head["of"] == sources()
+
+
 def main():
     args = sys.argv[1:]
-    if len(args) < 2 or args[0] not in ("build", "reach", "run", "count", "left"):
+    if args == ["--count"]:
+        return print("made %d, caught %d, listed with a reason %d, of the sources as they stand: %s" % numbers())
+    if len(args) < 2 or args[0] not in ("build", "reach", "run", "constants", "count", "left", "record"):
         sys.exit(__doc__)
     d = pathlib.Path(args[1]).resolve()
-    if args[0] == "run":
-        run(d, args[2] if len(args) > 2 else "0/1")
+    if args[0] in ("run", "constants"):
+        {"run": run, "constants": constants}[args[0]](d, args[2] if len(args) > 2 else "0/1")
     else:
-        {"build": build, "reach": reach, "count": count, "left": left}[args[0]](d)
+        {"build": build, "reach": reach, "count": count, "left": left, "record": record}[args[0]](d)
 
 
 if __name__ == "__main__":
