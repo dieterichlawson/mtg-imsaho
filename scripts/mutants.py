@@ -187,11 +187,12 @@ def tests(d):
     """The tests built of the changed engine: {binary's name: its path}."""
     run = subprocess.run(["cargo", "test", "--release", "-p", "mtg-engine", "--no-run", "--message-format=json"],
                          cwd=d / "tree", env=dict(ENV, CARGO_TARGET_DIR=str(d / "target")), stdout=subprocess.PIPE, text=True)
+    messages = [json.loads(line) for line in run.stdout.splitlines()]
     if run.returncode:
-        sys.exit("the tests did not build")
+        said = [m["message"]["rendered"] for m in messages if m.get("reason") == "compiler-message" and m["message"]["level"] == "error"]
+        sys.exit("\n".join(["the tests did not build:", *said]))
     found = {}
-    for line in run.stdout.splitlines():
-        m = json.loads(line)
+    for m in messages:
         if m.get("reason") == "compiler-artifact" and m.get("executable") and m["profile"]["test"]:
             found[m["target"]["name"]] = m["executable"]
     return found
