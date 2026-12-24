@@ -1,0 +1,13 @@
+[package]
+name = "mtg-mutate"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full", "visit"] }
+
+# Its own workspace, like fuzz: it reads the engine's sources and is no part
+# of what is built from them.
+[workspace]
