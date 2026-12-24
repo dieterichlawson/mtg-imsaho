@@ -76,6 +76,8 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | ranges of rules the engine once departed from: conceding at any time, may and "if you do", the cleanup step's priority, the order of one ability's triggers, a delayed ability of several tokens, illegal actions reversed (CR 104.3a, 118.12, 121.3, 514.3a, 603.3b, 603.7b-c, 734.1-2) | `rules_in_force_7.rs` |
 | every combination of a stated range of the rules of activating, revealing, searching and shuffling, of haste, lifelink and protection, of double-faced cards, of loops and of actions undone | `rules_in_force_8.rs` |
 | every combination of a range, counted: the enumerator range tests play by (`common/every.rs`) | `every_combination.rs` |
+| every combination of a stated range of the rules of activating, revealing, searching and shuffling, of haste, lifelink and protection, of double-faced cards, of loops and of actions undone | `rules_in_force_8.rs` |
+| games of rules on keywords, copies, double-faced cards and loops that nothing else plays | `rules_in_force_6.rs` |
 | every combination of a range, counted: the enumerator range tests play by (`every.rs`, in `common`) | `every_combination.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 614.12b) | `enters_as_copy.rs` |
