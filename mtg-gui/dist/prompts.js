@@ -1149,15 +1149,41 @@ export function beginList(state, ui, rows, title, send, filter, keepBoard = fals
     state.ui = ui;
     return ui;
 }
+/**
+ * The rows of the ordering screen: each trigger in the engine's words, with
+ * the ids out, and the object a hover on it shows.
+ *
+ * That is its source, from its `[source …, #id]` tag: two Thraben Sentries'
+ * rows strip to the same words, and hovering one shows which (#786). Of two
+ * triggers of one source it is what each is about, the one object of the
+ * row, or of what set it off (`details`), that the rows reading the same do
+ * not name: a Rakish Heir's rows for two Vampires of one name were the same
+ * words with the same key, and the player orders the counters (CR 603.3b).
+ * Where no zone the page draws holds that object, its id stays in the row,
+ * and where two rows are one still, two Heirs' for one Vampire, their
+ * source's does.
+ */
+export function orderRows(options, details, drawn) {
+    const words = options.map(withoutIds);
+    const ids = options.map((label, i) => [...`${label} ${details[i]?.cause ?? ""}`.matchAll(/#(\d+)/g)].map(m => Number(m[1])));
+    const rows = options.map((label, i) => {
+        const src = sourceOfTag(label);
+        const alike = options.map((_, j) => j).filter(j => j !== i && words[j] === words[i] && sourceOfTag(options[j]) === src);
+        const about = alike.length === 0 ? undefined : ids[i].find(id => id !== src && alike.every(j => !ids[j].includes(id)));
+        if (about === undefined)
+            return { label: words[i], i, key: src === null ? undefined : `o${src}` };
+        return { label: drawn(about) ? words[i] : `${words[i]} (#${about})`, i, key: `o${about}` };
+    });
+    return rows.map((r, i) => {
+        const src = sourceOfTag(options[i]);
+        const twin = rows.some((o, j) => j !== i && o.label === r.label && o.key === r.key && sourceOfTag(options[j]) !== src);
+        return twin ? { ...r, label: `${r.label} (#${src})` } : r;
+    });
+}
 function beginOrder(state, ui, rp, title, send) {
     ui.mode = "order";
     ui.title = withoutIds(title);
-    // Each row's source, from its `[source …, #id]` tag: two Thraben Sentries'
-    // rows strip to the same words, and hovering one shows which (#786).
-    const order = (rp.options ?? []).map((label, i) => {
-        const src = sourceOfTag(label);
-        return { label: withoutIds(label), i, key: src === null ? undefined : `o${src}` };
-    });
+    const order = orderRows((rp.options ?? []), (rp.details ?? []), id => state.index.has(id));
     ui.order = order;
     ui.hint = "First listed goes first. Use ▲ ▼ to reorder, then confirm.";
     ui.move = (pos, dir) => {
