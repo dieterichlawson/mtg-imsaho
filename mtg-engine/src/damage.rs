@@ -192,7 +192,7 @@ fn no_damage_line(state: &mut GameState, source: ObjectId, target: &DamageTarget
         return;
     }
     let combat = if kind == DamageKind::Combat { "combat " } else { "" };
-    let source_name = state.obj_name(source);
+    let source_name = state.resolving_source_name(source);
     let target_name = target_name(state, target);
     state.log(LogLevel::Event, format!("{source_name} dealt no {combat}damage to {target_name}"));
 }
@@ -643,7 +643,7 @@ fn ask_affected_player(
 /// "Walking Corpse (#30)'s 2 combat damage to p1".
 fn describe_event(state: &GameState, pd: &PendingDamage) -> String {
     format!("{}'s {} {}damage to {}",
-        state.obj_name(pd.source), pd.amount,
+        state.resolving_source_name(pd.source), pd.amount,
         if pd.kind == DamageKind::Combat { "combat " } else { "" },
         target_name(state, &pd.target))
 }
@@ -656,7 +656,7 @@ fn describe_event_for(state: &GameState, pd: &PendingDamage, reader: PlayerId) -
         _ => target_name(state, &pd.target),
     };
     format!("{} would deal {} {}damage to {to}",
-        state.obj_name(pd.source), pd.amount,
+        state.resolving_source_name(pd.source), pd.amount,
         if pd.kind == DamageKind::Combat { "combat " } else { "" })
 }
 
@@ -702,7 +702,7 @@ fn effect_label(
                 DamageTarget::Player(p) if p == reader => "your".to_string(),
                 _ => format!("{}'s", target_name(state, &pd.target)),
             };
-            format!("{whose} protection from {}: prevent all of it", state.obj_name(pd.source))
+            format!("{whose} protection from {}: prevent all of it", state.resolving_source_name(pd.source))
         }
         DamageEffect::PreventAndRemoveCounter { by } => {
             let left = state.get_counter_count(*by, CounterType::PlusOnePlusOne);
@@ -736,7 +736,7 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
     // The event's fields, not a clone of it (`process_pending_damage` says
     // why): what replacing it is told is built from them.
     let event = replaceable(&state.pending_damage[index]);
-    let source_name = state.obj_name(state.pending_damage[index].source);
+    let source_name = state.resolving_source_name(state.pending_damage[index].source);
     let target = target_name(state, &state.pending_damage[index].target);
     let combat = if state.pending_damage[index].kind == DamageKind::Combat { "combat " } else { "" };
     let amount = state.pending_damage[index].amount;
@@ -797,7 +797,7 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
                     continue;
                 }
                 let also = state.pending_damage.remove(k);
-                let from = state.obj_name(also.source);
+                let from = state.resolving_source_name(also.source);
                 state.log(LogLevel::Event, format!(
                     "{target}: {} damage from {from} prevented with it", also.amount));
             }
@@ -907,7 +907,7 @@ fn perform_on_object(
             // Logged like its non-combat sibling below: without this line a
             // blocker died with no stated cause and the log's combat math
             // could not be reconciled after the fact (issue #89).
-            let source_name = state.obj_name(source);
+            let source_name = state.resolving_source_name(source);
             state.log(LogLevel::Event,
                 format!("{} dealt {} combat damage to {}",
                     source_name, amount, state.obj_name(target)));
@@ -916,7 +916,7 @@ fn perform_on_object(
             state.events.push(GameEvent::NonCombatDamageDealt {
                 source, target: event_target, amount,
             });
-            let source_name = state.obj_name(source);
+            let source_name = state.resolving_source_name(source);
             state.log(LogLevel::Event,
                 format!("{} dealt {} damage to {}", source_name, amount, state.obj_name(target)));
         }
@@ -948,14 +948,14 @@ fn perform_on_player(
                 source, target: DamageTarget::Player(player), amount,
             });
             state.log(LogLevel::Event,
-                format!("p{} took {} combat damage ({}) from {}", player.0, amount, new_life, state.obj_name(source)));
+                format!("p{} took {} combat damage ({}) from {}", player.0, amount, new_life, state.resolving_source_name(source)));
         }
         DamageKind::NonCombat => {
             state.events.push(GameEvent::NonCombatDamageDealt {
                 source, target: DamageTarget::Player(player), amount,
             });
             state.log(LogLevel::Event,
-                format!("{} dealt {} damage to p{} ({})", state.obj_name(source), amount, player.0, new_life));
+                format!("{} dealt {} damage to p{} ({})", state.resolving_source_name(source), amount, player.0, new_life));
         }
     }
 
@@ -985,7 +985,7 @@ fn apply_lifelink(state: &mut GameState, source: ObjectId, amount: u32, registry
     let new_life = state.get_player(controller).life;
     state.log(LogLevel::Event, format!(
         "{} (lifelink): p{} gained {} life ({})",
-        state.obj_name(source), controller.0, amount, new_life));
+        state.resolving_source_name(source), controller.0, amount, new_life));
 }
 
 #[cfg(test)]

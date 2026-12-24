@@ -667,3 +667,43 @@ fn a_land_with_an_ability_it_copied_is_tapped_after_one_without() {
         }
     }
 }
+
+/// CR 113.7a: "if the source is no longer in the zone it's expected to be in
+/// at that time, its last known information is used". A creature sacrificed
+/// to pay for its own ability had the name it had by copying, and the card it
+/// is in the graveyard has another: a Brain Weevil's "Sacrifice this
+/// creature: Target player discards two cards" was said to be an Evil Twin's
+/// ability, on the stack and in the log.
+#[test]
+fn the_ability_a_copy_was_sacrificed_for_goes_by_the_name_the_copy_had() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let weevil = named_permanent(&mut state, &reg, "Brain Weevil", P1);
+    let twin = twin_copying(&mut state, &reg, weevil);
+
+    let state = activate_onto_stack(&state, &reg, twin, Some(Target::Player(P1)));
+    let card = state.get_object(twin).unwrap();
+    assert_eq!((card.zone, card.name.as_str()), (Zone::Graveyard, "Evil Twin"), "the cost is paid");
+    let view = mtg_engine::view::GameView::for_player(&state, P1, &reg);
+    assert_eq!(view.stack.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["Brain Weevil ability"]);
+
+    let state = resolve_activated(state, &reg);
+    assert!(state.game_log.iter().any(|l| l.message == "Brain Weevil ability resolved"),
+        "{:?}", state.game_log.iter().map(|l| &l.message).collect::<Vec<_>>());
+}
+
+/// The same of a triggered ability, "it deals 3 damage to any target" as the
+/// creature dies: the log said the damage was an Evil Twin's.
+#[test]
+fn the_damage_of_a_copy_that_died_is_that_of_what_it_was() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let devils = named_permanent(&mut state, &reg, "Pitchburn Devils", P1);
+    let twin = twin_copying(&mut state, &reg, devils);
+    kill_by_damage(&mut state, &reg, twin);
+    process_triggers_auto_target_opponent(&mut state, &reg);
+    assert_eq!(state.get_player(P1).life, 17);
+    let line = format!("Pitchburn Devils (#{}) dealt 3 damage to p1 (17)", twin.0);
+    assert!(state.game_log.iter().any(|l| l.message == line),
+        "{:?}", state.game_log.iter().map(|l| &l.message).collect::<Vec<_>>());
+}

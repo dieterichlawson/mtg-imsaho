@@ -713,11 +713,15 @@ impl GameState {
                 t.source.source_zone_changes = source.map(|o| o.zone_change_count);
                 t.source.target_zone_changes = crate::stack::zone_changes_of(self, &t.source.chosen_targets);
             }
-            StackEntry::Ability { source_id, source_transforms, source_zone_changes, source_name, targets, target_zone_changes, .. } => {
+            StackEntry::Ability { source_id, source_transforms, source_zone_changes, source_name, sacrificed, targets, target_zone_changes, .. } => {
                 let source = self.get_object(*source_id);
                 *source_transforms = source.map(|o| o.transforms);
                 *source_zone_changes = source.map(|o| o.zone_change_count);
-                *source_name = source.map(|o| o.name.clone());
+                // Sacrificed to pay for it, the source goes by the name it
+                // had (CR 113.7a), which is not the card's if it was a copy
+                // of another.
+                *source_name = source.map(|o| (*sacrificed == Some(*source_id)).then(|| self.departed_source(*source_id)).flatten()
+                    .map_or_else(|| o.name.clone(), |was| was.name.clone()));
                 *target_zone_changes = crate::stack::zone_changes_of(self, targets);
             }
         }
@@ -4633,13 +4637,17 @@ impl GameState {
     /// `id` is that ability's source (CR 113.7a). What a resolving ability
     /// asks or logs is headed by it, and Garruk, the Veil-Cursed's search,
     /// after his own cost killed him, was "Garruk Relentless (#3)" (#980).
+    ///
+    /// A triggered ability's source goes by the name it had as it left
+    /// ([`Self::departed_source`]): the damage of a Pitchburn Devils that was
+    /// an Evil Twin was dealt by "Evil Twin".
     #[must_use]
     pub fn resolving_source_name(&self, id: ObjectId) -> String {
-        match &self.resolving_ability {
-            Some(StackEntry::Ability { source_id, source_name: Some(name), .. }) if *source_id == id =>
-                format!("{name} (#{})", id.0),
-            _ => self.obj_name(id),
-        }
+        let name = match &self.resolving_ability {
+            Some(StackEntry::Ability { source_id, source_name: Some(name), .. }) if *source_id == id => Some(name),
+            _ => self.departed_source(id).map(|was| &was.name),
+        };
+        name.map_or_else(|| self.obj_name(id), |name| format!("{name} (#{})", id.0))
     }
 
     /// Card types of the object: the union of the active face's types and any
