@@ -239,12 +239,6 @@ mtg-engine/src/engine/actions/choices.rs: replace == with != in resolve_choice
 # `mulligan_mull`'s copy of the same line is NOT redundant and is caught.
 mtg-engine/src/engine/actions/mulligan.rs: replace += with *= in mulligan_keep
 
-# The debug line noting that a duplicate target was dropped. The drop itself
-# is a rules action (CR 601.2c) and is pinned by
-# `a_duplicate_in_a_two_target_spells_second_slot_is_dropped`; the Debug-level
-# note about it is not.
-mtg-engine/src/engine/actions/cast.rs: replace != with == in cast_spell
-
 # The autotap source classifier's "has a utility ability" test, which decides
 # which of several correct tap plans is preferred. A preference, like the rest
 # of the planner (docs/mutation-testing-guide.md), whose contract is
