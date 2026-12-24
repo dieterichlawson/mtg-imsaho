@@ -514,7 +514,7 @@ impl GameView {
             .map(|p| OpponentView {
                 id: p.id,
                 life: p.life,
-                hand_size: state.objects_in_zone(Zone::Hand, p.id).len(),
+                hand_size: state.cards_in_hand(p.id).len(),
                 library_size: p.library_order.len(),
                 mana_pool: p.mana_pool.clone(),
                 mulligan_count: p.mulligan_count,

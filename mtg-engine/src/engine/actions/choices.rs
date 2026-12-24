@@ -115,7 +115,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     // The offered set is that player's hand, and nothing else
                     // is theirs to discard — not a card in their library, and
                     // certainly not one in somebody else's hand.
-                    if !state.objects_in_zone(Zone::Hand, *player).iter().any(|o| o.id == *discard_id) {
+                    if !state.cards_in_hand(*player).contains(discard_id) {
                         state.log(LogLevel::Debug, format!(
                             "choice refused, {discard_id:?} is not in p{}'s hand", player.0));
                         state.awaiting_action = awaiting;

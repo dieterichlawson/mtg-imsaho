@@ -2,7 +2,7 @@ use crate::cards::{CardBehavior, CardData, CardRegistry, TriggerKind, TriggeredA
 use crate::engine::draw_cards;
 use crate::ids::{ObjectId, PlayerId};
 use crate::state::{AwaitingAction, GameState, ResolutionChoiceKind};
-use crate::types::{ManaCost, ManaSymbol, Color, CardType, Keyword, Zone};
+use crate::types::{ManaCost, ManaSymbol, Color, CardType, Keyword};
 use crate::actions::Target;
 
 /// Murder of Crows — {3}{U}{U} 4/4 Bird. Flying.
@@ -63,8 +63,7 @@ impl CardBehavior for MurderOfCrows {
         if draw_cards(state, controller, 1, registry) == 0 {
             return;
         }
-        let hand: Vec<_> = state.objects_in_zone(Zone::Hand, controller)
-            .iter().map(|o| o.id).collect();
+        let hand = state.cards_in_hand(controller);
         if hand.len() == 1 {
             state.discard_card_for(hand[0], "Murder of Crows", registry);
         } else if !hand.is_empty() {

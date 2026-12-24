@@ -70,7 +70,7 @@ impl CardBehavior for LilianaOfTheVeil {
                 let mut players_to_discard: Vec<PlayerId> = Vec::with_capacity(state.players.len());
                 // Active player first.
                 if !state.get_player(active).lost {
-                    if state.any_in_zone(Zone::Hand, active, |_| true) {
+                    if state.any_in_zone(Zone::Hand, active, |o| !o.is_token) {
                         players_to_discard.push(active);
                     }
                 }
@@ -79,7 +79,7 @@ impl CardBehavior for LilianaOfTheVeil {
                     let pid = PlayerId(u8::try_from(pid_idx).unwrap_or(u8::MAX));
                     if pid == active { continue; }
                     if state.get_player(pid).lost { continue; }
-                    if state.any_in_zone(Zone::Hand, pid, |_| true) {
+                    if state.any_in_zone(Zone::Hand, pid, |o| !o.is_token) {
                         players_to_discard.push(pid);
                     }
                 }
@@ -206,7 +206,7 @@ impl LilianaOfTheVeil {
 
         while !queue.is_empty() {
             let player = queue.remove(0);
-            let hand = state.ids_in_zone(Zone::Hand, player, |_| true);
+            let hand = state.cards_in_hand(player);
 
             if hand.is_empty() {
                 // A card may have left this player's hand since the ability

@@ -2,7 +2,7 @@ use crate::actions::Target;
 use crate::cards::{CardBehavior, CardData, CardRegistry};
 use crate::ids::ObjectId;
 use crate::state::GameState;
-use crate::types::{ManaCost, ManaSymbol, Color, CardType, Zone};
+use crate::types::{ManaCost, ManaSymbol, Color, CardType};
 
 /// Desperate Ravings — {1}{R} instant. Draw two cards, then discard a card at random.
 pub struct DesperateRavings;
@@ -26,9 +26,7 @@ impl CardBehavior for DesperateRavings {
         let controller = crate::cards::helpers::controller_of(state, object_id);
         let _ = crate::engine::draw_cards(state, controller, 2, registry);
         // Discard a card at random.
-        let hand: Vec<ObjectId> = state.objects_in_zone(Zone::Hand, controller).into_iter()
-            .map(|o| o.id)
-            .collect();
+        let hand = state.cards_in_hand(controller);
         // "then discard a card AT RANDOM".
         let to_discard = state.choose_at_random(&hand, 1).first().copied();
         if let Some(discard_id) = to_discard {

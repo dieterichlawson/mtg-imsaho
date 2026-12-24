@@ -4977,6 +4977,15 @@ impl GameState {
         self.get_object(id).is_some_and(|o| !o.is_token)
     }
 
+    /// The cards in `player`'s hand, in the order `objects_in_zone` lists
+    /// them. A token put into a hand is in it until state-based actions are
+    /// next checked (CR 111.7), but it is no card (CR 108.2b), so it is
+    /// neither counted nor discarded.
+    #[must_use]
+    pub fn cards_in_hand(&self, player: PlayerId) -> Vec<ObjectId> {
+        self.ids_in_zone(Zone::Hand, player, |o| !o.is_token)
+    }
+
     /// Whether summoning sickness stops this permanent doing anything
     /// (CR 302.6).
     ///

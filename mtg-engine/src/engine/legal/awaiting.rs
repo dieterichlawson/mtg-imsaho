@@ -16,8 +16,7 @@ use crate::state::{AwaitingAction, GameState};
 /// more cards than they hold discards all of them (CR 514.1).
 fn hand_set_prompt(state: &GameState, player: crate::ids::PlayerId, count: usize,
                    kind: crate::actions::SetPromptKind) -> crate::actions::SetPrompt {
-    let options: Vec<ObjectId> = state.objects_in_zone(Zone::Hand, player)
-        .iter().map(|o| o.id).collect();
+    let options = state.cards_in_hand(player);
     let n = count.min(options.len());
     crate::actions::SetPrompt { kind, player, options, min: n, max: n }
 }

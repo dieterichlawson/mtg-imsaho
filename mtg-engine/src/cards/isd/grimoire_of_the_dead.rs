@@ -32,7 +32,7 @@ impl CardBehavior for GrimoireOfTheDead {
             _ => return vec![],
         };
         let controller = obj.controller;
-        let has_cards_in_hand = state.any_in_zone(Zone::Hand, controller, |_| true);
+        let has_cards_in_hand = state.any_in_zone(Zone::Hand, controller, |o| !o.is_token);
 
         let mut abilities = vec![];
 
@@ -82,7 +82,7 @@ impl CardBehavior for GrimoireOfTheDead {
             return;
         }
         let controller = crate::cards::helpers::controller_of(state, object_id);
-        let hand = state.ids_in_zone(Zone::Hand, controller, |_| true);
+        let hand = state.cards_in_hand(controller);
 
         match hand.len() {
             // `activated_abilities` does not offer the ability with an empty

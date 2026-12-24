@@ -70,8 +70,7 @@ impl CardBehavior for FrightfulDelusion {
     /// next card to use it would have inherited this discard on top of its own
     /// rider.
     fn on_pay_decision(&self, state: &mut GameState, self_id: ObjectId, payer: PlayerId, _paid: bool, registry: &CardRegistry) {
-        let hand: Vec<ObjectId> = state.objects_in_zone(Zone::Hand, payer)
-            .iter().map(|o| o.id).collect();
+        let hand = state.cards_in_hand(payer);
         if hand.len() == 1 {
             // No choice to make with one card, so do not ask for one.
             let source = state.obj_name(self_id);

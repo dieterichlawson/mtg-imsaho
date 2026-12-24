@@ -55,7 +55,7 @@ impl CardBehavior for NightTerrors {
             // log records what was shown. Only the selection below is
             // restricted to nonland cards; the reveal used to show nothing
             // but the choosable ones (issue #133).
-            let hand = state.ids_in_zone(Zone::Hand, *target_player, |_| true);
+            let hand = state.cards_in_hand(*target_player);
             state.log(crate::state::LogLevel::Event, format!(
                 "Night Terrors: p{} reveals hand: {}",
                 target_player.0, Revealed(state, registry, &hand)));
@@ -63,7 +63,7 @@ impl CardBehavior for NightTerrors {
             // Reveal target player's hand — find all nonland cards.
             let nonland_cards = state.ids_in_zone(Zone::Hand, *target_player, |o| {
                 let is_land = state.face_card_types(o.id, registry).contains(&CardType::Land);
-                !is_land
+                !is_land && !o.is_token
             });
 
             if nonland_cards.is_empty() {

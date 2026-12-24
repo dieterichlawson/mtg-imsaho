@@ -287,6 +287,7 @@ pub(crate) fn mana_demands(state: &GameState, registry: &CardRegistry, player: P
     -> Vec<(ObjectId, mana::Demand)>
 {
     let mut demands: Vec<(ObjectId, mana::Demand)> = state.objects_in_zone(Zone::Hand, player).iter()
+        .filter(|obj| !obj.is_token)
         .filter_map(|obj| {
             let data = registry.get(obj.card_id)?.card_data();
             data.cost.as_ref()
@@ -296,7 +297,7 @@ pub(crate) fn mana_demands(state: &GameState, registry: &CardRegistry, player: P
                 }))
         })
         .collect();
-    for obj in state.objects_in_zone(Zone::Graveyard, player) {
+    for obj in state.objects_in_zone(Zone::Graveyard, player).into_iter().filter(|obj| !obj.is_token) {
         for cost in legal::casting::graveyard_cast_costs(state, registry, obj.id, player) {
             demands.push((obj.id, mana::Demand { cost, keep: None }));
         }
@@ -1179,7 +1180,7 @@ pub(crate) fn perform_turn_based_actions(state: &mut GameState, registry: &CardR
             // after the turn's effects had ended, and left its player
             // holding priority in the cleanup step, where a spell cast left
             // its "until end of turn" effect standing into the next turn.
-            let hand_size = state.objects_in_zone(Zone::Hand, active).len();
+            let hand_size = state.cards_in_hand(active).len();
             if hand_size > 7 {
                 state.awaiting_action = Some(AwaitingAction::DiscardToHandSize {
                     player: active,

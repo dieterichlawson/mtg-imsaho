@@ -245,8 +245,7 @@ pub fn discard_cards(
     if count == 0 {
         return;
     }
-    let hand: Vec<ObjectId> = state.objects_in_zone(Zone::Hand, player)
-        .iter().map(|o| o.id).collect();
+    let hand = state.cards_in_hand(player);
 
     if hand.is_empty() {
         state.log(LogLevel::Event,

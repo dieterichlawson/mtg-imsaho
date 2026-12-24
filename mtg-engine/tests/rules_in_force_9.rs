@@ -2093,3 +2093,265 @@ fn every_phantasm_token_shuffled_into_a_library_is_no_card_in_it() {
         }
     });
 }
+
+// ------------------- 108.2, 108.2b: what is said of cards passes tokens over
+
+/// The tokens put where only cards should be counted: a Zombie, a Spirit,
+/// and a token copy of a creature card whose abilities work in a graveyard,
+/// each in the graveyard, the hand and exile of each player.
+fn tokens_everywhere(reg: &CardRegistry) -> Vec<mtg_engine::state::GameObject> {
+    let mut s = game_at_step(Step::PrecombatMain, P0);
+    let ruinator = named_permanent(&mut s, reg, "Skaab Ruinator", P0);
+    let made = [
+        s.create_token_with_subtypes("Zombie", P0, 2, 2, vec![Color::Black], vec![CardType::Creature], vec![], vec!["Zombie".into()], reg)[0],
+        s.create_token_with_subtypes("Spirit", P0, 1, 1, vec![Color::White], vec![CardType::Creature], vec![Keyword::Flying], vec!["Spirit".into()], reg)[0],
+        s.create_token_copy(ruinator, P0, reg),
+    ];
+    let mut out = Vec::new();
+    for p in [P0, P1] { for zone in [Zone::Graveyard, Zone::Hand, Zone::Exile] { for id in made {
+        let mut o = s.get_object(id).unwrap().clone();
+        o.id = mtg_engine::ids::ObjectId(90_000 + out.len() as u64);
+        (o.owner, o.controller, o.base_controller, o.zone) = (p, p, p, zone);
+        assert!(o.is_token);
+        out.push(o);
+    } } }
+    out
+}
+
+/// A game watched for what a token in a graveyard, a hand or exile changes.
+struct Watched<'a> { g: Game, tokens: &'a [mtg_engine::state::GameObject], resolved: std::cell::Cell<usize> }
+
+impl Watched<'_> {
+    fn with_tokens(&self) -> GameState {
+        let mut s = self.g.state.clone();
+        for o in self.tokens {
+            if o.zone == Zone::Graveyard { s.get_player_mut(o.owner).graveyard_order.push(o.id); }
+            s.objects.insert(o.id, o.clone());
+        }
+        s
+    }
+    /// `does` to the game as it is and to the game with the tokens in it:
+    /// the same has come of both, to the last line that is logged.
+    fn the_same_comes_of(&self, what: &str, does: &dyn Fn(&mut GameState)) {
+        let (mut without, mut with) = (self.g.state.clone(), self.with_tokens());
+        for s in [&mut without, &mut with] { s.game_log.clear(); }
+        does(&mut without);
+        does(&mut with);
+        for o in self.tokens {
+            // State-based actions may have been checked in the doing.
+            with.objects.remove(&o.id);
+            with.ceased_tokens.remove(&o.id);
+            with.get_player_mut(o.owner).graveyard_order.retain(|&id| id != o.id);
+        }
+        // A token that ceases to exist in the cleanup step is a state-based
+        // action performed in it, so the active player has priority and
+        // another cleanup step follows (514.3a), whatever any text says of
+        // cards.
+        if without.step == Step::Cleanup { (with.cleanup_repeat, with.priority_player) = (without.cleanup_repeat, without.priority_player); }
+        if serde_json::to_vec(&without).unwrap() == serde_json::to_vec(&with).unwrap() { return; }
+        let (a, b) = (serde_json::to_value(&without).unwrap(), serde_json::to_value(&with).unwrap());
+        for (key, was) in a.as_object().unwrap() { assert_eq!(was, &b[key], "{key}, {what}\n{}", self.g.log()); }
+    }
+    /// Every size on the battlefield, and what is offered for the question
+    /// that is open. (Not what is offered to a player with priority, who has
+    /// it only once state-based actions have been checked: 704.3.)
+    fn the_same_is_offered(&self) {
+        let with = self.with_tokens();
+        if self.g.state.awaiting_action.is_some() {
+            let offers = |s: &GameState| serde_json::to_value(engine::legal_actions(s, &self.g.reg)).unwrap();
+            assert_eq!(offers(&self.g.state), offers(&with), "offers\n{}", self.g.log());
+        }
+        for o in self.g.state.objects.values().filter(|o| o.zone == Zone::Battlefield) {
+            let size = |s: &GameState| (s.effective_power(o.id, &self.g.reg), s.effective_toughness(o.id, &self.g.reg));
+            assert_eq!(size(&self.g.state), size(&with), "the size of {}\n{}", o.name, self.g.log());
+        }
+    }
+    fn act(&mut self, who: PlayerId, action: &Action) {
+        let reg = self.g.reg.clone();
+        self.the_same_comes_of("as an answer is taken", &|s| *s = engine::submit_action(s, action, &reg));
+        self.g.act(who, action);
+        // What waits on the stack, each time something was put there.
+        if self.g.state.awaiting_action.is_none() && !self.g.over() && !self.g.state.stack.is_empty() {
+            self.the_same_comes_of("as the top of the stack resolves", &|s| mtg_engine::stack::resolve_top_of_stack(s, &reg));
+            self.resolved.set(self.resolved.get() + 1);
+        }
+    }
+    /// The first answer to whatever is asked: the first offered, the largest
+    /// set, every creature attacking and none blocking.
+    fn answer(&mut self) {
+        let legal = self.g.legal();
+        let (who, action) = match self.g.state.awaiting_action.clone().expect("a question") {
+            AwaitingAction::DeclareAttackers => {
+                let Some(CombatPrompt::ChooseAttackers { eligible, defending_player, .. }) = &legal.combat_prompt else { panic!("no prompt") };
+                (self.g.state.active_player, Action::DeclareAttackers {
+                    attackers: eligible.iter().map(|&a| (a, *defending_player)).collect(), planeswalker_attacks: vec![] })
+            }
+            AwaitingAction::DeclareBlockers { defending_player } => (defending_player, Action::DeclareBlockers { assignments: vec![] }),
+            AwaitingAction::ResolutionChoice { player, choice, .. } => (player, Action::ResolveChoice { choice: match choice {
+                ResolutionChoiceKind::ChooseTargetSet { options, max, .. } => ResolvedChoice::ChosenTargetSet(options.into_iter().take(max).collect()),
+                ResolutionChoiceKind::ChooseObjectSet { options, max, .. } => ResolvedChoice::ChosenObjectSet(options.into_iter().take(max).collect()),
+                ResolutionChoiceKind::ChooseExileFromGraveyard { options, max, .. } => ResolvedChoice::ChosenExileSet(options.into_iter().take(max).collect()),
+                ResolutionChoiceKind::DividePermanentsIntoPiles { permanents, .. } =>
+                    ResolvedChoice::ChosenSubset(permanents[..permanents.len() / 2].to_vec()),
+                ResolutionChoiceKind::ChooseXFunding { options, .. } => {
+                    let mut paid = mtg_engine::funding::FundingResponse::default();
+                    if let Some((kind, n)) = options.pool.iter().next() { paid.pool.insert(*kind, (*n).min(2)); }
+                    ResolvedChoice::XFunding(paid)
+                }
+                _ => match legal.actions.iter().find(|a| matches!(a, Action::ResolveChoice { .. })) {
+                    Some(Action::ResolveChoice { choice }) => choice.clone(),
+                    _ => panic!("nothing offered: {:?}", self.g.state.awaiting_action),
+                },
+            } }),
+            _ => {
+                let set = legal.set_prompt.clone().expect("a set to choose");
+                (set.player, set.answer(set.options[..set.min].to_vec()))
+            }
+        };
+        self.the_same_is_offered();
+        self.act(who, &action);
+    }
+    /// Until a player has priority with nothing on the stack.
+    fn settle(&mut self) {
+        while !self.g.over() && (self.g.state.awaiting_action.is_some() || !self.g.state.stack.is_empty()) {
+            if self.g.state.awaiting_action.is_some() { self.answer(); } else {
+                let p = self.g.holder();
+                self.act_pass(p);
+            }
+        }
+    }
+    fn act_pass(&mut self, who: PlayerId) { self.g.act(who, &Action::PassPriority); self.new_top(); }
+    /// The next thing on the stack, once what was above it has resolved.
+    fn new_top(&mut self) {
+        let g = &self.g;
+        if g.over() || g.state.awaiting_action.is_some() || g.state.stack.is_empty() || g.state.consecutive_passes != 0 { return; }
+        let reg = g.reg.clone();
+        self.the_same_comes_of("as the top of the stack resolves", &|s| mtg_engine::stack::resolve_top_of_stack(s, &reg));
+        self.resolved.set(self.resolved.get() + 1);
+    }
+    /// `who`, with ten mana of each color, takes the first action offered
+    /// that is `wanted`, if one is.
+    fn take(&mut self, who: PlayerId, wanted: &dyn Fn(&Action) -> bool) {
+        if self.g.over() { return; }
+        self.g.give_priority(who);
+        let pool = self.g.state.get_player(who).mana_pool.clone();
+        for m in [ManaType::White, ManaType::Blue, ManaType::Black, ManaType::Red, ManaType::Green] {
+            self.g.state.get_player_mut(who).mana_pool.add(m, 10);
+        }
+        self.the_same_is_offered();
+        let action = self.g.legal().actions.into_iter().find(|a| wanted(a));
+        if let Some(action) = action { self.act(who, &action); self.settle(); }
+        if !self.g.over() { self.g.state.get_player_mut(who).mana_pool = pool; }
+    }
+}
+
+/// `name`, a card of `who`'s, through their turn and the combat of the next,
+/// watched: how many resolutions there were.
+fn a_turn_of_each_with(reg: &Rc<CardRegistry>, tokens: &[mtg_engine::state::GameObject], name: &str, who: PlayerId) -> usize {
+    let foe = other(who);
+    let data = reg.card_data(reg.get_id_by_name(name).unwrap()).unwrap();
+    let mut g = Game::new(reg, Step::EndStep, foe);
+    let mut bears = None;
+    for p in [who, foe] {
+        for creature in ["Walking Corpse", "Moon Heron", "Grizzly Bears"] {
+            let it = g.put(creature, p);
+            if p == who { bears = Some(it); }
+            g.graveyard(creature, p);
+        }
+        for thing in ["Butcher's Cleaver", "Full Moon's Rise", "Forest"] { g.put(thing, p); }
+        for card in ["Think Twice", "Forest"] { g.graveyard(card, p); g.hand(card, p); }
+        g.hand("Walking Corpse", p);
+        let exiled = g.graveyard("Think Twice", p);
+        g.state.move_object(exiled, Zone::Exile, reg);
+        for card in ["Walking Corpse", "Forest", "Think Twice", "Moon Heron", "Forest", "Grizzly Bears"] { g.library(card, p, 1); }
+    }
+    let permanent = !data.card_types.iter().any(|t| matches!(t, CardType::Instant | CardType::Sorcery));
+    let there = permanent.then(|| {
+        let it = g.put(name, who);
+        let has = |s: &str| data.subtypes.iter().any(|t| t == s);
+        let o = g.state.get_object_mut(it).unwrap();
+        if has("Curse") { o.attached_to_player = Some(foe); } else if has("Aura") || has("Equipment") { o.attached_to = bears; }
+        it
+    });
+    let in_hand = g.hand(name, who);
+    let in_graveyard = g.graveyard(name, who);
+    g.start();
+    let mut w = Watched { g, tokens, resolved: std::cell::Cell::new(0) };
+
+    let mut turns = 0;
+    let mut step = Step::Untap;
+    while !w.g.over() {
+        if w.g.state.awaiting_action.is_some() || !w.g.state.stack.is_empty() { w.new_top(); w.settle(); continue; }
+        // Once in each step with an empty stack.
+        if w.g.state.step != step {
+            step = w.g.state.step;
+            turns += usize::from(step == Step::Upkeep);
+            if turns == 2 && step == Step::PostcombatMain { break; }
+            if matches!(step, Step::Upkeep | Step::DeclareAttackers | Step::PostcombatMain) { w.the_same_is_offered(); }
+            if w.g.state.active_player == who && step == Step::PrecombatMain {
+                w.take(who, &|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == in_hand));
+                for index in 0..4 {
+                    w.take(who, &|a| match a {
+                        Action::ActivateAbility { object_id, ability_index, .. } | Action::ActivateLoyaltyAbility { object_id, ability_index, .. } =>
+                            (there == Some(*object_id) || (*object_id == bears.unwrap() && data.subtypes.iter().any(|t| t == "Aura" || t == "Equipment")))
+                                && *ability_index == index,
+                        _ => false,
+                    });
+                }
+                w.take(who, &|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == in_graveyard));
+                w.take(who, &|a| matches!(a, Action::PlayLand { object_id, .. } if *object_id == in_hand));
+            }
+            if w.g.state.active_player == who && step == Step::PostcombatMain {
+                if let Some(it) = there {
+                    for killer in ["Smite the Monstrous", "Doom Blade", "Naturalize"] {
+                        if w.g.over() || w.g.zone(it) != Some(Zone::Battlefield) { break; }
+                        let killer = w.g.hand(killer, who);
+                        w.take(who, &|a| matches!(a, Action::CastSpell { object_id, targets, .. } if *object_id == killer && targets[..] == [obj(it)]));
+                    }
+                }
+            }
+            continue;
+        }
+        let p = w.g.holder();
+        w.act_pass(p);
+    }
+    w.resolved.get()
+}
+
+/// CR 108.2: "When a rule or text on a card refers to a 'card,' it means
+/// only a Magic card or an object represented by a Magic card." CR 108.2b:
+/// "Tokens aren't considered cards." So whatever counts, names, offers,
+/// takes or chooses cards in a graveyard, a hand or exile (where only cards
+/// are spoken of) does with a token there what it does without one. A token
+/// is there from the moment it leaves the battlefield until state-based
+/// actions are next checked (111.8), which is within a resolution or while a
+/// size is worked out, so it is put there for just that.
+#[test]
+fn every_text_of_a_creature_card_passes_a_token_over() { texts_pass_tokens_over(true, P0, 350); }
+
+#[test]
+fn every_text_of_a_creature_card_of_the_other_player_passes_a_token_over() { texts_pass_tokens_over(true, P1, 350); }
+
+#[test]
+fn every_text_of_a_card_that_is_no_creature_passes_a_token_over() { texts_pass_tokens_over(false, P0, 220); }
+
+#[test]
+fn every_text_of_a_card_that_is_no_creature_of_the_other_player_passes_a_token_over() { texts_pass_tokens_over(false, P1, 220); }
+
+fn texts_pass_tokens_over(creatures: bool, who: PlayerId, at_least: usize) {
+    let reg = cards();
+    let tokens = tokens_everywhere(&reg);
+    let mut names: Vec<String> = reg.all_names().into_iter().filter(|n| reg.card_data(reg.get_id_by_name(n).unwrap()).unwrap()
+        .card_types.contains(&CardType::Creature) == creatures).map(Into::into).collect();
+    names.sort();
+    let resolved = std::cell::Cell::new(0);
+    every(&format!("each card of the pool that is {} creature card, on the battlefield, in the hand and in the graveyard of {}, over \
+           that player's turn and through the next one's combat: every size at upkeep, as attackers are declared and after combat, and \
+           every resolution, question and answer as it is cast, cast from the graveyard, activated, attacks, triggers and is destroyed, \
+           with a Zombie token, a Spirit token and a token copy of Skaab Ruinator in each player's graveyard, hand and exile",
+           if creatures { "a" } else { "no" }, if who == P0 { "the first player" } else { "the second player" }), |e| {
+        let name = &names[e.of(names.len())];
+        resolved.set(resolved.get() + a_turn_of_each_with(&reg, &tokens, name, who));
+    });
+    assert!(resolved.get() > at_least, "resolutions watched: {}", resolved.get());
+}

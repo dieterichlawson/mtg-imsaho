@@ -206,7 +206,7 @@ pub fn additional_cost_plan(
     let graveyard = |only_creatures: bool| {
         state.objects_in_id_order().into_iter()
             .filter(|o| {
-                o.zone == Zone::Graveyard && o.owner == player && o.id != spell
+                o.zone == Zone::Graveyard && o.owner == player && o.id != spell && !o.is_token
                     && (!only_creatures || state.is_creature(o.id, registry))
             })
             .count()
@@ -286,7 +286,7 @@ pub(crate) fn exile_prompt(
     // order the decklist happened to create the cards in (issue #222).
     let gy = |only_creatures: bool| -> Vec<ObjectId> {
         state.objects_in_zone(Zone::Graveyard, player).into_iter()
-            .filter(|o| o.id != spell && (!only_creatures || state.is_creature(o.id, registry)))
+            .filter(|o| o.id != spell && !o.is_token && (!only_creatures || state.is_creature(o.id, registry)))
             .map(|o| o.id)
             .collect()
     };
@@ -387,7 +387,7 @@ pub(crate) fn additional_cost_is_payable(
                 // Unnamed: the auto-picker needs n candidates to take.
                 state.objects_in_id_order().iter()
                     .filter(|o| o.zone == Zone::Graveyard && o.owner == player
-                        && o.id != spell && state.is_creature(o.id, registry))
+                        && o.id != spell && !o.is_token && state.is_creature(o.id, registry))
                     .count() >= n as usize
             } else {
                 exile_ids.len() == n as usize
@@ -445,7 +445,7 @@ pub(crate) fn pay_additional_cost(
             let chosen: Vec<ObjectId> = if exile_ids.is_empty() {
                 let x = exile_count.unwrap_or(0) as usize;
                 state.objects_in_id_order().into_iter()
-                    .filter(|o| o.zone == Zone::Graveyard && o.owner == player && o.id != spell)
+                    .filter(|o| o.zone == Zone::Graveyard && o.owner == player && o.id != spell && !o.is_token)
                     .map(|o| o.id)
                     .take(x)
                     .collect()
@@ -497,7 +497,7 @@ pub fn pay_exile_creatures(
     let to_exile: Vec<ObjectId> = if chosen.is_empty() {
         let ids: Vec<ObjectId> = state.objects_in_id_order().into_iter()
             .filter(|o| {
-                o.zone == Zone::Graveyard && o.owner == player && o.id != spell
+                o.zone == Zone::Graveyard && o.owner == player && o.id != spell && !o.is_token
                     && state.is_creature(o.id, registry)
             })
             .map(|o| o.id)

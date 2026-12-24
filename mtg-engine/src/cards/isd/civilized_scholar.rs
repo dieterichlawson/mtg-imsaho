@@ -118,7 +118,7 @@ impl CardBehavior for CivilizedScholar {
         let _ = crate::engine::draw_cards(state, controller, 1, registry);
 
         // Player must choose which card to discard.
-        let hand = state.ids_in_zone(Zone::Hand, controller, |_| true);
+        let hand = state.cards_in_hand(controller);
         if hand.is_empty() {
             return;
         }
