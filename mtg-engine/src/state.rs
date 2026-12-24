@@ -4695,7 +4695,19 @@ impl GameState {
     /// already gone, so the one before that.
     #[must_use]
     pub fn departed_source(&self, id: ObjectId) -> Option<&Departed> {
-        let of = |zone_changes: u32| self.departed.iter().find(|d| d.id == id && d.zone_changes == zone_changes);
+        self.departed.get(self.departed_source_index(id)?)
+    }
+
+    /// [`Self::departed_source`], for one of a source's two abilities to
+    /// leave the other what it did (CR 607.2a) when both resolve after the
+    /// source is gone.
+    pub fn departed_source_mut(&mut self, id: ObjectId) -> Option<&mut Departed> {
+        let index = self.departed_source_index(id)?;
+        self.departed.get_mut(index)
+    }
+
+    fn departed_source_index(&self, id: ObjectId) -> Option<usize> {
+        let of = |zone_changes: u32| self.departed.iter().position(|d| d.id == id && d.zone_changes == zone_changes);
         let obj = self.as_last_known(id)?;
         let stacked = self.source_as_stacked(id).unwrap_or(obj.zone_change_count);
         if stacked == obj.zone_change_count && matches!(obj.zone, Zone::Battlefield | Zone::Stack) {

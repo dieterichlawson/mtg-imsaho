@@ -235,3 +235,56 @@ fn nor_does_it_when_the_aura_had_left_before_the_creature_did() {
     while !g.state.stack.is_empty() { g.resolve_top(); }
     assert!(!g.tapped(cathar), "the Cathar that came back was never enchanted\n{}", g.log());
 }
+
+/// Fiend Hunter: "When this creature enters, you may exile another target
+/// creature. When this creature leaves the battlefield, return the exiled
+/// card to the battlefield under its owner's control." Under three Curses of
+/// Death's Hold it dies before anyone has priority, and both abilities go on
+/// the stack together, in the order its controller chooses (CR 603.3b).
+///
+/// The first ability resolving first, the card it exiled is in exile "as a
+/// result of an instruction to exile [it] in the first ability" (607.2a)
+/// when the second resolves, which returns it. The other way round is the
+/// card's ruling: "its second ability will trigger and do nothing. Then its
+/// first ability will resolve and exile the target creature indefinitely."
+/// And one the controller chooses not to exile stays where it is.
+#[test]
+fn a_fiend_hunter_dead_as_it_entered_returns_what_it_exiled_if_that_came_first() {
+    for (leaves_resolves_last, exiles) in [(true, true), (false, true), (true, false)] {
+        let mut g = Game::new(P0);
+        for _ in 0..3 { attach_curse_to_player(&mut g.state, &g.reg, "Curse of Death's Hold", P1, P0); }
+        let bears = g.put("Grizzly Bears", P1);
+        let hunter = g.hand("Fiend Hunter", P0);
+        g.start();
+        let was = g.state.get_object(bears).unwrap().zone_change_count;
+
+        g.cast(P0, hunter, &[]);
+        g.resolve_top();
+        assert_eq!(g.zone(hunter), Some(Zone::Graveyard), "dead before anyone had priority\n{}", g.log());
+        // The one chosen first goes on the stack first, and resolves last.
+        let ResolutionChoiceKind::ChooseTriggerOrder { options, .. } = g.prompt().1 else { panic!("{:?}", g.prompt()) };
+        let leaves = options.iter().position(|o| o.contains("return exiled card")).unwrap_or_else(|| panic!("{options:?}"));
+        let first = if leaves_resolves_last { leaves } else { 1 - leaves };
+        g.answer(ResolvedChoice::ChosenIndex(first, options[first].clone()));
+        while g.state.awaiting_action.is_some() { g.choose(bears); }
+        assert_eq!(g.state.stack.len(), 2, "{}", g.log());
+
+        while !g.state.stack.is_empty() || g.state.awaiting_action.is_some() {
+            if g.state.awaiting_action.is_none() { g.pass(); continue; }
+            if exiles {
+                g.choose(bears);
+                assert_eq!(g.zone(bears), Some(Zone::Exile), "{}", g.log());
+            } else {
+                g.answer(ResolvedChoice::ChosenTarget(None));
+            }
+        }
+        let (zone, moves) = match (exiles, leaves_resolves_last) {
+            (false, _) => (Zone::Battlefield, 0),
+            (true, true) => (Zone::Battlefield, 2),
+            (true, false) => (Zone::Exile, 1),
+        };
+        let now = g.state.get_object(bears).unwrap();
+        assert_eq!((now.zone, now.zone_change_count - was, now.controller), (zone, moves, P1),
+            "leaves resolves last: {leaves_resolves_last}, exiles: {exiles}\n{}", g.log());
+    }
+}

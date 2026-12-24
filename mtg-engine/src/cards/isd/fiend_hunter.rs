@@ -90,14 +90,20 @@ impl CardBehavior for FiendHunter {
         // `move_object` logs the exile; a line of the card's own told it a
         // second time in other words (#738).
         state.move_object(*id, Zone::Exile, registry);
-        // A Hunter gone before this resolved has had its leaves trigger, so
-        // the creature stays exiled (the card's ruling); one back since is a
-        // new object whose own leaving returns nothing (CR 400.7, 607.2a).
-        if !crate::cards::helpers::still_on_battlefield(state, source_id) {
-            return;
-        }
-        if let Some(source_obj) = state.get_object_mut(source_id) {
-            source_obj.card_state.insert("exiled_creature".into(), *id);
+        // Kept on the Hunter this ability came from. One gone before it
+        // resolved may have its leaves trigger on the stack still, when both
+        // went there together and its controller put that one below (CR
+        // 603.3b), and "the exiled card" is then this one (607.2a); had it
+        // resolved already, the creature stays exiled (the card's ruling).
+        // One back since is a new object, whose own leaving returns nothing
+        // (400.7).
+        let kept = if crate::cards::helpers::still_on_battlefield(state, source_id) {
+            state.get_object_mut(source_id).map(|hunter| &mut hunter.card_state)
+        } else {
+            state.departed_source_mut(source_id).map(|hunter| &mut hunter.card_state)
+        };
+        if let Some(kept) = kept {
+            kept.insert("exiled_creature".into(), *id);
         }
     }
 }
