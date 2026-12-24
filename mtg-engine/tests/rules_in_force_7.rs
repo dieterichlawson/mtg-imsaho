@@ -1168,3 +1168,418 @@ fn every_decision_of_a_game_is_a_time_at_which_either_player_can_concede() {
         if who == *asked { assert_eq!(whole(&concedes(Action::Concede)), whole(&g)); }
     });
 }
+
+// ----------------------------------- 734.1-2: an illegal action is reversed
+
+/// Whether `spell` asks something once it is begun, by what is printed on it:
+/// a set of targets or a second target, a mode, an X, cards to exile.
+fn asks_when_begun(data: &CardData, req: &TargetRequirement) -> bool {
+    let has_x = |c: &Option<ManaCost>| c.as_ref().is_some_and(ManaCost::has_x);
+    matches!(req, TargetRequirement::UpToTargets(..) | TargetRequirement::TwoTargets(..) | TargetRequirement::ModalChoice(..))
+        || has_x(&data.cost) || has_x(&data.flashback_cost)
+        || matches!(data.additional_cost, Some(AdditionalCost::ExileXFromGraveyard | AdditionalCost::ExileCreaturesFromGraveyard(_)))
+}
+
+/// CR 734.1: "If a player takes an illegal action or starts to take an action
+/// but can't legally complete it, the entire action is reversed and any
+/// payments already made are canceled. No abilities trigger and no effects
+/// apply as a result of an undone action. If the action was casting a spell,
+/// the spell returns to the zone it came from." CR 734.2: "The player who had
+/// priority retains it and may take another action or pass. The player may
+/// redo the reversed action in a legal way".
+///
+/// Every spell of the pool that asks something once it is begun, from hand
+/// and from the graveyard by its flashback under a Burning Vengeance ("Whenever
+/// you cast a spell from your graveyard"), and the two abilities that do: at
+/// each question it asks, it is given up, or answered with what the question
+/// does not allow. The whole game is then as it was before it was begun, who
+/// has priority and how many have passed among it, and the cast is made after
+/// all. A player who gave one up and passed handed priority back to the
+/// player whose pass they had, where both had passed in succession (117.4).
+#[test]
+fn every_cast_and_activation_begun_and_not_finished_leaves_the_game_as_it_was() {
+    let reg = cards();
+    let mut begun: Vec<(String, bool, bool)> = Vec::new(); // the card, from the graveyard, at any time
+    for name in reg.all_names() {
+        let card = reg.get(reg.get_id_by_name(name).unwrap()).unwrap();
+        let data = card.card_data();
+        if !asks_when_begun(&data, &card.target_requirement()) { continue; }
+        let any_time = data.card_types.contains(&CardType::Instant);
+        begun.push((data.name.clone(), false, any_time));
+        if data.flashback_cost.is_some() || card.can_cast_from_graveyard() { begun.push((data.name.clone(), true, any_time)); }
+    }
+    begun.sort();
+    let abilities = ["Kessig Wolf Run", "Skirsdag High Priest"];
+    for ability in abilities { begun.push((ability.into(), false, true)); }
+    println!("{} ways to begin: {begun:?}", begun.len());
+    every(&format!("each of the {} casts of the pool, from hand and by flashback, that ask something once \
+        begun, and the 2 activations; begun by either player in their own main phase, one that may be at any \
+        time also in the other's after their pass, with nothing on the stack or a Lightning Bolt of theirs; \
+        given up or wrongly answered, in each way, at each question, or finished", begun.len() - 2), |e|
+    {
+        let (name, buried, any_time) = e.one(&begun);
+        let who = e.one(&[P0, P1]);
+        // Whose turn it is, and whether a Bolt of the other player's waits.
+        let (turn, bolt) = match name.as_str() {
+            // "Counter target spell": it takes one to begin it.
+            "Lost in the Mist" => (other(who), true),
+            _ if any_time => e.one(&[(who, false), (other(who), false), (other(who), true)]),
+            _ => (who, false),
+        };
+        let mut g = Game::new(&reg, Step::PrecombatMain, turn);
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { g.lands(land, who, 5); }
+        g.put("Mountain", other(who));
+        for p in [P0, P1] {
+            for creature in ["Grizzly Bears", "Walking Corpse", "Village Cannibals"] { g.put(creature, p); }
+            for card in ["Grizzly Bears", "Walking Corpse", "Walking Corpse", "Kalonian Tusker"] { g.graveyard(card, p); }
+        }
+        g.put("Burning Vengeance", who);
+        let bears = g.state.objects_in_zone(Zone::Battlefield, other(who)).iter().find(|o| o.name == "Grizzly Bears").unwrap().id;
+        let theirs = g.hand("Lightning Bolt", other(who));
+        let is_ability = abilities.contains(&name.as_str());
+        let it = if is_ability { g.put(&name, who) } else if buried { g.graveyard(&name, who) } else { g.hand(&name, who) };
+        g.start();
+        g.state.creature_died_this_turn = true; // the High Priest's morbid
+        if bolt { g.cast(other(who), theirs, &[obj(bears)]); }
+        if turn != who { g.pass(); }
+        let begin = g.legal().actions.into_iter().find(|a| match a {
+            Action::CastSpell { object_id, .. } => *object_id == it,
+            Action::ActivateAbility { object_id, .. } => *object_id == it,
+            _ => false,
+        }).unwrap_or_else(|| panic!("{name} is not offered: {}", g.asked()));
+        let before = whole(&g);
+        let start = g.clone();
+        g.act(who, &begin);
+        // On to one of its questions, those before it rightly answered.
+        let mut n = 0;
+        loop {
+            let (asked, kind) = g.prompt();
+            assert_eq!(asked, who);
+            let (good, bad) = begun_answers(&kind, it);
+            // Whether to stop at this one, and how.
+            match e.of(bad.len() + 2) {
+                0 => {
+                    g.answer(good);
+                    n += 1;
+                    if !matches!(&g.state.awaiting_action, Some(AwaitingAction::ResolutionChoice { player, .. }) if *player == who)
+                        || g.state.stack.len() > start.state.stack.len() { break; }
+                }
+                1 => { g.answer(ResolvedChoice::CancelCast); n = 0; break; }
+                i => {
+                    let stands = whole(&g);
+                    g.answer(bad[i - 2].clone());
+                    // Refused, a cost still to be named is asked for again;
+                    // a set that is wrong is the end of the cast.
+                    if whole(&g) == stands { g.answer(ResolvedChoice::CancelCast); }
+                    n = 0;
+                    break;
+                }
+            }
+        }
+        if n > 0 {
+            // Finished: it is on the stack, over what was there, and what
+            // triggered on its cast over it.
+            assert!(matches!(g.state.stack.get(start.state.stack.len()), Some(StackEntry::Spell(id)) if *id == it)
+                || is_ability && g.state.stack.len() == start.state.stack.len() + 1, "{name}: {}", g.asked());
+            return;
+        }
+        assert_eq!(whole(&g), before, "{name}, begun and not finished\n{}", g.log());
+        // It may be done again, in a legal way, or left: a pass is the second
+        // in succession where the first was passed before it was begun.
+        let mut left = g.clone();
+        left.pass();
+        let mut never = start.clone();
+        never.pass();
+        assert_eq!(whole(&left), whole(&never), "{name}: passing after it");
+        g.act(who, &begin);
+        while g.state.stack.len() == start.state.stack.len() {
+            let (_, kind) = g.prompt();
+            g.answer(begun_answers(&kind, it).0);
+        }
+        assert!(g.state.stack.len() > start.state.stack.len(), "{name}: {}", g.asked());
+    });
+}
+
+/// A game at each kind of question a player answers as something resolves, as
+/// a trigger is put on the stack or as combat damage is dealt, asked of `who`.
+fn questions(reg: &std::rc::Rc<CardRegistry>, who: PlayerId) -> Vec<(&'static str, Game)> {
+    let mut out = Vec::new();
+    let main = |turn: PlayerId| {
+        let mut g = Game::new(reg, Step::PrecombatMain, turn);
+        for p in [P0, P1] {
+            g.library("Forest", p, 3);
+            g.library("Grizzly Bears", p, 5);
+            for card in ["Forest", "Lightning Bolt"] { g.hand(card, p); }
+        }
+        g
+    };
+    let of_five = |g: &mut Game, p: PlayerId| for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { g.lands(land, p, 5); };
+
+    // "Counter target spell unless its controller pays {1}", and nothing to
+    // pay it with.
+    let mut g = main(who);
+    g.lands("Forest", who, 2);
+    g.lands("Island", other(who), 3);
+    let (bears, delusion) = (g.hand("Grizzly Bears", who), g.hand("Frightful Delusion", other(who)));
+    g.start();
+    g.cast(who, bears, &[]);
+    g.cast(other(who), delusion, &[obj(bears)]);
+    g.resolve_top();
+    out.push(("a cost that can't be paid", g));
+
+    // "You may draw a card. If you do, discard a card."
+    let mut g = main(who);
+    g.put("Murder of Crows", who);
+    let (bears, bolt) = (g.put("Grizzly Bears", other(who)), g.hand("Lightning Bolt", who));
+    g.lands("Mountain", who, 1);
+    g.start();
+    g.cast(who, bolt, &[obj(bears)]);
+    g.resolve_top();
+    g.resolve_top();
+    out.push(("whether to", g.clone()));
+    g.answer(ResolvedChoice::YesNoDecision(true));
+    out.push(("a card to discard", g));
+
+    // Two of them see the one death.
+    let mut g = main(who);
+    g.put("Murder of Crows", who);
+    g.put("Murder of Crows", who);
+    let (bears, bolt) = (g.put("Grizzly Bears", other(who)), g.hand("Lightning Bolt", who));
+    g.lands("Mountain", who, 1);
+    g.start();
+    g.cast(who, bolt, &[obj(bears)]);
+    g.resolve_top();
+    out.push(("an order for two triggers", g));
+
+    // "This enchantment deals 2 damage to any target."
+    let mut g = main(who);
+    of_five(&mut g, who);
+    g.put("Burning Vengeance", who);
+    let flame = g.graveyard("Geistflame", who);
+    g.start();
+    g.cast(who, flame, &[Target::Player(other(who))]);
+    out.push(("a target", g));
+
+    for (what, card) in [("one of the cards looked at", "Forbidden Alchemy"), ("a card type", "Creeping Renaissance"),
+        ("a card name", "Nevermore")]
+    {
+        let mut g = main(who);
+        of_five(&mut g, who);
+        g.graveyard("Grizzly Bears", who);
+        let it = g.hand(card, who);
+        g.start();
+        g.cast(who, it, &[]);
+        g.resolve_top();
+        out.push((what, g));
+    }
+
+    // "Search your library for a basic land card."
+    let mut g = main(who);
+    of_five(&mut g, who);
+    let amulet = g.put("Traveler's Amulet", who);
+    g.start();
+    g.activate(who, amulet, &[]);
+    g.resolve_top();
+    out.push(("a card of the library", g));
+
+    // "Separate all permanents target player controls into two piles. That
+    // player sacrifices all permanents in the pile of their choice."
+    for chooses in [false, true] {
+        let mut g = main(if chooses { other(who) } else { who });
+        let active = g.state.active_player;
+        let liliana = g.put("Liliana of the Veil", active);
+        set_loyalty(&mut g.state, liliana, 6);
+        let theirs = [g.put("Forest", other(active)), g.put("Grizzly Bears", other(active))];
+        g.start();
+        let ultimate = g.legal().actions.into_iter().find(|a| matches!(a,
+            Action::ActivateLoyaltyAbility { object_id, ability_index: 2, targets }
+                if *object_id == liliana && *targets == [Target::Player(other(active))])).expect("-6");
+        g.act(active, &ultimate);
+        g.resolve_top();
+        if chooses { g.answer(ResolvedChoice::ChosenSubset(vec![theirs[0]])); }
+        out.push((if chooses { "a pile" } else { "two piles" }, g));
+    }
+
+    // "That player exiles two cards from their graveyard."
+    let mut g = Game::new(reg, Step::EndStep, other(who));
+    for p in [P0, P1] { g.library("Forest", p, 3); g.hand("Forest", p); }
+    let curse = g.put("Curse of Oblivion", other(who));
+    g.state.get_object_mut(curse).unwrap().attached_to_player = Some(who);
+    for card in ["Grizzly Bears", "Forest", "Lightning Bolt"] { g.graveyard(card, who); }
+    g.start();
+    g.until("the curse's trigger", |g| !g.state.stack.is_empty());
+    g.resolve_top();
+    out.push(("two cards of three", g));
+
+    // A 3/3 blocked by two 2/2s.
+    let mut g = main(who);
+    let tusker = g.put("Kalonian Tusker", who);
+    let bears = [g.put("Grizzly Bears", other(who)), g.put("Grizzly Bears", other(who))];
+    g.start();
+    g.attack(&[tusker]);
+    g.block(&bears.map(|b| (b, tusker)));
+    while g.state.awaiting_action.is_none() { g.pass(); }
+    out.push(("a division of damage", g));
+
+    // Damage that Ghostly Possession prevents, and the Horde's own ability.
+    let mut g = main(other(who));
+    let bears = g.put("Grizzly Bears", other(who));
+    let possession = g.put("Ghostly Possession", other(who));
+    g.state.get_object_mut(possession).unwrap().attached_to = Some(bears);
+    let (horde, flight) = (g.put("Unbreathing Horde", who), g.put("Spectral Flight", who));
+    g.state.get_object_mut(flight).unwrap().attached_to = Some(horde);
+    g.state.add_counters(horde, CounterType::PlusOnePlusOne, 3);
+    g.start();
+    g.attack(&[bears]);
+    g.block(&[(horde, bears)]);
+    while g.state.awaiting_action.is_none() { g.pass(); }
+    out.push(("which effect first", g));
+    out
+}
+
+/// Whether `answer` is one of what `kind` asks for (CR 118.3, 601.2c, 603.3b,
+/// 608.2d, 616.1, 700.3a, 701.23b), of a question of [`questions`].
+fn answers(g: &Game, kind: &ResolutionChoiceKind, answer: &ResolvedChoice) -> bool {
+    use ResolutionChoiceKind as K;
+    use ResolvedChoice as A;
+    fn set(options: &[ObjectId], chosen: &[ObjectId], sizes: std::ops::RangeInclusive<usize>) -> bool {
+        sizes.contains(&chosen.len()) && chosen.iter().enumerate().all(|(i, c)| options.contains(c) && !chosen[..i].contains(c))
+    }
+    match (kind, answer) {
+        (K::PayOrNot { .. }, A::PayDecision(pays)) => !pays, // there is nothing to pay with
+        (K::YesNo { .. }, A::YesNoDecision(_)) => true,
+        (K::ChooseTarget { options, optional, .. }, A::ChosenTarget(t)) => t.as_ref().map_or(*optional, |t| options.contains(t)),
+        (K::ChooseCardFromHand { player, .. }, A::ChosenCard(c)) => g.held(*player).contains(c),
+        (K::ChooseFromLookedAt { looked_at, .. }, A::ChosenCard(c)) => looked_at.contains(c),
+        (K::ChooseFromLibrary { options, .. }, A::ChosenCard(c)) => options.contains(c),
+        // A player who searches need not find.
+        (K::ChooseFromLibrary { .. }, A::ChosenTarget(None)) => true,
+        (K::ChooseTriggerOrder { options, .. }, A::ChosenOrder(order)) => {
+            let mut each = order.clone();
+            each.sort_unstable();
+            each == (0..options.len()).collect::<Vec<_>>()
+        }
+        (K::ChooseTriggerOrder { options, .. } | K::ChooseCardType { options, .. } | K::ChooseCardName { options, .. }
+            | K::AssignCombatDamage { options, .. } | K::ChooseDamageEffect { options, .. }, A::ChosenIndex(i, _)) => *i < options.len(),
+        (K::ChoosePile { .. }, A::ChosenIndex(i, _)) => *i < 2,
+        (K::DividePermanentsIntoPiles { permanents, .. }, A::ChosenSubset(pile)) => set(permanents, pile, 0..=permanents.len()),
+        (K::ChooseObjectSet { options, min, max, .. }, A::ChosenObjectSet(chosen)) => set(options, chosen, *min..=*max),
+        _ => false,
+    }
+}
+
+/// CR 734.1, of an answer the question does not have: every kind of question
+/// asked as something resolves, triggers or deals damage, asked of either
+/// player, and an answer of every shape there is, naming nothing, one thing,
+/// the same thing twice, or a place past the end. One that is not an answer
+/// changes nothing, and the same is asked of the same player again. "Pay",
+/// said with nothing to pay with, was taken for "don't".
+#[test]
+fn every_answer_a_question_does_not_have_leaves_it_asked() {
+    let reg = cards();
+    let asked: Vec<Vec<(&str, Game)>> = [P0, P1].iter().map(|&who| questions(&reg, who)).collect();
+    let kinds: std::collections::BTreeSet<String> = asked[0].iter()
+        .map(|(_, g)| format!("{:?}", g.prompt().1).split([' ', '{']).next().unwrap().to_string()).collect();
+    println!("{} kinds: {kinds:?}", kinds.len());
+    assert_eq!(kinds.len(), 14, "all but the three a cast asks: {kinds:?}");
+    let wrong = std::cell::Cell::new(0);
+    every(&format!("each of the {} kinds of question asked but as a spell is cast, of either player; an answer \
+        of each of the {} shapes, naming nothing, a card of the other player's hand, a land of their library, a \
+        permanent, an offered object, the same twice, the first place, one past the last and one far past it", kinds.len(), 13), |e|
+    {
+        let who = e.one(&[P0, P1]);
+        let (what, at) = &asked[usize::from(who.0)][e.of(asked[0].len())];
+        let (player, kind) = at.prompt();
+        assert_eq!(player, who, "{what}");
+        let of = |zone: Zone, p: PlayerId| at.state.objects_in_zone(zone, p).iter().map(|o| o.id).min();
+        let offered = at.legal().actions.iter().find_map(|a| match a {
+            Action::ResolveChoice { choice: ResolvedChoice::ChosenCard(c) | ResolvedChoice::ChosenTarget(Some(Target::Object(c))) } => Some(*c),
+            _ => None,
+        }).or(match &kind {
+            ResolutionChoiceKind::ChooseObjectSet { options, .. } => options.first().copied(),
+            ResolutionChoiceKind::DividePermanentsIntoPiles { permanents, .. } => permanents.first().copied(),
+            _ => None,
+        });
+        let things: Vec<ObjectId> = [of(Zone::Hand, other(who)), of(Zone::Library, other(who)),
+            of(Zone::Battlefield, P0), of(Zone::Battlefield, P1), offered].into_iter().flatten().collect();
+        let places = |e: &mut every::Every| {
+            let last = match &kind {
+                ResolutionChoiceKind::ChooseTriggerOrder { options, .. } | ResolutionChoiceKind::ChooseCardType { options, .. }
+                | ResolutionChoiceKind::ChooseCardName { options, .. } | ResolutionChoiceKind::AssignCombatDamage { options, .. }
+                | ResolutionChoiceKind::ChooseDamageEffect { options, .. } => options.len(),
+                _ => 2,
+            };
+            e.one(&[0, last, usize::MAX])
+        };
+        let some = |e: &mut every::Every| {
+            let thing = e.one(&things);
+            e.one(&[vec![], vec![thing], vec![thing, thing]])
+        };
+        let answer = match e.of(13) {
+            0 => ResolvedChoice::PayDecision(e.yes()),
+            1 => ResolvedChoice::YesNoDecision(e.yes()),
+            2 => ResolvedChoice::ChosenTarget(match e.of(3) {
+                0 => None,
+                1 => Some(Target::Illegal),
+                _ => Some(obj(e.one(&things))),
+            }),
+            3 => ResolvedChoice::ChosenCard(e.one(&things)),
+            4 => ResolvedChoice::ChosenIndex(places(e), String::new()),
+            5 => ResolvedChoice::ChosenOrder(e.one(&[vec![], vec![0], vec![0, 0], vec![1, 2], vec![0, 1, 2]])),
+            6 => ResolvedChoice::ChosenSubset(some(e)),
+            7 => ResolvedChoice::ChosenObjectSet(some(e)),
+            8 => ResolvedChoice::ChosenExileSet(some(e)),
+            9 => ResolvedChoice::ChosenTargetSet(some(e).into_iter().map(obj).collect()),
+            10 => ResolvedChoice::XFunding(mtg_engine::funding::FundingResponse::default()),
+            11 => ResolvedChoice::CancelCast,
+            // A player for a target, where none is offered.
+            _ => ResolvedChoice::ChosenTarget(Some(Target::Player(PlayerId(2)))),
+        };
+        if answers(at, &kind, &answer) { return; }
+        wrong.set(wrong.get() + 1);
+        let mut g = at.clone();
+        g.act(who, &Action::ResolveChoice { choice: answer.clone() });
+        assert_eq!(whole(&g), whole(at), "{what}: {answer:?}\n{}", g.log());
+    });
+    println!("{} of them no answer", wrong.get());
+}
+
+/// CR 734.1 at every decision of a game: an action the moment does not have,
+/// each that was offered or taken at another decision of the game among them,
+/// changes nothing, and the same player is asked the same again.
+#[test]
+fn every_action_of_another_moment_is_reversed_and_the_player_asked_again() {
+    let reg = cards();
+    const MOST: usize = 60;
+    let of = decisions(&reg, P0, &DECK, false, MOST);
+    let mut actions: Vec<Action> = Vec::new();
+    for (_, g) in &of {
+        let legal = g.legal();
+        for a in legal.actions.iter().cloned().chain([some_answer(&legal, &mut 3)]) {
+            if !actions.contains(&a) { actions.push(a); }
+        }
+    }
+    println!("{} actions", actions.len());
+    every(&format!("each of the first {MOST} decisions of a game from its opening hands; \
+        each of the {} actions offered or taken at any of them, where it is not offered", actions.len()), |e|
+    {
+        let (asked, at) = &of[e.of(MOST)];
+        let action = e.one(&actions);
+        let legal = at.legal();
+        // What an open question has for an answer is the test before this.
+        if legal.permits(&action) { return; }
+        assert!(!legal.actions.contains(&action), "offered and not taken: {action:?}");
+        let mut g = at.clone();
+        let mut questions = 0;
+        engine::resume_game_loop(&mut g.state, &g.reg, |_, p, _| {
+            questions += 1;
+            assert_eq!(p, *asked);
+            if questions == 1 { action.clone() } else { Action::AbandonGame }
+        });
+        assert_eq!(questions, 2, "asked again");
+        assert_eq!((&g.state.awaiting_action.is_some(), g.state.priority_player, g.state.consecutive_passes, g.state.stack.len(), g.state.step),
+            (&at.state.awaiting_action.is_some(), at.state.priority_player, at.state.consecutive_passes, at.state.stack.len(), at.state.step));
+        assert_eq!(serde_json::to_value((&g.state.objects, &g.state.players)).unwrap(),
+            serde_json::to_value((&at.state.objects, &at.state.players)).unwrap(), "{action:?}");
+    });
+}

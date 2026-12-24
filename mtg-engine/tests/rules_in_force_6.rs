@@ -358,13 +358,12 @@ fn control_two_creatures_block_a_menacing_werewolf() {
     assert_eq!(blocks_a_menacing_werewolf(2), (1, 2));
 }
 
-/// The engine drops what is illegal of a declaration and goes on with the
-/// rest: P1 meant to block, and is not asked again. `LegalActions::permits`
-/// would have to refuse the declaration, as it does an action not offered.
+/// One creature can't block a creature with menace: the declaration is
+/// reversed whole, and P1, who meant to block, declares again. The engine
+/// dropped what was illegal of a declaration and went on with the rest.
 #[test]
-#[ignore = "CR 734.1, 509.1: an illegal declaration of blockers is trimmed, not reversed"]
 fn an_illegal_block_is_reversed_and_declared_again() {
-    assert_eq!(blocks_a_menacing_werewolf(1).0, 2, "the declaration is reversed, and P1 declares again");
+    assert_eq!(blocks_a_menacing_werewolf(1), (2, 0));
 }
 
 // ---------------------------------------------------------------------------
