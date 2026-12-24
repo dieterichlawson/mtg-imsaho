@@ -21,21 +21,24 @@ struct NewlyIllegal<'a> {
 }
 
 impl NewlyIllegal<'_> {
-    fn ids(&self) -> impl Iterator<Item = crate::ids::ObjectId> + '_ {
-        self.chosen.iter().zip(self.now).filter_map(|(chosen, now)| match (chosen, now) {
-            (Target::Object(id), Target::Illegal) => Some(*id),
-            _ => None,
-        })
+    fn targets(&self) -> impl Iterator<Item = &Target> + '_ {
+        self.chosen.iter().zip(self.now)
+            .filter(|(chosen, now)| !matches!(chosen, Target::Illegal) && matches!(now, Target::Illegal))
+            .map(|(chosen, _)| chosen)
     }
 }
 
 impl std::fmt::Display for NewlyIllegal<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for (i, id) in self.ids().enumerate() {
+        for (i, target) in self.targets().enumerate() {
             if i > 0 {
                 f.write_str(", ")?;
             }
-            f.write_str(&self.state.obj_name(id))?;
+            match target {
+                Target::Object(id) => f.write_str(&self.state.obj_name(*id))?,
+                Target::Player(p) => write!(f, "p{}", p.0)?,
+                Target::Illegal => {}
+            }
         }
         Ok(())
     }
@@ -61,9 +64,9 @@ pub(crate) fn is_target_legal(state: &GameState, target: &Target, target_req: &c
     // it resolves, Into the Maw of Hell will still affect the remaining legal
     // target."
     //
-    // Which slot a target belongs to was settled when the spell was cast
-    // (CR 601.2c); what CR 608.2b re-checks is whether the target is still
-    // there and still targetable. So: legal under either slot.
+    // So: legal under either slot, which is all that can be said of a target
+    // whose slot is not known. The re-check at resolution knows it
+    // ([`requirement_of_slot`]) and asks of that slot alone.
     if let TargetRequirement::TwoTargets(ref first, ref second) = target_req {
         return is_target_legal(state, target, first, caster, source_id, registry)
             || is_target_legal(state, target, second, caster, source_id, registry);
@@ -222,6 +225,22 @@ pub(crate) fn is_target_legal(state: &GameState, target: &Target, target_req: &c
             };
             takes_a_player && crate::engine::can_target_player(state, *pid, caster, registry)
         }
+    }
+}
+
+/// What the target named at `slot` was chosen for (CR 601.2c): of a spell
+/// with two slots the first target named fills the first, and whatever is
+/// named after it the second ("up to three target cards" among them).
+///
+/// CR 608.2b asks whether a target is still legal for what it was chosen
+/// for. Prey Upon's "target creature you control", taken by its opponent in
+/// response, is a "target creature you don't control" by then, which is no
+/// part of the spell it was the target of: asked of either slot, it was
+/// legal, and it fought.
+fn requirement_of_slot(req: &crate::cards::TargetRequirement, slot: usize) -> &crate::cards::TargetRequirement {
+    match req {
+        crate::cards::TargetRequirement::TwoTargets(first, second) => if slot == 0 { first } else { second },
+        _ => req,
     }
 }
 
@@ -444,8 +463,8 @@ pub(crate) fn resolve_spell_as(
         .map_or(crate::cards::TargetRequirement::None, super::cards::CardBehavior::target_requirement));
     if !targets.is_empty() {
         let behavior = registry.get(card_id);
-        let legal = |t: &Target| {
-            if !is_target_legal(state, t, target_req, caster, Some(object_id), registry) {
+        let legal = |slot: usize, t: &Target| {
+            if !is_target_legal(state, t, requirement_of_slot(target_req, slot), caster, Some(object_id), registry) {
                 return false;
             }
             // And whether it may still be targeted by this spell at all
@@ -466,37 +485,31 @@ pub(crate) fn resolve_spell_as(
                 true
             }
         };
-        let any_legal = targets.iter().any(&legal);
-        // CR 608.2b: a target that is no longer legal is not affected, but the
-        // spell still resolves and still affects its other targets. Substitute
-        // rather than remove, so a multi-target card's positions hold — "the
-        // land is targets[0]" stays true — and the illegal one simply fails to
+        // CR 608.2b: "Illegal targets, if any, won't be affected by parts of a
+        // resolving spell's effect for which they're illegal", and the spell
+        // still resolves and still affects its other targets. Substitute
+        // rather than remove, so a multi-target card's positions hold ("the
+        // land is targets[0]" stays true) and the illegal one simply fails to
         // match `Target::Object(..)`.
         //
-        // Only checking `any_legal`, as this used to, meant a target that had
-        // become illegal *without leaving the battlefield* was still affected:
-        // Into the Maw of Hell dealt its 13 damage to a creature that had
-        // gained hexproof in response (Ranger's Guile is in this very set).
-        //
-        // Scoped to targeting restrictions — hexproof (CR 702.11b) and
-        // protection (CR 702.16b) — because those are properties of the target
-        // alone. Whether a target still satisfies its *requirement* cannot be
-        // asked per target here: `is_target_legal` unwraps only the first
-        // branch of a composite requirement, so Memory's Journey's graveyard
-        // cards would be judged against its `PlayerOnly` first slot. A target
-        // that has changed zones is already skipped by each card's own guard.
+        // Every way of being illegal counts, for a player as for an object.
+        // Only hexproof and protection of an object used to be asked here,
+        // the rest being judged for the spell as a whole and left to each
+        // card's own guard, so Memory's Journey had a player with a
+        // Witchbane Orb shuffle their library, and Prey Upon's creature
+        // fought for the player who had taken it.
         let chosen = std::mem::take(&mut targets);
         let mut any_newly_illegal = false;
-        targets = chosen.iter()
-            .map(|t| match *t {
-                Target::Object(id)
-                    if !crate::engine::can_be_targeted_by(state, id, caster, Some(object_id), registry) => {
-                    any_newly_illegal = true;
-                    Target::Illegal
+        targets = chosen.iter().enumerate()
+            .map(|(slot, t)| {
+                if legal(slot, t) {
+                    return t.clone();
                 }
-                _ => t.clone(),
+                any_newly_illegal |= !matches!(t, Target::Illegal);
+                Target::Illegal
             })
             .collect();
+        let any_legal = targets.iter().any(|t| !matches!(t, Target::Illegal));
         if !any_legal {
             state.log(LogLevel::Event, format!("{} fizzled (all targets illegal)", state.obj_name(object_id)));
             // Move to graveyard (or exile for flashback) without resolving.

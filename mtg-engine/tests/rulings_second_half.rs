@@ -1578,6 +1578,40 @@ fn every_memorys_journey_shuffles_the_cards_that_are_still_there_and_the_library
     });
 }
 
+/// Memory's Journey, 2011-09-22: "If the player is an illegal target by the
+/// time Memory's Journey resolves, the spell will have no effect, even if the
+/// cards are still legal targets. This is because a spell can't make an
+/// illegal target (the player) perform any actions (such as shuffling their
+/// library)." No card of the pool gives a player hexproof at instant speed:
+/// a Witchbane Orb is put onto the battlefield by hand.
+#[test]
+fn every_memorys_journey_whose_player_is_an_illegal_target_does_nothing() {
+    let reg = cards();
+    every("Memory's Journey cast by either player at either player and none to three cards of that graveyard, from hand or with \
+           flashback; a Witchbane Orb of either player come in response, or none", |e| {
+        let (who, target, flashback, picks) = (e.one(&[P0, P1]), e.one(&[P0, P1]), e.yes(), e.of(4));
+        let orb = e.one(&[None, Some(P0), Some(P1)]);
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let buried: Vec<ObjectId> = ["Forest", "Grizzly Bears", "Divination"].iter().map(|n| g.graveyard(n, target)).collect();
+        let deck = g.library("Island", target, 3);
+        let journey = if flashback { g.graveyard("Memory's Journey", who) } else { g.hand("Memory's Journey", who) };
+        g.start();
+        g.cast_journey(who, journey, target, &buried[..picks]);
+        if let Some(p) = orb { g.put("Witchbane Orb", p); }
+        let random = g.state.rng_state;
+        let mut want = g.table();
+        g.resolve_top();
+        want.moved(journey, if flashback { Zone::Exile } else { Zone::Graveyard }, who);
+        // "Spells or abilities your opponents control": one's own Orb does
+        // not make one an illegal target of one's own spell.
+        let illegal = orb == Some(target) && who != target;
+        if !illegal { for &card in &buried[..picks] { want.moved(card, Zone::Library, target); } }
+        g.table().is(&want, &g, "after Memory's Journey");
+        assert_eq!(g.state.rng_state == random, illegal, "shuffled exactly if the player is a legal target");
+        if illegal { assert_eq!(g.state.get_player(target).library_order, deck); }
+    });
+}
+
 /// Memory's Journey, 2011-09-22: "If you cast Memory's Journey with
 /// flashback, it won't be in the graveyard when you choose targets. It can't
 /// target itself." And: "You don't have to target any cards when you cast
@@ -2646,6 +2680,48 @@ impl Game {
         }
         assert_eq!(self.state.get_object(spell).unwrap().targets, targets);
     }
+}
+
+/// Prey Upon, 2018-12-07: "If either target is an illegal target as Prey Upon
+/// resolves, no creature will deal or be dealt damage."
+#[test]
+fn every_prey_upon_with_either_target_illegal_deals_no_damage() {
+    let reg = cards();
+    every("Prey Upon cast by either player at a Vampire of theirs and one of the other player's; each of the two destroyed, \
+           exiled, sacrificed, taken by the other player's Olivia Voldaren in response, or still there, and the other player's \
+           given hexproof", |e| {
+        let who = e.one(&[P0, P1]);
+        const WAYS: [&str; 6] = ["stays", "destroyed", "exiled", "sacrificed", "taken", "hexproof"];
+        let ways = [e.one(&WAYS[..5]), e.one(&WAYS)];
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        // Each is a 4/3.
+        let two = [who, other(who)].map(|p| g.put("Stromkirk Patrol", p));
+        let olivias = [P0, P1].map(|p| g.put("Olivia Voldaren", p));
+        let prey = g.hand("Prey Upon", who);
+        g.start();
+        g.cast_at(who, prey, &two.map(obj));
+        for (i, way) in ways.into_iter().enumerate() {
+            let controller = [who, other(who)][i];
+            match way {
+                "stays" => {}
+                "taken" => {
+                    let taker = other(controller);
+                    g.rich(taker);
+                    g.activate(taker, olivias[at(taker)], 1, &[obj(two[i])]);
+                    g.resolve_top();
+                    assert_eq!(g.controller(two[i]), taker);
+                }
+                _ => g.make_illegal(two[i], way),
+            }
+        }
+        let mut want = g.table();
+        g.resolve_top();
+        want.moved(prey, Zone::Graveyard, who);
+        if ways == ["stays", "stays"] {
+            for (i, id) in two.into_iter().enumerate() { want.moved(id, Zone::Graveyard, [who, other(who)][i]); }
+        }
+        g.table().is(&want, &g, "after Prey Upon");
+    });
 }
 
 // ---------------------------------------------------------- Purify the Grave

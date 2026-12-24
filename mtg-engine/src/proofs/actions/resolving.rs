@@ -230,13 +230,12 @@ fn a_spell_on_top(n: usize) {
 /// cast, meeting its requirement, able to be targeted by it and meeting
 /// the card's), it is countered by the rules, its effect not happening,
 /// and leaves the stack; otherwise it resolves, its card's resolution
-/// handed each target as it was chosen or, where it has changed zones
-/// since (CR 400.7: a new object) or may no longer be targeted, as
-/// illegal, its other targets kept in place, and it then leaves the
-/// stack. A spell with none resolves. For a spell either player's with
-/// `n` targets, each target either player's and gone and back since or
-/// not, its zone changes as it was cast recorded or, as a saved game's
-/// may be, not.
+/// handed each target as it was chosen or, where it is no longer legal in
+/// any of those ways, as illegal, its other targets kept in place, and it
+/// then leaves the stack. A spell with none resolves. For a spell either
+/// player's with `n` targets, each target either player's and gone and back
+/// since or not, its zone changes as it was cast recorded or, as a saved
+/// game's may be, not.
 ///
 /// Proved apart from the read: read back off the spell's object, the
 /// targets are a list whose length symbolic execution does not see, and
@@ -269,11 +268,12 @@ fn a_spell_resolving(n: usize) {
 
     let chosen = &ids[..n];
     let new_object = |i: usize| recorded && gone[i];
-    let any_legal = chosen.iter().enumerate()
-        .any(|(i, &id)| !new_object(i) && answer(id, Asked::Legal) && answer(id, Asked::Targetable) && answer(id, Asked::Valid));
+    let mut any_legal = false;
     let mut handed = [None, None];
     for (i, (h, &id)) in handed.iter_mut().zip(chosen).enumerate() {
-        *h = Some(if !new_object(i) && answer(id, Asked::Targetable) { Target::Object(id) } else { Target::Illegal });
+        let legal = !new_object(i) && answer(id, Asked::Legal) && answer(id, Asked::Targetable) && answer(id, Asked::Valid);
+        any_legal |= legal;
+        *h = Some(if legal { Target::Object(id) } else { Target::Illegal });
     }
     // SAFETY: as in `answer`.
     let (none, moved) = unsafe { ((*std::ptr::addr_of!(RESOLVED.value)).is_none(), *std::ptr::addr_of!(MOVED.value)) };
