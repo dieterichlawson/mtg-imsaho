@@ -552,6 +552,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 (ResolutionChoiceKind::ChooseXFunding { is_ability: false, .. },
                  ResolvedChoice::ChosenTarget(None) | ResolvedChoice::CancelCast) => {
                     cancel_stashed_cast(state, registry);
+                    return Applied::ReturnNow;
                 }
                 // An ability's costs are no longer paid before its X is
                 // announced (CR 601.2b via 602.2b), so backing out here is a
@@ -559,11 +560,8 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 // mana unspent and the sacrifice unmade (issue #290).
                 (ResolutionChoiceKind::ChooseXFunding { is_ability: true, .. },
                  ResolvedChoice::ChosenTarget(None) | ResolvedChoice::CancelCast) => {
-                    let pending = state.pending_ability_effect.take();
-                    let name = pending.as_ref()
-                        .map(|p| card_name(&*state, registry, p.source_id))
-                        .unwrap_or_else(|| "ability".into());
-                    state.log(LogLevel::Event, format!("{name}: activation cancelled"));
+                    cancel_stashed_activation(state, registry);
+                    return Applied::ReturnNow;
                 }
                 (ResolutionChoiceKind::ChooseXFunding { options, source_id, is_ability, .. },
                  ResolvedChoice::XFunding(response)) => {
@@ -776,11 +774,8 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 // chosen: nothing has been paid, so it is a pure un-stash.
                 (ResolutionChoiceKind::ChooseObjectSet { effect: crate::state::PendingEffect::PayActivationTaps { .. }, .. },
                  ResolvedChoice::CancelCast) => {
-                    let pending = state.pending_ability_effect.take();
-                    let name = pending.as_ref()
-                        .map(|p| card_name(&*state, registry, p.source_id))
-                        .unwrap_or_else(|| "ability".into());
-                    state.log(LogLevel::Event, format!("{name}: activation cancelled"));
+                    cancel_stashed_activation(state, registry);
+                    return Applied::ReturnNow;
                 }
                 (ResolutionChoiceKind::ChooseObjectSet { min, max, options, effect, .. },
                  ResolvedChoice::ChosenObjectSet(chosen)) => {
@@ -884,7 +879,6 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 // cast, the same escape the exile-cost prompt gives (#262).
                 (ResolutionChoiceKind::ChooseTargetSet { .. }, ResolvedChoice::CancelCast) => {
                     cancel_stashed_cast(state, registry);
-                    state.awaiting_action = None;
                     return Applied::ReturnNow;
                 }
                 (ResolutionChoiceKind::ChooseExileFromGraveyard { min, max, options, .. },
@@ -950,6 +944,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 (ResolutionChoiceKind::ChooseExileFromGraveyard { .. },
                  ResolvedChoice::CancelCast) => {
                     cancel_stashed_cast(state, registry);
+                    return Applied::ReturnNow;
                 }
                 // An answer of the wrong shape for the question asked — a
                 // yes/no handed to a "choose a target" prompt. Same rule as a
@@ -1032,10 +1027,27 @@ fn is_permutation(order: &[usize], n: usize) -> bool {
 /// at `Event`, so every surface shows it. The X-funding arm wrote "X cast
 /// cancelled" at `Debug`, which no surface shows, and the target-set arm
 /// "Cast cancelled at the target choice" without the card (#761).
+///
+/// An action undone is no action (CR 734.1), so whoever cancels one returns
+/// at once: "The player who had priority retains it" (CR 734.2) with the
+/// passes before it still counted. Going on to the end of `resolve_choice`,
+/// which starts that count again, a player who cancelled and then passed
+/// handed priority back to the player who had passed to them, where both
+/// have passed in succession (CR 117.4).
 fn cancel_stashed_cast(state: &mut GameState, registry: &CardRegistry) {
     let pending = state.pending_spell_cast.take();
     let name = pending.as_ref()
         .map(|p| card_name(&*state, registry, p.object_id))
         .unwrap_or_else(|| "spell".into());
     state.log(LogLevel::Event, format!("{name}: cast cancelled"));
+}
+
+/// Back out of the activation stashed in `pending_ability_effect`, as
+/// [`cancel_stashed_cast`] does of a cast.
+fn cancel_stashed_activation(state: &mut GameState, registry: &CardRegistry) {
+    let pending = state.pending_ability_effect.take();
+    let name = pending.as_ref()
+        .map(|p| card_name(&*state, registry, p.source_id))
+        .unwrap_or_else(|| "ability".into());
+    state.log(LogLevel::Event, format!("{name}: activation cancelled"));
 }
