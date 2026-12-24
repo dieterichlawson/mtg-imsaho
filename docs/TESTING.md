@@ -63,6 +63,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | state-based actions (CR 704) | `state_based_actions.rs`, `attachment_legality_sba.rs` |
 | tokens and counters | `tokens_counters_triggers.rs`, `token_is_not_a_card.rs`, `token_copy.rs` |
 | the rules in force, where a reading of all of them found the engine did otherwise | `rules_in_force_1.rs`, `rules_in_force_2.rs`, `rules_in_force_3.rs`, `rules_in_force_5.rs` |
+| ranges of rules the engine once departed from: conceding at any time, may and "if you do", the cleanup step's priority, the order of one ability's triggers, a delayed ability of several tokens, illegal actions reversed (CR 104.3a, 118.12, 121.3, 514.3a, 603.3b, 603.7b-c, 734.1-2) | `rules_in_force_7.rs` |
 | the rules of a card's parts, the zones and the turn that no other test plays (CR 200-514) | `rules_in_force_4.rs` |
 | the official rulings that stand on more than one card (flashback's, the double-faced cards', a creature exiled or sacrificed to cast a spell, a token's name), each for every card it is of | `rulings_shared.rs` |
 | games of rules on keywords, copies, double-faced cards and loops that nothing else plays | `rules_in_force_6.rs` |
@@ -74,6 +75,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | ranges of the rules of objects and abilities: cards and tokens, what an ability refers to, activation restrictions, zone-change triggers, conceding (CR 108-604) | `rules_in_force_9.rs` |
 | ranges of rules the engine once departed from: conceding at any time, may and "if you do", the cleanup step's priority, the order of one ability's triggers, a delayed ability of several tokens, illegal actions reversed (CR 104.3a, 118.12, 121.3, 514.3a, 603.3b, 603.7b-c, 734.1-2) | `rules_in_force_7.rs` |
 | every combination of a range, counted: the enumerator range tests play by (`common/every.rs`) | `every_combination.rs` |
+| every combination of a range, counted: the enumerator range tests play by (`every.rs`, in `common`) | `every_combination.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 614.12b) | `enters_as_copy.rs` |
 | transform / DFCs (CR 712) | `transform_dfc.rs`, `dfc_zone_cleanup.rs`, `transformed_display.rs`, `werewolf_cards.rs`, `werewolf_subtype_after_transform.rs` |
