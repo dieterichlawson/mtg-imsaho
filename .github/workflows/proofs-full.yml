@@ -20,6 +20,12 @@
 # broke). No issue is filed: a new harness that does not prove is what
 # that run is to find out.
 #
+# Run by hand with `harnesses: named`, it is the harnesses or modules in
+# `names`, shared over the same 30 jobs, two to a build; it prints their
+# results, for scripts/kani-tiers.py record, and is green whatever they
+# are. That is how the proofs of the engine's functions are run again
+# after a change to the engine, free of charge.
+#
 # Run by hand with `machine: aws`, either run is one job instead of the
 # 30: it rents a machine from AWS EC2 for the run, proves every share on
 # it at once and terminates it (scripts/ec2-run.sh), for the proofs a
@@ -46,7 +52,7 @@ on:
   workflow_dispatch:
     inputs:
       harnesses:
-        description: "proved: every harness with a result, as on schedule. new: only those written and not yet run to one. named (aws only): the ones in `names`. none (aws only): rent the machine and give it back. sweep (aws only): list the machines still there."
+        description: "proved: every harness with a result, as on schedule. new: only those written and not yet run to one. named: the ones in `names`. none (aws only): rent the machine and give it back. sweep (aws only): list the machines still there."
         type: choice
         options: [proved, new, named, none, sweep]
         default: proved
@@ -87,7 +93,7 @@ permissions:
 
 jobs:
   shard:
-    if: inputs.machine != 'aws' && !contains(fromJSON('["none", "named", "sweep"]'), inputs.harnesses)
+    if: inputs.machine != 'aws' && !contains(fromJSON('["none", "sweep"]'), inputs.harnesses)
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:
@@ -117,7 +123,22 @@ jobs:
           cargo install --locked kani-verifier --version "$(sed -n 's/^KANI_VERSION=//p' scripts/prove.sh)"
           cargo kani setup
 
+      - name: Prove the named harnesses' share ${{ matrix.shard }} of 30
+        if: inputs.harnesses == 'named'
+        env:
+          NAMES: ${{ inputs.names }}
+          KANI_SHARD: ${{ matrix.shard }}/30
+        run: |
+          if [[ $NAMES == @* ]]; then
+            [[ ${NAMES#@} =~ ^[A-Za-z0-9_./-]+$ && -f ${NAMES#@} ]] || { echo "names: no file of the repository is '${NAMES#@}'"; exit 2; }
+            NAMES="--list ${NAMES#@}"
+          else
+            [[ $NAMES =~ ^[A-Za-z0-9_:\ ]+$ ]] || { echo "names are harness paths separated by spaces"; exit 2; }
+          fi
+          scripts/prove.sh kani-these $NAMES
+
       - name: Prove shard ${{ matrix.shard }} of 30
+        if: inputs.harnesses != 'named'
         run: scripts/prove.sh ${{ inputs.harnesses == 'new' && 'kani-new' || 'kani-shard' }} ${{ matrix.shard }}/30
 
       # The loop bounds a new harness needed, for scripts/kani/.
@@ -130,7 +151,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: kani-shard-${{ matrix.shard }}
-          path: logs/kani/shard-${{ matrix.shard }}.txt
+          path: logs/kani/shard-*.txt
           if-no-files-found: warn
 
   # The same harnesses on one machine rented for the run, every share at
@@ -199,7 +220,7 @@ jobs:
 
   report:
     needs: [shard, big]
-    if: always() && !contains(fromJSON('["none", "named", "sweep"]'), inputs.harnesses)
+    if: always() && !contains(fromJSON('["none", "sweep"]'), inputs.harnesses) && !(inputs.harnesses == 'named' && inputs.machine == 'aws')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -220,11 +241,11 @@ jobs:
           cat shards/*.txt > logs/kani/full.txt 2>/dev/null || true
           echo "$(wc -l < logs/kani/full.txt) result lines from $(ls shards | wc -l) shards"
 
-      # One machine's part of a run dealt among several: its results, and
-      # no verdict, which is of the whole run and would find every other
+      # The named harnesses' results, whatever they are. And one machine's
+      # part of a run dealt among several: its results, and no verdict, which is of the whole run and would find every other
       # machine's harnesses without a result.
-      - name: A slice's results
-        if: inputs.slice != '' && inputs.slice != '1/1'
+      - name: The results of the named, or of a slice
+        if: inputs.harnesses == 'named' || (inputs.slice != '' && inputs.slice != '1/1')
         run: |
           sort -k3 logs/kani/full.txt
           awk '{ n[$1]++ } END { for (r in n) printf "%s %d  ", r, n[r]; print "" }' logs/kani/full.txt
@@ -248,7 +269,7 @@ jobs:
           exit $status
 
       - name: Compare with the harnesses known not to prove
-        if: inputs.harnesses != 'new' && (inputs.slice == '' || inputs.slice == '1/1')
+        if: "!contains(fromJSON('[\"new\", \"named\"]'), inputs.harnesses) && (inputs.slice == '' || inputs.slice == '1/1')"
         id: verdict
         run: |
           set +e
@@ -265,7 +286,7 @@ jobs:
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
       - name: File an issue for the harnesses that no longer prove
-        if: inputs.harnesses != 'new' && (inputs.slice == '' || inputs.slice == '1/1') && steps.verdict.outputs.status != '0'
+        if: "!contains(fromJSON('[\"new\", \"named\"]'), inputs.harnesses) && (inputs.slice == '' || inputs.slice == '1/1') && steps.verdict.outputs.status != '0'"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
