@@ -25,15 +25,15 @@ use crate::actions::ResolvedChoice;
 use crate::cards::isd::{
     bloodgift_demon::BloodgiftDemon, bloodline_keeper::BloodlineKeeper, bump_in_the_night::BumpInTheNight, burning_vengeance::BurningVengeance,
     cackling_counterpart::CacklingCounterpart, charmbreaker_devils::CharmbreakerDevils, civilized_scholar::CivilizedScholar,
-    doomed_traveler::DoomedTraveler, dream_twist::DreamTwist, evil_twin::EvilTwin, garruk_relentless::GarrukRelentless,
+    devils_play::DevilsPlay, doomed_traveler::DoomedTraveler, dream_twist::DreamTwist, evil_twin::EvilTwin, garruk_relentless::GarrukRelentless,
     geist_of_saint_traft::GeistOfSaintTraft, geistflame::Geistflame, grimoire_of_the_dead::GrimoireOfTheDead, gutter_grime::GutterGrime,
     kessig_cagebreakers::KessigCagebreakers, laboratory_maniac::LaboratoryManiac, midnight_haunting::MidnightHaunting,
     mirror_mad_phantasm::MirrorMadPhantasm, moan_of_the_unhallowed::MoanOfTheUnhallowed, moonmist::Moonmist, moorland_haunt::MoorlandHaunt,
-    naturalize::Naturalize, parallel_lives::ParallelLives, past_in_flames::PastInFlames, skaab_ruinator::SkaabRuinator,
+    naturalize::Naturalize, parallel_lives::ParallelLives, past_in_flames::PastInFlames, rooftop_storm::RooftopStorm, skaab_ruinator::SkaabRuinator,
     spider_spawning::SpiderSpawning, stitchers_apprentice::StitchersApprentice, think_twice::ThinkTwice, villagers_of_estwald::VillagersOfEstwald,
 };
 use crate::cards::{counterspell::Counterspell, divination::Divination, doom_blade::DoomBlade};
-use crate::events::LossReason;
+use crate::events::{DamageTarget, GameEvent, LossReason};
 use crate::state::{AwaitingAction, GameResult, PendingEffect, ResolutionChoiceKind, StackEntry};
 use crate::types::{Color, CounterType};
 
@@ -212,13 +212,15 @@ fn rests_after_a_cast(expected: &mut Everything, id: ObjectId, by: u8, flashed_b
 }
 
 /// The trigger of `source` is on top of the stack, at `target` if it has
-/// one, with `under` entries under it. Whether anything is asked is the
-/// caller's to say.
+/// one, with `under` entries under it, and is `source`'s controller's (CR
+/// 603.3a; of a card in a graveyard, which has none, its owner's). Whether
+/// anything is asked is the caller's to say.
 fn its_trigger_is_on_top(state: &GameState, source: ObjectId, under: usize, target: Option<&Target>) {
     assert!(state.stack.len() == under + 1);
     match &state.stack[under] {
         StackEntry::Trigger(trigger) => {
             assert!(trigger.source.id == source);
+            assert!(trigger.source.controller == state.get_object(source).expect("still an object").controller);
             assert!(trigger.source.chosen_targets.len() == usize::from(target.is_some()));
             assert!(trigger.source.chosen_targets.first() == target);
         }
@@ -300,6 +302,7 @@ enum Burnt {
 /// What stands beside a Burning Vengeance: what [`Burnt`] names, and what
 /// is no target.
 struct Bystanders {
+    its_controllers_hermit: ObjectId,
     their_creature: ObjectId,
     its_controllers_creature: ObjectId,
     their_planeswalker: ObjectId,
@@ -307,14 +310,15 @@ struct Bystanders {
 }
 
 impl Bystanders {
-    /// A 2/6 creature and a planeswalker of two loyalty of the player
-    /// `whose` names; a 2/2 creature and a planeswalker of three loyalty
+    /// A 2/6 creature, a 2/2 creature with hexproof and a planeswalker of
+    /// two loyalty of the player `whose` names; a 2/2 creature and a planeswalker of three loyalty
     /// of the other player's; and, no target of anything `whose`
     /// controls, a 2/2 creature with hexproof, an artifact, a land and a
     /// creature card in the graveyard of the other player's.
     fn of(state: &mut GameState, registry: &mut CardRegistry, whose: u8) -> Bystanders {
         let other = 1 - whose;
         let its_controllers_creature = a_permanent(state, registry, Permanent::Stout, (whose, whose));
+        let its_controllers_hermit = a_card_of(state, registry, A_HERMIT, whose, Zone::Battlefield);
         let its_controllers_planeswalker = a_permanent(state, registry, Permanent::Planeswalker, (whose, whose));
         state.get_object_mut(its_controllers_planeswalker).expect("just created").counters.insert(CounterType::Loyalty, 2);
         let their_creature = a_permanent(state, registry, Permanent::Creature, (other, other));
@@ -323,13 +327,13 @@ impl Bystanders {
         a_permanent(state, registry, Permanent::Artifact, (other, other));
         a_permanent(state, registry, Permanent::Land, (other, other));
         in_the_graveyard(state, registry, A_CREATURE, other);
-        Bystanders { their_creature, its_controllers_creature, their_planeswalker, its_controllers_planeswalker }
+        Bystanders { its_controllers_hermit, their_creature, its_controllers_creature, their_planeswalker, its_controllers_planeswalker }
     }
 
     /// Each creature and each planeswalker the Vengeance's controller may
     /// aim it at.
-    fn targets(&self) -> [ObjectId; 4] {
-        [self.their_creature, self.its_controllers_creature, self.their_planeswalker, self.its_controllers_planeswalker]
+    fn targets(&self) -> [ObjectId; 5] {
+        [self.its_controllers_hermit, self.their_creature, self.its_controllers_creature, self.their_planeswalker, self.its_controllers_planeswalker]
     }
 
     /// The target `at` names, the Vengeance being the player `whose`
@@ -365,12 +369,30 @@ fn burning_vengeance_is_aimed(
     assert!(the_same(&everything(state, registry), expected));
 }
 
-/// Each player passes and the trigger of a Burning Vengeance on top of
-/// the stack resolves: `expected` is changed to 2 damage dealt to
-/// `target` ([`is_dealt_two`]), a planeswalker left with no loyalty in
-/// its owner's graveyard (CR 704.5i).
-fn burning_vengeance_burns(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, target: &Target) {
+/// Each player passes and the trigger of the Burning Vengeance `vengeance`
+/// on top of the stack resolves: `expected` is changed to 2 damage dealt
+/// to `target` ([`is_dealt_two`]), a planeswalker left with no loyalty in
+/// its owner's graveyard (CR 704.5i). "This enchantment deals 2 damage":
+/// it is the Vengeance that has dealt it, and not the spell, and nothing
+/// else has been dealt any.
+fn burning_vengeance_burns(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, vengeance: ObjectId, target: &Target) {
     all_pass(state, registry);
+    let mut dealt = 0;
+    for event in &state.events {
+        if let GameEvent::NonCombatDamageDealt { source, target: struck, amount } = event {
+            assert!(*source == vengeance && *amount == 2);
+            match *struck {
+                DamageTarget::Player(player) => {
+                    assert!(*target == Target::Player(player));
+                }
+                DamageTarget::Object(id) => {
+                    assert!(*target == Target::Object(id));
+                }
+            }
+            dealt += 1;
+        }
+    }
+    assert!(dealt == 1);
     expected.stack -= 1;
     expected.priority = Some(state.active_player);
     is_dealt_two(expected, target);
@@ -392,9 +414,9 @@ fn burning_vengeance_burns(state: &mut GameState, registry: &CardRegistry, expec
 ///
 /// The spell is on the stack; and as a player would next receive priority
 /// (CR 603.3) the Vengeance's controller is asked what it is aimed at:
-/// either player, either's creature and either's planeswalker, and not
-/// the other player's creature with hexproof (702.11b), an artifact, a
-/// land, the Vengeance itself, the spell or a card in a graveyard. It is
+/// either player, either's creature and either's planeswalker, its own
+/// controller's creature with hexproof among them, and not the other
+/// player's creature with hexproof (702.11b), an artifact, a land, the Vengeance itself, the spell or a card in a graveyard. It is
 /// on the stack over the spell. Each player passes and it resolves,
 /// "before the spell you cast from your graveyard" (2025-01-24): 2 damage
 /// has been dealt to what `at` names, by the Vengeance, and the spell is
@@ -415,7 +437,7 @@ fn burning_vengeance((spell, at, whose, turn): (Spell, Burnt, u8, u8)) {
     is_cast(&mut state, &registry, &mut expected, spell, id, whose);
     to_the_next_decision(&mut state, &registry);
     burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &beside.targets(), &target, false);
-    burning_vengeance_burns(&mut state, &registry, &mut expected, &target);
+    burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &target);
     resolves(&mut state, &registry, &mut expected, spell, id, whose);
     nothing_has_triggered(&state, &registry, &expected);
     std::mem::forget((registry, state, target));
@@ -543,7 +565,7 @@ fn burning_vengeance_answered((how, whose): (BeforeItBurns, u8)) {
         expected.stack -= 1;
         assert!(the_same(&everything(&state, &registry), &expected));
     } else {
-        burning_vengeance_burns(&mut state, &registry, &mut expected, &target);
+        burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &target);
     }
     if how != BeforeItBurns::TheSpellIsCountered {
         resolves(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, id, whose);
@@ -597,7 +619,7 @@ fn burning_vengeance_burns_the_spells_own_target(whose: u8) {
     goes_on_the_stack(&mut expected, spell, whose);
     to_the_next_decision(&mut state, &registry);
     burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &[creature], &target, false);
-    burning_vengeance_burns(&mut state, &registry, &mut expected, &target);
+    burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &target);
     assert!(expected.of(creature).zone == Zone::Graveyard);
     all_pass(&mut state, &registry);
     expected.stack -= 1;
@@ -640,9 +662,9 @@ fn two_burning_vengeances((one_each, whose): (bool, u8)) {
         puts_two_triggers_on_the_stack(&mut state, &registry, whose);
         burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &[], &them, true);
         burning_vengeance_is_aimed(&mut state, &registry, &mut expected, second, &[], &you, false);
-        burning_vengeance_burns(&mut state, &registry, &mut expected, &you);
+        burning_vengeance_burns(&mut state, &registry, &mut expected, second, &you);
     }
-    burning_vengeance_burns(&mut state, &registry, &mut expected, &them);
+    burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &them);
     resolves(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, id, whose);
     nothing_has_triggered(&state, &registry, &expected);
     std::mem::forget((registry, state, them, you));
@@ -683,7 +705,7 @@ fn burning_vengeance_and_past_in_flames(whose: u8) {
     goes_on_the_stack(&mut expected, id, whose);
     to_the_next_decision(&mut state, &registry);
     burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &[], &them, false);
-    burning_vengeance_burns(&mut state, &registry, &mut expected, &them);
+    burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &them);
     all_pass(&mut state, &registry);
     expected.stack -= 1;
     expected.takes_the_top_card(whose, Zone::Hand);
@@ -727,6 +749,151 @@ through_the_stack! {
     burning_vengeance_triggers_for_a_card_that_has_gained_flashback_and_not_for_what_gave_it: burning_vengeance_and_past_in_flames(0);
     burning_vengeance_of_the_second_player_triggers_for_a_card_that_has_gained_flashback: burning_vengeance_and_past_in_flames(1);
     burning_vengeance_does_nothing_for_an_ability_paid_for_with_a_card_of_the_graveyard: burning_vengeance_and_moorland_haunt(0);
+}
+
+/// Burning Vengeance, the card of one player and controlled by the other,
+/// the one `whose` names. "Whenever you cast a spell from your graveyard"
+/// is of its controller (CR 109.5): Think Twice cast from the graveyard by
+/// its owner (`by_its_owner`) in their main phase triggers nothing, and by
+/// its controller in theirs it triggers, its controller is asked what it is
+/// aimed at, and it deals 2 damage to its owner before the spell resolves.
+/// Nothing else of the game has changed.
+fn burning_vengeance_of_the_other_players((by_its_owner, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
+    let owner = 1 - whose;
+    let vengeance = on_the_battlefield(&mut state, &registry, card, owner);
+    state.get_object_mut(vengeance).expect("just created").controller = PlayerId(whose);
+    let by = if by_its_owner { owner } else { whose };
+    a_library(&mut state, &mut registry, by, 2);
+    let id = a_card_to_cast(&mut state, &mut registry, Spell::AnInstantFlashedBack, by);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(by), by);
+    let mut expected = everything(&state, &registry);
+    let target = Target::Player(PlayerId(owner));
+
+    is_cast(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, id, by);
+    to_the_next_decision(&mut state, &registry);
+    if by_its_owner {
+        assert!(the_same(&everything(&state, &registry), &expected));
+    } else {
+        burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &[], &target, false);
+        burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &target);
+    }
+    resolves(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, id, by);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, target));
+}
+
+/// Burning Vengeance of the player `whose` names, who casts two Think
+/// Twices from their graveyard in one main phase, the second once the first
+/// has resolved or, `in_response`, with the Vengeance's trigger for the
+/// first still on the stack. "Whenever": it triggers for each, and each of
+/// the two triggers deals 2 damage to the other player as it resolves,
+/// before the spell it is for. Nothing else of the game has changed.
+fn burning_vengeance_for_each_spell((in_response, whose): (bool, u8)) {
+    let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
+    let vengeance = on_the_battlefield(&mut state, &registry, card, whose);
+    a_library(&mut state, &mut registry, whose, 3);
+    let first = a_card_to_cast(&mut state, &mut registry, Spell::AnInstantFlashedBack, whose);
+    let second = a_card_to_cast(&mut state, &mut registry, Spell::AnInstantFlashedBack, whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+    let them = Target::Player(PlayerId(1 - whose));
+
+    is_cast(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, first, whose);
+    to_the_next_decision(&mut state, &registry);
+    burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &[], &them, false);
+    if !in_response {
+        burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &them);
+        resolves(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, first, whose);
+    }
+    is_cast(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, second, whose);
+    to_the_next_decision(&mut state, &registry);
+    burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &[], &them, false);
+    burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &them);
+    resolves(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, second, whose);
+    if in_response {
+        burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &them);
+        resolves(&mut state, &registry, &mut expected, Spell::AnInstantFlashedBack, first, whose);
+    }
+    assert!(state.players[usize::from(1 - whose)].life == 16);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, them));
+}
+
+/// Burning Vengeance of the player `whose` names, who casts Devil's Play,
+/// "Devil's Play deals X damage to any target.", with "Flashback
+/// {X}{R}{R}{R}" at the other player, X being `x` of the `most` mana they
+/// have beside the {R}{R}{R}. What X is is asked as it is cast, where there
+/// is any choice of it (CR 107.3a, 601.2b); it is cast from the graveyard
+/// all the same, and the Vengeance triggers: 2 damage to the other player,
+/// and then X from the spell, which is in exile. Nothing else of the game
+/// has changed.
+fn burning_vengeance_and_devils_play(((x, most), whose): ((u32, u32), u8)) {
+    let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
+    let vengeance = on_the_battlefield(&mut state, &registry, card, whose);
+    let plays = registry.register(Box::new(DevilsPlay));
+    let spell = a_buried_card(&mut state, &registry, plays, whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+    let them = Target::Player(PlayerId(1 - whose));
+
+    mana_for_symbols(&mut state, PlayerId(whose), oracle::flashback_cost("Devil's Play"));
+    state.players[usize::from(whose)].mana_pool.add(ManaType::Colorless, most);
+    casts_for_x(&mut state, &registry, spell, vec![them.clone()], (x, most, ManaType::Colorless));
+    goes_on_the_stack(&mut expected, spell, whose);
+    expected.players[usize::from(whose)].mana = most - x;
+    to_the_next_decision(&mut state, &registry);
+    burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &[], &them, false);
+    burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &them);
+    all_pass(&mut state, &registry);
+    expected.stack -= 1;
+    expected.players[usize::from(1 - whose)].life -= i32::try_from(x).expect("small");
+    expected.goes_to(spell, Zone::Exile);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, them));
+}
+
+/// Burning Vengeance and Rooftop Storm, "You may pay {0} rather than pay
+/// the mana cost for Zombie creature spells you cast.", of the player
+/// `whose` names, who casts Skaab Ruinator, a Zombie Horror, from their
+/// graveyard, "You may cast this card from your graveyard.", for {0} and
+/// three creature cards exiled. It is cast from the graveyard whatever is
+/// paid for it, and the Vengeance triggers: 2 damage to the other player,
+/// and then the Ruinator is on the battlefield. Nothing else of the game
+/// has changed.
+fn burning_vengeance_and_rooftop_storm(whose: u8) {
+    let (mut registry, mut state, card) = board(Box::new(BurningVengeance));
+    let vengeance = on_the_battlefield(&mut state, &registry, card, whose);
+    let storm = registry.register(Box::new(RooftopStorm));
+    on_the_battlefield(&mut state, &registry, storm, whose);
+    let id = a_card_to_cast(&mut state, &mut registry, Spell::ACreatureFromTheGraveyard, whose);
+    has_priority_in_a_main_phase_of(&mut state, &registry, PlayerId(whose), whose);
+    let mut expected = everything(&state, &registry);
+    let them = Target::Player(PlayerId(1 - whose));
+
+    let dead = exiled_for(id);
+    let cast = with_flashback_for(id, Vec::new(), &[]);
+    is_asked_what_to_exile(&mut state, &registry, &expected, cast, &dead, (3, 3));
+    is_cast_exiling(&mut state, &registry, &mut expected, id, whose, &dead);
+    goes_on_the_stack(&mut expected, id, whose);
+    to_the_next_decision(&mut state, &registry);
+    burning_vengeance_is_aimed(&mut state, &registry, &mut expected, vengeance, &[], &them, false);
+    burning_vengeance_burns(&mut state, &registry, &mut expected, vengeance, &them);
+    resolves(&mut state, &registry, &mut expected, Spell::ACreatureFromTheGraveyard, id, whose);
+    nothing_has_triggered(&state, &registry, &expected);
+    std::mem::forget((registry, state, them));
+}
+
+through_the_stack! {
+    burning_vengeance_of_the_second_players_triggers_for_the_first_who_controls_it: burning_vengeance_of_the_other_players((false, 0));
+    burning_vengeance_of_the_first_players_triggers_for_the_second_who_controls_it: burning_vengeance_of_the_other_players((false, 1));
+    burning_vengeance_controlled_by_the_other_player_does_nothing_for_its_owner: burning_vengeance_of_the_other_players((true, 0));
+    burning_vengeance_triggers_for_each_of_two_spells: burning_vengeance_for_each_spell((false, 0));
+    burning_vengeance_triggers_for_a_second_spell_cast_in_response: burning_vengeance_for_each_spell((true, 1));
+    burning_vengeance_triggers_for_a_spell_flashed_back_with_two_paid_for_x: burning_vengeance_and_devils_play(((2, 2), 0));
+    burning_vengeance_triggers_for_a_spell_flashed_back_with_one_of_two_paid_for_x: burning_vengeance_and_devils_play(((1, 2), 1));
+    burning_vengeance_triggers_for_a_spell_flashed_back_with_nothing_for_x: burning_vengeance_and_devils_play(((0, 0), 0));
+    burning_vengeance_triggers_for_a_creature_spell_cast_from_the_graveyard_for_no_mana: burning_vengeance_and_rooftop_storm(0);
 }
 
 /// `expected` with the Charmbreaker Devils `devils` given +4/+0 until end
