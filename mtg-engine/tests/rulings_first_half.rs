@@ -2914,8 +2914,8 @@ fn every_creature_sacrificed_to_a_disciple_of_griselbrand_gives_the_toughness_it
 /// Dissipate, 2004-10-04: "The card does not go to the graveyard before being
 /// exiled."
 ///
-/// The spell changes zones once, and Burning Vengeance's kin that watch a
-/// graveyard see nothing: the count of zone changes says so of each.
+/// One change of zones, from the stack to exile: the engine counts those of
+/// every object.
 #[test]
 fn every_spell_dissipate_counters_goes_from_the_stack_to_exile() {
     let spells = [("Divination", "2U"), ("Lightning Bolt", "R"), ("Grizzly Bears", "1G"), ("Blazing Torch", "1"), ("Glorious Anthem", "1WW"), ("Think Twice", "2U")];
@@ -3762,9 +3762,10 @@ fn every_zone_a_geist_honored_monk_is_in_counts_its_players_creatures_and_itself
 ///
 /// Parallel Lives makes the second Angel, Cackling Counterpart the copy. No
 /// card of the pool says that creatures can't attack: a land given an effect
-/// that says so stands in for one. Nothing in the pool triggers on another
-/// creature's attacking; that it was not declared is what Homicidal Brute's
-/// kind asks of a creature.
+/// that says so stands in for one. Nothing in the pool could trigger on the
+/// attack of a creature that has only just entered (Trepanation Blade watches
+/// the creature it is on), so what is asked is whether the Angel attacked this
+/// turn, which is what Homicidal Brute asks of itself.
 #[test]
 fn every_angel_of_a_geist_of_saint_traft_attacks_whom_its_controller_chooses_and_is_exiled() {
     every("Geist of Saint Traft of each player attacking the other player or one of none to two planeswalkers of theirs, with one Angel or, with Parallel Lives, two, each sent at each of these, with an effect that creatures can't attack come since the attack was declared or none, and one Angel copied by Cackling Counterpart or none", |e| {
