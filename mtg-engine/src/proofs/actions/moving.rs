@@ -39,7 +39,7 @@ fn unchanged(_: &mut GameState, entering: EnteringPermanent, _: &CardRegistry) -
 /// an entering event that no copy was decided, would otherwise follow
 /// becoming a copy of something into every effect a copy might drop.
 #[allow(dead_code)] // named only by `kani::stub`
-fn no_copy(_: &mut GameState, _: crate::ids::ObjectId, _: crate::ids::ObjectId, _: &CardRegistry) {
+fn no_copy(_: &mut GameState, _: crate::ids::ObjectId, _: crate::replacement::EntersAsCopy, _: &CardRegistry) {
     panic!("a permanent entered as a copy with no copy decided");
 }
 
@@ -339,6 +339,89 @@ from_each_zone! {
     moving_from_command_to_stack: Command => Stack,
     moving_from_command_to_exile: Command => Exile,
     moving_from_command_to_command: Command => Command,
+}
+
+/// A token that has left the battlefield (CR 111.8): "can't move to
+/// another zone or come back onto the battlefield. If such a token would
+/// change zones, it remains in its current zone instead." It is in `from`,
+/// and nothing changes: not its zone, not its place in its owner's library
+/// or graveyard, and nothing is announced; and the answer is that it did
+/// not move. For a token of `who`'s, a creature or not, to any zone, through
+/// `move_object`, `move_object_under_control` for either player and
+/// `put_into_library` at either end.
+fn a_token_moving(from: Zone, who: PlayerId) {
+    let (registry, mut state, blank) = blank_board();
+    let below = state.create_object(blank, who, Zone::Library, None, None);
+    let pt = kani::any::<bool>().then_some(2);
+    let id = state.create_object(crate::ids::CardId(0), who, from, pt, pt);
+    state.get_object_mut(id).expect("just created").is_token = true;
+    let owner = &mut state.players[usize::from(who.0)];
+    if from == Zone::Library {
+        owner.library_order.push(id);
+    }
+    owner.library_order.push(below);
+    if from == Zone::Graveyard {
+        owner.graveyard_order.push(id);
+    }
+    let to = match kani::any::<u8>() % 7 {
+        0 => Zone::Library,
+        1 => Zone::Hand,
+        2 => Zone::Battlefield,
+        3 => Zone::Graveyard,
+        4 => Zone::Stack,
+        5 => Zone::Exile,
+        _ => Zone::Command,
+    };
+    let before = Snapshot::of(&state);
+
+    let moved = match kani::any::<u8>() % 4 {
+        0 => state.move_object(id, to, &registry),
+        1 => state.move_object_under_control(id, to, PlayerId(u8::from(kani::any::<bool>())), &registry),
+        2 => {
+            state.put_into_library(id, crate::state::LibraryPosition::Top, &registry);
+            false
+        }
+        _ => {
+            state.put_into_library(id, crate::state::LibraryPosition::Bottom, &registry);
+            false
+        }
+    };
+
+    assert!(!moved && Snapshot::of(&state) == before && state.events.is_empty());
+    std::mem::forget((registry, state));
+}
+
+/// [`a_token_moving`] from each zone but the battlefield, for each owner:
+/// constants in each call, as in `from_each_zone`.
+macro_rules! a_token_in_each_zone {
+    ($($name:ident: $from:ident),* $(,)?) => {$(
+        #[kani::proof]
+        #[kani::unwind(7)]
+        #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
+        #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
+        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+        #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
+        #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+        #[kani::stub(crate::replacement::for_entering, unchanged)]
+        #[kani::stub(crate::state::GameState::become_copy_of, no_copy)]
+        /// The proof above it, for a token in the zone of its name.
+        fn $name() {
+            if kani::any() {
+                a_token_moving(Zone::$from, PlayerId(0));
+            } else {
+                a_token_moving(Zone::$from, PlayerId(1));
+            }
+        }
+    )*};
+}
+
+a_token_in_each_zone! {
+    a_token_in_a_library_stays_there: Library,
+    a_token_in_a_hand_stays_there: Hand,
+    a_token_in_a_graveyard_stays_there: Graveyard,
+    a_token_on_the_stack_stays_there: Stack,
+    a_token_in_exile_stays_there: Exile,
+    a_token_in_the_command_zone_stays_there: Command,
 }
 
 #[kani::proof]

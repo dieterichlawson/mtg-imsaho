@@ -4411,7 +4411,7 @@ fn moonmist(_: ()) {
 /// the chosen type from your graveyard to your hand.") resolving for the
 /// first player, a creature card and a land card (Forest) in their
 /// graveyard and a card of the type chosen in the other player's: they
-/// are asked for one of the five permanent types (CR 110.4), and told
+/// are asked for one of the six permanent types (CR 110.4), and told
 /// the answer (`land`, or creature) the spell puts their card of that
 /// type into their hand and leaves the other two where they were.
 fn creeping_renaissance(land: bool) {
@@ -4427,9 +4427,9 @@ fn creeping_renaissance(land: bool) {
     behavior.on_resolve(&mut state, spell, &[], &registry);
     match &state.awaiting_action {
         Some(AwaitingAction::ResolutionChoice { player, source, choice: ResolutionChoiceKind::ChooseCardType { options, controller, .. } }) => {
-            assert!(*player == PlayerId(0) && *controller == PlayerId(0) && *source == spell && options.len() == 5);
+            assert!(*player == PlayerId(0) && *controller == PlayerId(0) && *source == spell && options.len() == 6);
             assert!(options[0] == "Creature" && options[1] == "Artifact" && options[2] == "Enchantment");
-            assert!(options[3] == "Land" && options[4] == "Planeswalker");
+            assert!(options[3] == "Land" && options[4] == "Planeswalker" && options[5] == "Battle");
         }
         _ => panic!("its controller is asked for a permanent type"),
     }

@@ -87,6 +87,7 @@ impl CardBehavior for MirrorMadPhantasm {
             "Mirror-Mad Phantasm shuffled into library".into());
 
         let mut milled = Vec::new();
+        let mut tokens = Vec::new();
         let mut found = None;
         loop {
             let top = state.get_player_mut(owner).reveal_top_card();
@@ -103,11 +104,15 @@ impl CardBehavior for MirrorMadPhantasm {
                         found = Some(card_id);
                         break;
                     }
-                    milled.push(card_id);
+                    if state.is_card(card_id) { milled.push(card_id) } else { tokens.push(card_id) }
                 }
                 None => break,
             }
         }
+        // "All other **cards** revealed this way": and a token could not go
+        // to a graveyard from here in any case. It stays in the library
+        // (CR 111.8) until it ceases to exist.
+        state.get_player_mut(owner).library_order.splice(0..0, tokens);
 
         // Named, as every mill is (#1001): the graveyard is public.
         let names: Vec<String> = milled.iter()

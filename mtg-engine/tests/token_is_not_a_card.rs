@@ -463,13 +463,15 @@ fn a_token_phantasm_is_not_the_card_the_reveal_is_looking_for() {
     let behavior = reg.get(state.get_object(token).unwrap().card_id).unwrap();
     behavior.resolve_activated_ability(&mut state, token, 0, &[], &reg);
 
-    assert!(state.players[0].library_order.is_empty(),
-        "nothing stopped the reveal, so the whole library was revealed");
+    assert_eq!(state.players[0].library_order, [token],
+        "nothing stopped the reveal, so every card of the library was revealed \
+         and left it; the token cannot leave it (CR 111.8) and is there until \
+         the next state-based check");
     for card in &library {
         assert_eq!(state.get_object(*card).unwrap().zone, Zone::Graveyard,
             "and every card revealed this way went to the graveyard");
     }
-    assert_ne!(state.get_object(token).unwrap().zone, Zone::Battlefield,
+    assert_eq!(state.get_object(token).unwrap().zone, Zone::Library,
         "the token is not a card named Mirror-Mad Phantasm, so it was not put \
          back onto the battlefield");
     assert_eq!(state.get_object(real).unwrap().zone, Zone::Battlefield,

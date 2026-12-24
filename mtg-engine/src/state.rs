@@ -1722,7 +1722,9 @@ impl GameState {
         registry: &crate::cards::CardRegistry,
     ) {
         let Some(owner) = self.get_object(id).map(|o| o.owner) else { return };
-        self.move_object(id, Zone::Library, registry);
+        if !self.move_object(id, Zone::Library, registry) {
+            return;
+        }
         let library = &mut self.get_player_mut(owner).library_order;
         match position {
             LibraryPosition::Top => library.insert(0, id),
@@ -1752,10 +1754,12 @@ impl GameState {
         self.move_object_inner(id, to, Some(controller), None, registry)
     }
 
-    /// Returns whether the object actually moved. It is `false` for exactly
-    /// one reason: an entry deferred because the permanent has a choice to
-    /// be made as it enters outstanding (CR 614.12a). A caller that writes anything about the
-    /// permanent *after* the move has to ask, because otherwise it writes
+    /// Returns whether the object actually moved. It is `false` for one of
+    /// two reasons: a token that has left the battlefield stays where it is
+    /// (CR 111.8), and an entry is deferred because the permanent has a
+    /// choice to be made as it enters outstanding (CR 614.12a). A caller
+    /// that writes anything about the permanent *after* the move has to
+    /// ask, because otherwise it writes
     /// battlefield state onto a card that is still in a graveyard.
     ///
     /// Grimoire of the Dead did exactly that. It returned eleven creatures
@@ -1933,6 +1937,15 @@ impl GameState {
         planned: Option<crate::replacement::EnteringPermanent>,
         registry: &crate::cards::CardRegistry,
     ) -> bool {
+        // CR 111.8: a token that has left the battlefield can neither move to
+        // another zone nor come back onto it; it stays where it is until the
+        // next state-based check, when it ceases to exist. A token copy of
+        // Mirror-Mad Phantasm, shuffled into the library and revealed with
+        // the rest of it, went on to the graveyard, and an Undead Alchemist
+        // made a Zombie of it.
+        if self.get_object(id).is_some_and(|o| o.is_token && o.zone != Zone::Battlefield) {
+            return false;
+        }
         // CR 614.12b: a permanent that chooses what to enter as makes that
         // choice as part of entering — before it is on the battlefield, not
         // from a trigger afterwards. If the choice has not been made, this

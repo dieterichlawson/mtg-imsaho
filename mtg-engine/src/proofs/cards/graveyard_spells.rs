@@ -34,8 +34,8 @@ const KINDS: Kinds = Kinds { types: &[CardType::Creature, CardType::Land], subty
 /// Creeping Renaissance's board: two cards, each either player's, in a
 /// graveyard or not, a creature, a land, or neither; the spell resolved,
 /// and whether it asked its controller to choose a permanent type of the
-/// five (CR 110.4). The registry, the game after, the spell, the two
-/// cards, and the board before.
+/// six (CR 110.4), battle among them. The registry, the game after, the
+/// spell, the two cards, and the board before.
 fn creeping_renaissance_resolves() -> (CardRegistry, GameState, ObjectId, [ObjectId; 2], Snapshot, bool) {
     let (registry, mut state, blank, card) = board(Box::new(isd::creeping_renaissance::CreepingRenaissance));
     let others = [any_object(&mut state, blank, &KINDS, Form::Card), any_object(&mut state, blank, &KINDS, Form::Card)];
@@ -44,14 +44,14 @@ fn creeping_renaissance_resolves() -> (CardRegistry, GameState, ObjectId, [Objec
     registry.get(card).expect("registered").on_resolve(&mut state, spell, &[], &registry);
     let asked = matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice {
         player: PlayerId(0), source, choice: ResolutionChoiceKind::ChooseCardType { options, controller: PlayerId(0), .. },
-    }) if *source == spell && options.len() == 5 && options[0] == "Creature" && options[1] == "Artifact"
-        && options[2] == "Enchantment" && options[3] == "Land" && options[4] == "Planeswalker");
+    }) if *source == spell && options.len() == 6 && options[0] == "Creature" && options[1] == "Artifact"
+        && options[2] == "Enchantment" && options[3] == "Land" && options[4] == "Planeswalker" && options[5] == "Battle");
     (registry, state, spell, others, before, asked)
 }
 
 card_proof! {
     /// Creeping Renaissance: its controller is asked to choose a permanent
-    /// type of the five, and nothing more is done yet.
+    /// type of the six, and nothing more is done yet.
     fn creeping_renaissance_asks_for_a_permanent_type() {
         let (registry, state, _, _, _, asked) = creeping_renaissance_resolves();
         assert!(asked && acted() == 0);
