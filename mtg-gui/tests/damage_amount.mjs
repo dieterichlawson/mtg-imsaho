@@ -77,5 +77,29 @@ for (const [lethal, typed, sends, button, hint] of [
   }
 }
 
+// Two blockers of one name: which of them the amount is for is pointed at,
+// and what it is said, as the terminal's and the model's "(#62)" does. The
+// question replaced one whose rows pointed at the blockers, and said only
+// "Damage from Kessig Wolf Run Boar to Grizzly Bears", twice over.
+{
+  const R = await import("../dist/render.js");
+  const bears = [{ object_id: 62, name: "Grizzly Bears", controller: 1, effective_power: 2, effective_toughness: 2 },
+                 { object_id: 63, name: "Grizzly Bears", controller: 1, effective_power: 4, effective_toughness: 2 }];
+  const board = { ...view, battlefield: [view.battlefield[0], ...bears] };
+  for (const [blocker, pt] of [[62, "2/2"], [63, "4/2"]]) {
+    const text = `Combat damage from Kessig Wolf Run Boar (#40) (3 power, CR 510.1c), divided among its blockers as you choose: how much of the 3 left goes to Grizzly Bears (#${blocker})? Any amount from 0 to 3, 2 or more is lethal`;
+    const legal = { context: text, actions: [], resolution_prompt: { AssignCombatDamage: {
+      description: text, attacker: 40, blocker, min: 0, max: 3, lethal: 2, first_strike_only: false,
+      options: [0, 1, 2, 3].map(a => `${a} to Grizzly Bears (#${blocker})`) } } };
+    const st = { view: board, index: P.indexView(board), overlay: null, notice: null, decision: { view: board, legal } };
+    const ui = P.beginDecision(st, () => {});
+    const outlined = [40, 62, 63].filter(id => R.highlightFor({ ...st, ui }, `o${id}`) !== null);
+    if (JSON.stringify(outlined) !== JSON.stringify([blocker])) fail(`#${blocker} asked about, outlined: ${JSON.stringify(outlined)}`);
+    if (st.selected !== blocker) fail(`#${blocker} asked about, the inspector shows ${st.selected}`);
+    if (!ui.keepBoard) fail("the board it is outlined on is left undimmed");
+    if (!ui.hint.includes(`Grizzly Bears (${pt})`) || !ui.hint.includes("Type an amount (0-3)")) fail(`which one, and what to do: ${ui.hint}`);
+  }
+}
+
 if (failures) { console.error(`${failures} failure(s)`); process.exit(1); }
 console.log("ok: the damage division says where the rest goes");

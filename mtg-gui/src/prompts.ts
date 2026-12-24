@@ -649,10 +649,15 @@ export function sourceOfTag(s: string | null | undefined): ObjectId | null {
   return m ? Number(m[1]) : null;
 }
 
-/** Which of two same-named permanents a prompt is about: shown in the
- * inspector and outlined on a board the prompt leaves undimmed. */
+/** Which of two same-named permanents a prompt is about, where its context
+ * says so. */
 function aboutSource(state: LiveState, ui: Ui, context: string | null | undefined): Ui {
-  const id = sourceOfTag(context);
+  return about(state, ui, sourceOfTag(context));
+}
+
+/** The permanent a prompt is about: shown in the inspector and outlined on
+ * a board the prompt leaves undimmed. */
+function about(state: LiveState, ui: Ui, id: ObjectId | null): Ui {
   const e = id === null ? undefined : state.index.get(id);
   if (id === null || !e) return ui;
   state.selected = id;
@@ -1441,7 +1446,9 @@ export function beginDamageAmount(state: LiveState, ui: Ui, rp: ResolutionPayloa
   ui.buttons.push({ label: "Confirm", primary: true, run: ui.submit });
   ui.buttons.push({ label: isLethal ? `Lethal (${onEnter})` : `All left (${onEnter})`, run: () => choose(onEnter) });
   state.ui = ui;
-  return ui;
+  // Which blocker: two of one name are two questions in the same words, and
+  // the ids that tell them apart elsewhere are not on this page.
+  return about(state, ui, typeof rp.blocker === "number" ? rp.blocker : null);
 }
 
 // ----------------------------------------------------------------- combat
