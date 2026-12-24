@@ -86,14 +86,14 @@ pub(crate) fn source_needs_disambiguating(
         .count()
         > 1
 }
-/// Draw N cards for a player. Logs a single summary entry.
-/// Draw `count` cards, returning how many were ACTUALLY drawn.
+/// Draw `count` cards for a player, one at a time (CR 121.2), and log them in
+/// one line. How many were drawn: fewer than asked where the library ran out.
 ///
-/// The count matters for "draw a card. If you do, ..." — with an empty library
-/// nothing is drawn and the rest of the effect does not happen. This returned
-/// `()`, so Murder of Crows checked whether the hand was non-empty instead and
-/// made a player discard a card they had never drawn.
-#[must_use = "'if you do' effects depend on how many cards were actually drawn"]
+/// That number is what a line of the log says of the draw. It is not what "If
+/// you do" asks: that is whether the player chose to draw, "regardless of what
+/// events actually occurred" (CR 118.12), so a player who draws for Murder of
+/// Crows with no card in their library discards a card all the same.
+#[must_use = "a library may have fewer cards than were to be drawn"]
 pub fn draw_cards(state: &mut GameState, player: PlayerId, count: usize, registry: &CardRegistry) -> usize {
     let mut drawn: usize = 0;
     let mut ran_out = false;

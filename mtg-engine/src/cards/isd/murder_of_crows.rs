@@ -56,13 +56,12 @@ impl CardBehavior for MurderOfCrows {
         }
         // "You may draw a card. If you do, discard a card."
         let controller = crate::cards::helpers::ability_controller(state, self_id);
-        // "If you do" — the discard happens only if a card was actually
-        // drawn. With an empty library nothing is drawn, and checking the hand
-        // instead made a player with cards already in hand discard one they
-        // had never drawn.
-        if draw_cards(state, controller, 1, registry) == 0 {
-            return;
-        }
+        // "If you do" asks whether the player chose to draw, "regardless of
+        // what events actually occurred" (CR 118.12), and they may choose to
+        // with no card in their library (121.3): whoever said yes discards a
+        // card, drawn one or not. Only a hand with nothing in it discards
+        // nothing.
+        let _drawn = draw_cards(state, controller, 1, registry);
         let hand = state.cards_in_hand(controller);
         if hand.len() == 1 {
             state.discard_card_for(hand[0], "Murder of Crows", registry);

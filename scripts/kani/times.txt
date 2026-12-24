@@ -2943,7 +2943,7 @@ NOT_RUN          0s  proofs::through_the_stack::dies::murder_of_crows_draws_and_
 NOT_RUN          0s  proofs::through_the_stack::dies::murder_of_crows_discards_the_card_drawn_of_two_in_hand
 NOT_RUN          0s  proofs::through_the_stack::dies::murder_of_crows_discards_the_card_held_of_two_in_hand
 NOT_RUN          0s  proofs::through_the_stack::dies::murder_of_crows_does_nothing_when_its_controller_says_no
-NOT_RUN          0s  proofs::through_the_stack::dies::murder_of_crows_with_no_library_draws_nothing_discards_nothing_and_its_controller_loses
+NOT_RUN          0s  proofs::through_the_stack::dies::murder_of_crows_with_no_library_draws_nothing_discards_the_card_held_and_its_controller_loses
 NOT_RUN          0s  proofs::through_the_stack::dies::murder_of_crows_does_not_trigger_when_it_dies_itself
 NOT_RUN          0s  proofs::through_the_stack::dies::gutter_grime_gets_a_slime_counter_and_makes_an_ooze_when_a_creature_of_its_controllers_dies
 NOT_RUN          0s  proofs::through_the_stack::dies::gutter_grime_of_the_second_player_gets_a_slime_counter_and_makes_an_ooze

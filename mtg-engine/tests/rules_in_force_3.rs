@@ -844,14 +844,8 @@ fn every_mountain_pays_for_one_bolt_alone() {
 /// CR 118.12 and 121.3, of Murder of Crows ("you may draw a card. If you do,
 /// discard a card."): with a card to draw, whoever says yes draws it and
 /// discards one card of their choice, and whoever says no does neither, for
-/// one to three cards in the library and none to two in hand.
-///
-/// With no card to draw the engine departs from the rule: "If you do"
-/// asks whether the player *chose* to, "regardless of what events
-/// actually occurred", so the player who chose to draw discards all the
-/// same. The engine discards nothing (`murder_of_crows.rs`). The player has
-/// lost by the next time anyone would be asked anything, so no game goes on
-/// from it.
+/// one to three cards in the library and none to two in hand. With none to
+/// draw, `rules_in_force_7.rs`.
 #[test]
 fn every_murder_of_crows_with_a_card_to_draw_draws_and_discards_one() {
     let reg = cards();

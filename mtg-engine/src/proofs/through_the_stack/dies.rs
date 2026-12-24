@@ -561,11 +561,12 @@ enum Crows {
 /// where the card drawn is the whole hand, that card, nothing asked;
 /// where there are two, the engine asks which of the two, and the one
 /// answered is in the graveyard and the other still in hand. A yes
-/// with no library (121.3: the choice can be taken) draws nothing, so
-/// nothing is discarded, "if you do", and that player has lost the
-/// game when its state is next checked (121.4, 704.5b). For its own
-/// death nothing triggers (`None`). Nothing else of the game has
-/// changed.
+/// with no library (121.3: the choice can be taken) draws nothing, and
+/// the card held is discarded all the same: "if you do" asks whether
+/// they chose to, "regardless of what events actually occurred"
+/// (118.12). That player has lost the game when its state is next
+/// checked (121.4, 704.5b). For its own death nothing triggers
+/// (`None`). Nothing else of the game has changed.
 fn murder_of_crows((dies_here, how, whose): (Dies, Option<Crows>, u8)) {
     let (mut registry, mut state, card) = board(Box::new(MurderOfCrows));
     let crows = on_the_battlefield(&mut state, &registry, card, whose);
@@ -622,6 +623,7 @@ fn murder_of_crows((dies_here, how, whose): (Dies, Option<Crows>, u8)) {
         }
         Crows::DrawsFromNoLibrary => {
             assert!(top.is_none());
+            expected.is_buried(held.expect("a card in hand"), whose);
             expected.players[usize::from(whose)].lost = true;
         }
     }
@@ -637,7 +639,7 @@ through_the_stack! {
     murder_of_crows_discards_the_card_drawn_of_two_in_hand: murder_of_crows((Dies::Yours(A_CREATURE), Some(Crows::DiscardsTheCardDrawn), 0));
     murder_of_crows_discards_the_card_held_of_two_in_hand: murder_of_crows((Dies::Yours(A_CREATURE), Some(Crows::DiscardsTheCardHeld), 0));
     murder_of_crows_does_nothing_when_its_controller_says_no: murder_of_crows((Dies::Yours(A_CREATURE), Some(Crows::Declines), 0));
-    murder_of_crows_with_no_library_draws_nothing_discards_nothing_and_its_controller_loses: murder_of_crows((Dies::Yours(A_CREATURE), Some(Crows::DrawsFromNoLibrary), 0));
+    murder_of_crows_with_no_library_draws_nothing_discards_the_card_held_and_its_controller_loses: murder_of_crows((Dies::Yours(A_CREATURE), Some(Crows::DrawsFromNoLibrary), 0));
     murder_of_crows_does_not_trigger_when_it_dies_itself: murder_of_crows((Dies::Itself, None, 0));
 }
 

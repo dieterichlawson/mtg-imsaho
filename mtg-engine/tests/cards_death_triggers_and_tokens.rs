@@ -1130,31 +1130,24 @@ fn murder_of_crows_does_nothing_when_you_decline() {
         "and nothing is discarded");
 }
 
-/// "If you do, discard a card." The discard is conditional on the draw having
-/// happened, not on the ability resolving. With an empty library nothing is
-/// drawn, so nothing is discarded — even though the player is holding cards
-/// that an implementation checking the hand instead would take one of.
-///
-/// The card's own comment records this having been the behaviour once. A fixed
-/// bug with no test is one refactor from coming back.
+/// "If you do, discard a card." asks whether the player chose to draw,
+/// "regardless of what events actually occurred" (CR 118.12). With an empty
+/// library they may choose to (121.3), nothing is drawn, and a card of theirs
+/// is discarded all the same. This test held the card to discarding nothing
+/// there, which is not what the rule says.
 #[test]
-fn murder_of_crows_discards_nothing_when_the_draw_found_no_card() {
+fn murder_of_crows_discards_a_card_when_the_draw_found_none() {
     let reg = registry();
-    let (state, _) = crows_death_trigger(&reg, 0, 2);
+    let (state, held) = crows_death_trigger(&reg, 0, 2);
 
     let state = answer(&state, &reg, mtg_engine::actions::ResolvedChoice::YesNoDecision(true));
 
-    assert_eq!(state.objects_in_zone(Zone::Hand, P0).len(), 2,
-        "the library was empty, so no card was drawn and none may be discarded");
-    assert!(state.objects_in_zone(Zone::Graveyard, P0).is_empty(),
-        "'if you do' was not satisfied");
-    // Not merely "nothing discarded yet": with two cards in hand the discard
-    // would be a *choice*, and a version that asked for one would leave the
-    // hand and graveyard exactly as they are here. The ability has to be
-    // finished, with nothing outstanding.
-    assert!(state.awaiting_action.is_none(),
-        "no discard is pending either — the ability is over, not waiting on a \
-         card to throw away; got {:?}", state.awaiting_action);
+    assert_eq!(state.objects_in_zone(Zone::Hand, P0).len(), 2, "the library was empty, so no card was drawn");
+    // Which of the two is discarded is theirs to say.
+    let state = answer(&state, &reg, mtg_engine::actions::ResolvedChoice::ChosenCard(held[1]));
+    assert_eq!(state.get_object(held[0]).unwrap().zone, Zone::Hand);
+    assert_eq!(state.get_object(held[1]).unwrap().zone, Zone::Graveyard, "they chose to draw, so they discard");
+    assert!(state.awaiting_action.is_none(), "the ability is over; got {:?}", state.awaiting_action);
 }
 
 /// Scryfall ruling (2018-03-16): "You can't do anything in between drawing a

@@ -3047,9 +3047,9 @@ fn curiosity((cards, who, yes): (usize, u8, bool)) {
 /// and their library of `cards` cards: they are asked; answering yes
 /// with a card to draw, it is drawn and, the only card in their hand,
 /// discarded, so that it is in their graveyard (CR 701.8a) and the rest
-/// of the library as it was; with none to draw nothing is discarded
-/// ("if you do"), and they have drawn from an empty library (704.5b);
-/// answering no nothing moves.
+/// of the library as it was; with none to draw there is nothing in
+/// their hand to discard, and they have drawn from an empty library
+/// (704.5b); answering no nothing moves.
 fn murder_of_crows((cards, who, yes): (usize, u8, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::murder_of_crows::MurderOfCrows));
     let library = a_library(&mut state, blank, who, cards);
