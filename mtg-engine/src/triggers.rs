@@ -669,6 +669,13 @@ pub(crate) fn note_triggers(state: &mut GameState, registry: &CardRegistry) -> b
     had_triggers
 }
 
+/// Whether an ability that has triggered is waiting to be put on the stack
+/// (CR 514.3a), those of the events since the last call among them.
+pub(crate) fn abilities_waiting(state: &mut GameState, registry: &CardRegistry) -> bool {
+    note_triggers(state, registry);
+    !(state.pending_trigger_pushes_ap.is_empty() && state.pending_trigger_pushes_nap.is_empty())
+}
+
 /// Put the abilities that have triggered on the stack in APNAP order (active
 /// player first on bottom, non-active player on top): those already noted
 /// and those of the events since. Whether there were any that could be put

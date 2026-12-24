@@ -1202,8 +1202,9 @@ pub(crate) fn perform_turn_based_actions(state: &mut GameState, registry: &CardR
 /// The cleanup step after the hand-size discard (CR 514.2-514.3a): all
 /// damage is removed from permanents and "until end of turn" effects end,
 /// at once; then state-based actions are checked, and if any was
-/// performed the active player receives priority and another cleanup step
-/// follows (`cleanup_repeat`); otherwise nobody receives priority (514.3).
+/// performed, or a triggered ability is waiting to be put on the stack,
+/// the active player receives priority and another cleanup step follows
+/// (`cleanup_repeat`); otherwise nobody receives priority (514.3).
 pub(crate) fn finish_cleanup(state: &mut GameState, registry: &CardRegistry) {
     let active = state.active_player;
     // CR 514.2: remove all damage marked on permanents, and with it
@@ -1240,12 +1241,16 @@ pub(crate) fn finish_cleanup(state: &mut GameState, registry: &CardRegistry) {
     // Empty mana pools.
     empty_mana_pools(state);
 
-    // CR 514.3a: Check SBAs after clearing effects. If any SBA fires,
-    // players get priority (the cleanup step essentially restarts).
-    if crate::sba::check_state_based_actions(state, registry) {
-        // SBA occurred — give active player priority. Once every player
-        // passes, `advance_step` runs this cleanup step again (CR 514.3a)
-        // rather than starting the next turn.
+    // CR 514.3a: "the game checks to see if any state-based actions would
+    // be performed and/or any triggered abilities are waiting to be put
+    // onto the stack". Either gives the active player priority; the loop
+    // puts the abilities on the stack before they have it. An ability that
+    // waited alone was put on the stack and resolved with nobody having had
+    // priority.
+    let performed = crate::sba::check_state_based_actions(state, registry);
+    if triggers::abilities_waiting(state, registry) || performed {
+        // Once every player passes, `advance_step` runs this cleanup step
+        // again (CR 514.3a) rather than starting the next turn.
         state.priority_player = Some(active);
         state.cleanup_repeat = true;
     } else {
@@ -1797,8 +1802,9 @@ pub(crate) fn hand_on_priority(
         Action::DiscardCards { .. } => {
             // The rest of the cleanup step ran on the discard
             // (`finish_cleanup`), which gave the active player priority
-            // if a state-based action was performed (CR 514.3a) and
-            // nobody otherwise. Taking it away here skipped that window.
+            // if a state-based action was performed or a triggered ability
+            // waits (CR 514.3a) and nobody otherwise. Taking it away here
+            // skipped that window.
         }
 
         Action::MulliganKeep

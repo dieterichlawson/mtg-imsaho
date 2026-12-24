@@ -291,10 +291,12 @@ card_proof! {
 
 /// The parts of the rest of the cleanup step, in the order taken: 1 the
 /// turn's effects ended, 2 the mana pools emptied, 3 state-based actions
-/// checked.
-static mut PARTS: Held<[u8; 3]> = Held::new([0; 3], (&raw const PARTS).cast());
+/// checked, 4 abilities waiting looked for.
+static mut PARTS: Held<[u8; 4]> = Held::new([0; 4], (&raw const PARTS).cast());
 static mut PARTS_N: Held<usize> = Held::new(0, (&raw const PARTS_N).cast());
 static mut SBA: Held<Option<bool>> = Held::new(None, (&raw const SBA).cast());
+/// Whether an ability waits to be put on the stack, as in SBA.
+static mut WAITS: Held<Option<bool>> = Held::new(None, (&raw const WAITS).cast());
 
 fn part(n: u8) {
     // SAFETY: as in `untaps_normally`, for PARTS and PARTS_N.
@@ -317,23 +319,33 @@ fn sba_checked(_: &mut GameState, _: &CardRegistry) -> bool {
     // SAFETY: as in `untaps_normally`, for SBA.
     *unsafe { &mut *std::ptr::addr_of_mut!(SBA.value) }.get_or_insert_with(kani::any::<bool>)
 }
+/// Stands in for `triggers::abilities_waiting`: any answer.
+#[allow(dead_code)]
+fn abilities_wait(_: &mut GameState, _: &CardRegistry) -> bool {
+    part(4);
+    // SAFETY: as in `untaps_normally`, for WAITS.
+    *unsafe { &mut *std::ptr::addr_of_mut!(WAITS.value) }.get_or_insert_with(kani::any::<bool>)
+}
 
 card_proof! {
     #[kani::stub(crate::engine::end_until_end_of_turn_effects, effects_ended)]
     #[kani::stub(crate::engine::empty_mana_pools, pools_emptied)]
     #[kani::stub(crate::sba::check_state_based_actions, sba_checked)]
+    #[kani::stub(crate::triggers::abilities_waiting, abilities_wait)]
     /// The rest of the cleanup step (CR 514.2-514.3a): the damage marked
     /// on each permanent is removed, with the record of what dealt it and
     /// whether any had deathtouch, and its regeneration shields; the
     /// turn's "until end of turn" effects end (`cleanup`'s proofs show
     /// what that does); the mana pools empty; and then state-based actions
-    /// are checked: if any was performed, the active player receives
-    /// priority and another cleanup step follows, and otherwise nobody
-    /// receives priority. Nothing off the battlefield is touched. For three
-    /// objects, each on the battlefield or in a graveyard, with damage
-    /// marked or not, from a deathtouch source or not, a record of what
-    /// dealt it or not and a regeneration shield or not, and whether a
-    /// state-based action is performed any answer.
+    /// are checked, and after them whether a triggered ability waits to be
+    /// put on the stack: if any was performed or any waits, the active
+    /// player receives priority and another cleanup step follows, and
+    /// otherwise nobody receives priority. Nothing off the battlefield is
+    /// touched. For three objects, each on the battlefield or in a
+    /// graveyard, with damage marked or not, from a deathtouch source or
+    /// not, a record of what dealt it or not and a regeneration shield or
+    /// not, and whether a state-based action is performed and whether an
+    /// ability waits any answer.
     fn the_rest_of_the_cleanup_step_removes_damage_ends_the_turns_effects_then_checks() {
         let (registry, blank, mut state, active) = game(Step::Cleanup);
         let mut was = [(false, 0u32, false, false, 0u32); 3];
@@ -363,9 +375,12 @@ card_proof! {
             }
         }
         // SAFETY: as in `untaps_normally`.
-        let (parts, n, sba) = unsafe { (*std::ptr::addr_of!(PARTS.value), *std::ptr::addr_of!(PARTS_N.value), *std::ptr::addr_of!(SBA.value)) };
-        assert!(n == 3 && parts == [1, 2, 3]);
-        if sba == Some(true) {
+        let (parts, n, sba, waits) = unsafe { (
+            *std::ptr::addr_of!(PARTS.value), *std::ptr::addr_of!(PARTS_N.value),
+            *std::ptr::addr_of!(SBA.value), *std::ptr::addr_of!(WAITS.value),
+        ) };
+        assert!(n == 4 && parts == [1, 2, 3, 4]);
+        if sba == Some(true) || waits == Some(true) {
             assert!(state.priority_player == Some(active) && state.cleanup_repeat);
         } else {
             assert!(state.priority_player.is_none() && !state.cleanup_repeat);

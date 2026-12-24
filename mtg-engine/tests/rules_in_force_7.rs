@@ -456,3 +456,144 @@ fn every_frightful_delusion_counters_what_is_not_paid_for_and_they_discard() {
         assert_eq!(untapped, spare - usize::from(paid));
     });
 }
+
+// -------------------------------------- 514.3a: what waits in the cleanup step
+
+/// "When this creature has power 1 or less, put a +1/+1 counter on it and
+/// draw a card." No card of the pool has an ability that can trigger in the
+/// cleanup step but for a creature dying there: this one does as an effect
+/// that raised its power ends.
+struct Waning;
+
+impl CardBehavior for Waning {
+    fn card_data(&self) -> CardData {
+        CardData {
+            name: "Waning Watcher".into(),
+            card_types: vec![CardType::Creature],
+            power: Some(1),
+            toughness: Some(3),
+            oracle_text: "When this creature has power 1 or less, put a +1/+1 counter on it and draw a card.".into(),
+            ..Default::default()
+        }
+    }
+    fn state_trigger_condition(&self, state: &GameState, id: ObjectId, registry: &CardRegistry) -> bool {
+        state.effective_power(id, registry).is_some_and(|p| p <= 1)
+    }
+    fn state_trigger_description(&self) -> String { "put a +1/+1 counter on this creature and draw a card".into() }
+    fn on_state_trigger(&self, state: &mut GameState, id: ObjectId, registry: &CardRegistry) {
+        let who = state.get_object(id).unwrap().controller;
+        state.add_counters(id, CounterType::PlusOnePlusOne, 1);
+        let _ = engine::draw_cards(state, who, 1, registry);
+    }
+}
+
+/// What a player's Watcher has in store for the cleanup step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Waits {
+    Nothing,
+    /// The effect that raised its power ends (514.2), and it triggers.
+    AsTheEffectEnds,
+    /// It has triggered by the time the discard is made (514.1), as an
+    /// ability would that triggers on a discard.
+    AsTheDiscardIsMade,
+}
+
+/// CR 514.3a: "At this point, the game checks to see if any state-based
+/// actions would be performed and/or any triggered abilities are waiting to
+/// be put onto the stack (including those that trigger 'at the beginning of
+/// the next cleanup step'). If so, those state-based actions are performed,
+/// then those triggered abilities are put on the stack, then the active player
+/// gets priority. Players may cast spells and activate abilities. Once the
+/// stack is empty and all players pass in succession, another cleanup step
+/// begins." And 514.3: otherwise "no player receives priority".
+///
+/// The abilities are those of a made-up card, the active player's below the
+/// other's (603.3b), each drawing a card: the second cleanup step has the
+/// active player discard down to seven again (514.1).
+#[test]
+fn every_ability_that_waits_in_the_cleanup_step_gives_priority_and_another_cleanup_step() {
+    let mut reg = registry();
+    reg.register(Box::new(Waning));
+    let reg = std::rc::Rc::new(reg);
+    every("a cleanup step of either player's turn, with five to nine cards in their hand; an ability of theirs, one of \
+           the other player's, both and neither, triggered as an effect ends or by the time the discard is made; a \
+           creature dying as an effect ends and not", |e| {
+        let (active, hand) = (e.one(&[P0, P1]), e.number(5..=9) as usize);
+        let kinds = [Waits::Nothing, Waits::AsTheEffectEnds, Waits::AsTheDiscardIsMade];
+        let kinds = if hand > 7 { &kinds[..] } else { &kinds[..2] };
+        // The players' in the order they are put on the stack, the board's in either.
+        let waits = [(active, e.one(kinds)), (other(active), e.one(kinds))];
+        let dies = e.yes();
+        let mut g = Game::new(&reg, Step::EndStep, active);
+        let watcher = |g: &mut Game, who: PlayerId| {
+            let id = g.put("Waning Watcher", who);
+            g.state.add_counters(id, CounterType::PlusOnePlusOne, 1);
+            id
+        };
+        let mut watchers = [None; 2];
+        for (k, &(who, waits)) in waits.iter().enumerate().rev() {
+            if waits == Waits::Nothing { continue; }
+            let id = watcher(&mut g, who);
+            if waits == Waits::AsTheEffectEnds {
+                g.state.get_object_mut(id).unwrap().counters.clear();
+                g.state.until_end_of_turn.push(TemporaryEffect::ModifyPT { target: id, power_mod: 1, toughness_mod: 0 });
+            }
+            watchers[k] = Some(id);
+        }
+        let bears = g.put("Grizzly Bears", active);
+        if dies {
+            g.state.get_object_mut(bears).unwrap().counters.insert(CounterType::MinusOneMinusOne, 2);
+            g.state.until_end_of_turn.push(TemporaryEffect::ModifyPT { target: bears, power_mod: 2, toughness_mod: 2 });
+        }
+        for _ in 0..hand { g.hand("Forest", active); }
+        for p in [P0, P1] { g.library("Forest", p, 5); }
+        g.start();
+        g.until("the turn's last question", |g| g.state.step != Step::EndStep);
+
+        let mut held = [hand, 0];
+        if hand > 7 {
+            assert_eq!(g.state.step, Step::Cleanup);
+            assert!(matches!(g.state.awaiting_action, Some(AwaitingAction::DiscardToHandSize { player, discard_count })
+                if player == active && discard_count == hand - 7), "{}", g.asked());
+            for (k, &(who, waits)) in waits.iter().enumerate() {
+                if waits != Waits::AsTheDiscardIsMade { continue; }
+                let id = watchers[k].unwrap();
+                g.state.get_object_mut(id).unwrap().state_trigger_on_stack = true;
+                g.state.pending_triggers.push(PendingTrigger::new(TriggerSource::new(
+                    id, g.reg.get_id_by_name("Waning Watcher").unwrap(), who, Waning.state_trigger_description()),
+                    TriggerEvent::StateTriggered));
+            }
+            let discarded = g.held(active)[..hand - 7].to_vec();
+            g.act(active, &Action::DiscardCards { cards: discarded });
+            held[0] = 7;
+        }
+
+        let on_the_stack: Vec<ObjectId> = watchers.iter().copied().flatten().collect();
+        if dies || !on_the_stack.is_empty() {
+            assert_eq!((g.state.turn_number, g.state.step), (1, Step::Cleanup), "{}", g.asked());
+            assert_eq!(g.zone(bears), Some(if dies { Zone::Graveyard } else { Zone::Battlefield }));
+            assert_eq!(g.triggers().iter().map(|t| t.source.id).collect::<Vec<_>>(), on_the_stack, "{}", g.asked());
+            assert_eq!(g.holder(), active, "the active player gets priority");
+            g.resolve_all();
+            for (k, w) in watchers.iter().enumerate() {
+                held[k] += usize::from(w.is_some());
+            }
+            assert_eq!((g.state.turn_number, g.state.step, g.holder()), (1, Step::Cleanup, active));
+            g.pass();
+            g.pass();
+            if held[0] > 7 {
+                assert_eq!((g.state.turn_number, g.state.step), (1, Step::Cleanup), "another cleanup step begins");
+                assert!(matches!(g.state.awaiting_action, Some(AwaitingAction::DiscardToHandSize { player, discard_count })
+                    if player == active && discard_count == held[0] - 7), "{}", g.asked());
+                let discarded = g.held(active)[..held[0] - 7].to_vec();
+                g.act(active, &Action::DiscardCards { cards: discarded });
+                held[0] = 7;
+            }
+        }
+        // Nothing waits: "no player receives priority", and the next turn begins.
+        assert_eq!((g.state.turn_number, g.state.active_player), (2, other(active)), "{}", g.asked());
+        assert!(g.state.stack.is_empty());
+        assert_eq!([g.held(active).len(), g.held(other(active)).len()], held);
+        assert_eq!(g.zone(bears), Some(if dies { Zone::Graveyard } else { Zone::Battlefield }));
+    });
+}
