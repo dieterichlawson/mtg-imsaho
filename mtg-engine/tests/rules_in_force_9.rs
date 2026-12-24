@@ -1936,3 +1936,160 @@ impl Game {
         engine::resume_game_loop(&mut self.state, &self.reg, |_, p, _| panic!("p{} is asked in a game that is over", p.0));
     }
 }
+
+// --------------------------------- 111.8: a token off the battlefield stays
+
+/// The whole of a game as it is saved, without the tokens that have ceased
+/// to exist (which are kept, out of the game, as last known information).
+fn whole(state: &GameState) -> serde_json::Value {
+    let mut s = state.clone();
+    s.ceased_tokens = Default::default();
+    serde_json::to_value(&s).expect("a game is saved")
+}
+
+/// CR 111.8: "A token that has left the battlefield can't move to another
+/// zone or come back onto the battlefield. If such a token would change
+/// zones, it remains in its current zone instead. It ceases to exist the
+/// next time state-based actions are checked." Each way the engine has of
+/// moving one object, tried on each kind of token in each zone a token of the
+/// pool can be put into: nothing of the game has changed, the token's place
+/// in its zone included.
+#[test]
+fn every_token_off_the_battlefield_stays_where_it_is_and_ceases_to_exist() {
+    let reg = cards();
+    every("a Zombie token, a Gutter Grime's Ooze, and token copies of a creature card with an ability in the graveyard, of a \
+           double-faced one with either face up, and of a legendary one, of either player's, put into the graveyard, the hand, \
+           exile, or the top or bottom of the library, and then moved by each means there is to each zone, under either player's \
+           control", |e| {
+        let owner = e.one(&[P0, P1]);
+        let kind = e.one(&["Zombie", "Ooze", "Skaab Ruinator", "Mayor of Avabruck", "Howlpack Alpha", "Mikaeus, the Lunarch"]);
+        let first = e.one(&["graveyard", "hand", "exile", "top", "bottom"]);
+        let how = e.one(&["move", "under P0", "under P1", "together", "top", "bottom"]);
+        let to = match how {
+            "together" => Zone::Battlefield,
+            "top" | "bottom" => Zone::Library,
+            _ => e.one(&[Zone::Battlefield, Zone::Hand, Zone::Graveyard, Zone::Exile, Zone::Library, Zone::Command]),
+        };
+        let mut g = Game::new(&reg, Step::PrecombatMain, owner);
+        for p in [P0, P1] {
+            g.library("Forest", p, 2);
+            g.graveyard("Walking Corpse", p);
+            g.hand("Forest", p);
+        }
+        let token = match kind {
+            "Zombie" => g.state.create_token_with_subtypes("Zombie", owner, 2, 2, vec![Color::Black], vec![CardType::Creature],
+                vec![], vec!["Zombie".into()], &reg)[0],
+            "Ooze" => {
+                let grime = g.put("Gutter Grime", owner);
+                g.state.create_token_with_defined_pt(grime, "", owner, vec![Color::Green], vec![CardType::Creature], vec![],
+                    vec!["Ooze".into()], &reg)[0]
+            }
+            _ => {
+                let original = g.put(if kind == "Howlpack Alpha" { "Mayor of Avabruck" } else { kind }, other(owner));
+                if kind == "Howlpack Alpha" { turn_over(&mut g, original); }
+                g.state.create_token_copy(original, owner, &reg)
+            }
+        };
+        assert!(!g.state.is_card(token), "a token is not a card (108.2b)");
+        let there = match first {
+            "graveyard" => Zone::Graveyard,
+            "hand" => Zone::Hand,
+            "exile" => Zone::Exile,
+            _ => Zone::Library,
+        };
+        let position = |at: &str| if at == "top" { mtg_engine::state::LibraryPosition::Top } else { mtg_engine::state::LibraryPosition::Bottom };
+        if there == Zone::Library { g.state.put_into_library(token, position(first), &reg); } else { g.state.move_object(token, there, &reg); }
+        assert_eq!(g.zone(token), Some(there), "it left the battlefield like a card");
+        let before = whole(&g.state);
+        match how {
+            "move" => { g.state.move_object(token, to, &reg); }
+            "under P0" => { g.state.move_object_under_control(token, to, P0, &reg); }
+            "under P1" => { g.state.move_object_under_control(token, to, P1, &reg); }
+            "together" => g.state.put_onto_battlefield_together(vec![token], Some(other(owner)),
+                mtg_engine::state::EntryAdditions::default(), "", "", None, &reg),
+            _ => g.state.put_into_library(token, position(how), &reg),
+        }
+        let after = whole(&g.state);
+        for (key, was) in before.as_object().unwrap() {
+            assert_eq!(&after[key], was, "{key}, by {how} to {to:?}");
+        }
+        while mtg_engine::sba::check_state_based_actions(&mut g.state, &reg) {}
+        assert_eq!(g.zone(token), None, "it has ceased to exist");
+        for p in [P0, P1] {
+            let p = g.state.get_player(p);
+            assert!(!p.library_order.contains(&token) && !p.graveyard_order.contains(&token));
+        }
+    });
+}
+
+/// CR 111.8, 108.2b, in a game: the one effect of the pool that looks for
+/// cards in a zone a token has just been put into. Mirror-Mad Phantasm:
+/// "This creature's owner shuffles it into their library. If that player
+/// does, they reveal cards from the top of that library until a card named
+/// Mirror-Mad Phantasm is revealed. The player puts that card onto the
+/// battlefield and all other cards revealed this way into their graveyard."
+/// A token copy of it is no card named that, and stays in the library as
+/// the others leave it; an Undead Alchemist sees creature cards milled, and
+/// no token. The order revealed is the game's own shuffle, worked out on a
+/// copy of the game.
+#[test]
+fn every_phantasm_token_shuffled_into_a_library_is_no_card_in_it() {
+    let reg = cards();
+    every("Mirror-Mad Phantasm, a card or a token copy of one, of either player's and controlled by either, its ability resolving \
+           with none to two lands, none to two other creature cards and none to two cards of its name in its owner's library, \
+           shuffled in three ways, an Undead Alchemist of neither player's, of either's or of both", |e| {
+        let owner = e.one(&[P0, P1]);
+        let controller = e.one(&[P0, P1]);
+        let token = e.yes();
+        let (lands, creatures, phantasms) = (e.of(3), e.of(3), e.of(3));
+        let shuffles = e.of(3);
+        let alchemists = e.some(&[P0, P1]);
+
+        let mut g = Game::new(&reg, Step::PrecombatMain, controller);
+        let original = g.put("Mirror-Mad Phantasm", if token { other(owner) } else { owner });
+        for &p in &alchemists { g.put("Undead Alchemist", p); }
+        for (name, n) in [("Forest", lands), ("Walking Corpse", creatures), ("Mirror-Mad Phantasm", phantasms)] { g.library(name, owner, n); }
+        g.library("Walking Corpse", other(owner), 3);
+        let it = if token { g.state.create_token_copy(original, owner, &reg) } else { original };
+        {
+            let o = g.state.get_object_mut(it).unwrap();
+            (o.controller, o.base_controller) = (controller, controller);
+        }
+        for land in ["Island", "Swamp"] { g.put(land, controller); }
+        for _ in 0..shuffles { g.state.shuffle(&mut [0, 1, 2]); }
+        g.start();
+        g.activate(controller, it, 0, &[]);
+
+        // What is revealed, from the top: up to the first card of the name.
+        let mut order = g.state.get_player(owner).library_order.clone();
+        order.push(it);
+        g.state.clone().shuffle(&mut order);
+        let is = |g: &Game, id: ObjectId, name: &str| g.state.get_object(id).unwrap().name == name;
+        let found = order.iter().position(|&c| is(&g, c, "Mirror-Mad Phantasm") && !(token && c == it));
+        let revealed = &order[..found.unwrap_or(order.len())];
+        let milled: Vec<ObjectId> = revealed.iter().copied().filter(|&c| c != it).collect();
+        let seen: Vec<ObjectId> = if alchemists.contains(&other(owner)) {
+            milled.iter().copied().filter(|&c| is(&g, c, "Walking Corpse")).collect()
+        } else { vec![] };
+        let left: Vec<ObjectId> = found.map_or(vec![], |n| order[n + 1..].iter().copied().filter(|&c| !(token && c == it)).collect());
+        let had = [P0, P1].map(|p| g.tokens(p).into_iter().filter(|&t| t != it).count());
+
+        g.resolve_top();
+        assert_eq!(g.triggers().len() + usize::from(g.state.awaiting_action.is_some()), seen.len(), "{}", g.log());
+        g.resolve_all();
+        if token { assert_eq!(g.zone(it), None, "it has ceased to exist"); }
+        assert_eq!(g.zone(original), if token { Some(Zone::Battlefield) } else if found.map(|n| order[n]) == Some(it) {
+            Some(Zone::Battlefield)
+        } else { Some(Zone::Library) }, "{}", g.log());
+        if let Some(n) = found { assert_eq!((g.zone(order[n]), g.controller(order[n])), (Some(Zone::Battlefield), owner)); }
+        for &c in &milled {
+            assert_eq!(g.zone(c), Some(if seen.contains(&c) { Zone::Exile } else { Zone::Graveyard }), "{}", g.log());
+        }
+        assert_eq!(g.state.get_player(owner).library_order, left, "{}", g.log());
+        assert_eq!(g.state.get_player(other(owner)).library_order.len(), 3);
+        for p in [P0, P1] {
+            let made = if p == other(owner) { seen.len() } else { 0 };
+            assert_eq!(g.tokens(p).len(), had[usize::from(p.0)] + made, "a Zombie for each creature card milled\n{}", g.log());
+        }
+    });
+}
