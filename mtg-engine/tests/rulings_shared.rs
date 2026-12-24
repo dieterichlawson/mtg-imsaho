@@ -1,7 +1,8 @@
 //! The official rulings that stand on more than one card, word for word:
-//! flashback's, and those of a creature card exiled or a creature sacrificed
-//! to cast a spell. Each is played for every card it is a ruling of, through
-//! the engine's own game loop, over every combination of what it speaks of.
+//! flashback's, those of a creature card exiled or a creature sacrificed to
+//! cast a spell, of a token's name, and of an Unruly Mob that dies with
+//! others. Each is played for every card it is a ruling of, through the
+//! engine's own game loop, over every combination of what it speaks of.
 //!
 //! The cards a ruling is of, and what they print (type, costs, flashback),
 //! are read from the Oracle cache (`data/oracle_cache.json`), not from the
@@ -423,6 +424,11 @@ impl Game {
     fn name(&self, id: ObjectId) -> String { self.state.name_of(id, self.reg) }
     fn size(&self, id: ObjectId) -> (i32, i32) {
         (self.state.effective_power(id, self.reg).unwrap(), self.state.effective_toughness(id, self.reg).unwrap())
+    }
+    /// The tokens on the battlefield, in the order they were made.
+    fn tokens(&self) -> Vec<ObjectId> {
+        self.state.objects_in_id_order().iter()
+            .filter(|o| o.zone == Zone::Battlefield && o.is_token).map(|o| o.id).collect()
     }
     fn log(&self) -> String {
         self.state.game_log.iter().rev().take(40).rev().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n")
@@ -2066,5 +2072,370 @@ fn every_answer_to_a_spell_that_sacrificed_a_creature_comes_too_late() {
             assert_eq!(g.pool(me), [0, 0, 0, 3, 0, 0], "{}", g.log());
         }
         assert_eq!(g.zone(spell), Some(if how == FromTheHand { Zone::Graveyard } else { Zone::Exile }));
+    });
+}
+
+// ------------------------------------------------- the name of a token
+
+/// A creature token as a card's text describes it: "a 2/2 black Zombie
+/// creature token".
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Kind { color: String, types: Vec<String>, size: Option<(i32, i32)> }
+
+impl Kind {
+    /// The one a text says to create, if it creates one: the words between
+    /// "create" and "creature token", less how many, whether it is tapped,
+    /// and its size and colour.
+    fn in_text(text: &str) -> Option<Kind> {
+        let at = text.find(" creature token")?;
+        let words = &text[..at];
+        let from = words.to_lowercase().rfind("create ")?;
+        let words: Vec<&str> = words[from..].split(' ').skip(1).collect();
+        let color = words.iter().find(|w| ["white", "blue", "black", "red", "green"].contains(*w))?;
+        Some(Kind {
+            color: color.to_string(),
+            types: words.iter().filter(|w| w.starts_with(char::is_uppercase) && **w != "X").map(|w| w.to_string()).collect(),
+            size: words.iter().find_map(|w| w.split_once('/')).map(|(p, t)| (p.parse().unwrap(), t.parse().unwrap())),
+        })
+    }
+    /// "Its name is the subtypes it was given when it was created plus the
+    /// word 'Token.'"
+    fn name(&self) -> String { format!("{} Token", self.types.join(" ")) }
+    fn put(&self, g: &mut Game, who: PlayerId) -> ObjectId {
+        let color = match self.color.as_str() {
+            "white" => Color::White, "blue" => Color::Blue, "black" => Color::Black, "red" => Color::Red, _ => Color::Green,
+        };
+        let (p, t) = self.size.unwrap_or((2, 2));
+        g.state.create_token_with_subtypes("", who, p, t, vec![color], vec![CardType::Creature], vec![], self.types.clone(), g.reg)[0]
+    }
+}
+
+/// Every card of the pool that creates a creature token, each face of it on
+/// its own: its name, whether it is the back face, and what it creates;
+/// nothing for one that creates a copy.
+fn makers() -> Vec<(String, bool, Option<Kind>)> {
+    let mut all = vec![];
+    let mut names: Vec<&str> = cards().all_names().into_iter().collect();
+    names.sort_unstable();
+    for name in names {
+        let card = &cache()["cards"][name];
+        for (back, text) in [(false, &card["oracle_text"]), (true, &card["back_face"]["oracle_text"])] {
+            let text = text.as_str().unwrap_or("");
+            if let Some(kind) = Kind::in_text(text) {
+                all.push((name.to_string(), back, Some(kind)));
+            } else if text.contains("reate a token that's a copy") {
+                all.push((name.to_string(), back, None));
+            }
+        }
+    }
+    all
+}
+
+/// Turn a permanent to its back face while the board is set up.
+fn turn_over(g: &mut Game, id: ObjectId) {
+    let back = cache()["cards"][g.name(id).as_str()]["back_face"]["name"].as_str().unwrap().to_string();
+    let it = g.state.get_object_mut(id).unwrap();
+    it.is_transformed = true;
+    it.name = back;
+}
+
+/// Have the card create what it creates, `me` its controller, from the
+/// beginning of a game of its own; the tokens it made.
+fn make(g: &mut Game, me: PlayerId, name: &str, back: bool, twice: bool) -> Vec<ObjectId> {
+    let you = other(me);
+    let printed = printed(name);
+    let spell = printed.instant() || printed.line.contains("Sorcery") || name == "Geist-Honored Monk";
+    let id = if spell { g.hand(name, me) } else { g.put(name, me) };
+    if back { turn_over(g, id); }
+    if twice { g.put("Parallel Lives", me); }
+    let bears = g.put("Grizzly Bears", me);
+    let blade = g.hand("Doom Blade", me);
+    for _ in 0..2 { g.graveyard("Coral Merfolk", me); }
+    let corpses = [g.put("Walking Corpse", me), g.put("Walking Corpse", me)];
+    let bell = g.put("Ghoulcaller's Bell", me);
+    for _ in 0..4 { g.library("Forest", me); g.library("Coral Merfolk", you); }
+    let copied = g.graveyard("Fortress Crab", me);
+    g.prefer = vec![bears];
+    let upkeep = name == "Endless Ranks of the Dead";
+    if upkeep {
+        g.state.active_player = you;
+        g.state.priority_player = Some(you);
+        g.state.step = Step::EndStep;
+    }
+    g.start();
+    let before: BTreeSet<ObjectId> = g.tokens().into_iter().collect();
+    match name {
+        "Bloodline Keeper" => g.activate(me, id, 0, &[]),
+        "Garruk Relentless" => g.activate(me, id, if back { 10 } else { 1 }, &[]),
+        "Stitcher's Apprentice" => g.activate(me, id, 0, &[]),
+        "Moorland Haunt" => { g.activate(me, id, 1, &[]); g.answer_all(); }
+        "Cellar Door" => g.activate(me, id, 0, &[Target::Player(you)]),
+        "Back from the Brink" => g.activate(me, id, copied.0 as usize, &[]),
+        "Doomed Traveler" | "Mausoleum Guard" => { g.cast(me, blade, &[obj(id)]); g.resolve_top(); }
+        "Gutter Grime" => { g.cast(me, blade, &[obj(bears)]); g.resolve_top(); }
+        "Skirsdag High Priest" => {
+            g.cast(me, blade, &[obj(bears)]);
+            g.resolve_top();
+            g.prefer = corpses.to_vec();
+            g.activate(me, id, 0, &[]);
+            g.answer_all();
+        }
+        "Undead Alchemist" => { g.activate(me, bell, 0, &[]); g.resolve_top(); }
+        "Endless Ranks of the Dead" => g.next_turn(),
+        "Geist of Saint Traft" | "Kessig Cagebreakers" => g.attack(&[id]),
+        "Mayor of Avabruck" => g.advance_to(Step::EndStep),
+        "Cackling Counterpart" => g.cast(me, id, &[obj(bears)]),
+        "Geist-Honored Monk" => { g.cast(me, id, &[]); g.resolve_top(); }
+        _ => g.cast(me, id, &[]),
+    }
+    assert!(!g.state.stack.is_empty(), "{name}: nothing is on the stack\n{}", g.log());
+    g.resolve_top();
+    // The Homunculus may be made and sacrificed: the Bears are.
+    g.tokens().into_iter().filter(|t| !before.contains(t)).collect()
+}
+
+/// "Unless a token is a copy of another permanent or was explicitly given a
+/// name by the effect that created it, its name is the subtypes it was given
+/// when it was created plus the word 'Token.' For example, if an effect
+/// creates a 1/1 Soldier creature token, that token is named 'Soldier
+/// Token.'" (CR 111.4)
+///
+/// Every card of the pool that creates a creature token, by each of its
+/// faces that does, played by either player, one that copies among them, and
+/// twice as many beside a Parallel Lives: both players see each token by the
+/// subtypes its creator's text gives it and "Token", or by the name of what
+/// it copies. No card of the pool gives a token a name.
+#[test]
+fn every_token_is_named_its_subtypes_and_token() {
+    assert_eq!(cards_of("Unless a token is a copy of another permanent"), ["Evil Twin", "Sever the Bloodline"]);
+    let all = makers();
+    assert_eq!(all.len(), 23, "{all:#?}");
+    assert!(all.iter().all(|(name, back, _)| {
+        let card = &cache()["cards"][name.as_str()];
+        !(if *back { &card["back_face"] } else { card })["oracle_text"].as_str().unwrap().contains("token named")
+    }));
+    every("each face of a card that creates a creature token or a copy, played by either player, beside a Parallel Lives or not", |e| {
+        let (name, back, kind) = e.one(&all);
+        let me = e.one(&[P0, P1]);
+        let twice = e.yes();
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let made = make(&mut g, me, &name, back, twice);
+        let called = match (&kind, name.as_str()) {
+            (Some(kind), _) => kind.name(),
+            (None, "Cackling Counterpart") => "Grizzly Bears".into(),
+            (None, _) => "Fortress Crab".into(),
+        };
+        assert!(made.len() >= if twice { 2 } else { 1 } && (!twice || made.len() % 2 == 0), "{name}: {}\n{}", made.len(), g.log());
+        for t in made {
+            assert_eq!(g.name(t), called, "{name}");
+            assert_eq!(g.state.get_object(t).unwrap().name, called);
+            if let Some(kind) = &kind { assert_eq!(g.state.subtypes_of(t, g.reg), kind.types); }
+            for who in [P0, P1] {
+                let seen = GameView::for_player(&g.state, who, g.reg);
+                assert_eq!(seen.battlefield.iter().find(|p| p.object_id == t).unwrap().name, called);
+            }
+        }
+    });
+}
+
+/// Each kind of creature token the pool creates, and each player's own of
+/// it on the battlefield, with a Grizzly Bears and a token copy of it
+/// besides: each with the name the ruling gives it, worked out here.
+fn one_of_each(g: &mut Game, me: PlayerId) -> Vec<(ObjectId, String)> {
+    let kinds: BTreeSet<Kind> = makers().into_iter().filter_map(|(_, _, kind)| kind).collect();
+    assert_eq!(kinds.len(), 10, "{kinds:#?}");
+    let mut all = vec![];
+    for p in [me, other(me)] {
+        for kind in &kinds { all.push((kind.put(g, p), kind.name())); }
+        let bears = g.put("Grizzly Bears", p);
+        all.push((bears, "Grizzly Bears".into()));
+        all.push((g.state.create_token_copy(bears, p, g.reg), "Grizzly Bears".into()));
+    }
+    for t in g.tokens() { g.state.get_object_mut(t).unwrap().summoning_sick = false; }
+    all
+}
+
+/// The same ruling of Sever the Bloodline, "Exile target creature and all
+/// other creatures with the same name as that creature": beside one of each
+/// kind of creature token the pool creates, of each player's, two of the
+/// kinds Wolves, one of them 2/2 and green and one 1/1 and black, and a
+/// Grizzly Bears and a token copy of it, aimed at each of them, from the
+/// hand and by flashback, by either player: just those with its name go.
+#[test]
+fn every_token_severed_takes_those_of_its_subtypes_with_it() {
+    let card = printed("Sever the Bloodline");
+    every("a Sever the Bloodline cast by either player from the hand or by flashback, at each of one of every kind of \
+        creature token the pool creates, a Grizzly Bears and a token copy of it, for each player", |e| {
+        let me = e.one(&[P0, P1]);
+        let back = e.yes();
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let all = one_of_each(&mut g, me);
+        let sever = if back { g.graveyard(&card.name, me) } else { g.hand(&card.name, me) };
+        g.start();
+        let (at, name) = e.one(&all);
+        if back {
+            let cost = card.flashback.clone().unwrap();
+            g.mana(me, cost.just(0));
+            g.cast_for(me, sever, Some(&cost), Some(&[obj(at)]), 0, &[]);
+        } else {
+            g.cast(me, sever, &[obj(at)]);
+        }
+        g.resolve_all();
+        for (id, its) in &all {
+            assert_eq!(g.zone(*id) == Some(Zone::Battlefield), *its != name, "{its} beside a severed {name}\n{}", g.log());
+        }
+        assert!(all.iter().filter(|(_, its)| *its == name).count() >= 2);
+    });
+}
+
+/// The same ruling of Evil Twin, which has "{U}{B}, {T}: Destroy target
+/// creature with the same name as this creature": as a copy of each of those
+/// tokens and creatures it has the name of what it copied, and its ability
+/// may be aimed at just the creatures with that name, itself among them; and
+/// destroys the one chosen. (A Traitorous Blood gives it haste.)
+#[test]
+fn every_token_copied_by_an_evil_twin_has_its_subtypes_for_a_name() {
+    every("an Evil Twin of either player as a copy of each of one of every kind of creature token the pool creates, a \
+        Grizzly Bears and a token copy of it, for each player, its ability aimed at each creature it may be", |e| {
+        let me = e.one(&[P0, P1]);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let mut all = one_of_each(&mut g, me);
+        let twin = g.hand("Evil Twin", me);
+        let blood = g.hand("Traitorous Blood", me);
+        g.start();
+        let (of, name) = e.one(&all);
+        g.prefer = vec![of];
+        g.cast(me, twin, &[]);
+        g.resolve_top();
+        assert_eq!((g.zone(twin), g.name(twin)), (Some(Zone::Battlefield), name.clone()), "{}", g.log());
+        g.cast(me, blood, &[obj(twin)]);
+        g.resolve_top();
+        g.mana(me, [0, 1, 1, 0, 0, 0]);
+        let aims: BTreeSet<ObjectId> = g.legal().actions.iter().filter_map(|a| match a {
+            Action::ActivateAbility { object_id, targets, .. } if *object_id == twin => match targets[..] { [Target::Object(t)] => Some(t), _ => None },
+            _ => None,
+        }).collect();
+        all.push((twin, name.clone()));
+        let same: BTreeSet<ObjectId> = all.iter().filter(|(_, its)| *its == name).map(|(id, _)| *id).collect();
+        assert_eq!(aims, same, "a Twin named {name}\n{}", g.log());
+        let at = e.one(&aims.into_iter().collect::<Vec<_>>());
+        g.activate(me, twin, 0, &[obj(at)]);
+        g.resolve_all();
+        for (id, its) in &all {
+            assert_eq!(g.zone(*id) == Some(Zone::Battlefield), *id != at, "{its}\n{}", g.log());
+        }
+    });
+}
+
+// ------------------------------------------------- Unruly Mob dies with others
+
+/// What kills several creatures at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Together {
+    /// They attack, or block, creatures that deal each of them enough.
+    Attacking, Blocking,
+    /// A spell of either player's deals damage to each creature, or has all
+    /// but one of each player's destroyed.
+    Dealt(&'static str), Destroyed,
+}
+use Together::*;
+
+/// "If Unruly Mob and another creature you control die simultaneously
+/// (perhaps because they were both attacking or blocking), Unruly Mob won't
+/// be on the battlefield as its triggered ability resolves. It can't be
+/// saved by the +1/+1 counter that would have been put on it." (CR 603.10a,
+/// 704.3)
+///
+/// An Unruly Mob with none or one counter on it already and one to three
+/// other creatures of its controller's, dying at once in an attack, in a
+/// block, to a Rolling Temblor or a Blasphemous Act of either player's, or
+/// to a Divine Reckoning that spares another: the Mob's ability triggers for
+/// each other creature that died, and is on the stack with the Mob in the
+/// graveyard; as each resolves the Mob stays there, with no counter. A
+/// creature of the other player's dying with them adds nothing.
+#[test]
+fn every_unruly_mob_that_dies_with_others_is_past_saving() {
+    assert_eq!(cards_of("If Unruly Mob and another creature you control die simultaneously"), ["Unruly Mob"]);
+    every("an Unruly Mob with no or one +1/+1 counter and one to three other creatures of either player's, dying at once \
+        attacking, blocking, or to a Rolling Temblor, a Blasphemous Act or a Divine Reckoning of either player's", |e| {
+        let me = e.one(&[P0, P1]);
+        let you = other(me);
+        let counters = e.of(2) as u32;
+        let others = 1 + e.of(3);
+        let how = e.one(&[Attacking, Blocking, Dealt("Rolling Temblor"), Dealt("Blasphemous Act"), Destroyed]);
+        let active = match how { Attacking => me, Blocking => you, _ => e.one(&[P0, P1]) };
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let mob = g.put("Unruly Mob", me);
+        if counters > 0 { g.state.add_counters(mob, CounterType::PlusOnePlusOne, counters); }
+        let mut dying: Vec<ObjectId> = ["Grizzly Bears", "Goblin Piker", "Walking Corpse"][..others].iter().map(|n| g.put(n, me)).collect();
+        dying.push(mob);
+        let foes: Vec<ObjectId> = dying.iter().map(|_| g.put("Kalonian Tusker", you)).collect();
+        let theirs = g.put("Coral Merfolk", you);
+        let spared = if how == Destroyed { Some((g.put("Kindercatch", me), g.put("Kindercatch", you))) } else { None };
+        let spell = match how { Dealt(name) => Some(g.hand(name, active)), Destroyed => Some(g.hand("Divine Reckoning", active)), _ => None };
+        g.start();
+        match how {
+            Attacking => {
+                g.attack(&dying);
+                g.block(&foes.iter().copied().zip(dying.iter().copied()).collect::<Vec<_>>());
+            }
+            Blocking => {
+                g.attack(&foes);
+                g.block(&dying.iter().copied().zip(foes.iter().copied()).collect::<Vec<_>>());
+            }
+            _ => {
+                if let Some((a, b)) = spared { g.prefer = vec![a, b]; }
+                g.cast(active, spell.unwrap(), &[]);
+            }
+        }
+        // On until they are dead: nothing else is on the stack.
+        while g.zone(mob) == Some(Zone::Battlefield) {
+            if g.asking() { g.answer_all(); } else { g.pass(); }
+        }
+        for &d in &dying { assert_eq!(g.zone(d), Some(Zone::Graveyard), "{} died too\n{}", g.name(d), g.log()); }
+        while g.asking() { g.answer_all(); }
+        assert_eq!(g.state.stack.len(), others, "one for each other creature\n{}", g.log());
+        if matches!(how, Dealt(_) | Destroyed) { assert_eq!(g.zone(theirs), Some(Zone::Graveyard)); }
+        for left in (0..others).rev() {
+            assert_eq!(g.zone(mob), Some(Zone::Graveyard), "the Mob is not there to be saved");
+            g.resolve_top();
+            assert_eq!(g.state.stack.len(), left);
+            assert_eq!((g.zone(mob), g.state.get_counter_count(mob, CounterType::PlusOnePlusOne)), (Some(Zone::Graveyard), 0), "{}", g.log());
+        }
+        for &d in &dying { assert_eq!(g.zone(d), Some(Zone::Graveyard)); }
+    });
+}
+
+/// What the ruling is an exception to: the other creatures die first, one
+/// after another, to a Doom Blade each, and the Mob, on the battlefield as
+/// each ability resolves, has a +1/+1 counter for each, and lives through
+/// the Rolling Temblor that would have killed it with them, or not.
+#[test]
+fn every_creature_that_dies_before_an_unruly_mob_counts_for_it() {
+    every("an Unruly Mob of either player's and one to three other creatures of theirs, dying one after another in a turn \
+        of either player's, a Rolling Temblor afterwards", |e| {
+        let me = e.one(&[P0, P1]);
+        let active = e.one(&[P0, P1]);
+        let others = 1 + e.of(3);
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let mob = g.put("Unruly Mob", me);
+        let bears: Vec<ObjectId> = (0..others).map(|_| g.put("Grizzly Bears", me)).collect();
+        let theirs = g.put("Grizzly Bears", other(me));
+        let blades: Vec<ObjectId> = (0..=others).map(|_| g.hand("Doom Blade", active)).collect();
+        let temblor = g.hand("Rolling Temblor", active);
+        g.start();
+        g.cast(active, blades[others], &[obj(theirs)]);
+        g.resolve_all();
+        assert_eq!(g.size(mob), (1, 1), "a creature another player controlled counts for nothing");
+        for (n, (&bear, &blade)) in bears.iter().zip(&blades).enumerate() {
+            g.cast(active, blade, &[obj(bear)]);
+            g.resolve_top();
+            assert_eq!((g.state.stack.len(), g.size(mob)), (1, (1 + n as i32, 1 + n as i32)));
+            g.resolve_top();
+            assert_eq!((g.state.stack.len(), g.size(mob)), (0, (2 + n as i32, 2 + n as i32)), "{}", g.log());
+        }
+        g.cast(active, temblor, &[]);
+        g.resolve_all();
+        assert_eq!(g.zone(mob), Some(if others >= 2 { Zone::Battlefield } else { Zone::Graveyard }), "{}", g.log());
     });
 }
