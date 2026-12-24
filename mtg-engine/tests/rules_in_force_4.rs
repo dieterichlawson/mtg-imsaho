@@ -45,7 +45,7 @@ impl Game {
 
     /// Setup done: nothing that placing the board queued is an event of the game.
     fn start(&mut self) {
-        self.state.events.clear();
+        self.state.forget_events();
         self.state.pending_triggers.clear();
         self.state.creature_died_this_turn = false;
         self.settle();
@@ -1170,29 +1170,98 @@ fn mindshrieker_counts_the_mana_value_of_each_card_of_the_pool() {
     assert!(played >= 270 && free > 0 && with_x > 0);
 }
 
+// --------------------------------------- 406.6: which card in exile was exiled
+
+/// CR 406.6: "the second refers only to cards that have been exiled due to
+/// the first." Two Fiend Hunters of the active player's each exile a creature, either player's, beside a card that
+/// Purify the Grave exiled. One Hunter dies, either one, and the creature it
+/// exiled is back under its owner's control while the other's is still in
+/// exile; then the other dies, and its creature is back too. The third card
+/// stays in exile.
+#[test]
+fn each_fiend_hunter_gives_back_the_card_it_exiled() {
+    let mut played = 0;
+    for active in [P0, P1] {
+        for owners in [[P0, P0], [P0, P1], [P1, P0], [P1, P1]] {
+            for first in [0, 1] {
+                let mut g = Game::new(Step::PrecombatMain, active);
+                g.lands("Plains", active, 7);
+                g.lands("Swamp", active, 4);
+                let theirs = [g.put("Fortress Crab", owners[0]), g.put("Moon Heron", owners[1])];
+                let hunters = [g.hand("Fiend Hunter", active), g.hand("Fiend Hunter", active)];
+                let blades = [g.hand("Doom Blade", active), g.hand("Doom Blade", active)];
+                let grave = g.graveyard("Grizzly Bears", g.state.opponent(active));
+                let purify = g.hand("Purify the Grave", active);
+                g.start();
+                g.cast(active, purify, &[obj(grave)]);
+                g.resolve_top();
+                assert_eq!(g.zone(grave), Some(Zone::Exile));
+                for (hunter, exiled) in [(hunters[0], theirs[0]), (hunters[1], theirs[1])] {
+                    g.cast(active, hunter, &[]);
+                    g.resolve_top();
+                    g.choose(exiled);
+                    assert!(matches!(g.state.stack.as_slice(), [StackEntry::Trigger(_)]), "{}", g.log());
+                    g.resolve_top();
+                    g.choose(exiled);
+                    assert_eq!(g.zone(exiled), Some(Zone::Exile), "{}", g.log());
+                }
+                let mut back = [false; 2];
+                for (blade, dies) in [(blades[0], first), (blades[1], 1 - first)] {
+                    g.cast(active, blade, &[obj(hunters[dies])]);
+                    g.resolve_top();
+                    assert_eq!(g.zone(hunters[dies]), Some(Zone::Graveyard));
+                    g.resolve_top();
+                    back[dies] = true;
+                    for k in 0..2 {
+                        let want = if back[k] { Zone::Battlefield } else { Zone::Exile };
+                        assert_eq!(g.zone(theirs[k]), Some(want), "creature {k}, Hunter {dies} dead\n{}", g.log());
+                        if back[k] { assert_eq!(g.state.get_object(theirs[k]).unwrap().controller, owners[k]); }
+                    }
+                    assert_eq!(g.zone(grave), Some(Zone::Exile), "nothing of a Hunter's");
+                }
+                played += 1;
+            }
+        }
+    }
+    println!("{played} games");
+    assert_eq!(played, 16);
+}
+
 // ---------------------------------- 305.4: put onto the battlefield, not played
 
 /// CR 305.4: a land put onto the battlefield by an effect "isn't the same as
 /// 'playing a land' and doesn't count as a land played during the current
-/// turn". Ghost Quarter destroys an Island of either player's for a Forest
-/// of theirs, and Caravan Vigil after a death puts one there, before and
-/// after the turn's land is played: neither player's land play is spent.
+/// turn". The two effects of the pool: Ghost Quarter destroys an Island of
+/// either player's for a Forest of theirs, in either player's turn, and
+/// Caravan Vigil after a death puts one there in its caster's, each before
+/// and after the turn's land is played: neither player's land play is spent.
 #[test]
 fn a_land_an_effect_puts_there_is_not_the_turns_land() {
-    for (vigil, searches, played_first) in [(false, P0, false), (false, P0, true), (false, P1, false), (false, P1, true),
-        (true, P0, false), (true, P0, true)]
-    {
-        let mut g = Game::new(Step::PrecombatMain, P0);
+    let mut games = vec![(true, P0, P0, false), (true, P0, P0, true)];
+    for active in [P0, P1] {
+        for searches in [P0, P1] {
+            for played_first in [false, true] { games.push((false, active, searches, played_first)); }
+        }
+    }
+    let played = games.len();
+    for (vigil, active, searches, played_first) in games {
+        let mut g = Game::new(Step::PrecombatMain, active);
         let quarter = g.put("Ghost Quarter", P0);
         g.lands("Forest", P0, 1);
+        // For each an instant to cast, so that the loop passes for neither.
+        for p in [P0, P1] {
+            g.lands("Mountain", p, 1);
+            g.hand("Lightning Bolt", p);
+        }
         let island = g.put("Island", searches);
         let sorcery = g.hand("Caravan Vigil", P0);
         let found = g.library("Forest", searches, 1)[0];
-        let hand = [g.hand("Swamp", P0), g.hand("Swamp", P0)];
+        let hand = [g.hand("Swamp", active), g.hand("Swamp", active)];
         g.start();
         g.state.creature_died_this_turn = true;
         let play = Action::PlayLand { object_id: hand[0] };
-        if played_first { g.act(P0, &play); }
+        if played_first { g.act(active, &play); }
+        if active != P0 { g.pass(); }
         let plays = |g: &Game| [P0, P1].map(|p| g.state.get_player(p).land_plays_remaining);
         let left = plays(&g);
         if vigil {
@@ -1213,12 +1282,15 @@ fn a_land_an_effect_puts_there_is_not_the_turns_land() {
         }
         assert_eq!(g.zone(found), Some(Zone::Battlefield), "{}", g.log());
         assert_eq!(plays(&g), left, "p{} was put a land onto the battlefield", searches.0);
+        assert_eq!((g.holder(), g.state.step), (active, Step::PrecombatMain));
         assert_eq!(g.legal().actions.iter().any(|a| matches!(a, Action::PlayLand { .. })), !played_first);
         if !played_first {
-            g.act(P0, &play);
+            g.act(active, &play);
             assert!(!g.legal().actions.iter().any(|a| matches!(a, Action::PlayLand { .. })), "one land a turn (305.2)");
         }
     }
+    println!("{played} games");
+    assert_eq!(played, 10);
 }
 
 // ------- 301.1, 302.1, 303.1, 305.1, 306.1, 307.1, 307.5, 505.6a-b: when
