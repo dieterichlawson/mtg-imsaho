@@ -240,6 +240,7 @@ case "$what" in
         python3 scripts/kani-rules.py --check
         python3 scripts/kani-rulings.py --check
         python3 scripts/kani-differences.py --check
+        python3 scripts/kani-standins.py --check
         python3 scripts/verification-scoreboard.py --check reports/verification-scoreboard.md | cmp -s - reports/verification-scoreboard.md \
             || { echo "reports/verification-scoreboard.md is not what scripts/verification-scoreboard.py prints, or went the wrong way" >&2; exit 1; }
         # Every test of the engine that reads its sources (grep the tests
