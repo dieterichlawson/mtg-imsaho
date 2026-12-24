@@ -704,8 +704,9 @@ impl GameState {
     }
 
     /// Whether `id` is the resolving ability's own source, or what the event
-    /// it triggered on named, and has changed zones since the ability was
-    /// put on the stack, or since that event (CR 400.7): the object `id`
+    /// it triggered on named, or what its source was attached to as it left,
+    /// and has changed zones since the ability was put on the stack, since
+    /// that event, or since the source left (CR 400.7): the object `id`
     /// names now is a new one, which the ability does not act on.
     ///
     /// Champion of the Parish's trigger put its counter on a Champion that
@@ -720,6 +721,10 @@ impl GameState {
     /// And of what the event named: Rakish Heir's counter went on a Vampire
     /// that had died and been returned with the trigger on the stack, and
     /// Creepy Doll destroyed one.
+    ///
+    /// And of "enchanted creature" once the Aura is gone, which is the one
+    /// last known (608.2h): Claustrophobia tapped a creature that had died,
+    /// taking the Aura with it, and come back.
     #[must_use]
     pub fn is_new_object(&self, id: ObjectId) -> bool {
         if self.acting_by_description {
@@ -730,6 +735,7 @@ impl GameState {
             _ => None,
         };
         named.or_else(|| self.source_as_stacked(id))
+            .or_else(|| self.last_host_of_source(id))
             .is_some_and(|then| self.objects.get(&id).is_some_and(|o| o.zone_change_count != then))
     }
 
@@ -763,6 +769,19 @@ impl GameState {
             Some(StackEntry::Ability { source_id, source_zone_changes, .. }) if *source_id == id => *source_zone_changes,
             _ => None,
         }
+    }
+
+    /// How often `id` had changed zones when the source of the resolving
+    /// ability left the battlefield attached to it: which object the source
+    /// was last attached to (CR 400.7, 608.2h).
+    fn last_host_of_source(&self, id: ObjectId) -> Option<u32> {
+        let source = match &self.resolving_ability {
+            Some(StackEntry::Trigger(t)) => t.source.id,
+            Some(StackEntry::Ability { source_id, .. }) => *source_id,
+            _ => return None,
+        };
+        let (host, then) = self.departed_source(source)?.attached_to?;
+        (host == id).then_some(then)
     }
 
     /// Create an until-end-of-turn effect, unless what it is about is the
@@ -4644,6 +4663,14 @@ impl GameState {
             subtypes: self.subtypes_of(id, registry),
             keywords: self.keywords_among(id, &crate::types::Keyword::ALL, registry),
             card_state: obj.card_state.clone(),
+            attached_to: obj.attached_to.and_then(|host| {
+                let on = self.get_object(host)?;
+                // An Aura is put into the graveyard after the creature it
+                // was on has left (CR 704.5m), and the one it was on is the
+                // one before that move.
+                let moves = if on.zone == Zone::Battlefield { 0 } else { 1 };
+                Some((host, on.zone_change_count.saturating_sub(moves)))
+            }),
         })
     }
 
@@ -6422,6 +6449,10 @@ pub struct Departed {
     /// Fiend Hunter exiled. The object forgets it when it enters again.
     #[serde(default)]
     pub card_state: CardState,
+    /// The permanent it was attached to, and how often that had changed
+    /// zones: which object it enchanted or equipped (CR 400.7).
+    #[serde(default)]
+    pub attached_to: Option<(ObjectId, u32)>,
 }
 
 impl Departed {

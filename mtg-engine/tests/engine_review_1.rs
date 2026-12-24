@@ -132,6 +132,7 @@ impl Game {
     }
 
     fn zone(&self, id: ObjectId) -> Option<Zone> { self.state.get_object(id).map(|o| o.zone) }
+    fn tapped(&self, id: ObjectId) -> bool { self.state.get_object(id).is_some_and(|o| o.tapped) }
     fn creatures(&self, who: PlayerId) -> Vec<ObjectId> {
         self.state.objects_in_id_order().iter()
             .filter(|o| o.zone == Zone::Battlefield && o.controller == who && self.state.is_creature(o.id, &self.reg))
@@ -172,4 +173,65 @@ fn a_source_that_came_back_may_be_the_creature_its_ability_sacrifices() {
         assert_eq!(g.creatures(P0), [staying], "one creature was sacrificed, the one chosen\n{}", g.log());
         assert_eq!(g.zone(apprentice), Some(if the_apprentice { Zone::Graveyard } else { Zone::Battlefield }));
     }
+}
+
+/// Claustrophobia: "When this Aura enters, tap enchanted creature." With
+/// that on the stack the enchanted creature is sacrificed, and the Aura goes
+/// to the graveyard (CR 704.5m). Which creature was enchanted is what was
+/// last known of the Aura (608.2h), and one brought back is another (400.7),
+/// never enchanted: it stays untapped. The control: the Aura alone gone,
+/// the creature that was enchanted is the one there, and is tapped.
+#[test]
+fn an_auras_enters_trigger_does_not_tap_the_creature_that_came_back() {
+    for comes_back in [true, false] {
+        let mut g = Game::new(P1);
+        let cathar = g.put("Selfless Cathar", P0);
+        let grimoire = g.ready_grimoire(P0);
+        let aura = g.hand("Claustrophobia", P1);
+        let naturalize = g.hand("Naturalize", P0);
+        g.start();
+
+        g.cast(P1, aura, &[obj(cathar)]);
+        g.resolve_top();
+        assert_eq!((g.zone(aura), g.state.stack.len(), g.tapped(cathar)), (Some(Zone::Battlefield), 1, false),
+            "the trigger is on the stack\n{}", g.log());
+        if comes_back {
+            g.activate(P0, cathar, 0);
+            assert_eq!((g.zone(cathar), g.zone(aura)), (Some(Zone::Graveyard), Some(Zone::Graveyard)), "{}", g.log());
+            g.activate(P0, grimoire, 1);
+            g.resolve_top();
+        } else {
+            g.cast(P0, naturalize, &[obj(aura)]);
+            g.resolve_top();
+            assert_eq!(g.zone(aura), Some(Zone::Graveyard), "{}", g.log());
+        }
+        assert_eq!((g.zone(cathar), g.tapped(cathar)), (Some(Zone::Battlefield), false), "{}", g.log());
+        while !g.state.stack.is_empty() { g.resolve_top(); }
+        assert_eq!(g.tapped(cathar), !comes_back, "comes back: {comes_back}\n{}", g.log());
+    }
+}
+
+/// Claustrophobia destroyed first, and only then the creature: the Aura
+/// left while its creature was there, and what was enchanted is still the
+/// creature that has since died, not the one that has come back.
+#[test]
+fn nor_does_it_when_the_aura_had_left_before_the_creature_did() {
+    let mut g = Game::new(P1);
+    let cathar = g.put("Selfless Cathar", P0);
+    let grimoire = g.ready_grimoire(P0);
+    let aura = g.hand("Claustrophobia", P1);
+    let naturalize = g.hand("Naturalize", P0);
+    g.start();
+
+    g.cast(P1, aura, &[obj(cathar)]);
+    g.resolve_top();
+    g.cast(P0, naturalize, &[obj(aura)]);
+    g.resolve_top();
+    assert_eq!((g.zone(aura), g.zone(cathar)), (Some(Zone::Graveyard), Some(Zone::Battlefield)), "{}", g.log());
+    g.activate(P0, cathar, 0);
+    g.activate(P0, grimoire, 1);
+    g.resolve_top();
+    assert_eq!((g.zone(cathar), g.tapped(cathar)), (Some(Zone::Battlefield), false), "{}", g.log());
+    while !g.state.stack.is_empty() { g.resolve_top(); }
+    assert!(!g.tapped(cathar), "the Cathar that came back was never enchanted\n{}", g.log());
 }
