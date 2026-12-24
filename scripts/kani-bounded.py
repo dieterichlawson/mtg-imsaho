@@ -233,7 +233,7 @@ TYPES = ('CreatureFilter', 'ContinuousEffect', 'EffectScope', 'TargetRequirement
 GLUE = re.compile(r'clone|drop|::eq\b|::ne\b|PartialEq|fmt|Debug|to_vec')
 ENGINE = re.compile(r'(GameState::matches_filter|GameState::check_condition|ContinuousEffect::scope|ContinuousEffect::describe'
                     r'|valid_targets_for_req|candidate_req|arity_ok|fixed_arity|target_combinations|is_target_legal'
-                    r'|distinct_within_each_target_instance|targets_are_legal)$')
+                    r'|names_a_target_twice|targets_are_legal)$')
 
 CBMC_FLAGS = ['--no-malloc-may-fail', '--no-undefined-shift-check', '--no-signed-overflow-check', '--nan-check',
               '--no-self-loops-to-assumptions', '--no-pointer-primitive-check', '--object-bits', '16',
