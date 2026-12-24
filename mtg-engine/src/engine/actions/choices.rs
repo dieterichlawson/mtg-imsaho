@@ -29,13 +29,18 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 (ResolutionChoiceKind::PayOrNot { spell_id, source_spell_id, cost, .. },
                  ResolvedChoice::PayDecision(pay)) => {
                     // CR 608.2g: paying may involve tapping for the mana.
-                    // If it can't actually be paid the cost is unpaid, and
-                    // the "unless" clause takes effect as if declined —
-                    // this used to ignore the payment's result, so saying
-                    // "pay" with an empty pool saved the spell for free.
+                    // A player who can't pay it all can't choose to pay (CR
+                    // 118.3): the answer is not one the question has, and it
+                    // stands (CR 734.1). It used to save the spell for free,
+                    // and then to count as declining.
                     let payer = state.get_object(*spell_id).map_or(PlayerId(0), |o| o.controller);
-                    let paid = *pay
-                        && pay_cost_with_sources(&mut *state, payer, cost, registry);
+                    if *pay && !pay_cost_with_sources(&mut *state, payer, cost, registry) {
+                        state.log(LogLevel::Debug,
+                            "choice refused, there is nothing to pay the cost with (CR 118.3)".into());
+                        state.awaiting_action = awaiting;
+                        return Applied::ReturnNow;
+                    }
+                    let paid = *pay;
                     if paid {
                         state.log(LogLevel::Event, "Paid the cost to prevent the counter".into());
                     } else {

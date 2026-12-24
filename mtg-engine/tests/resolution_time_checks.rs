@@ -235,10 +235,12 @@ fn player_offered_choice_when_controller_has_floating_mana() {
     assert_eq!(state.get_object(bears).unwrap().zone, Zone::Stack);
 }
 
-/// Saying "pay" without the mana must not save the spell for free — the
-/// engine used to ignore whether the payment succeeded.
+/// Saying "pay" without the mana is no answer (CR 118.3: "A player can't pay
+/// a cost without having the necessary resources to pay it fully"), so the
+/// question stands (CR 734.1). The engine used to ignore whether the payment
+/// succeeded, and then to take the answer for the other one.
 #[test]
-fn claiming_to_pay_without_the_mana_does_not_save_the_spell() {
+fn claiming_to_pay_without_the_mana_is_no_answer() {
     let reg = registry();
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
@@ -260,8 +262,15 @@ fn claiming_to_pay_without_the_mana_does_not_save_the_spell() {
     let state = mtg_engine::engine::submit_action(&state, &Action::ResolveChoice {
         choice: ResolvedChoice::PayDecision(true),
     }, &reg);
-    assert_eq!(state.get_object(bears).unwrap().zone, Zone::Graveyard,
-        "an unpayable cost is unpaid, so the spell is countered");
+    assert_eq!(state.get_object(bears).unwrap().zone, Zone::Stack, "nothing is decided");
+    assert!(matches!(&state.awaiting_action,
+        Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::PayOrNot { .. }, .. })
+            if *player == P0), "and the question stands: {:?}", state.awaiting_action);
+
+    let state = mtg_engine::engine::submit_action(&state, &Action::ResolveChoice {
+        choice: ResolvedChoice::PayDecision(false),
+    }, &reg);
+    assert_eq!(state.get_object(bears).unwrap().zone, Zone::Graveyard, "declined, the spell is countered");
 }
 
 // ---------------------------------------------------------------------------
