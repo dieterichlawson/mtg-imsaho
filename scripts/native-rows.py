@@ -15,12 +15,16 @@ ledgers of rules and rulings name (`scripts/kani-rules.py`,
 
     PASSED  proofs::through_the_stack::NAME  on:FINGERPRINT  dev release
     PASSED  tests/FILE::NAME  on:FINGERPRINT  dev release
+    PASSED  tests/FILE::NAME  on:FINGERPRINT  dev release | RANGE | games N
 
 its result, the fingerprint of the sources it ran on
 (`scripts/kani-fingerprint.py`; of a test: the engine, every card, the
 test's file, what the tests share, and the Oracle texts), and the builds it
 passed in: `dev`, with arithmetic checked for overflow and the engine's
-debug assertions on, and `release`, which is what is played. A line counts
+debug assertions on, and `release`, which is what is played. A test that
+plays every combination of a range (`mtg-engine/tests/common/every.rs`)
+prints the range and how many games that was, and its line keeps them; the
+two builds must have played as many. A line counts
 for the code as it stands only while the fingerprint is that of the code;
 and it counts as passed only if it passed in both.
 
@@ -88,16 +92,19 @@ def fingerprints(of):
 
 
 def run(build):
-    """What came of each in `build`, as the test runner printed it."""
-    out = subprocess.run(['cargo', 'test', '-p', 'mtg-engine', '--lib', '--tests', '--no-fail-fast', *BUILDS[build]],
+    """What came of each in `build`, as the test runner printed it, and the
+    ranges those that play every combination of one said they played."""
+    out = subprocess.run(['cargo', 'test', '-p', 'mtg-engine', '--lib', '--tests', '--no-fail-fast', *BUILDS[build], '--', '--show-output'],
                          cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
-    results, file = {}, None
+    results, ranges, file = {}, {}, None
     for line in out.stdout.splitlines():
         if m := re.match(r'\s*Running (?:unittests )?(\S+) \(', line):
             file = m.group(1)
         elif m := re.match(r'test (\S+) \.\.\. (\w+)$', line):
             name = m.group(1)
             results[name if file == 'src/lib.rs' else f'{file[:-3]}::{name}'] = m.group(2)
+        elif m := re.match(r'every: (\S+) \| ([^|]+) \| games (\d+)$', line):
+            ranges.setdefault(f'{file[:-3]}::{m.group(1)}', []).append(f'{m.group(2)} | games {m.group(3)}')
     if 'could not compile' in out.stdout or not results:
         sys.exit(f'{build}: did not build or ran nothing (exit {out.returncode}):\n{out.stdout[-3000:]}')
     tallies = re.findall(r'(?m)^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored', out.stdout)
@@ -106,7 +113,7 @@ def run(build):
     # A run that ended badly for another reason than a test's failing is none.
     if bool(failed) != bool(out.returncode):
         sys.exit(f'{build}: exit {out.returncode} and {failed} tests failed:\n{out.stdout[-3000:]}')
-    return results
+    return results, {h: ' | '.join(sorted(said)) for h, said in ranges.items()}
 
 
 def recorded():
@@ -114,7 +121,7 @@ def recorded():
     found = {}
     if os.path.exists(RECORD):
         for line in open(RECORD):
-            p = line.split()
+            p = line.split(' | ')[0].split()
             if len(p) > 2 and not line.startswith('#'):
                 found[p[1]] = (p[0] == 'PASSED' and set(p[3:]) >= set(BUILDS), p[2].removeprefix('on:'))
     return found
@@ -142,7 +149,13 @@ def main():
     if args not in ([], ['--record']):
         sys.exit(__doc__)
     before = fingerprints(every)
-    results = {build: run(build) for build in BUILDS}
+    ran = {build: run(build) for build in BUILDS}
+    results = {build: of for build, (of, _) in ran.items()}
+    ranges = [said for _, said in ran.values()]
+    if any(said != ranges[0] for said in ranges):
+        sys.exit('the builds played different ranges: ' + ' '.join(sorted(
+            h for h in set().union(*ranges) if len({said.get(h) for said in ranges}) > 1)))
+    ranges = ranges[0]
     for build, of in results.items():
         ran = {h for h, r in of.items() if (h.startswith((THROUGH, 'tests/'))) and r != 'ignored'}
         if ran != set(every):
@@ -156,7 +169,7 @@ def main():
             f.write(HEAD)
             for h in every:
                 passed = [build for build in BUILDS if results[build][h] == 'ok']
-                f.write(f'{"PASSED" if len(passed) == len(BUILDS) else "FAILED"}  {h}  on:{before[h]}  {" ".join(passed) or "-"}\n')
+                f.write(f'{"PASSED" if len(passed) == len(BUILDS) else "FAILED"}  {h}  on:{before[h]}  {" ".join(passed) or "-"}{" | " + ranges[h] if h in ranges else ""}\n')
     print('\n'.join(failed) or f'all {len(every)} rows and tests passed in every build')
     sys.exit(bool(failed))
 
