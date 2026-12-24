@@ -1,0 +1,175 @@
+//! Games a reading of the engine's changes of December 2026 thought it would
+//! play wrongly, each played through the engine's own game loop, every
+//! action one the engine offers. All of them are about CR 400.7, "An object
+//! that moves from one zone to another becomes a new object with no memory
+//! of, or relation to, its previous existence": which object an ability on
+//! the stack means once something has left the battlefield, and come back.
+mod common;
+
+use common::*;
+use mtg_engine::actions::{Action, ResolvedChoice, Target};
+use mtg_engine::cards::CardRegistry;
+use mtg_engine::engine::{self, LegalActions};
+use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind};
+use mtg_engine::types::*;
+
+/// A game played one decision at a time through the engine's loop.
+struct Game {
+    state: GameState,
+    reg: CardRegistry,
+}
+
+fn obj(id: ObjectId) -> Target { Target::Object(id) }
+
+impl Game {
+    /// In `active`'s precombat main phase, both players with six of each
+    /// basic land and ten cards to draw.
+    fn new(active: PlayerId) -> Self {
+        let mut state = game_at_step(Step::PrecombatMain, active);
+        state.observe_every_submit = true;
+        let mut g = Self { state, reg: registry() };
+        for who in [P0, P1] {
+            for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+                for _ in 0..6 { g.put(land, who); }
+            }
+            stock_library_with(&mut g.state, &g.reg, who, "Forest", 10);
+        }
+        g
+    }
+
+    fn put(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        named_permanent(&mut self.state, &self.reg, name, who)
+    }
+    fn hand(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        spell_in_hand(&mut self.state, &self.reg, name, who)
+    }
+    /// A Grimoire of the Dead whose last ability can be activated: "{T},
+    /// Remove three study counters from Grimoire of the Dead and sacrifice
+    /// it: Put all creature cards from all graveyards onto the battlefield
+    /// under your control", at any time its controller has priority.
+    fn ready_grimoire(&mut self, who: PlayerId) -> ObjectId {
+        let grimoire = self.put("Grimoire of the Dead", who);
+        self.state.add_counters(grimoire, CounterType::Study, 3);
+        grimoire
+    }
+
+    /// Setup done: nothing that placing the board queued is an event of the game.
+    fn start(&mut self) {
+        self.state.forget_events();
+        self.state.pending_triggers.clear();
+        self.state.creature_died_this_turn = false;
+        engine::resume_game_loop(&mut self.state, &self.reg, |_, _, _| Action::AbandonGame);
+    }
+
+    /// `who` takes `action`, which must be offered to them now; the loop then
+    /// runs to the next decision.
+    fn act(&mut self, who: PlayerId, action: &Action) {
+        let mut played = false;
+        engine::resume_game_loop(&mut self.state, &self.reg, |s, p, legal| {
+            if played { return Action::AbandonGame; }
+            assert_eq!(p, who, "p{} is asked, not p{}, for {action:?}; awaiting {:?}",
+                p.0, who.0, s.awaiting_action);
+            assert!(legal.permits(action), "not offered to p{}: {action:?}; offered {:?}",
+                p.0, legal.actions);
+            played = true;
+            action.clone()
+        });
+        assert!(played, "nobody was asked");
+    }
+
+    fn legal(&self) -> LegalActions { engine::legal_actions(&self.state, &self.reg) }
+    fn holder(&self) -> PlayerId {
+        assert!(self.state.awaiting_action.is_none(), "a prompt is open: {:?}\n{}", self.state.awaiting_action, self.log());
+        self.state.priority_player.expect("someone has priority")
+    }
+    fn pass(&mut self) { let p = self.holder(); self.act(p, &Action::PassPriority); }
+    fn give_priority(&mut self, who: PlayerId) {
+        if self.holder() != who { self.pass(); }
+        assert_eq!(self.holder(), who);
+    }
+    /// Both players pass: the top of the stack resolves, up to its first question.
+    fn resolve_top(&mut self) {
+        assert!(!self.state.stack.is_empty(), "nothing to resolve\n{}", self.log());
+        self.pass();
+        if self.state.awaiting_action.is_none() { self.pass(); }
+    }
+
+    /// `who` casts `spell` at `targets`, as the engine offers it.
+    fn cast(&mut self, who: PlayerId, spell: ObjectId, targets: &[Target]) {
+        self.give_priority(who);
+        let action = self.legal().actions.iter().find(|a| matches!(a,
+            Action::CastSpell { object_id, targets: t, .. } if *object_id == spell && t.as_slice() == targets))
+            .unwrap_or_else(|| panic!("{} at {targets:?} is not offered", self.state.obj_name(spell))).clone();
+        self.act(who, &action);
+    }
+    /// `who` activates ability `index` of `source`, as the engine offers it.
+    fn activate(&mut self, who: PlayerId, source: ObjectId, index: usize) {
+        self.give_priority(who);
+        let action = self.legal().actions.iter().find(|a| matches!(a,
+            Action::ActivateAbility { object_id, ability_index, .. } if *object_id == source && *ability_index == index))
+            .unwrap_or_else(|| panic!("ability {index} of {} is not offered", self.state.obj_name(source))).clone();
+        self.act(who, &action);
+    }
+
+    fn prompt(&self) -> (PlayerId, ResolutionChoiceKind) {
+        match &self.state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, choice, .. }) => (*player, choice.clone()),
+            other => panic!("expected a question, got {other:?}\n{}", self.log()),
+        }
+    }
+    fn answer(&mut self, choice: ResolvedChoice) {
+        let (who, _) = self.prompt();
+        self.act(who, &Action::ResolveChoice { choice });
+    }
+    /// The open question is which object, `target` among them, and it is chosen.
+    fn choose(&mut self, target: ObjectId) {
+        match self.prompt().1 {
+            ResolutionChoiceKind::ChooseTarget { options, .. } =>
+                assert!(options.contains(&obj(target)), "{target:?} not among {options:?}"),
+            other => panic!("expected an object to choose, got {other:?}"),
+        }
+        self.answer(ResolvedChoice::ChosenTarget(Some(obj(target))));
+    }
+
+    fn zone(&self, id: ObjectId) -> Option<Zone> { self.state.get_object(id).map(|o| o.zone) }
+    fn creatures(&self, who: PlayerId) -> Vec<ObjectId> {
+        self.state.objects_in_id_order().iter()
+            .filter(|o| o.zone == Zone::Battlefield && o.controller == who && self.state.is_creature(o.id, &self.reg))
+            .map(|o| o.id).collect()
+    }
+    fn log(&self) -> String {
+        self.state.game_log.iter().rev().take(40).rev().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// Stitcher's Apprentice: "{1}{U}, {T}: Create a 2/2 blue Homunculus creature
+/// token, then sacrifice a creature." Killed with the ability on the stack
+/// and brought back by Grimoire of the Dead, the Apprentice is another
+/// object than the one whose ability it is (CR 400.7), and "a creature" of
+/// its controller's all the same: chosen, it is sacrificed. So is the other
+/// creature there, the Homunculus.
+#[test]
+fn a_source_that_came_back_may_be_the_creature_its_ability_sacrifices() {
+    for the_apprentice in [true, false] {
+        let mut g = Game::new(P0);
+        let apprentice = g.put("Stitcher's Apprentice", P0);
+        let grimoire = g.ready_grimoire(P0);
+        let victim = g.hand("Victim of Night", P1);
+        g.start();
+
+        g.activate(P0, apprentice, 0);
+        g.cast(P1, victim, &[obj(apprentice)]);
+        g.resolve_top();
+        assert_eq!((g.zone(apprentice), g.state.stack.len()), (Some(Zone::Graveyard), 1), "{}", g.log());
+        g.activate(P0, grimoire, 1);
+        g.resolve_top();
+        assert_eq!((g.zone(apprentice), g.state.stack.len()), (Some(Zone::Battlefield), 1), "{}", g.log());
+
+        g.resolve_top();
+        let homunculus = *g.creatures(P0).iter().find(|&&id| id != apprentice).expect("a Homunculus was created");
+        let (going, staying) = if the_apprentice { (apprentice, homunculus) } else { (homunculus, apprentice) };
+        g.choose(going);
+        assert_eq!(g.creatures(P0), [staying], "one creature was sacrificed, the one chosen\n{}", g.log());
+        assert_eq!(g.zone(apprentice), Some(if the_apprentice { Zone::Graveyard } else { Zone::Battlefield }));
+    }
+}

@@ -201,7 +201,12 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
             }
         }
         (Target::Object(id), PendingEffect::SacrificeCreature { source_name }) => {
-            crate::destruction::sacrifice_by(state, *id, &format!("to {source_name}"), registry);
+            // "A creature", chosen among those its player controls now. The
+            // ability's own source come back is one of them like any other,
+            // though a new object (CR 400.7).
+            state.for_each_of(&[*id], |state, id| {
+                crate::destruction::sacrifice_by(state, id, &format!("to {source_name}"), registry);
+            });
         }
         (Target::Object(target_id), PendingEffect::EnterAsCopy { object }) => {
             // CR 614.12a: the answer to "you may have this enter as a copy
