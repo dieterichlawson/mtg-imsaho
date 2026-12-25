@@ -1668,20 +1668,25 @@ enum Host {
 fn every_attachment_on_what_it_may_not_be_on_comes_off_and_no_other() {
     let reg = MORE_CARDS.with(Rc::clone);
     let all = attachments(&reg);
-    every("each Aura and each Equipment of the pool, owned by either player and controlled by either, on a Kindercatch, on one \
-           with protection from enchantments, from artifacts or from non-Human creatures, on a Forest, a Sol Ring, a creature \
-           card in a graveyard, on nothing, or on either player, with a Ward of Red under that player, under the other or \
-           nowhere; with another attachment on the same creature or player that may stay or none; and with a creature that has \
-           lethal damage or none", |e| {
+    every("each Aura and each Equipment of the pool, owned by either player and controlled by either, in either player's turn, on a \
+           Kindercatch of either player's, on one with protection from enchantments, from artifacts or from non-Human creatures, on \
+           a Forest, a Sol Ring, a creature card in a graveyard, on nothing, or on either player, with a Ward of Red under that \
+           player, under the other or nowhere; with another attachment on the same creature or player that may stay or none; and \
+           with a creature that has lethal damage or none", |e| {
         let (name, kind) = e.one(&all);
         let (owner, who) = (player(e), player(e));
         let host = e.one(&[Host::Creature, Host::ProtectedFrom(CardType::Enchantment), Host::ProtectedFrom(CardType::Artifact),
             Host::ProtectedFromNonHumans, Host::Land, Host::Artifact, Host::CardInGraveyard, Host::Nothing, Host::Player(P0), Host::Player(P1)]);
         let ward = if matches!(host, Host::Player(_)) { e.one(&[None, Some(P0), Some(P1)]) } else { None };
-        let (beside, dying) = (e.yes(), e.yes());
+        // Whose the creature is, no matter to what is on it (301.5d, 303.4e).
+        let on_creature = matches!(host, Host::Creature | Host::ProtectedFrom(_) | Host::ProtectedFromNonHumans);
+        let whose = if on_creature { player(e) } else { who };
+        let (active, beside, dying) = (player(e), e.yes(), e.yes());
 
-        let mut g = Game::with(Rc::clone(&reg), Step::PrecombatMain, who);
-        let creature = g.put("Kindercatch", who);
+        let mut g = Game::with(Rc::clone(&reg), Step::PrecombatMain, active);
+        let creature = g.put("Kindercatch", whose);
+        // What Demonmail Hauberk's equip ability may sacrifice, and what it is put on.
+        g.put("Walking Corpse", who);
         let bears = g.put("Grizzly Bears", who);
         let (forest, ring) = (g.put("Forest", who), g.put("Sol Ring", who));
         let dead = g.graveyard("Grizzly Bears", who);
@@ -1743,15 +1748,16 @@ fn every_attachment_on_what_it_may_not_be_on_comes_off_and_no_other() {
 
         g.start();
         let why = format!("{name} on {host:?}, the Ward under {ward:?}\n{}", g.log());
-        assert_eq!(g.holder(), who);
+        assert_eq!(g.holder(), active);
         assert!(g.state.stack.is_empty(), "{why}");
         same(g.table(), wanted.clone(), &why);
         g.settled();
         let mut again = g.state.clone();
         assert!(!check_state_based_actions(&mut again, &reg), "a second check does something: {why}");
 
-        // Off what it was on, an Equipment can be put on a creature.
-        if kind == Attached::Equipment && !stays {
+        // Off what it was on, an Equipment can be put on a creature, in its
+        // controller's turn.
+        if kind == Attached::Equipment && !stays && active == who {
             g.rich(who);
             let equip = g.activations_of(it).into_iter()
                 .find(|a| matches!(a, Action::ActivateAbility { targets, .. } if targets[..] == [obj(bears)])).expect("equip");
