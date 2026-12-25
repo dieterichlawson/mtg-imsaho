@@ -243,7 +243,7 @@ fn defining_its_size() {
 
 /// A 0/0 Shapeshifter that may enter as a copy of a creature, {2}{U}{B}:
 /// what Evil Twin is to the copy rules (CR 614.12a).
-struct Twin;
+pub(super) struct Twin;
 
 impl crate::cards::CardBehavior for Twin {
     fn card_data(&self) -> crate::cards::CardData {
