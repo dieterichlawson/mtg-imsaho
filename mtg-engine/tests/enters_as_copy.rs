@@ -335,7 +335,7 @@ fn two_twins_in_one_batch_see_no_state_based_action_between_answers() {
         "the first answer is kept while the batch waits");
     assert_eq!(state.name_of(second, &reg), "Festerhide Boar");
     assert!(state.get_object(second).unwrap().counters.is_empty(),
-        "no creature had died as it entered, so morbid adds nothing (CR 603.2)");
+        "no creature had died as it entered, so morbid adds nothing (CR 614.1c)");
     assert_eq!(state.get_object(wurm).unwrap().zone, Zone::Graveyard,
         "once the batch is in, the 0/0 Wurm dies to SBA");
 }

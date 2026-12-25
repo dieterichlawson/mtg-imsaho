@@ -313,16 +313,16 @@ fn engine_sources() -> Vec<(std::path::PathBuf, String)> {
 ///
 /// `TriggerSource` is the one way to name a trigger's source, so counting its
 /// constructions counts the ways a trigger can come into existence. Everything
-/// that reads a `GameEvent` goes through `triggers/collect/`; the two
-/// exceptions are triggers the engine raises itself rather than off an event —
-/// a state-triggered ability (CR 603.8) during SBA processing, and the ETB
-/// ability a copy effect gives a new copy (CR 614.12).
+/// that reads a `GameEvent` goes through `triggers/collect/`; the two other
+/// files allowed are for triggers the engine raises itself rather than off an
+/// event — a state-triggered ability (CR 603.8) during SBA processing, and
+/// the ETB ability of a permanent that enters as a copy (CR 707.5).
 #[test]
 fn triggers_are_built_in_one_place() {
     const ALLOWED: &[&str] = &[
         "triggers/collect/mod.rs", // Collector::emit — every event-driven trigger
         "sba.rs",                  // CR 603.8 state-triggered abilities
-        "engine/effects.rs",       // CR 614.12 ETB for a permanent that entered as a copy
+        "engine/effects.rs",       // CR 707.5 ETB for a permanent that entered as a copy
     ];
     let mut offenders = Vec::new();
     for (path, text) in engine_sources() {

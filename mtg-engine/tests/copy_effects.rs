@@ -1,7 +1,7 @@
 //! Copy effects: what gets copied, what may be chosen, and which abilities
 //! trigger when the copy arrives.
 //!
-//! CR 707.2 defines the copiable values; CR 614.12 says a permanent that
+//! CR 707.2 defines the copiable values; CR 707.5 says a permanent that
 //! "enters as a copy" enters already bearing them, so the abilities that
 //! trigger on it entering are the COPIED creature's; and CR 115.1 says an
 //! effect targets only where the word "target" appears — so "a copy of any
@@ -76,7 +76,7 @@ fn copying_a_token_preserves_its_keywords() {
          entry, so its printed keywords are the ones on the object");
 }
 
-/// CR 614.12: the permanent enters as the copy, so the copied creature's
+/// CR 707.5: the permanent enters as the copy, so the copied creature's
 /// enters-the-battlefield ability is the one that triggers.
 #[test]
 fn a_copy_fires_the_copied_creatures_etb_ability() {
@@ -102,7 +102,7 @@ fn a_copy_fires_the_copied_creatures_etb_ability() {
             mtg_engine::state::StackEntry::Trigger(t) if t.source.id == twin));
     assert!(queued,
         "entering as a copy of a creature with an enters-the-battlefield \
-         ability must raise that ability for the copy (CR 614.12)");
+         ability must raise that ability for the copy (CR 707.5)");
 }
 
 /// Copying something with no ETB ability raises nothing.
