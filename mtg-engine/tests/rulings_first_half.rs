@@ -3220,6 +3220,120 @@ fn every_creature_card_enters_beside_an_essence_of_the_wild_as_it_is_printed_and
     });
 }
 
+/// Essence of the Wild, 2011-09-22: "External abilities may still affect how a
+/// creature enters. For example, if your opponent controls Urabrask the
+/// Hidden, which reads, in part, "Creatures your opponents control enter
+/// tapped," a creature entering under your control will be a tapped Essence of
+/// the Wild." The external abilities of the pool that say how a creature
+/// enters create it tapped (Army of the Damned), or tapped and attacking
+/// (Geist of Saint Traft, Kessig Cagebreakers); Moan of the Unhallowed says
+/// nothing of the kind.
+#[test]
+fn every_token_made_tapped_or_attacking_is_an_essence_of_the_wild_that_is() {
+    // Who makes it, how many, what each is without an Essence, and how it enters.
+    let makers = [("Army of the Damned", 13, "Zombie Token", 2, true, false), ("Moan of the Unhallowed", 2, "Zombie Token", 2, false, false),
+        ("Geist of Saint Traft", 1, "Angel Token", 4, true, true), ("Kessig Cagebreakers", 1, "Wolf Token", 2, true, true),
+        ("Kessig Cagebreakers", 2, "Wolf Token", 2, true, true), ("Kessig Cagebreakers", 3, "Wolf Token", 2, true, true)];
+    every("Army of the Damned, Moan of the Unhallowed, Geist of Saint Traft and Kessig Cagebreakers with one to three creature cards in the graveyard, of each player, beside an Essence of the Wild of theirs, or an Evil Twin of theirs that is a copy of the other player's, or beside the other player's alone; and whatever attacks unblocked", |e| {
+        let who = player(e);
+        let them = other(who);
+        let (maker, count, printed, size, tapped, attacks) = e.one(&makers);
+        let whose = e.one(&["theirs", "a Twin's", "the other player's"]);
+        let mut g = Game::new(Step::PrecombatMain, who);
+        g.state.get_player_mut(them).life = 100;
+        let essence = g.put("Essence of the Wild", if whose == "theirs" { who } else { them });
+        let twin = g.hand("Evil Twin", who);
+        for _ in 0..count { g.graveyard("Grizzly Bears", who); }
+        let source = if attacks { g.put(maker, who) } else { g.hand(maker, who) };
+        g.start();
+        g.rich(who);
+        if whose == "a Twin's" { g.casts(who, twin, &[]); g.choose(who, obj(essence)); }
+        if attacks { g.attack(&[source]); } else { g.cast(who, source, &[]); }
+        assert_eq!(g.state.stack.len(), 1);
+        let mut wanted = g.table();
+        let before: Vec<ObjectId> = wanted.battlefield.keys().copied().collect();
+        g.resolve_top();
+        assert!(!g.asked() && g.state.stack.is_empty(), "{maker}\n{}", g.log());
+        if !attacks { wanted.graveyards[at(who)].push(source); }
+        let new = new_ones(&g, &before);
+        assert_eq!(new.len(), count, "{maker}\n{}", g.log());
+        let (name, size) = if whose == "the other player's" { (printed, size) } else { ("Essence of the Wild", 6) };
+        for &id in &new {
+            wanted.battlefield.insert(id, Thing { name: name.into(), controller: who, pt: Some((size, size)), damage: 0, tapped,
+                counters: vec![], on: None, on_player: None });
+            assert_eq!(g.state.combat.as_ref().is_some_and(|c| c.attackers.get(&id) == Some(&them)), attacks, "{maker}, {whose}");
+            let mut untapped = g.clone();
+            untapped.state.get_object_mut(id).unwrap().tapped = false;
+            assert_eq!(has_the_twins_ability(&untapped, id), whose == "a Twin's", "{maker}");
+            assert!(name == printed || !g.has(id, Keyword::Flying), "an Essence does not fly");
+        }
+        same(g.table(), wanted, &format!("{maker}, {whose}\n{}", g.log()));
+        if !attacks { return; }
+        // They deal damage as the attackers they are.
+        let power = g.pt(source).0;
+        g.block(&[]);
+        g.advance_to(Step::EndCombat);
+        assert_eq!(g.life(them), 100 - power - size * i32::try_from(count).unwrap(), "{maker}, {whose}\n{}", g.log());
+    });
+}
+
+/// Essence of the Wild, 2011-09-22: "If you control more than one Essence of
+/// the Wild, creatures you control will enter as a copy of the one whose copy
+/// effect you apply last." Two that are alike make no difference, and the
+/// engine asks nothing; an Evil Twin's copy has the Twin's ability, and its
+/// controller says for each creature entering whose effect is the last. Each
+/// creature is held to the answer given for it, whatever was answered for the
+/// one entering beside it.
+#[test]
+fn every_creature_enters_as_the_essence_of_the_wild_whose_effect_its_controller_applies_last() {
+    every("one or two Essences of the Wild of the other player's, none to all of them taken with Traitorous Blood by each player, whose Evil Twin is a copy of one of them; then a Grizzly Bears, a Diregraf Ghoul, a second Evil Twin or a third Essence cast, a Village Bell-Ringer returned by Unburial Rites, or the two tokens of Moan of the Unhallowed; and each answer for each of them", |e| {
+        let who = player(e);
+        let there = e.of(2) + 1;
+        let taken = e.of(there + 1);
+        let copied = e.of(there);
+        let next = e.one(&["Grizzly Bears", "Diregraf Ghoul", "Evil Twin", "Essence of the Wild", "Unburial Rites", "Moan of the Unhallowed"]);
+        let mut g = Game::new(Step::PrecombatMain, who);
+        let essences: Vec<ObjectId> = (0..there).map(|_| g.put("Essence of the Wild", other(who))).collect();
+        let first = g.hand("Evil Twin", who);
+        let bloods: Vec<ObjectId> = (0..taken).map(|_| g.hand("Traitorous Blood", who)).collect();
+        let last = g.hand(next, who);
+        let ringer = g.graveyard("Village Bell-Ringer", who);
+        g.start();
+        g.rich(who);
+        g.casts(who, first, &[]);
+        g.choose(who, obj(essences[copied]));
+        for (&b, &id) in bloods.iter().zip(&essences) { g.casts(who, b, &[obj(id)]); }
+        for (i, &id) in essences.iter().enumerate() {
+            assert_eq!(g.state.get_object(id).unwrap().controller, if i < taken { who } else { other(who) });
+        }
+        let before: Vec<ObjectId> = g.table().battlefield.into_keys().collect();
+        g.casts(who, last, &if next == "Unburial Rites" { vec![obj(ringer)] } else { vec![] });
+        // One of those taken, all alike, and the Twin.
+        let mut said = Vec::new();
+        for _ in 0..if taken == 0 { 0 } else if next == "Moan of the Unhallowed" { 2 } else { 1 } {
+            let (asked, ResolutionChoiceKind::ChooseTarget { mut options, optional, .. }) = g.prompt() else { panic!("{:?}", g.prompt()) };
+            options.sort();
+            let mut two = vec![obj(essences[0]), obj(first)];
+            two.sort();
+            assert_eq!((asked, options, optional), (who, two, false), "{next}");
+            assert_eq!(new_ones(&g, &before), vec![], "nothing has entered yet");
+            let twins = e.yes();
+            said.push(twins);
+            g.choose(who, obj(if twins { first } else { essences[0] }));
+        }
+        assert!(!g.asked() && g.state.stack.is_empty(), "{next}: {:?}\n{}", g.state.awaiting_action, g.log());
+        let new = new_ones(&g, &before);
+        if said.is_empty() { said = vec![true; new.len()]; }
+        assert_eq!(new.len(), said.len(), "{next}\n{}", g.log());
+        for (&id, twins) in new.iter().zip(said) {
+            let (name, pt, colors, subtypes, keywords) = looks(&g, id);
+            assert_eq!((name.as_str(), pt, colors, subtypes, keywords), ("Essence of the Wild", (6, 6), vec![Color::Green], vec!["Avatar".to_string()], vec![]), "{next}");
+            assert_eq!(has_the_twins_ability(&g, id), twins, "{next}\n{}", g.log());
+            assert!(!g.tapped(id), "{next} has nothing of its own");
+        }
+    });
+}
+
 // --------------------------------------------------------- Falkenrath Noble
 
 /// Falkenrath Noble, 2017-03-14: "If Falkenrath Noble and another creature
