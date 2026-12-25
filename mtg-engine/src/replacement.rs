@@ -23,8 +23,9 @@ use crate::types::{CounterType, Zone};
 /// A permanent on its way onto the battlefield.
 ///
 /// Replacement effects here change *how* it arrives, not whether — CR 614.1c
-/// ("enters with counters", "enters as a copy") and 614.1d ("enters tapped")
-/// are all modifications of this one event.
+/// ("enters with counters", "enters as a copy") and 614.1d ("enters tapped",
+/// "creatures you control enter as ...") are all modifications of this one
+/// event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnteringPermanent {
     pub object: ObjectId,

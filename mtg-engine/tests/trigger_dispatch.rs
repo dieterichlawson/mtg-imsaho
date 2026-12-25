@@ -782,7 +782,7 @@ fn two_block_triggers_of_one_source_are_ordered_by_their_controller() {
 /// Bug Q (`audits/AUDIT_BUGS.md)`: Dearly Departed's "each Human
 /// creature you control enters with an additional +1/+1 counter" is
 /// implemented as a `TriggerKind::AnyCreatureEnters` triggered
-/// ability instead of a CR 614.1c static replacement effect. As a
+/// ability instead of a CR 614.1d static replacement effect. As a
 /// triggered ability, it fires AFTER the creature enters — so ETB
 /// triggers on the entering creature don't see the counter.
 ///
@@ -808,7 +808,7 @@ fn bug_q_dearly_departed_is_not_a_trigger() {
     assert!(
         data.triggered_abilities.is_empty(),
         "Dearly Departed's 'enters with +1/+1 counter' clause is a \
-         CR 614.1c replacement effect, not a triggered ability. The \
+         CR 614.1d replacement effect, not a triggered ability. The \
          fix should remove the entry from triggered_abilities and add \
          it to replacement_effects (or similar). Bug Q: today \
          triggered_abilities contains {:?}",

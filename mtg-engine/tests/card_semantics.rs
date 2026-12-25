@@ -692,7 +692,7 @@ struct Spec {
     /// the game (704.5b) wins it for its controller.
     wins_drawing_from_empty_library: bool,
     /// "As long as this creature is in your graveyard, each Human creature you
-    /// control enters with an additional +1/+1 counter on it" (CR 614.1c,
+    /// control enters with an additional +1/+1 counter on it" (CR 614.1d,
     /// 614.12): the subtype, while the card is in its owner's graveyard.
     from_the_graveyard_enters_with_a_counter: Option<String>,
     /// "This creature enters with a +1/+1 counter on it for each other
@@ -1244,7 +1244,7 @@ enum Static {
     /// remove a +1/+1 counter from it" (CR 615.1, 614.1a): any damage at
     /// all, a counter for each time, none removed when it has none.
     DamageRemovesACounterInstead,
-    /// "Creatures you control enter as a copy of this creature" (CR 614.1c,
+    /// "Creatures you control enter as a copy of this creature" (CR 614.1d,
     /// 707.2): each creature entering under its controller enters as a
     /// copy of it, its name and all.
     CreaturesYouControlEnterAsACopy,
@@ -3858,7 +3858,7 @@ impl World {
     /// A creature entering under `m`'s controller as it would: a copy of
     /// the permanent of theirs that has their creatures enter as a copy of
     /// it (Essence of the Wild), named as it is unless a token, and tapped
-    /// and attacking as `m` enters; or itself (CR 614.1c, 707.2).
+    /// and attacking as `m` enters; or itself (CR 614.1d, 707.2).
     fn entering(&self, m: Model) -> Model {
         if !m.is_creature() {
             return m;
@@ -6756,7 +6756,7 @@ fn entering_outcomes(spec: &Spec, world: &World, caster: PlayerId, mut m: Model,
 }
 
 /// The counters `m`, a creature read as `spec`, enters with under `caster`
-/// (CR 614.1c, 122.6): its own text's, and a Dearly Departed's in its
+/// (CR 614.1c-d, 122.6): its own text's, and a Dearly Departed's in its
 /// caster's graveyard.
 fn entry_counters(spec: &Spec, world: &World, caster: PlayerId, m: &mut Model) {
     if let (Some(n), true) = (spec.enters_with_counters_if_morbid, world.a_creature_died) {
@@ -6814,7 +6814,7 @@ fn read_permanent(card: &Printed) -> Option<Spec> {
 /// `controller` other than by being cast: a new object (CR 400.7), as its
 /// text reads, tapped if its text has it enter tapped, with the counters
 /// it enters with, and as a copy of a permanent that has its controller's
-/// creatures enter as one (614.1c). Not yet on the battlefield.
+/// creatures enter as one (614.1c-d). Not yet on the battlefield.
 fn arriving(world: &World, name: &str, owner: PlayerId, controller: PlayerId) -> Model {
     let printed = &cached_oracle()[name];
     let mut m = match read_permanent(printed) {
@@ -12861,7 +12861,7 @@ fn every_damage_replacement_is_what_its_text_says() {
 /// Every creature the grammar reads that has its controller's creatures
 /// enter as a copy of it (Essence of the Wild): on the caster's side,
 /// Grizzly Bears and Elite Inquisitor each enter as a copy of it, name and
-/// all; on the opponent's side, or nowhere, as themselves (CR 614.1c,
+/// all; on the opponent's side, or nowhere, as themselves (CR 614.1d,
 /// 707.2).
 #[test]
 fn every_enter_as_a_copy_is_what_its_text_says() {
@@ -13339,7 +13339,7 @@ fn every_cast_from_the_graveyard_is_what_its_text_says() {
 /// gives their creatures of a subtype a counter as they enter (Dearly
 /// Departed's Humans): a Human cast by the card's owner enters with the
 /// counter, and Grizzly Bears without; so does a Human cast by the other
-/// player, or with the card nowhere (CR 614.1c, 614.12).
+/// player, or with the card nowhere (CR 614.1d, 614.12).
 #[test]
 fn every_graveyard_counter_is_what_its_text_says() {
     let registry = registry();

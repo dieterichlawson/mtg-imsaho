@@ -5650,7 +5650,7 @@ fn taps_for((card, mana, n): (Box<dyn CardBehavior>, ManaType, u32)) {
 // ---- Permanents that enter otherwise than a card does, and what
 // replaces an event. The card is put onto the battlefield from its
 // owner's hand by the engine's own zone change, which asks the board
-// what replaces the entry (CR 614.1c, 614.12); a token is made, damage
+// what replaces the entry (CR 614.1c-d, 614.12); a token is made, damage
 // dealt and protection asked by the engine's own. ----
 
 /// A card of `card` in the first player's hand, at the power and
@@ -5766,7 +5766,7 @@ fn unbreathing_horde_prevents(_: ()) {
 /// player's, and a creature card of the first player's put onto the
 /// battlefield from their hand, a Human or not: it has one +1/+1 counter
 /// exactly when it is a Human and the Departed is in its controller's
-/// graveyard (CR 614.1c, 614.12).
+/// graveyard (CR 614.1d, 614.12).
 fn dearly_departed((yours, human): (bool, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::dearly_departed::DearlyDeparted));
     a_card_in(&mut state, card, u8::from(!yours), Zone::Graveyard, true);
@@ -5866,7 +5866,7 @@ fn reads_as_printed((card, (power, toughness), has, lacks): (Box<dyn CardBehavio
 /// creature.") on the battlefield under the first player, a 6/6, and a
 /// Doomed Traveler card put onto the battlefield from a hand, the first
 /// player's (`yours`) or the other player's: its controller's enters as
-/// a copy and reads 6/6 through the engine's layers (CR 614.1c, 707.2);
+/// a copy and reads 6/6 through the engine's layers (CR 614.1d, 707.2);
 /// the other player's reads the 1/1 it prints.
 fn essence_of_the_wild(yours: bool) {
     let (mut registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::essence_of_the_wild::EssenceOfTheWild));

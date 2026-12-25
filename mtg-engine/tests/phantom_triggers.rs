@@ -119,7 +119,7 @@ fn champion_on_battlefield_does_trigger() {
 }
 
 /// Dearly Departed in the graveyard adds a +1/+1 counter to entering
-/// Humans via a CR 614.1c replacement effect (not a trigger).
+/// Humans via a CR 614.1d replacement effect (not a trigger).
 #[test]
 fn dearly_departed_in_graveyard_adds_counter() {
     let reg = registry();

@@ -1000,7 +1000,7 @@ resolves, for its own alone (702.34a, 611.2c); Snapcaster Mage's trigger
 is offered those two cards, and gives the one chosen flashback alone.
 Dearly Departed, in its owner's graveyard, gives their Humans a +1/+1
 counter as they enter, and not Grizzly Bears, nor the other player's
-Humans (614.1c, 614.12). Unbreathing Horde enters with a counter for
+Humans (614.1d, 614.12). Unbreathing Horde enters with a counter for
 each Zombie card in its caster's graveyard and none for the opponent's
 two Zombies on the board, the count defect 9 got wrong; and Lightning
 Bolt or Brimstone Volley at it removes a counter instead of dealing
