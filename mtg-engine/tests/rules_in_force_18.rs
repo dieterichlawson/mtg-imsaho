@@ -1011,3 +1011,249 @@ fn every_legend_that_waits_for_what_it_enters_as_is_no_legend_and_two_stay() {
         }
     });
 }
+
+// ---------------- 704.3, 704.5g-h, 702.12b: what is destroyed, check by check
+
+/// What the rules keep of a creature on the battlefield for its destruction.
+#[derive(Clone, Debug)]
+struct Body {
+    id: ObjectId,
+    owner: PlayerId,
+    toughness: i32,
+    /// Marked on it this turn (120.6).
+    damage: i32,
+    /// "It's been dealt damage by a source with deathtouch since the last
+    /// time state-based actions were checked" (704.5h).
+    touched: bool,
+    what: What,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum What {
+    Human,
+    /// Angelic Overseer: "As long as you control a Human, this creature has hexproof and indestructible."
+    Overseer,
+    /// Manor Gargoyle: "This creature has indestructible as long as it has defender", which it has or not.
+    Gargoyle(bool),
+    Other,
+}
+
+/// The creatures there, and what the state-based actions make of them.
+#[derive(Clone, Debug)]
+struct Bodies(Vec<Body>);
+
+impl Bodies {
+    fn of(&mut self, id: ObjectId) -> Option<&mut Body> { self.0.iter_mut().find(|b| b.id == id) }
+    fn there(&self, id: ObjectId) -> bool { self.0.iter().any(|b| b.id == id) }
+    fn dealt(&mut self, id: ObjectId, damage: i32, deathtouch: bool) {
+        let b = self.of(id).expect("there to be dealt damage");
+        b.damage += damage;
+        b.touched |= deathtouch;
+    }
+    fn indestructible(&self, b: &Body) -> bool {
+        match b.what {
+            What::Overseer => self.0.iter().any(|h| h.what == What::Human && h.owner == b.owner),
+            What::Gargoyle(defender) => defender,
+            _ => false,
+        }
+    }
+    /// The checks of CR 704.3, each what it destroys, all at once: what has
+    /// lethal damage marked (704.5g) or was touched since the check before
+    /// (704.5h), and is not indestructible as the check begins (702.12b).
+    fn checked(&mut self) -> Vec<Vec<ObjectId>> {
+        let mut checks = Vec::new();
+        loop {
+            let mut going: Vec<ObjectId> = self.0.iter()
+                .filter(|b| !self.indestructible(b) && (b.damage >= b.toughness || b.touched)).map(|b| b.id).collect();
+            for b in &mut self.0 { b.touched = false; }
+            if going.is_empty() { return checks; }
+            self.0.retain(|b| !going.contains(&b.id));
+            going.sort();
+            checks.push(going);
+        }
+    }
+}
+
+/// What has died since the last thing a player did, by the check it went in.
+fn deaths_by_check(g: &Game) -> Vec<Vec<ObjectId>> {
+    let mut checks: BTreeMap<usize, Vec<ObjectId>> = BTreeMap::new();
+    for (i, event) in g.state.events.iter().enumerate() {
+        if let GameEvent::CreatureDied { object, .. } = event {
+            checks.entry(g.state.sba_check_starts.iter().filter(|&&start| start <= i).count()).or_default().push(*object);
+        }
+    }
+    checks.into_values().map(|mut c| { c.sort(); c }).collect()
+}
+
+/// Every creature is there exactly if `bodies` has it, with the damage it has there.
+fn as_reckoned(g: &Game, bodies: &Bodies, all: &[ObjectId], why: &str) {
+    for &id in all {
+        assert_eq!(g.here(id), bodies.there(id), "{} {why}\n{}", g.name(id), g.log());
+    }
+    for b in &bodies.0 {
+        assert_eq!(i32::try_from(g.state.get_object(b.id).unwrap().damage_marked), Ok(b.damage), "{} {why}\n{}", g.name(b.id), g.log());
+    }
+}
+
+/// What attacks: Typhoid Rats, or a Grizzly Bears with so many counters.
+const AT: [Option<u32>; 4] = [None, Some(0), Some(1), Some(2)];
+/// An attacker of these, and what it deals.
+fn attacker_of(g: &mut Game, who: PlayerId, kind: Option<u32>) -> (Body, i32, bool) {
+    let (id, size, power) = match kind {
+        None => (g.put("Typhoid Rats", who), 1, 1),
+        Some(n) => (g.grown("Grizzly Bears", who, n), 2 + n.cast_signed(), 2 + n.cast_signed()),
+    };
+    (Body { id, owner: who, toughness: size, damage: 0, touched: false, what: What::Other }, power, kind.is_none())
+}
+
+/// CR 704.3: each check performs "all applicable state-based actions
+/// simultaneously as a single event", and is repeated. A permanent with
+/// indestructible "can't be destroyed" and ignores lethal damage (702.12b),
+/// so Angelic Overseer is asked about as the check begins, while the Humans
+/// that go in it are there: with them gone she goes at the next, for lethal
+/// damage marked on her, which stays (120.6), and not for damage dealt by a
+/// source with deathtouch, which was dealt before the check just made
+/// (704.5h).
+#[test]
+fn every_blocker_goes_at_the_check_it_is_destructible_in_and_the_overseer_after_her_last_human() {
+    every("an attack of either player's with a Typhoid Rats or a Grizzly Bears with none, one or two +1/+1 counters into each \
+           blocker: an Angelic Overseer with none, one or two Village Bell-Ringers, made before, between or after them, or a \
+           Manor Gargoyle", |e| {
+        let active = player(e);
+        let who = other(active);
+        let humans = e.one(&[None, Some(0), Some(1), Some(2)]);
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let mut blockers = Vec::new();
+        let body = |id, toughness, what| Body { id, owner: who, toughness, damage: 0, touched: false, what };
+        if let Some(humans) = humans {
+            let before = e.of(humans + 1);
+            for n in 0..=humans {
+                blockers.push(if n == before { body(g.put("Angelic Overseer", who), 3, What::Overseer) }
+                    else { body(g.put("Village Bell-Ringer", who), 4, What::Human) });
+            }
+        } else {
+            blockers.push(body(g.put("Manor Gargoyle", who), 4, What::Gargoyle(true)));
+        }
+        let attackers: Vec<(Body, i32, bool)> = blockers.iter().map(|_| { let kind = e.one(&AT); attacker_of(&mut g, active, kind) }).collect();
+        let all: Vec<ObjectId> = blockers.iter().chain(attackers.iter().map(|a| &a.0)).map(|b| b.id).collect();
+        g.start();
+        g.attack(&attackers.iter().map(|a| a.0.id).collect::<Vec<_>>());
+        g.block(&blockers.iter().zip(&attackers).map(|(b, a)| (b.id, a.0.id)).collect::<Vec<_>>());
+        g.advance_to(Step::CombatDamage);
+
+        let mut bodies = Bodies(blockers.iter().cloned().chain(attackers.iter().map(|a| a.0.clone())).collect());
+        for (b, (a, power, deathtouch)) in blockers.iter().zip(&attackers) {
+            bodies.dealt(b.id, *power, *deathtouch);
+            bodies.dealt(a.id, match b.what { What::Overseer => 5, What::Human => 1, _ => 4 }, false);
+        }
+        assert_eq!(deaths_by_check(&g), bodies.checked(), "{}", g.log());
+        as_reckoned(&g, &bodies, &all, "after the combat");
+        assert!(!g.asked() && g.life(who) == 20);
+        g.settled();
+    });
+}
+
+/// CR 704.5h asks for damage "dealt [...] by a source with deathtouch since
+/// the last time state-based actions were checked", 704.5g for the damage
+/// marked on the creature, which "remains until the cleanup step" (120.6,
+/// 514.2). So what loses indestructible later in the turn is destroyed for
+/// the lethal damage it has by then and not for a Rats' bite it lived
+/// through, and what is bitten after it has lost it is destroyed for that;
+/// in the turn after neither counts.
+#[test]
+fn every_creature_that_loses_indestructible_is_destroyed_for_what_is_marked_and_not_for_an_old_bite() {
+    every("an Angelic Overseer of either player's with one or two Village Bell-Ringers made before, between or after her, or a \
+           Manor Gargoyle, having blocked a Typhoid Rats or a Grizzly Bears with none, one or two +1/+1 counters; then, in \
+           the second main phase of that turn or the first of the next, nothing, 1 damage by a Geistflame or a fight with \
+           another Typhoid Rats, the loss of indestructible (a Victim of Night for each Bell-Ringer, or the Gargoyle's \
+           ability), or both in either order, as far as the Overseer may be aimed at", |e| {
+        let active = player(e);
+        let who = other(active);
+        let humans = e.of(3);
+        let mut g = Game::new(Step::PrecombatMain, active);
+        for p in [P0, P1] { g.library("Forest", p, 2); }
+        let mut bodies = Bodies(Vec::new());
+        let body = |id, owner, toughness, what| Body { id, owner, toughness, damage: 0, touched: false, what };
+        let before = if humans > 0 { e.of(humans + 1) } else { 0 };
+        for n in 0..=humans {
+            bodies.0.push(if humans == 0 { body(g.put("Manor Gargoyle", who), who, 4, What::Gargoyle(true)) }
+                else if n == before { body(g.put("Angelic Overseer", who), who, 3, What::Overseer) }
+                else { body(g.put("Village Bell-Ringer", who), who, 4, What::Human) });
+        }
+        let it = bodies.0.iter().find(|b| b.what != What::Human).unwrap().id;
+        let kind = e.one(&AT);
+        let (foe, power, deathtouch) = attacker_of(&mut g, active, kind);
+        let rats = g.put("Typhoid Rats", active);
+        bodies.0.extend([foe.clone(), body(rats, active, 1, What::Other)]);
+        let all: Vec<ObjectId> = bodies.0.iter().map(|b| b.id).collect();
+        g.start();
+        g.attack(&[foe.id]);
+        g.block(&[(it, foe.id)]);
+        bodies.dealt(it, power, deathtouch);
+        bodies.dealt(foe.id, 4, false);
+        bodies.checked();
+        let same_turn = e.yes();
+        if same_turn { g.advance_to(Step::PostcombatMain); } else {
+            g.next_turn();
+            g.advance_to(Step::PrecombatMain);
+            for b in &mut bodies.0 { b.damage = 0; }
+        }
+        as_reckoned(&g, &bodies, &all, "before the rest");
+        assert!(bodies.there(it), "indestructible");
+
+        // Hexproof with a Human beside her, she may be aimed at by her own
+        // player alone, whose sorcery is for their own turn.
+        let hexproof = humans > 0;
+        let turns = if same_turn { active } else { who };
+        let plans: &[&[&str]] = if hexproof && same_turn {
+            &[&[], &["flame"], &["loss"], &["flame", "loss"], &["loss", "flame"], &["loss", "rats"]]
+        } else {
+            &[&[], &["flame"], &["rats"], &["loss"], &["flame", "loss"], &["rats", "loss"], &["loss", "flame"], &["loss", "rats"]]
+        };
+        for &step in e.one(plans) {
+            if !bodies.there(it) { return; }
+            let lost = !bodies.indestructible(&bodies.0.iter().find(|b| b.id == it).unwrap().clone());
+            match step {
+                "flame" => {
+                    let theirs = g.hand("Geistflame", active);
+                    g.give_priority(active);
+                    g.rich(active);
+                    let aimed = g.casts_of(theirs).iter().any(|a| matches!(a, Action::CastSpell { targets, .. } if targets[..] == [obj(it)]));
+                    assert_eq!(aimed, lost || !hexproof, "hexproof");
+                    let (caster, flame) = if aimed { (active, theirs) } else { (who, g.hand("Geistflame", who)) };
+                    g.give_priority(caster);
+                    g.rich(caster);
+                    g.cast(caster, flame, &[obj(it)]);
+                    g.resolve_top();
+                    bodies.dealt(it, 1, false);
+                }
+                "rats" => {
+                    let prey = g.hand("Prey Upon", turns);
+                    g.rich(turns);
+                    g.cast(turns, prey, &if turns == who { [obj(it), obj(rats)] } else { [obj(rats), obj(it)] });
+                    g.resolve_top();
+                    bodies.dealt(it, 1, true);
+                    bodies.dealt(rats, if hexproof { 5 } else { 4 }, false);
+                }
+                _ if hexproof => {
+                    for human in bodies.0.iter().filter(|b| b.what == What::Human).map(|b| b.id).collect::<Vec<_>>() {
+                        let victim = g.hand("Victim of Night", active);
+                        g.rich(active);
+                        g.cast(active, victim, &[obj(human)]);
+                        g.resolve_top();
+                        bodies.0.retain(|b| b.id != human);
+                    }
+                }
+                _ => {
+                    g.rich(who);
+                    g.activate(who, it, 0, &[]);
+                    g.resolve_top();
+                    bodies.of(it).unwrap().what = What::Gargoyle(false);
+                }
+            }
+            bodies.checked();
+            as_reckoned(&g, &bodies, &all, step);
+            assert!(!g.asked() && g.state.stack.is_empty());
+            g.settled();
+        }
+    });
+}
