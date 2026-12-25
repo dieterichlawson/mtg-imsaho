@@ -492,10 +492,10 @@ fn a_mill_says_when_the_library_ran_out_under_it() {
     assert!(index_of(&lines, "Dream Twist: p1 milled 1 card (of 3 — library ran out): Walking Corpse").is_some(), "{lines:?}");
 }
 
-/// "Target player discards two cards" is two choices, not one. The engine
+/// "Target player discards two cards" is asked as two choices. The engine
 /// asks for the first, and asks again for the second once the answer to the
-/// first has been applied — CR 701.9b, one card at a time, each chosen by the
-/// discarding player.
+/// first has been applied, one card at a time, each chosen by the
+/// discarding player (CR 701.9b).
 ///
 /// The chain runs only when there is more to ask for and nothing else is
 /// mid-flight, and every other test of a multi-card discard uses a hand small

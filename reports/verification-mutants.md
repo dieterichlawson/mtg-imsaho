@@ -96,7 +96,7 @@ reference now takes every two of three.
 A player's view, and what they are offered, must be the same whatever
 they cannot see: each library's order (CR 401.2), the other player's
 hand (402.3), what the other player looks at or searches through
-(701.16, 701.19). `tests/view_hidden_information.rs` checks it on boards
+(701.20e, 701.23). `tests/view_hidden_information.rs` checks it on boards
 of its own, and the fuzz runner on one decision in 32 of every
 invariant-checked game. Two are its defects' fixes undone, and two more
 leak on purpose. All four caught; with every fix in place, no failure
