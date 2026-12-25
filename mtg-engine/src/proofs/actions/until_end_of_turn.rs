@@ -4,7 +4,7 @@
 //! `until_end_of_turn` and changes nothing else. These say what the engine
 //! then makes of each kind of effect a card in the pool adds there, by the
 //! questions that read it: a creature's power and toughness (CR 613.4c),
-//! its keywords (613.1f), whether it can block (509.1a) and what it has
+//! its keywords (613.1f), whether it can block (509.1b) and what it has
 //! protection from (702.16).
 //!
 //! Each proof is over two creatures (either player's, power 0 to 3 and
@@ -168,7 +168,7 @@ case_by_case! { losing_defender;
 }
 
 card_proof! {
-    /// "Can't block this turn" (CR 509.1a), as Nightbird's Clutches and
+    /// "Can't block this turn" (CR 509.1b), as Nightbird's Clutches and
     /// the engine's own pending effect add it: a creature can't block
     /// exactly when such an effect is on it, and one on the other creature
     /// leaves it free to. Both creatures on the battlefield.

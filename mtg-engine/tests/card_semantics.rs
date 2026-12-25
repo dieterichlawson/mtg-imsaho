@@ -779,7 +779,7 @@ impl ManaAbility {
 /// damage to a player does.
 #[derive(Debug, Clone, PartialEq, Default)]
 struct CombatText {
-    /// "This creature can't block." (CR 509.1a)
+    /// "This creature can't block." (CR 509.1b)
     cant_block: bool,
     /// "Whenever this creature deals combat damage to a creature, flip a
     /// coin. If you win the flip, destroy that creature." (CR 705, 701.8):
@@ -3744,7 +3744,7 @@ struct PermanentSeen {
     attached_to: Option<String>,
     regeneration_shields: u32,
     /// A creature that may block at all, and one that must attack if able,
-    /// as a declaration would find it (CR 509.1a, 508.1d).
+    /// as a declaration would find it (CR 509.1a-b, 508.1d).
     may_block: bool,
     must_attack: bool,
     /// A creature whose combat damage to its controller's opponent would be

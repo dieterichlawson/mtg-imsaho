@@ -312,7 +312,7 @@ through_the_stack! {
 /// the first of those two and resolved; the first player then attacks
 /// with their creature, and the other player declares `blocker` of the
 /// two as blocking it. The one the trigger was aimed at does not block
-/// (CR 509.1a: it "can't block this turn"), and the attacker is
+/// (CR 509.1b: it "can't block this turn"), and the attacker is
 /// unblocked; the other one blocks it.
 fn crossway_vampire_and_a_block(the_one_aimed_at: bool) {
     let (mut registry, mut state, card) = board(Box::new(CrosswayVampire));
