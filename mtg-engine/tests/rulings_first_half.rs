@@ -125,6 +125,12 @@ impl Game {
             for _ in 0..n { self.put(land, who); }
         }
     }
+    /// Mana of every type in `who`'s pool, more than anything costs: where
+    /// the ruling does not speak of paying.
+    fn rich(&mut self, who: PlayerId) {
+        let all = [ManaType::White, ManaType::Blue, ManaType::Black, ManaType::Red, ManaType::Green, ManaType::Colorless];
+        add_mana(&mut self.state, who, &all.map(|m| (m, 20)));
+    }
     fn hand(&mut self, name: &str, who: PlayerId) -> ObjectId {
         spell_in_hand(&mut self.state, &self.reg, name, who)
     }
@@ -1734,6 +1740,69 @@ fn every_time_a_bump_in_the_night_is_flashed_back_is_a_time_for_a_sorcery() {
         }
         assert_eq!(steps, [Step::Upkeep, Step::Draw, Step::PrecombatMain, Step::BeginCombat, Step::DeclareAttackers,
             Step::DeclareBlockers, Step::CombatDamage, Step::EndCombat, Step::PostcombatMain, Step::EndStep]);
+    });
+}
+
+/// The same ruling's "and permissions, including those based on the card's
+/// type", which a sorcery alone does not show. CR 304.1: "A player who has
+/// priority may cast an instant card from their hand."; CR 307.1 of a sorcery
+/// card: "during a main phase of their turn when the stack is empty". Each
+/// card of the pool with flashback is offered from the graveyard at the times
+/// of its type, an instant at each time its owner has priority, and at no
+/// other time.
+#[test]
+fn every_card_with_flashback_is_cast_from_the_graveyard_at_the_times_of_its_type() {
+    let cards: Vec<(String, bool)> = CARDS.with(|reg| {
+        let mut names: Vec<String> = reg.all_names().iter().map(|n| (*n).to_string()).collect();
+        names.sort();
+        names.into_iter().map(|n| (data(&n), n)).filter(|(d, _)| d.oracle_text.contains("Flashback {"))
+            .map(|(d, n)| (n, d.card_types == [CardType::Instant])).collect()
+    });
+    assert_eq!((cards.len(), cards.iter().filter(|c| c.1).count()), (27, 12), "{cards:?}");
+    every("each of the 27 cards of the pool with flashback, 12 of them instants, in the graveyard of each player with mana and targets for it, at every time that player has priority in a turn of theirs and one of the other player's, with nothing on the stack and with a spell of whoever could cast one there", |e| {
+        let (name, instant) = e.one(&cards);
+        let who = player(e);
+        let active = player(e);
+        let mut g = Game::new(Step::EndStep, other(active));
+        for p in [P0, P1] {
+            for there in ["Fortress Crab", "Sol Ring"] { g.put(there, p); }
+            for buried in ["Walking Corpse", "Moon Heron"] { g.graveyard(buried, p); }
+            g.library("Forest", p, 3);
+            g.hand("Think Twice", p);
+            g.mana(p, "1U");
+        }
+        let card = g.graveyard(&name, who);
+        // Someone attacks, so that the turn has its every step.
+        let bears = g.put("Grizzly Bears", active);
+        g.start();
+        g.next_turn();
+        assert_eq!(g.state.active_player, active);
+        let offered = |g: &Game| {
+            let mut g = g.clone();
+            g.rich(who);
+            !g.casts_of(card).is_empty()
+        };
+        let mut times = 0;
+        while g.state.active_player == active {
+            if g.asked() {
+                if matches!(g.state.awaiting_action, Some(AwaitingAction::DeclareAttackers)) { g.attack(&[bears]); } else { g.idle(); }
+                continue;
+            }
+            if g.holder() == who {
+                let main = [Step::PrecombatMain, Step::PostcombatMain].contains(&g.state.step);
+                assert_eq!(offered(&g), instant || main && active == who, "{name} in {:?}", g.state.step);
+                times += 1;
+            }
+            // In a copy of the game, a spell on the stack, by whoever may cast one now.
+            let mut h = g.clone();
+            let p = h.holder();
+            h.cast(p, h.in_hand("Think Twice", p), &[]);
+            h.give_priority(who);
+            assert_eq!(h.state.stack.len(), 1);
+            assert_eq!(offered(&h), instant, "{name} in {:?} with a spell on the stack", h.state.step);
+            g.pass();
+        }
+        assert_eq!(times, 10, "once in each step and main phase");
     });
 }
 
