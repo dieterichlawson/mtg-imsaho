@@ -1821,14 +1821,14 @@ fn every_land_searched_for_enters_tapped_if_the_spell_says_so_and_is_not_tapped_
     let reg = MORE_CARDS.with(Rc::clone);
     every("a search of either player's for a basic land card to be put onto the battlefield, tapped or not, in a library of none, \
            one or two different basic lands among none to three other cards, a nonbasic land first of them, each land found or \
-           none, with an Avacynian Priest of theirs beside it, tapped or not", |e| {
+           none, with an Avacynian Priest and another Forest of theirs beside it, both tapped or neither", |e| {
         let who = player(e);
         let slow = e.yes();
         let (lands, rest) = (e.of(3), e.of(4));
-        let priest_tapped = e.yes();
+        let tapped = e.yes();
         let mut g = Game::with(Rc::clone(&reg), Step::PrecombatMain, who);
-        let priest = g.put("Avacynian Priest", who);
-        g.state.get_object_mut(priest).unwrap().tapped = priest_tapped;
+        let beside = [g.put("Avacynian Priest", who), g.put("Forest", who)];
+        for id in beside { g.state.get_object_mut(id).unwrap().tapped = tapped; }
         let mut library = Vec::new();
         for name in ["Ghost Quarter", "Grizzly Bears", "Lightning Bolt"].into_iter().take(rest) { library.extend(g.library(name, who, 1)); }
         let mut basics = Vec::new();
@@ -1861,6 +1861,7 @@ fn every_land_searched_for_enters_tapped_if_the_spell_says_so_and_is_not_tapped_
 
         // What happened, in order: nothing was tapped, and the library was
         // shuffled once, without the land.
+        assert!(beside.iter().all(|&id| g.tapped(id) == tapped));
         assert!(!g.state.events.iter().any(|event| matches!(event, GameEvent::Tapped { .. })), "{:?}", g.state.events);
         let shuffled: Vec<usize> = g.state.events.iter().enumerate()
             .filter(|(_, event)| matches!(event, GameEvent::LibraryShuffled { player } if *player == who)).map(|(i, _)| i).collect();
@@ -1882,12 +1883,14 @@ fn every_land_searched_for_enters_tapped_if_the_spell_says_so_and_is_not_tapped_
             let name = g.name(land);
             wanted.battlefield.insert(land, Thing { name, controller: who, pt: None, damage: 0, tapped: false, counters: vec![], on: None, on_player: None });
             assert_eq!(g.tapped(land), slow);
-            let for_mana = g.legal().actions.into_iter().find(|a| matches!(a, Action::ActivateManaAbility { object_id, .. } if *object_id == land));
+            // Two untapped Forests are one line of the menu and a copy of it.
+            let legal = g.legal();
+            let for_mana = legal.actions.into_iter().chain(legal.mana_ability_copies).find(|a| matches!(a, Action::ActivateManaAbility { object_id, .. } if *object_id == land));
             assert_eq!(for_mana.is_some(), !slow, "tapped for mana this turn");
             if let Some(action) = for_mana {
                 g.act(who, &action);
                 assert_eq!(g.state.get_player(who).mana_pool.mana.values().sum::<u32>(), 1);
-                assert!(g.tapped(land));
+                assert!(g.tapped(land) && beside.iter().all(|&id| g.tapped(id) == tapped));
             }
         }
         same(g.table(), wanted, &g.log());
