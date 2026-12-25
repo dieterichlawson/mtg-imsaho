@@ -2439,6 +2439,39 @@ fn one_of_each(g: &mut Game, me: PlayerId) -> Vec<(ObjectId, String)> {
     all
 }
 
+/// "Unless a token is a copy of another permanent": a token that is a copy
+/// of a token, or of a copy, has the name of what it copies, which may be
+/// "Zombie Token". A Cackling Counterpart, from the hand and by flashback,
+/// of each creature `me` controls, one of each kind of token among them, a
+/// Grizzly Bears and a token copy of it.
+#[test]
+fn every_token_that_copies_another_has_the_name_of_what_it_copies() {
+    let card = printed("Cackling Counterpart");
+    every("a Cackling Counterpart cast by either player from the hand or by flashback, at each of one of every kind of \
+        creature token the pool creates, a Grizzly Bears and a token copy of it, of theirs", |e| {
+        let me = e.one(&[P0, P1]);
+        let back = e.yes();
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let all: Vec<(ObjectId, String)> = one_of_each(&mut g, me).into_iter()
+            .filter(|&(id, _)| g.state.get_object(id).unwrap().controller == me).collect();
+        let spell = if back { g.graveyard(&card.name, me) } else { g.hand(&card.name, me) };
+        g.start();
+        let there: BTreeSet<ObjectId> = g.tokens().into_iter().collect();
+        let (of, name) = e.one(&all);
+        let cost = if back { card.flashback.clone() } else { None };
+        g.mana(me, cost.as_ref().or(card.cost.as_ref()).unwrap().just(0));
+        g.cast_for(me, spell, cost.as_ref(), Some(&[obj(of)]), 0, &[]);
+        g.resolve_all();
+        let made: Vec<ObjectId> = g.tokens().into_iter().filter(|t| !there.contains(t)).collect();
+        assert_eq!(made.len(), 1, "{}", g.log());
+        assert_eq!((g.name(made[0]), g.state.subtypes_of(made[0], g.reg)), (name.clone(), g.state.subtypes_of(of, g.reg)), "a copy of {name}");
+        for who in [P0, P1] {
+            let seen = GameView::for_player(&g.state, who, g.reg);
+            assert_eq!(seen.battlefield.iter().find(|p| p.object_id == made[0]).unwrap().name, name);
+        }
+    });
+}
+
 /// The same ruling of Sever the Bloodline, "Exile target creature and all
 /// other creatures with the same name as that creature": beside one of each
 /// kind of creature token the pool creates, of each player's, two of the
