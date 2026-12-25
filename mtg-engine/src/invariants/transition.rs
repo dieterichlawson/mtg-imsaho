@@ -766,6 +766,7 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
             }
         }
         Action::ActivateManaAbility { object_id, .. } => {
+            acted = true;
             if cur.step != prev.step || cur.priority_player != prev.priority_player || non_trigger(cur) != non_trigger(prev) {
                 v.push(format!("mana ability of #{} changed the step, priority, or the stack (CR 605.3)", object_id.0));
             }
