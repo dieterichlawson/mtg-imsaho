@@ -305,6 +305,9 @@ into_play_from_each_zone! {
     moving_from_command_to_battlefield: Command,
 }
 
+// What it was is kept as it leaves the battlefield, its keywords looked for
+// one by one: fifteen of them.
+// loop bound: state::GameState::scan_keywords 16 from_battlefield
 from_each_zone! {
     moving_from_library_to_library: Library => Library,
     moving_from_library_to_hand: Library => Hand,
