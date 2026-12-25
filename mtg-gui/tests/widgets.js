@@ -1131,6 +1131,8 @@ async function main() {
           possessiveAbility: probe("Ludevic's Test Subject ability"),
           spell: probe("Ghoulcaller's Bell"),
           withId: probe("Unruly Mob (#34)'s triggered ability"),
+          token: probe("Spirit Token"),
+          tokenTrigger: probe("Homunculus Token (#40)'s dies trigger"),
         };
       });
       const expect = [
@@ -1141,6 +1143,8 @@ async function main() {
         ["possessiveAbility", "Ludevic's Test Subject"],
         ["spell", "Ghoulcaller's Bell"],
         ["withId", "Unruly Mob"],
+        ["token", "Spirit"],
+        ["tokenTrigger", "Homunculus"],
       ];
       for (const [k, want] of expect) {
         if (!cases[k] || !cases[k].includes(want)) fail(`artNames ${k}: ${JSON.stringify(cases[k])} does not offer ${JSON.stringify(want)}`);
