@@ -1001,3 +1001,23 @@ pub fn order_triggers_front_first(state: &mut GameState, registry: &CardRegistry
         );
     }
 }
+
+/// The whole game, as it is saved, but the records kept of its submissions:
+/// the log, how many there were, the events since the last of them and how
+/// far those are read. What an action that was no action leaves as it was.
+pub fn whole(state: &GameState) -> String {
+    let mut s = state.clone();
+    s.game_log.clear();
+    s.submit_seq = 0;
+    s.forget_events();
+    serde_json::to_string(&s).expect("a game is saved")
+}
+
+/// Two games of [`whole`] are one: where they first part is said, if not.
+#[track_caller]
+pub fn unchanged(is: &str, was: &str, what: &dyn std::fmt::Display) {
+    if is == was { return; }
+    let at = is.bytes().zip(was.bytes()).position(|(a, b)| a != b).unwrap_or(is.len().min(was.len()));
+    let around = |s: &str| String::from_utf8_lossy(&s.as_bytes()[at.saturating_sub(120)..(at + 80).min(s.len())]).into_owned();
+    panic!("{what}\n  is: ..{}..\n was: ..{}..", around(is), around(was));
+}

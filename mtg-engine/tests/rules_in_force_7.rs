@@ -1098,26 +1098,6 @@ fn every_card_says_it_reads_its_event_exactly_when_its_text_speaks_of_it() {
 
 // ----------------------------------------------- 104.3a: a concede, any time
 
-/// The whole game, as it is saved, but the records kept of its submissions:
-/// the log, how many there were, the events since the last of them and how
-/// far those are read. What an action that was no action leaves as it was.
-fn whole(state: &GameState) -> String {
-    let mut s = state.clone();
-    s.game_log.clear();
-    s.submit_seq = 0;
-    s.forget_events();
-    serde_json::to_string(&s).expect("a game is saved")
-}
-
-/// Two games of [`whole`] are one: where they first part is said, if not.
-#[track_caller]
-fn unchanged(is: &str, was: &str, what: &dyn std::fmt::Display) {
-    if is == was { return; }
-    let at = is.bytes().zip(was.bytes()).position(|(a, b)| a != b).unwrap_or(is.len().min(was.len()));
-    let around = |s: &str| String::from_utf8_lossy(&s.as_bytes()[at.saturating_sub(120)..(at + 80).min(s.len())]).into_owned();
-    panic!("{what}\n  is: ..{}..\n was: ..{}..", around(is), around(was));
-}
-
 /// The next of a stream of numbers, below `n`: the same stream each run.
 fn roll(of: &mut u64, n: usize) -> usize {
     *of = of.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);

@@ -950,7 +950,7 @@ fn blasphemous_act_costs_one_less_for_each_creature_and_never_less_than_its_red(
 #[test]
 fn the_angel_is_exiled_at_end_of_combat_by_an_ability_of_the_geists_controllers_whatever_became_of_either() {
     let reg = registry();
-    every("Geist of Saint Traft of either player's attacking, dealt lethal damage by its controller before the Angel is made, after it, or \
+    every("Geist of Saint Traft attacking under either player, its owner or not, dealt lethal damage by its controller before the Angel is made, after it, or \
            not; the Angel left as it is, made a Vampire by the Olivia Voldaren of either player, taken by her as well, copied by Cackling \
            Counterpart, or destroyed, before the end of combat; and the whole of the next turn", |e| {
         let (who, geist_dies) = (e.one(&BOTH), e.one(&["never", "before", "after"]));
@@ -959,6 +959,9 @@ fn the_angel_is_exiled_at_end_of_combat_by_an_ability_of_the_geists_controllers_
         let olivias = if matches!(fate, "a Vampire" | "taken") { e.one(&BOTH) } else { P0 };
         let mut g = Game::new(&reg, Step::PrecombatMain, who);
         let geist = g.put("Geist of Saint Traft", who);
+        // As Grimoire of the Dead puts the other player's there. Once it has
+        // died it is that player's card, and the ability still its controller's.
+        if e.yes() { g.state.get_object_mut(geist).unwrap().owner = foe; }
         let olivia = g.put("Olivia Voldaren", olivias);
         for p in BOTH { g.library("Forest", p, 5); }
         g.start();

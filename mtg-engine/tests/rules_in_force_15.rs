@@ -380,46 +380,6 @@ fn every_death_that_follows_from_a_death_is_done_before_anybody_has_priority() {
 // Costs: 118.1, 118.3, 118.3a, 118.8, 118.8a, 405.1
 // ---------------------------------------------------------------------------
 
-/// A board on which every card of the pool has what its text asks for:
-/// something of each kind and size to target on both sides, and creatures to
-/// sacrifice and cards to exile for a cost. No permanent there can make
-/// mana: the lands are tapped.
-fn board_for_any_card(step: Step, active: PlayerId) -> Table {
-    let mut t = Table::new(step, active);
-    for p in [P0, P1] { t.library("Kindercatch", p, 5); }
-    what_any_card_needs(&mut t);
-    t
-}
-
-fn what_any_card_needs(t: &mut Table) {
-    for p in [P0, P1] {
-        for name in ["Grizzly Bears", "Doomed Traveler", "Walking Corpse", "Vampire Interloper", "Chapel Geist", "Kindercatch", "Cobbled Wings", "Intangible Virtue"] {
-            t.put(name, p);
-        }
-        let land = t.put("Forest", p);
-        t.with(land, |l| l.tapped = true);
-        for name in ["Grizzly Bears", "Walking Corpse", "Walking Corpse", "Chapel Geist", "Dream Twist", "Divination"] { t.graveyard(name, p); }
-        let twist = t.hand("Dream Twist", p);
-        t.state.move_object(twist, Zone::Exile, reg());
-    }
-}
-
-/// On to the attack, if this card needs an attacking creature to target: one
-/// of the active player's attacks.
-fn to_the_attack(t: &mut Table, card: &Printed) {
-    if !card.lines.iter().any(|l| l.contains("target attacking creature")) { return; }
-    let active = t.state.active_player;
-    let bears = t.state.objects_in_id_order().iter().find(|o| o.name == "Grizzly Bears" && o.zone == Zone::Battlefield && o.controller == active).unwrap().id;
-    t.reach(Step::DeclareAttackers, &[bears], &[]);
-}
-
-/// This card in `who`'s graveyard: the one that is there, or one more. Two of
-/// the same with no target are one line of the menu.
-fn in_graveyard(t: &mut Table, name: &str, who: PlayerId) -> ObjectId {
-    let there = t.state.objects_in_id_order().iter().find(|o| o.name == name && o.zone == Zone::Graveyard && o.owner == who).map(|o| o.id);
-    there.unwrap_or_else(|| t.graveyard(name, who))
-}
-
 /// CR 118.1: "To pay a cost, a player carries out the instructions specified
 /// by the spell, ability, or effect that contains that cost." 118.3: "A
 /// player can't pay a cost without having the necessary resources to pay it
@@ -1478,29 +1438,6 @@ fn every_flashback_a_card_was_given_is_gone_as_it_leaves_the_graveyard_and_comes
 // What is on the battlefield and what is not: 403.3, 120.1a
 // ---------------------------------------------------------------------------
 
-/// What "target ..." means of a permanent, by the words of the pool's spells,
-/// and of whose: the first of these found in the text is meant. `None` if a
-/// player is meant too.
-type Fits = fn(&Printed) -> bool;
-const PHRASES: &[(&str, Fits, Option<bool>, bool)] = &[
-    // Damage goes to what 120.1a lets it go to. There are no battles here.
-    ("any target", |c| c.is("Creature") || c.is("Planeswalker"), None, true),
-    ("target player or planeswalker", |c| c.is("Planeswalker"), None, true),
-    ("target artifact or enchantment", |c| c.is("Artifact") || c.is("Enchantment"), None, false),
-    ("target artifact", |c| c.is("Artifact"), None, false),
-    ("target Spirit or enchantment", |c| c.subtypes.iter().any(|s| s == "Spirit") || c.is("Enchantment"), None, false),
-    ("target attacking creature", |_| false, None, false),
-    ("target nonblack creature", |c| c.is("Creature") && !c.cost.as_ref().is_some_and(|k| k.colored.contains_key(&ManaType::Black)), None, false),
-    ("target noncreature permanent", |c| !c.is("Creature"), None, false),
-    ("target non-Vampire, non-Werewolf, non-Zombie creature",
-        |c| c.is("Creature") && !c.subtypes.iter().any(|s| ["Vampire", "Werewolf", "Zombie"].contains(&&s[..])), None, false),
-    ("target creature with power 4 or greater", |c| c.is("Creature") && c.power.is_some_and(|p| p >= 4), None, false),
-    ("target creature you control", |c| c.is("Creature"), Some(true), false),
-    ("target creature", |c| c.is("Creature"), None, false),
-    ("target land", |c| c.is("Land"), None, false),
-    ("Enchant creature", |c| c.is("Creature"), None, false),
-];
-
 /// CR 403.3: "Permanents exist only on the battlefield. Every object on the
 /// battlefield is a permanent." So a card that says "creature" or
 /// "enchantment", and neither "card" nor "spell", means one there (CR 109.2),
@@ -1516,12 +1453,10 @@ fn every_word_for_a_permanent_means_those_on_the_battlefield_and_no_others() {
     for c in &cards {
         let aura = c.subtypes.iter().any(|s| s == "Aura");
         if !(c.is("Instant") || c.is("Sorcery") || aura) { continue; }
-        let text = if aura { c.lines[0].clone() } else { c.lines.iter().filter(|l| !l.starts_with("Flashback")).cloned().collect::<Vec<_>>().join(" ") };
-        if !text.contains("target") && !aura { continue; }
-        let one = text.to_lowercase().matches("target ").count() <= 1 && !text.contains("p to two target") && !text.contains("target creature card");
-        match PHRASES.iter().find(|p| text.contains(p.0)).filter(|_| one) {
-            Some(p) => aimed.push((c, p)),
-            None => elsewhere.push(&c.name[..]),
+        match aim_of(c) {
+            Some(aim) => aimed.push((c, aim)),
+            None if aura || c.lines.iter().any(|l| !l.starts_with("Flashback") && l.contains("target")) => elsewhere.push(&c.name[..]),
+            None => {}
         }
     }
     // The others' targets are a spell, a player to enchant, cards in a
@@ -1556,7 +1491,7 @@ fn every_word_for_a_permanent_means_those_on_the_battlefield_and_no_others() {
     }));
     every("each spell of the pool with one target that is a permanent, or a permanent or a player, and each Aura for a creature, in the hand of either player in their main phase, with nothing on the stack or a creature spell; a creature of each colour, subtype and size the cards tell apart, an artifact creature, an artifact, an enchantment, a land, a planeswalker and two creature tokens under each player, and a card of each of those kinds in each hand, library and graveyard and in exile",
         |e| {
-            let (card, (_, fits, whose, players)) = e.one(&aimed);
+            let (card, &(_, fits, whose, players)) = e.one(&aimed);
             let who = e.one(&[P0, P1]);
             let on_the_stack = e.yes();
             let (t, legal) = &boards[at(who)][usize::from(on_the_stack)];
@@ -1568,11 +1503,11 @@ fn every_word_for_a_permanent_means_those_on_the_battlefield_and_no_others() {
                 _ => None,
             }).collect();
             let mut ought: BTreeSet<String> = t.state.objects_in_id_order().iter().filter(|o| o.zone == Zone::Battlefield).filter(|o| {
-                let is = if o.is_token { fits(&Printed { name: String::new(), cost: None, types: vec!["Creature".into()], subtypes: vec!["Spirit".into()], lines: vec![], power: Some(1) }) }
+                let is = if o.is_token { fits(&Printed { name: String::new(), cost: None, types: vec!["Creature".into()], subtypes: vec!["Spirit".into()], lines: vec![], power: Some(1), toughness: Some(1) }) }
                     else { fits(find(&o.name)) };
                 is && whose.is_none_or(|mine| mine == (o.controller == who))
             }).map(|o| format!("{:?}", obj(o.id))).collect();
-            if *players { ought.extend([P0, P1].map(|p| format!("{:?}", Target::Player(p)))); }
+            if players { ought.extend([P0, P1].map(|p| format!("{:?}", Target::Player(p)))); }
             // What may be cast in response is an instant.
             if on_the_stack && !card.at_instant_speed() { ought.clear(); }
             assert_eq!(offered, ought, "{} of p{}", card.name, who.0);
