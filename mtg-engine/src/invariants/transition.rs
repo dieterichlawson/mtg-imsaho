@@ -850,8 +850,8 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
         Action::DiscardCards { cards } => {
             if let Some(AwaitingAction::DiscardToHandSize { player, discard_count }) = &prev.awaiting_action {
                 let who = *player;
-                // CR 514.1: "the active player discards down to that many
-                // cards" — not "may". The sibling `BottomCards` arm below
+                // CR 514.1: "they discard enough cards to reduce their hand
+                // size to that number" — not "may". The sibling `BottomCards` arm below
                 // has always said so and this one did not, so a seat that
                 // answered the cleanup with the empty set kept its whole
                 // hand and nothing in the program disagreed (issue #567).
