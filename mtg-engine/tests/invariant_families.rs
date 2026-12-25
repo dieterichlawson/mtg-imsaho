@@ -4686,11 +4686,13 @@ fn a_mana_ability_changes_only_the_pool_and_a_loyalty_ability_uses_the_stack() {
     s.step = Step::BeginCombat;
     flags_transition(&prev, Some(&tap), &s, &reg, "changed the step, priority, or the stack (CR 605.3)");
 
-    // CR 117.4: it is an action, and a pass made before it is not in
-    // succession with one made after it.
-    let mut s = cur.clone();
+    // CR 117.4: the other player's pass before it does not stand after it.
+    let mut p = prev.clone();
+    p.consecutive_passes = 1;
+    let mut s = mtg_engine::engine::submit_action(&p, &tap, &reg);
+    clean_transition(&p, Some(&tap), &s, &reg);
     s.consecutive_passes = 1;
-    flags_transition(&prev, Some(&tap), &s, &reg, "left 1 consecutive passes standing (CR 117.4)");
+    flags_transition(&p, Some(&tap), &s, &reg, "consecutive passes standing (CR 117.4)");
 
     // Tapping something that was already tapped.
     let mut p = prev.clone();

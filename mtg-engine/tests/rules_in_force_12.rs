@@ -1707,3 +1707,72 @@ Growths, with each amount of damage less than its toughness", |e| {
     // For each number of Growths, 1 to 12 cards with 3 more for each Growth.
     assert_eq!(games, 2 * (0..3).map(|k| 78 + 12 * 3 * k).sum::<usize>());
 }
+
+// ------------- 405.5, 405.6c, 500.2: a mana ability between two passes
+
+/// CR 405.5, 500.2: "When all players pass in succession, the top
+/// (last-added) spell or ability on the stack resolves. If the stack is empty
+/// when all players pass, the current step or phase ends", which is "if all
+/// players pass without taking any actions in between passing" (117.4). To
+/// activate an ability is an action (117.3c), a mana ability with the rest:
+/// "Mana abilities resolve immediately", and "If a player had priority before
+/// a mana ability was activated, that player gets priority after it resolves"
+/// (405.6c). So a player who taps for mana once the other has passed, and
+/// then passes, has not passed in succession with them: the other has
+/// priority again, with the mana there to be seen, and the stack or the step
+/// goes on once they have passed too.
+#[test]
+fn a_mana_ability_between_two_passes_gives_the_other_player_priority_again() {
+    let reg = registry();
+    let sources: Vec<(String, usize)> = pool(&reg).into_iter().flat_map(|name| {
+        let mut g = Game::new(Step::PrecombatMain, P0);
+        let it = g.put(&name, P0);
+        add_mana(&mut g.state, P0, &[(ManaType::Colorless, 1)]);
+        engine::available_mana_abilities(&g.state, it, &g.reg).into_iter().map(|a| (name.clone(), a.ability_index)).collect::<Vec<_>>()
+    }).collect();
+    assert!(["Plains", "Island", "Swamp", "Mountain", "Forest"].iter().all(|land| sources.iter().any(|(name, _)| name == land)), "{sources:?}");
+    let games = every("each mana ability of each permanent of the pool, activated by either player in either player's main phase, \
+with nothing on the stack, a spell of theirs or one of the other player's, who has passed where they had priority first", |e| {
+        let active = e.one(&[P0, P1]);
+        let who = e.one(&[P0, P1]);
+        // Whose spell is on the stack, if one is.
+        let caster = e.one(&[None, Some(who), Some(other(who))]);
+        let (name, index) = e.one(&sources);
+        let foe = other(who);
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let source = g.put(&name, who);
+        // Something else to do, as the engine passes for a player who could
+        // only tap for mana.
+        let bears = g.put("Grizzly Bears", who);
+        g.put_on("Blazing Torch", who, bears);
+        for p in [P0, P1] { g.library("Forest", p, 2); }
+        g.start();
+        if let Some(caster) = caster {
+            let bolt = g.hand("Lightning Bolt", caster);
+            g.cast(caster, bolt, &[Target::Player(other(caster))]);
+        }
+        // Whoever cast the spell has priority first, or the active player: if
+        // it is the other player, they pass.
+        assert_eq!(g.holder(), caster.unwrap_or(active));
+        g.give_priority(who);
+        add_mana(&mut g.state, who, &[(ManaType::Colorless, 1)]);
+        let before = g.state.get_player(who).mana_pool.clone();
+        g.act(who, &Action::ActivateManaAbility { object_id: source, ability_index: index });
+
+        // The mana is there at once, nothing is on the stack for it, and the
+        // player has priority still.
+        assert_ne!(g.state.get_player(who).mana_pool, before, "{name}/{index}\n{}", g.log());
+        assert_eq!((g.state.stack.len(), g.holder(), g.state.step), (usize::from(caster.is_some()), who, Step::PrecombatMain), "{name}/{index}");
+        g.pass();
+        assert_eq!((g.state.stack.len(), g.state.step), (usize::from(caster.is_some()), Step::PrecombatMain),
+            "{name}/{index}: the other player has not passed since\n{}", g.log());
+        assert_eq!((g.holder(), g.life(P0), g.life(P1)), (foe, 20, 20), "{name}/{index}\n{}", g.log());
+        g.pass();
+        if let Some(caster) = caster {
+            assert_eq!((g.state.stack.len(), g.life(other(caster)), g.state.step), (0, 17, Step::PrecombatMain), "{name}/{index}\n{}", g.log());
+        } else {
+            assert_ne!(g.state.step, Step::PrecombatMain, "{name}/{index}\n{}", g.log());
+        }
+    });
+    assert_eq!(games, 2 * 2 * 3 * sources.len());
+}

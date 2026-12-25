@@ -15,8 +15,12 @@ use super::super::*;
 /// ability is an action, though it uses no stack (605.3b) and its player
 /// keeps priority: whoever passed before it is given priority again.
 pub(crate) fn activate_mana_ability(state: &mut GameState, object_id: ObjectId, ability_index: usize, registry: &CardRegistry) -> Applied {
-    state.consecutive_passes = 0;
+    let announced = state.events.len();
     activate_mana_source(&mut *state, object_id, ability_index, registry);
+    // One that could not be activated announced nothing and is no action.
+    if state.events.len() > announced {
+        state.consecutive_passes = 0;
+    }
     Applied::Continue
 }
 

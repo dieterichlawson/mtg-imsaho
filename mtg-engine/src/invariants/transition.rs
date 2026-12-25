@@ -772,10 +772,11 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
             }
         }
         Action::ActivateManaAbility { object_id, .. } => {
-            acted = true;
             if cur.step != prev.step || cur.priority_player != prev.priority_player || non_trigger(cur) != non_trigger(prev) {
                 v.push(format!("mana ability of #{} changed the step, priority, or the stack (CR 605.3)", object_id.0));
             }
+            // No less an action for using no stack (CR 117.3c, 117.4).
+            acted = events.iter().any(|e| matches!(e, GameEvent::ManaAdded { .. }));
             if events.iter().any(|e| matches!(e, GameEvent::Tapped { object } if *object == *object_id))
                 && prev.get_object(*object_id).is_some_and(|o| o.tapped)
             {
