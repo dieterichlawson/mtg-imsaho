@@ -97,7 +97,7 @@ fn a_creature_stolen_back_and_then_freed_goes_home_not_to_the_thief() {
     state.move_object(olivia, Zone::Graveyard, &reg);
     while mtg_engine::sba::check_state_based_actions(&mut state, &reg) {}
     assert_eq!(state.get_object(interloper).unwrap().controller, P0,
-        "the later effect is still in force, so the creature stays with p0 (CR 613.7a)");
+        "the later effect is still in force, so the creature stays with p0 (CR 613.7)");
 
     // Cleanup ends the last effect. Nothing is left, so it is p0's creature.
     advance_to_cleanup(&mut state, &reg);
@@ -351,7 +351,7 @@ fn a_steal_moves_the_creature_it_names_and_no_other() {
         "nor does a steal say anything about the caster's own permanents");
 }
 
-/// CR 613.7a: when two control-changing effects apply to one permanent, the
+/// CR 613.7: when two control-changing effects apply to one permanent, the
 /// one with the later timestamp wins — not the one that happens to be looked
 /// at last.
 ///
@@ -380,7 +380,7 @@ fn the_later_control_effect_wins_over_a_live_earlier_one() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert_eq!(state.derived_controller(vampire), Some(P1),
-        "Olivia's effect is the later one, so it is the one in force (CR 613.7a)");
+        "Olivia's effect is the later one, so it is the one in force (CR 613.7)");
     assert_eq!(state.get_object(vampire).unwrap().controller, P1,
         "and the permanent is where the later effect says");
 }

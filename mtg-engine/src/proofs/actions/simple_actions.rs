@@ -572,7 +572,7 @@ fn a_setting(issued: u64) -> SetPtEffect {
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 /// "Its toughness becomes N" (CR 613.4b, layer 7b): the setting is kept
 /// for that permanent with a timestamp later than every one the game has
-/// handed out (613.7a: of two, the later applies last and so wins), after
+/// handed out (613.7: of two, the later applies last and so wins), after
 /// the settings there were, which are as they were; nothing else changes.
 /// For up to two settings before it, of either of two permanents.
 fn setting_power_and_toughness_keeps_the_latest_setting() {

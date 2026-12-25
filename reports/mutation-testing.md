@@ -791,7 +791,7 @@ Four kills here are rules, not bookkeeping.
 - **`derived_controller`'s match guard.** Deleting "this effect is about that
   object" makes one Traitorous Blood hand over every permanent on the board.
   `a_steal_moves_the_creature_it_names_and_no_other`.
-- **`next_control_timestamp` (three mutants).** CR 613.7a: the latest
+- **`next_control_timestamp` (three mutants).** CR 613.7: the latest
   timestamp wins. With a constant, `max_by_key` falls back to iteration
   order, and `derived_controller` walks the durable effects before the
   temporary ones — so the answer is wrong exactly when a durable effect is

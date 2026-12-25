@@ -283,7 +283,7 @@ fn combat_damage_this_turn_is_prevented_from_what_the_filter_does_not_match() {
 /// effect ends, and each permanent that one of them, on the creatures `on`
 /// names, handed to a player ("gain control of target creature until end of turn", as
 /// Traitorous Blood adds it) goes, in their order, to whom the control
-/// effects still in force give it (613.7a): a lasting one on it ("for as
+/// effects still in force give it (613.7): a lasting one on it ("for as
 /// long as you control Olivia Voldaren"), whatever its timestamp, or else
 /// its default controller (110.2a). One that has left the battlefield
 /// goes nowhere. Nothing else changes, the lasting effect included. Over

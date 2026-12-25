@@ -208,9 +208,9 @@ pub struct GameState {
 
     /// Every random decision the game makes, drawn from here.
     ///
-    /// Coin flips (CR 705.2), "at random" choices (CR 701.9b), shuffling
-    /// (CR 701.24a) and the opening roll all used to call `rand::thread_rng()`
-    /// where they stood. That has two costs. A game was not a function of its
+    /// Coin flips (CR 705.2), "at random" choices, shuffling (CR 701.24a)
+    /// and the opening roll all used to call `rand::thread_rng()` where they
+    /// stood. That has two costs. A game was not a function of its
     /// inputs, so a bug seen once in a runner game could not be replayed. And
     /// nothing a card decided at random could be *tested*: Creepy Doll's
     /// "flip a coin, if you win destroy that creature" had a test that ran the
@@ -508,7 +508,7 @@ pub struct GameState {
     pub arriving_tokens: Vec<ArrivingTokens>,
 
     /// Monotonic timestamp handed to each control-changing effect as it is
-    /// created (CR 613.7a). Layer 2 applies them in timestamp order, so when
+    /// created (CR 613.7b). Layer 2 applies them in timestamp order, so when
     /// one ends the permanent goes to whichever of the rest is latest — a
     /// question that cannot be answered from the order two separate lists
     /// happen to be in.
@@ -614,7 +614,7 @@ pub enum TemporaryEffect {
     /// Grant protection from creatures matching a filter (e.g., Spare from Evil).
     GrantProtection { target: ObjectId, filter: crate::types::CreatureFilter },
     /// Temporary control change; reverts at cleanup (e.g., Traitorous Blood).
-    /// CR 611.2b/613.7a: an until-end-of-turn control change (Traitorous
+    /// CR 611.2a/613.7b: an until-end-of-turn control change (Traitorous
     /// Blood). `controller` is who it hands the permanent to and `timestamp`
     /// is where it sits among the other control effects; the permanent's
     /// default controller is on the object itself, so this effect ending
@@ -901,7 +901,7 @@ impl GameState {
         }
     }
 
-    /// Choose up to `n` of `candidates` at random (CR 701.9b).
+    /// Choose up to `n` of `candidates` at random.
     ///
     /// Fewer than `n` candidates yields all of them, which is what "at random"
     /// does with a short list. Six cards say "at random" — Ghoulraiser,
@@ -2332,7 +2332,7 @@ impl GameState {
                 obj.cast_from_zone = None;
             }
 
-            // CR 107.3b: X is a value chosen for one particular cast. It means
+            // CR 107.3a: X is a value chosen for one particular cast. It means
             // something in exactly two places — on the stack while that cast is
             // resolving, and on the permanent that cast produced — and nowhere
             // else. A permanent that leaves and comes back is a new object that
@@ -3295,7 +3295,7 @@ impl GameState {
         self.set_pt_effects.push(SetPtEffect { object, power, toughness, timestamp });
     }
 
-    /// The layer-7b value in force for `object`, if any (CR 613.7a: latest
+    /// The layer-7b value in force for `object`, if any (CR 613.7: latest
     /// timestamp wins).
     #[must_use]
     fn set_pt_for(&self, object: ObjectId) -> (Option<i32>, Option<i32>) {
@@ -4034,7 +4034,7 @@ impl GameState {
         }
     }
 
-    /// Take the next control-effect timestamp (CR 613.7a).
+    /// Take the next control-effect timestamp (CR 613.7b).
     pub fn next_control_timestamp(&mut self) -> u64 {
         self.next_effect_timestamp += 1;
         self.next_effect_timestamp
@@ -5746,7 +5746,7 @@ pub struct ControlEffect {
     /// Who has to keep controlling `source`. The effect ends if `source`
     /// leaves the battlefield or comes under anyone else's control.
     pub source_controller: PlayerId,
-    /// When this effect was created (CR 613.7a). Two control effects on one
+    /// When this effect was created (CR 613.7b). Two control effects on one
     /// permanent are applied in this order, so the highest timestamp is the
     /// one whose controller the permanent actually has.
     #[serde(default)]
@@ -5761,7 +5761,7 @@ pub struct SetPtEffect {
     /// `None` leaves that half alone: Tree of Redemption sets only toughness.
     pub power: Option<i32>,
     pub toughness: Option<i32>,
-    /// CR 613.7a: several 7b effects on one permanent apply in this order,
+    /// CR 613.7b: several 7b effects on one permanent apply in this order,
     /// so the highest timestamp is the one that decides.
     pub timestamp: u64,
 }
