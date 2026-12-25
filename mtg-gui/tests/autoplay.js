@@ -65,7 +65,11 @@ async function playOne(browser, seed, deck1, deck2, kinds) {
     // A page that does not load in 15s is the failure, said once: the
     // default 30s timeout under a retry took 21 minutes to fail (#943).
     await page.goto(urls["--p1"], { timeout: 15000 });
-    let lastSeq = -1, stuck = 0, committed = false;
+    // `from`: the widget the last step was taken on. A click on the menu
+    // that opens a question of the page's own (which target, which X) has
+    // answered nothing yet, and the page did what was asked: three spells
+    // opened and cancelled on one decision read as stuck.
+    let lastSeq = -1, stuck = 0, committed = false, from = null;
     while (decisions < maxDecisions) {
       const ready = await Promise.race([
         page.waitForFunction(() => window.mtg && (window.mtg.decision || window.mtg.gameOver), null, { timeout: 60000 }).catch(() => null),
@@ -80,13 +84,14 @@ async function playOne(browser, seed, deck1, deck2, kinds) {
       if (!ready) { fail(`${label}: no decision for 60s at decision ${decisions}`); await shot("hang"); break; }
       const snap = await snapshot(page);
       if (snap.over) { outcome = snap.over.split("\n")[0]; break; }
-      if (snap.seq === lastSeq) { if (committed) stuck++; } else { stuck = 0; lastSeq = snap.seq; decisions++; kinds.set(snap.kind.split(":")[0] + ":" + snap.kind.split(":")[1], (kinds.get(snap.kind.split(":")[0] + ":" + snap.kind.split(":")[1]) || 0) + 1); }
+      if (snap.seq === lastSeq) { if (committed && !(from === "menu" && snap.mode !== "menu")) stuck++; } else { stuck = 0; lastSeq = snap.seq; decisions++; kinds.set(snap.kind.split(":")[0] + ":" + snap.kind.split(":")[1], (kinds.get(snap.kind.split(":")[0] + ":" + snap.kind.split(":")[1]) || 0) + 1); }
       if (stuck >= 3) {
         fail(`${label}: stuck at decision ${decisions} (${snap.kind}, widget ${snap.mode}): ${JSON.stringify({ title: snap.title, options: snap.options.length, rows: snap.rows.length, buttons: snap.buttons.map(b => b.label), notice: snap.notice, lastSent: snap.lastSent })}`);
         await shot(`stuck-${decisions}`);
         break;
       }
       if (shotsDir && decisions % 25 === 0 && stuck === 0) await shot(`d${decisions}-t${snap.turn}`);
+      from = snap.mode;
       committed = await step(page, snap);
       await page.waitForTimeout(40);
     }

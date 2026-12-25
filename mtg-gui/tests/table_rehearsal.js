@@ -211,7 +211,9 @@ async function playMatch(browser, seat, m, draftPage, tally) {
   try {
     // A link through the lobby is a path on the draft page's host (#969).
     await page.goto(new URL(m.url, draftPage.url()).href, { timeout: 15000 });
-    let lastSeq = -1, stuck = 0, committed = false;
+    // `from`, as in autoplay.js: opening a question from the menu is no
+    // answer the page ignored.
+    let lastSeq = -1, stuck = 0, committed = false, from = null;
     for (;;) {
       const done = await draftPage.evaluate((round) => {
         const v = window.mtgDraft.view;
@@ -225,7 +227,7 @@ async function playMatch(browser, seat, m, draftPage, tally) {
       if (!ready) continue;
       const snap = await snapshot(page);
       if (snap.over) continue;
-      if (snap.seq === lastSeq) { if (committed) stuck++; } else {
+      if (snap.seq === lastSeq) { if (committed && !(from === "menu" && snap.mode !== "menu")) stuck++; } else {
         stuck = 0; lastSeq = snap.seq; tally.decisions++;
         tally.played.set(seat, (tally.played.get(seat) || 0) + 1);
       }
@@ -236,6 +238,7 @@ async function playMatch(browser, seat, m, draftPage, tally) {
         stop(`${label} was stuck`);
         break;
       }
+      from = snap.mode;
       committed = await step(page, snap);
       await page.waitForTimeout(40);
     }
