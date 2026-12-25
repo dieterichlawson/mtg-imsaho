@@ -68,10 +68,11 @@ fn a_choice_of_target_applies_at_once_or_asks_among_exactly_those() {
     std::mem::forget((registry, state, all, effect));
 }
 
-/// Tokens put onto the battlefield attacking (CR 506.3): each arrives
-/// tapped, which taps nothing and so is not announced, and was never
-/// declared an attacker, so summoning sickness has nothing to stop
-/// (302.6); and the player who controls them chooses what the first of
+/// Tokens put onto the battlefield attacking (CR 508.4): each arrives
+/// tapped, which taps nothing and so is not announced, and is still a
+/// creature that came under its controller's control this turn (302.6), so
+/// that a {T} ability given to it can't be activated (602.5a); and the
+/// player who controls them chooses what the first of
 /// them attacks among the opponents still in the game and the
 /// planeswalkers they control (508.4), with the rest to follow, as
 /// `present_target_choice` asks (above): the opponent at once when it is
@@ -99,12 +100,9 @@ fn entering_attacking(you: PlayerId, with_walker: bool, n: usize, gone: bool) {
 
     let mut entered = before.clone();
     for (i, t) in tokens.iter().enumerate() {
-        let o = state.get_object(*t).expect("on the board");
+        assert!(state.get_object(*t).expect("on the board").summoning_sick);
         if i < n {
             entered = entered.with_tapped(*t, true);
-            assert!(!o.summoning_sick);
-        } else {
-            assert!(o.summoning_sick && !o.tapped);
         }
     }
     let effect = PendingEffect::TokenAttacks { token_id: tokens[0], remaining: tokens[1..n].to_vec(), source_id: source };
