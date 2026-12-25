@@ -628,7 +628,7 @@ pub enum CreatureFilter {
     Not(Box<CreatureFilter>),
     /// Creatures controlled by the player this curse/aura is attached to.
     ControlledByAttachedPlayer,
-    /// Creatures currently attacking (CR 506.3a — attacking from the moment
+    /// Creatures currently attacking (CR 508.1k — attacking from the moment
     /// they are declared until they leave combat or combat ends).
     ///
     /// Only meaningful inside a combat phase; outside one, nothing matches.

@@ -279,12 +279,12 @@ pub struct PermanentView {
     /// "except it has ..." clause grants nothing, and since #554 a token
     /// copy of a clone carries the clone's granted ability too.
     pub is_copy: bool,
-    /// What this creature is attacking, if it is (CR 506.3a). "Attacking" is
+    /// What this creature is attacking, if it is (CR 508.1k). "Attacking" is
     /// public state that decides how the defender blocks, and the only thing
     /// the panes showed for it was `[T]` — the same mark a creature gets for
     /// being tapped for mana (issue #245).
     pub attacking: Option<AttackTarget>,
-    /// The attackers this creature is blocking (CR 509.1a).
+    /// The attackers this creature is blocking (CR 509.1g).
     pub blocking: Vec<ObjectId>,
     /// Whether this is a blocking creature (CR 509.1g). It stays true when
     /// every attacker it blocked has left combat: it is then blocking

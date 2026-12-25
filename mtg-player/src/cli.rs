@@ -5992,7 +5992,7 @@ impl CliPlayer {
         }
         d.push((None, format!("  ID: #{}", perm.object_id.0)));
 
-        // Combat role (CR 506.3a, 509.1a). The page used to say
+        // Combat role (CR 508.1k, 509.1g). The page used to say
         // only "Tapped: true", which is what a creature tapped
         // for mana says too (issue #245).
         let named = |id: mtg_engine::ids::ObjectId| -> String {
