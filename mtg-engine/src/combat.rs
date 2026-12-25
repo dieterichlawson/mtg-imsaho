@@ -254,7 +254,7 @@ pub fn deal_combat_damage(state: &mut GameState, registry: &CardRegistry) {
 pub fn any_first_strike_in_combat(state: &GameState, registry: &CardRegistry) -> bool {
     let Some(combat) = &state.combat else { return false };
     // CR 510.4 asks about every attacking or blocking creature, and a
-    // blocker whose attacker left combat is still one (CR 510.1d, #983).
+    // blocker whose attacker left combat is still one (CR 509.1g, #983).
     let strikes_first = |id: ObjectId| state.has_keyword(id, Keyword::FirstStrike, registry)
         || state.has_keyword(id, Keyword::DoubleStrike, registry);
     combat.attackers.keys().any(|&id| strikes_first(id)) || combat.any_blocking(strikes_first)

@@ -376,7 +376,7 @@ export function permBadges(p, state) {
     // 509.1h) and deals no combat damage; a bare ATK read as unblocked (#725).
     if (p.attacking)
         b.push(p.blocked && !(p.blocked_by && p.blocked_by.length) ? { t: "BLKD", c: "#a08060" } : { t: "ATK", c: "#e07040" });
-    // A blocker whose attacker left combat is still blocking (CR 510.1d), so
+    // A blocker whose attacker left combat is still blocking (CR 509.1g), so
     // it keeps its mark to the end of combat (#983).
     if ((p.blocking && p.blocking.length) || p.is_blocking)
         b.push({ t: "BLK", c: "#60a0e0" });

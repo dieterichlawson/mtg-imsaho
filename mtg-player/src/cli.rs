@@ -3144,7 +3144,7 @@ impl CliPlayer {
             " [ATK]"
         } else if !c.blocking.is_empty() || c.is_blocking {
             // Still a blocking creature with its attacker gone (CR
-            // 510.1d): it stays in combat to the end of combat (#983).
+            // 509.1g): it stays in combat to the end of combat (#983).
             " [BLK]"
         } else {
             ""
@@ -14543,7 +14543,7 @@ Wolves or Werewolves is prevented".into()];
     }
 
     /// Issue #983: a blocker whose attacker left combat is still a blocking
-    /// creature (CR 510.1d) to the end of combat; its row keeps `[BLK]` and
+    /// creature (CR 509.1g) to the end of combat; its row keeps `[BLK]` and
     /// the detail page says it blocks nothing.
     #[test]
     fn a_blocker_whose_attacker_left_still_says_it_is_blocking() {

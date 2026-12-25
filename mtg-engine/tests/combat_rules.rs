@@ -1060,7 +1060,7 @@ fn a_blocked_attacker_whose_blocker_left_combat_hits_nobody() {
         "a creature removed from combat receives no combat damage either");
 }
 
-/// CR 510.1d + 510.4 (#983, the blocker side of #725): a blocker whose
+/// CR 509.1g, 510.1d, 510.4 (#983, the blocker side of #725): a blocker whose
 /// attacker is destroyed after blocks is still a blocking creature — it is
 /// blocking nothing and deals no combat damage, but a first striker among
 /// them still gives the phase its first-strike damage step, and every
