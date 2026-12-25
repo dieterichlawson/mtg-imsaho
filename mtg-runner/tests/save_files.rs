@@ -1002,3 +1002,150 @@ assert reason("something else\nlast") == "last"
         .output().expect("python3 runs");
     assert!(py.status.success(), "{}", String::from_utf8_lossy(&py.stderr));
 }
+
+/// That a game saved as `before` is, resumed, the game that, saved as
+/// today, ended as `today`: or where it went another way.
+///
+/// The one thing it may have forgotten is which card something was that had
+/// left the battlefield by the save and has not been back, where it says
+/// nothing its `card_id` does not.
+fn one_game(scratch: &Scratch, before: serde_json::Value, today: &serde_json::Value) -> Result<(), String> {
+    let mut before = played_on(scratch, "before", &before);
+    for (id, object) in before["objects"].as_object_mut().unwrap() {
+        let was = &today["objects"][id];
+        if object["last_card_id"].is_null() && was["last_card_id"] == was["card_id"] {
+            object["last_card_id"] = was["last_card_id"].clone();
+        }
+    }
+    if before == *today {
+        return Ok(());
+    }
+    let lines = |v: &serde_json::Value| -> Vec<String> {
+        v["game_log"].as_array().unwrap().iter().map(|l| l["message"].to_string()).collect()
+    };
+    let (b, t) = (lines(&before), lines(today));
+    let at = b.iter().zip(&t).take_while(|(b, t)| b == t).count();
+    if b == t {
+        let fields: Vec<_> = today.as_object().unwrap().keys().filter(|&k| before[k] != today[k]).collect();
+        return Err(format!("the same log and another state: {fields:?}"));
+    }
+    Err(format!("another game: its log says {:?} where it was {:?}", b.get(at), t.get(at)))
+}
+
+/// `state` as a build saved it that kept on one field, `copy_grantor`, both
+/// what a copy is printed as and whose copy effect gave it an ability (the
+/// second only, on a token copied from one that has it), and nothing of
+/// what had left the battlefield.
+fn as_copies_were_saved(state: &serde_json::Value) -> serde_json::Value {
+    let mut state = state.clone();
+    for object in state["objects"].as_object_mut().unwrap().values_mut() {
+        let object = object.as_object_mut().unwrap();
+        let (printed_as, ability) = (object.remove("printed_as").unwrap(), object.remove("copied_ability").unwrap());
+        object.insert("copy_grantor".into(), if printed_as.is_null() { ability } else { printed_as });
+        object.remove("last_card_id").unwrap();
+    }
+    for since in ["departed", "ceased_tokens"] {
+        state.as_object_mut().unwrap().remove(since).unwrap();
+    }
+    state
+}
+
+/// A copy saved while what it is printed as and the ability its copy effect
+/// gave it (CR 707.9a) were one field is still both: an Evil Twin that
+/// entered as a copy of a Grizzly Bears, of a token or of a Werewolf
+/// destroys creatures of its name and is an Evil Twin once it leaves, the
+/// token copies of them have the ability too, and what entered as a copy
+/// of Essence of the Wild, a card, a token or a Twin that chose nothing,
+/// has none and is its own card again when it goes. Read by its new names
+/// alone, the field was dropped without a word: the ability was gone, and
+/// the Twin was a Grizzly Bears card for good.
+#[test]
+fn copies_saved_before_their_memory_was_two_fields_are_played_on() {
+    use common::*;
+    use mtg_engine::ids::CardId;
+    use mtg_engine::types::{CardType, Color, Step, Zone};
+
+    let scratch = Scratch::new("old-copies");
+    let reg = registry();
+    let twin = reg.get_id_by_name("Evil Twin");
+    let (mut used, mut wrong) = (0, Vec::new());
+    for copied in ["Grizzly Bears", "a token", "Villagers of Estwald", "Essence of the Wild"] {
+        let mut state = game_at_step(Step::PrecombatMain, P0);
+        state.turn_number = 3;
+        for who in [P0, P1] {
+            for land in ["Island", "Swamp", "Forest"] {
+                for _ in 0..3 { named_permanent(&mut state, &reg, land, who); }
+            }
+            for id in stock_library(&mut state, &reg, who, 5) {
+                state.get_object_mut(id).unwrap().name = "Forest".into();
+            }
+        }
+        let of = if copied == "a token" {
+            state.create_token_with_subtypes("", P1, 2, 2, vec![Color::Black], vec![CardType::Creature],
+                vec![], vec!["Zombie".into()], &reg)[0]
+        } else {
+            named_permanent(&mut state, &reg, copied, P1)
+        };
+        if copied == "Essence of the Wild" {
+            let under = spell_in_hand(&mut state, &reg, "Walking Corpse", P1);
+            state.move_object(under, Zone::Battlefield, &reg);
+            let token = state.create_token_with_subtypes("", P1, 2, 2, vec![Color::Black], vec![CardType::Creature],
+                vec![], vec!["Zombie".into()], &reg)[0];
+            let declined = enters_as_copy_of(&mut state, &reg, "Evil Twin", P1, None);
+            for (id, printed) in [(under, reg.get_id_by_name("Walking Corpse")), (token, Some(CardId(0))), (declined, twin)] {
+                let o = state.get_object(id).unwrap();
+                assert_eq!((o.card_id, o.printed_as, o.copied_ability), (state.get_object(of).unwrap().card_id, printed, None));
+            }
+        } else {
+            let copy = enters_as_copy_of(&mut state, &reg, "Evil Twin", P0, Some(of));
+            let token = state.create_token_copy(copy, P0, &reg);
+            for id in [copy, token] {
+                assert_eq!(state.get_object(id).unwrap().copied_ability, twin);
+            }
+        }
+        state.forget_events();
+        state.pending_triggers.clear();
+
+        let today = serde_json::to_value(&state).unwrap();
+        let ended = played_on(&scratch, "today", &today);
+        used += ended["game_log"].to_string().matches("Destroy target creature with the same name").count();
+        if let Err(other) = one_game(&scratch, as_copies_were_saved(&today), &ended) {
+            wrong.push(format!("a copy of {copied}: {other}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(used > 0, "a Twin's ability was used in none of them");
+}
+
+/// A Fiend Hunter's "return the exiled card to the battlefield", saved on
+/// the stack before what had left the battlefield was kept as it was, still
+/// returns the card: which one is on the Hunter in the graveyard, where it
+/// was read from. It resolved and did nothing.
+#[test]
+fn a_fiend_hunters_last_ability_saved_on_the_stack_still_returns_the_card() {
+    use common::*;
+    use mtg_engine::types::{Step, Zone};
+
+    let scratch = Scratch::new("old-hunter");
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    state.turn_number = 3;
+    for who in [P0, P1] {
+        for id in stock_library(&mut state, &reg, who, 5) {
+            state.get_object_mut(id).unwrap().name = "Forest".into();
+        }
+    }
+    let hunter = named_permanent(&mut state, &reg, "Fiend Hunter", P0);
+    let bears = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
+    state.move_object(bears, Zone::Exile, &reg);
+    state.get_object_mut(hunter).unwrap().card_state.insert("exiled_creature".into(), bears);
+    state.forget_events();
+    mtg_engine::destruction::try_destroy(&mut state, hunter, &reg);
+    mtg_engine::triggers::collect_triggers(&mut state, &reg);
+    assert_eq!((state.stack.len(), state.awaiting_action.is_some()), (1, false), "the Hunter's ability");
+
+    let today = serde_json::to_value(&state).unwrap();
+    let ended = played_on(&scratch, "today", &today);
+    assert!(ended["game_log"].to_string().contains("returned to the battlefield"));
+    one_game(&scratch, as_copies_were_saved(&today), &ended).unwrap();
+}
