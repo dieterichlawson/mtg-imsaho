@@ -762,6 +762,7 @@ impl Body {
             ("Angelic Overseer", _) => (5, 3, vec![], vec![Flying]),
             ("Night Revelers", _) => (4, 4, vec!["Vampire"], vec![]),
             ("Scourge of Geier Reach", _) => (3, 3, vec![], vec![]),
+            ("Bloodline Keeper", true) => (5, 5, vec!["Vampire"], vec![Flying]),
             other => panic!("{other:?}"),
         };
         if self.vampire && !types.contains(&"Vampire") { types.push("Vampire"); }
@@ -770,9 +771,16 @@ impl Body {
     fn is(&self, subtype: &str) -> bool { self.face().2.contains(&subtype) }
 }
 
-/// The creatures and what gives them something.
+/// The creatures and what gives them something, and how many creature cards
+/// and how many instant and sorcery cards each graveyard has.
 #[derive(Clone, Debug, Default)]
-struct World { bodies: Vec<Body>, gives: Vec<Gives>, yard: [usize; 2] }
+struct World { bodies: Vec<Body>, gives: Vec<Gives>, yard: [usize; 2], spells: [usize; 2] }
+
+/// The Auras and the Equipment among what changes creatures.
+const AURAS: [&str; 10] = ["Bonds of Faith", "Spectral Flight", "Wreath of Geists", "Holy Strength", "Dead Weight", "Furor of the Bitten", "Ghostly Possession",
+    "Gruesome Deformity", "Sensory Deprivation", "Skeletal Grimace"];
+const EQUIPMENT: [&str; 8] = ["Butcher's Cleaver", "Silver-Inlaid Dagger", "Sharpened Pitchfork", "Mask of Avacyn", "Cobbled Wings", "Demonmail Hauberk",
+    "Runechanter's Pike", "Wooden Stake"];
 
 impl World {
     /// Power, toughness and keywords of a creature, as its types and its
@@ -786,7 +794,7 @@ impl World {
         if b.fired_up { has.extend([Trample, Haste]); }
         let human_of = |who: PlayerId| self.bodies.iter().any(|x| x.whose == who && x.is("Human"));
         // Flying is given before power is read off it (613.1f-g).
-        if self.gives.iter().any(|s| s.name == "Spectral Flight" && s.on == Some(b.id)) { has.insert(Flying); }
+        if self.gives.iter().any(|s| ["Spectral Flight", "Cobbled Wings", "Ghostly Possession"].contains(&s.name) && s.on == Some(b.id)) { has.insert(Flying); }
         for s in &self.gives {
             let (yours, on, another) = (b.whose == s.whose, s.on == Some(b.id), b.id != s.id);
             let turned = self.bodies.iter().any(|x| x.id == s.id && x.turned);
@@ -810,6 +818,17 @@ impl World {
                 "Mask of Avacyn" if on => { (dp, dt) = (1, 2); has.insert(Hexproof); }
                 "Wreath of Geists" if on => { let x = i32::try_from(self.yard[at(s.whose)]).unwrap(); (dp, dt) = (x, x); }
                 "Angelic Overseer" if !another && human_of(b.whose) => has.extend([Hexproof, Indestructible]),
+                "Bloodline Keeper" if yours && another && b.is("Vampire") => (dp, dt) = (2, 2), // the Lord of Lineage it is
+                "Holy Strength" if on => (dp, dt) = (1, 2),
+                "Dead Weight" if on => (dp, dt) = (-2, -2),
+                "Demonmail Hauberk" if on => (dp, dt) = (4, 2),
+                "Furor of the Bitten" if on => (dp, dt) = (2, 2),
+                "Skeletal Grimace" if on => (dp, dt) = (1, 1),
+                "Sensory Deprivation" if on => dp = -3,
+                "Wooden Stake" if on => dp = 1,
+                "Cobbled Wings" | "Ghostly Possession" if on => { has.insert(Flying); }
+                "Gruesome Deformity" if on => { has.insert(Intimidate); }
+                "Runechanter's Pike" if on => { has.insert(FirstStrike); dp = i32::try_from(self.spells[at(s.whose)]).unwrap(); }
                 "Night Revelers" if !another && human_of(other(b.whose)) => { has.insert(Haste); }
                 "Scourge of Geier Reach" if !another => {
                     let x = i32::try_from(self.bodies.iter().filter(|x| x.whose != b.whose).count()).unwrap();
@@ -838,9 +857,15 @@ impl World {
             }
         }
     }
+    /// The instant and sorcery cards in each graveyard, for the X of
+    /// Runechanter's Pike: those cast here, by their names.
+    fn count_spells(&mut self, g: &Table) {
+        const CAST: [&str; 6] = ["Moan of the Unhallowed", "Moonmist", "Traitorous Blood", "Swords to Plowshares", "Naturalize", "Lightning Bolt"];
+        for p in BOTH { self.spells[at(p)] = g.zones().graveyard[at(p)].iter().filter(|&&c| CAST.contains(&g.name(c).as_str())).count(); }
+    }
     fn leaves(&mut self, id: ObjectId) {
         self.bodies.retain(|b| b.id != id);
-        self.gives.retain(|s| s.id != id && !(s.on == Some(id) && ["Bonds of Faith", "Spectral Flight", "Wreath of Geists"].contains(&s.name)));
+        self.gives.retain(|s| s.id != id && !(s.on == Some(id) && AURAS.contains(&s.name)));
         for s in &mut self.gives { if s.on == Some(id) { s.on = None; } }
     }
 }
@@ -865,17 +890,33 @@ fn is_as(g: &Table, w: &World, how: &str) {
 /// creature is what the texts say of it at that moment, no more and no less.
 #[test]
 fn every_static_ability_gives_what_it_says_to_what_it_speaks_of_then_and_while_it_is_there() {
-    const GIVERS: [&str; 20] = ["Glorious Anthem", "Heartless Summoning", "Curse of Death's Hold", "One-Eyed Scarecrow", "Battleground Geist", "Gallows Warden",
+    given_by("20 permanents of the pool whose static ability changes creatures' power, toughness or keywords, what it gives depending for most on what the creature is, whose it is \
+        or what else there is",
+        &["Glorious Anthem", "Heartless Summoning", "Curse of Death's Hold", "One-Eyed Scarecrow", "Battleground Geist", "Gallows Warden",
         "Intangible Virtue", "Full Moon's Rise", "Mayor of Avabruck", "Kruin Outlaw", "Bonds of Faith", "Butcher's Cleaver", "Silver-Inlaid Dagger",
-        "Sharpened Pitchfork", "Spectral Flight", "Mask of Avacyn", "Wreath of Geists", "Angelic Overseer", "Night Revelers", "Scourge of Geier Reach"];
+        "Sharpened Pitchfork", "Spectral Flight", "Mask of Avacyn", "Wreath of Geists", "Angelic Overseer", "Night Revelers", "Scourge of Geier Reach"]);
+}
+
+/// The rest of the permanents of the pool that change creatures' power,
+/// toughness or keywords at all times: Instigator Gang, which gives to those
+/// that attack, has a range of its own.
+#[test]
+fn every_other_static_ability_gives_what_it_says_and_while_it_is_there() {
+    given_by("Lord of Lineage, seven Auras (Holy Strength, Dead Weight, Furor of the Bitten, Ghostly Possession, Gruesome Deformity, Sensory Deprivation, Skeletal Grimace) and four \
+        Equipment (Cobbled Wings, Demonmail Hauberk, Runechanter's Pike, Wooden Stake)",
+        &["Bloodline Keeper", "Holy Strength", "Dead Weight", "Furor of the Bitten", "Ghostly Possession", "Gruesome Deformity", "Sensory Deprivation", "Skeletal Grimace",
+        "Cobbled Wings", "Demonmail Hauberk", "Runechanter's Pike", "Wooden Stake"]);
+}
+
+fn given_by(which: &str, givers: &[&'static str]) {
     #[derive(Clone, Copy, PartialEq, Debug)]
     enum Happens { Nothing, Moonmist, Olivia, Blood }
     use Happens as H;
     let worlds: Way<(u8, bool, usize), (Table, World)> = Way::new();
-    every("each of 20 permanents of the pool whose static ability changes creatures' power, toughness or keywords, an Aura or an Equipment on each creature it can be on and a \
+    every(&format!("each of {which}, an Aura or an Equipment on each creature it can be on and a \
            Curse on either player, cast by either player; each player with a Human Werewolf, a Spirit and two Zombie tokens, and one of them an Olivia Voldaren and, or not, \
-           a Glorious Anthem there from the start, and two creature cards in that one's graveyard and one in the other's; before it comes and after it has come one of: all Humans are transformed, the Olivia makes the other player's Werewolf a \
-           Vampire, the active player takes that player's Spirit or Werewolf, or nothing; then it is destroyed or exiled", |e| {
+           a Glorious Anthem there from the start, and two creature cards in that one's graveyard and one in the other's; before it comes and after it has come one of: all Humans are transformed, the Olivia, if she is there, makes the other player's Werewolf a \
+           Vampire, the active player takes that player's Spirit or Werewolf, each if it is there and can be aimed at, or nothing; then it is destroyed or exiled, if it is there"), |e| {
         let who = e.one(&BOTH);
         let foe = other(who);
         let anthem = e.yes();
@@ -920,24 +961,30 @@ fn every_static_ability_gives_what_it_says_to_what_it_speaks_of_then_and_while_i
                 let id = g.play_through(who, "Glorious Anthem", &[]);
                 w.gives.push(Gives { id, name: "Glorious Anthem", whose: who, on: None, on_player: None });
             }
+            w.count_spells(&g);
             is_as(&g, &w, "to begin with");
             (g, w)
         });
         let find = |w: &World, name: &str, p: PlayerId| w.bodies.iter().find(|b| b.name == name && b.owner == p).map(|b| b.id);
-        // Whether the Spirit or the Werewolf is taken.
-        let happens = |e: &mut every::Every, g: &mut Table, w: &mut World| -> bool {
-            let what = e.one(&[H::Nothing, H::Moonmist, H::Olivia, H::Blood]);
+        let happens = |e: &mut every::Every, g: &mut Table, w: &mut World| {
+            let aimed_at = |name: &str| find(w, name, foe).filter(|&it| {
+                let b = w.bodies.iter().find(|b| b.id == it).unwrap();
+                b.whose == who || !w.now(b).2.contains(&Keyword::Hexproof)
+            });
+            let taken: Vec<ObjectId> = ["Chapel Geist", "Villagers of Estwald"].into_iter().filter_map(aimed_at).collect();
+            let mut may = vec![H::Nothing, H::Moonmist];
+            if aimed_at("Villagers of Estwald").is_some() && find(w, "Olivia Voldaren", who).is_some() { may.push(H::Olivia); }
+            if !taken.is_empty() { may.push(H::Blood); }
+            let what = e.one(&may);
             match what {
-                H::Nothing => return true,
+                H::Nothing => return,
                 H::Moonmist => {
                     g.play_through(who, "Moonmist", &[]);
                     let humans: Vec<bool> = w.bodies.iter().map(|b| b.is("Human")).collect();
                     for (b, human) in w.bodies.iter_mut().zip(humans) { b.turned ^= human; }
                 }
                 H::Olivia => {
-                    let (Some(it), Some(olivia)) = (find(w, "Villagers of Estwald", foe), find(w, "Olivia Voldaren", who)) else { return false };
-                    let b = w.bodies.iter().find(|b| b.id == it).unwrap();
-                    if b.whose != who && w.now(b).2.contains(&Keyword::Hexproof) { return false; }
+                    let (it, olivia) = (find(w, "Villagers of Estwald", foe).unwrap(), find(w, "Olivia Voldaren", who).unwrap());
                     g.rich();
                     g.activate(who, olivia, 0, &[obj(it)]);
                     g.resolve_top();
@@ -947,23 +994,20 @@ fn every_static_ability_gives_what_it_says_to_what_it_speaks_of_then_and_while_i
                     }
                 }
                 H::Blood => {
-                    let name = e.one(&["Chapel Geist", "Villagers of Estwald"]);
-                    let Some(it) = find(w, name, foe) else { return false };
-                    let b = w.bodies.iter().find(|b| b.id == it).unwrap();
-                    if b.whose != who && w.now(b).2.contains(&Keyword::Hexproof) { return false; }
+                    let it = e.one(&taken);
                     g.play_through(who, "Traitorous Blood", &[obj(it)]);
                     for b in &mut w.bodies { if b.id == it { b.whose = who; b.fired_up = true; } }
                 }
             }
             w.settle();
-            true
         };
-        if !happens(e, &mut g, &mut w) { return; }
+        happens(e, &mut g, &mut w);
+        w.count_spells(&g);
         is_as(&g, &w, "before it comes");
 
-        let name = e.one(&GIVERS);
-        let attached = ["Bonds of Faith", "Butcher's Cleaver", "Silver-Inlaid Dagger", "Sharpened Pitchfork", "Spectral Flight", "Mask of Avacyn", "Wreath of Geists"].contains(&name);
-        let aura = ["Bonds of Faith", "Spectral Flight", "Wreath of Geists"].contains(&name);
+        let name = e.one(givers);
+        let aura = AURAS.contains(&name);
+        let attached = aura || EQUIPMENT.contains(&name);
         let mut s = Gives { id: ObjectId(0), name, whose: who, on: None, on_player: None };
         if attached {
             // An Equipment on a creature its controller controls (702.6a).
@@ -975,18 +1019,28 @@ fn every_static_ability_gives_what_it_says_to_what_it_speaks_of_then_and_while_i
             let id = g.play_through(who, name, &[]);
             if let Some(host) = s.on {
                 g.rich();
-                g.act_on(who, "equip", |a| matches!(a, Action::ActivateAbility { object_id, targets, .. } if *object_id == id && targets.as_slice() == [obj(host)]));
+                // Demonmail Hauberk's "Equip—Sacrifice a creature": a token.
+                let fed = (name == "Demonmail Hauberk").then(|| w.bodies.iter().find(|b| b.token && b.whose == who).unwrap().id);
+                g.act_on(who, "equip", |a| matches!(a, Action::ActivateAbility { object_id, targets, sacrifice, .. }
+                    if *object_id == id && targets.as_slice() == [obj(host)] && *sacrifice == fed));
+                if let Some(fed) = fed { w.leaves(fed); }
                 g.resolve_top();
             }
             id
         };
         if reg().card_data(reg().get_id_by_name(name).unwrap()).unwrap().power.is_some() {
-            w.bodies.push(Body { id: s.id, name, owner: who, whose: who, turned: false, vampire: false, token: false, fired_up: false, counters: 0, damage: 0 });
+            // "{B}: Transform this creature. Activate only if you control five
+            // or more Vampires": that it does is not of this range.
+            let lord = name == "Bloodline Keeper";
+            if lord { g.with(s.id, |o| o.is_transformed = true); }
+            w.bodies.push(Body { id: s.id, name, owner: who, whose: who, turned: lord, vampire: false, token: false, fired_up: false, counters: 0, damage: 0 });
         }
         w.gives.push(s.clone());
+        w.count_spells(&g);
         w.settle();
         is_as(&g, &w, name);
-        if !happens(e, &mut g, &mut w) { return; }
+        happens(e, &mut g, &mut w);
+        w.count_spells(&g);
         is_as(&g, &w, &format!("something after {name}"));
 
         // And it goes, if it is there still and can be aimed at.
@@ -994,6 +1048,7 @@ fn every_static_ability_gives_what_it_says_to_what_it_speaks_of_then_and_while_i
         let creature = w.bodies.iter().any(|b| b.id == s.id);
         g.play_through(who, if creature { "Swords to Plowshares" } else { "Naturalize" }, &[obj(s.id)]);
         w.leaves(s.id);
+        w.count_spells(&g);
         w.settle();
         is_as(&g, &w, &format!("{name} gone"));
     });
