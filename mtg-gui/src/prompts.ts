@@ -303,7 +303,7 @@ export function costText(cost: ManaCost | null | undefined): string {
  *
  *  The page's copy of `cast_cost_note` in `mtg-player/src/lib.rs`. A
  *  flashback row used to say only "Flashback", so two flashback costs on one
- *  graveyard card (CR 702.33 allows several instances at once; Past in Flames
+ *  graveyard card (CR 113.2c allows several instances at once; Past in Flames
  *  grants one) hung two identical verbs off the card with nothing to choose
  *  between (issue #611). */
 export function costNote(cs: CastableSpell): string {

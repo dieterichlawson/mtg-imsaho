@@ -227,15 +227,15 @@ pub fn deal_combat_damage(state: &mut GameState, registry: &CardRegistry) {
         deal_damage_step(state, &combat, registry, true);
         // Run SBAs between first strike and normal damage. Creatures that
         // leave combat during this pass (e.g. a blocker that regenerated —
-        // CR 701.15c) are skipped in the normal step via the liveness checks
+        // CR 701.19a) are skipped in the normal step via the liveness checks
         // in deal_damage_step; blocked-ness persists via blocked_attackers
         // (a blocked attacker stays blocked even if its blockers leave,
-        // CR 510.1c).
+        // CR 509.1h).
         //
         // NOTE: this combined entry point runs both damage steps with no
         // priority window and is kept for tests and direct callers. The game
         // loop instead runs the two steps as two Step::CombatDamage
-        // instances (CR 510.5) via `combat_damage_step`, with SBAs,
+        // instances (CR 510.4) via `combat_damage_step`, with SBAs,
         // triggers, and priority between them — and asks the attacking
         // player how to divide damage among blockers, which this entry
         // point never does: it always makes the default division.
@@ -249,7 +249,7 @@ pub fn deal_combat_damage(state: &mut GameState, registry: &CardRegistry) {
 }
 
 /// True if any creature in the current combat has first or double strike —
-/// i.e. the combat damage step happens twice (CR 510.5).
+/// i.e. the combat damage step happens twice (CR 510.4).
 #[must_use]
 pub fn any_first_strike_in_combat(state: &GameState, registry: &CardRegistry) -> bool {
     let Some(combat) = &state.combat else { return false };
@@ -290,7 +290,7 @@ pub fn combat_damage_step(state: &mut GameState, registry: &CardRegistry, first_
 /// effects apply; combat-only modifiers (Inquisitor's Flail, Moonmist,
 /// Ghostly Possession) do not.
 pub fn fight(state: &mut GameState, a: ObjectId, b: ObjectId, registry: &CardRegistry) {
-    // CR 701.12b: "If one or both creatures instructed to fight are no longer
+    // CR 701.14b: "If one or both creatures instructed to fight are no longer
     // on the battlefield or are no longer creatures, neither of them fights or
     // deals damage." So killing Nightfall Predator in response to its own fight
     // ability spares the target entirely — this used to read the dead
@@ -308,7 +308,7 @@ pub fn fight(state: &mut GameState, a: ObjectId, b: ObjectId, registry: &CardReg
     }
 
     // Both powers are read before either damage is dealt: a fight is one
-    // simultaneous exchange (CR 701.12a), so the second creature's damage is
+    // simultaneous exchange (CR 701.14a), so the second creature's damage is
     // not reduced by the first's.
     //
     // A creature that fights itself deals damage to itself twice, which falls
@@ -361,7 +361,7 @@ pub(crate) fn queue_damage_step(
 
         let attacker_deals = deals_in_step(state, attacker_id, first_strike_only, registry);
         if attacker_deals && first_strike_only {
-            // CR 510.5: record membership so the regular step knows this
+            // CR 510.4: record membership so the regular step knows this
             // creature already dealt its damage (unless double strike).
             mark_dealt_first_strike(state, attacker_id);
         }
@@ -437,7 +437,7 @@ pub(crate) fn queue_damage_step(
     }
 }
 
-/// Whether `id` deals combat damage in this step (CR 510.4-510.5): in the
+/// Whether `id` deals combat damage in this step (CR 510.4-510.4): in the
 /// first-strike step, creatures with first or double strike; in the
 /// regular step, double strikers and every creature that dealt none in the
 /// first-strike step.

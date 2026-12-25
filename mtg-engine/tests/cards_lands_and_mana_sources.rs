@@ -1021,7 +1021,7 @@ fn witchbane_orb_destroys_the_curses_on_you_and_leaves_the_others() {
 }
 
 /// "**Destroy** all Curses" — destroy, not exile and not sacrifice, so an
-/// indestructible Curse stays put (CR 701.7b via 702.12b).
+/// indestructible Curse stays put (CR 701.8b via 702.12b).
 #[test]
 fn witchbane_orb_cannot_destroy_an_indestructible_curse() {
     let reg = registry();
@@ -1340,7 +1340,7 @@ fn a_life_gain_is_logged_as_a_gain_with_the_resulting_total() {
         "and never as a loss; got: {:?}",
         state.game_log.iter().map(|e| &e.message).collect::<Vec<_>>());
 
-    // Zero is not a transition and writes nothing at all (CR 118.4).
+    // Zero is not a transition and writes nothing at all (CR 119.9).
     let before = state.game_log.len();
     state.change_life(P0, 0);
     assert_eq!(state.game_log.len(), before, "a zero change is not an event");

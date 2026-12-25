@@ -47,7 +47,7 @@ impl CardBehavior for KessigCagebreakers {
             return;
         }
         // "a 2/2 green Wolf creature token that's tapped and attacking" —
-        // CR 508.4b, and this card's 2011-09-22 ruling: "You declare which
+        // CR 508.4, and this card's 2011-09-22 ruling: "You declare which
         // player or planeswalker each token is attacking as you put it onto
         // the battlefield. It doesn't have to be the same player or
         // planeswalker Kessig Cagebreakers is attacking." The shared helper

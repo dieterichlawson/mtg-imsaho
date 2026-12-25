@@ -36,7 +36,7 @@ fn olivia_with_a_stolen_vampire() -> (mtg_engine::state::GameState, mtg_engine::
 /// Olivia's ability reads "target Vampire" — no "another", no "you don't
 /// control" — so she is a legal target for her own ability, as is any Vampire
 /// you already control. The effect changes nothing right now, and it is still
-/// a real layer-2 effect with its own timestamp (CR 613.1b, 613.7a): it is
+/// a real layer-2 effect with its own timestamp (CR 613.1b, 613.7b): it is
 /// what keeps the permanent when an until-end-of-turn steal wears off.
 ///
 /// The invariant checker used to call `controller == original_controller`
@@ -266,7 +266,7 @@ fn bug_control_change_not_reverted_at_eot() {
 /// Olivia Voldaren" is then pointed at the creature you now control.
 /// Targeting a Vampire you already control is legal — "target Vampire" has
 /// no "you don't control" clause — and the effect still applies, in layer 2,
-/// with its own timestamp and its own duration (CR 613.1b, 613.7a, 611.2b).
+/// with its own timestamp and its own duration (CR 613.1b, 613.7b, 611.2b).
 /// When the temporary effect ends in the cleanup step the later one is still
 /// there, so the creature stays.
 ///
@@ -418,5 +418,5 @@ fn a_second_sources_steal_does_not_erase_the_first_ones() {
     state.move_object(theirs, Zone::Graveyard, &reg);
     state.expire_control_effects();
     assert_eq!(state.get_object(vampire).unwrap().controller, P0,
-        "the earlier steal is still in force, so the Vampire is p0's again (CR 613.7a)");
+        "the earlier steal is still in force, so the Vampire is p0's again (CR 613.7)");
 }

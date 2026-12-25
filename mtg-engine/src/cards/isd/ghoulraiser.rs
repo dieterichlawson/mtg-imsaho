@@ -38,7 +38,7 @@ impl CardBehavior for Ghoulraiser {
 
     fn on_enter_battlefield(&self, state: &mut GameState, object_id: ObjectId, _chosen_targets: &[Target], registry: &CardRegistry) {
         // CR 113.7a: killing Ghoulraiser in response to its own enters
-        // trigger does not counter the trigger, and CR 608.2g makes "your
+        // trigger does not counter the trigger, and CR 109.5 makes "your
         // graveyard" its last known controller's. This used to return instead,
         // so removal in response ate the card advantage as well as the body.
         //

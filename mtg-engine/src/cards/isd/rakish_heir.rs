@@ -42,7 +42,7 @@ impl CardBehavior for RakishHeir {
     /// an opponent's, a non-Vampire's — put a Heir trigger on the stack that
     /// then did nothing.
     ///
-    /// CR 608.2g: "you" is the Heir's last known controller. Reading
+    /// CR 608.2h: "you" is the Heir's last known controller. Reading
     /// `o.controller` off the object gave the owner once the Heir had left the
     /// battlefield — the case where a Heir trades with a blocker in the same
     /// combat damage step, and would have compared the attacking Vampire
@@ -59,7 +59,7 @@ impl CardBehavior for RakishHeir {
         //
         // A Vampire that traded with a blocker in the same combat damage step
         // is not there to take the counter, and `add_counters` is where CR
-        // 121.1 says so — for every card at once, rather than here again.
+        // 122.6 says so — for every card at once, rather than here again.
         // CR 113.7a is the other direction: the *Heir* trading does not
         // counter its own trigger.
         state.add_counters(source_id, CounterType::PlusOnePlusOne, 1);

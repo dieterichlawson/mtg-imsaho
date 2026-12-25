@@ -504,7 +504,7 @@ pub fn check_settled(state: &GameState, registry: &CardRegistry) -> Vec<String> 
     // toughness kills even that.
     //
     // Nothing is exempt: a permanent whose enters-as-a-copy choice is still
-    // outstanding has not entered the battlefield at all (CR 614.12b), so
+    // outstanding has not entered the battlefield at all (CR 614.12a), so
     // there is no window here to carve one for.
     for obj in state.objects_in_id_order() {
         if obj.zone != Zone::Battlefield || !state.is_creature(obj.id, registry) {

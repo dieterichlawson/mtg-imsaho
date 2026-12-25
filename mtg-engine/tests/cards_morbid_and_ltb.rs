@@ -87,7 +87,7 @@ fn hollowhenge_scavenger_gains_five_life_only_if_a_creature_died() {
     }
 }
 
-/// CR 608.2g: "you" is the Scavenger's last known controller. A permanent that
+/// CR 109.5: "you" is the Scavenger's last known controller. A permanent that
 /// has left the battlefield has its `controller` reset to its owner (CR 400.7),
 /// so a Scavenger killed in response to its own morbid trigger is the case
 /// where reading the field and reading last-known information differ.
@@ -863,7 +863,7 @@ fn elder_cathar_gives_one_counter_to_non_human() {
 /// The Cathar is in the graveyard by the time its own death trigger goes on
 /// the stack, and leaving the battlefield resets `controller` to `owner`
 /// (CR 400.7). So a Cathar whose owner and controller agree cannot tell a
-/// correct read of the *last known* controller (CR 608.2g) from a read of the
+/// correct read of the *last known* controller (CR 608.2h) from a read of the
 /// reset field — both give the same answer. Here they disagree.
 #[test]
 fn elder_cathar_counters_a_creature_its_last_controller_controlled() {
@@ -1375,7 +1375,7 @@ fn forbidden_alchemy_offers_one_row_per_card_looked_at() {
 
 /// Forbidden Alchemy looks; it does not reveal.
 ///
-/// "Look at the top four cards" is CR 701.18a, not a reveal, and the card
+/// "Look at the top four cards" is CR 701.20e, not a reveal, and the card
 /// that ends up in hand is in a hidden zone (CR 400.2). Both the four names
 /// and the one kept used to be logged at `Event`, which is above the
 /// `Private` cut that `stream_game_log` and `GameView` filter on — so in a

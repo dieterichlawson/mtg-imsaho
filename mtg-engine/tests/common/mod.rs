@@ -550,7 +550,7 @@ pub fn named_permanent(
 }
 
 /// Put a card that chooses what to enter as (Evil Twin) onto the battlefield,
-/// answering that choice (CR 614.12b) with `copy_of` — or `None` to decline.
+/// answering that choice (CR 614.12a) with `copy_of` — or `None` to decline.
 ///
 /// The card object starts in `owner`'s hand, because the choice is made
 /// *before* the permanent enters: `move_object` defers the entry until the
@@ -940,7 +940,7 @@ pub fn joins_the_attack(state: &mut GameState, attacker: ObjectId, defender: Pla
 
 /// Answer a pending library-search prompt: take `found`, or fail to find.
 ///
-/// CR 701.19b lets a player searching a hidden zone come back with nothing
+/// CR 701.23b lets a player searching a hidden zone come back with nothing
 /// even when a match is there, so every search stops and asks — including a
 /// mandatory one with exactly one candidate, which used to be taken for the
 /// player. Tests that drive a search have to answer it.

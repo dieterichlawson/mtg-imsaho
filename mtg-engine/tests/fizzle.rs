@@ -156,7 +156,7 @@ fn maw_of_the_mire_gains_the_life_when_it_does_resolve() {
 }
 
 /// "Destroy" is not "exile" or "sacrifice": an indestructible land survives
-/// (CR 701.7b). The spell still resolved, so the 4 life happens anyway — the
+/// (CR 702.12b). The spell still resolved, so the 4 life happens anyway — the
 /// two sentences are sequential, not conditional on each other.
 #[test]
 fn maw_of_the_mire_gains_the_life_even_when_the_land_survives() {
@@ -268,7 +268,7 @@ fn a_multi_target_spell_is_countered_only_when_every_target_is_illegal() {
 /// Prey Upon ("Target creature you control fights target creature you don't
 /// control") keeps a legal target when the opponent's creature leaves, so the
 /// spell is *not* countered — it resolves and the fight simply does not happen,
-/// because a fight needs both creatures (CR 701.12b).
+/// because a fight needs both creatures (CR 701.14b).
 ///
 /// Resolving-and-doing-nothing and being-countered look the same from the
 /// battlefield, which is why this asserts on both the spell's zone and the
@@ -360,7 +360,7 @@ fn lost_in_the_mist_counters_or_bounces_whichever_target_survives() {
 }
 
 // ---------------------------------------------------------------------------
-// Fizzling does not skip the flashback replacement (CR 702.33a)
+// Fizzling does not skip the flashback replacement (CR 702.34a)
 // ---------------------------------------------------------------------------
 
 /// "Then exile it" applies to a flashback spell that was countered by game
@@ -882,7 +882,7 @@ fn a_triggered_abilitys_target_is_rechecked_when_it_resolves() {
         "and the damage does not go somewhere else for want of its target");
 }
 
-/// CR 701.5a: countering removes *that* spell from the stack and nothing
+/// CR 701.6a: countering removes *that* spell from the stack and nothing
 /// else, and only while it is still there.
 ///
 /// `counter_spell_inner` is the one place both halves live: the guard that
@@ -910,7 +910,7 @@ fn countering_removes_that_spell_and_leaves_the_rest_of_the_stack() {
     assert!(state.stack.iter().any(|e| e.as_spell() == Some(first)),
         "and the one under it is still there: {:?}", state.stack);
     assert_eq!(state.get_object(second).unwrap().zone, Zone::Graveyard,
-        "a countered spell goes to its owner's graveyard (CR 701.5a)");
+        "a countered spell goes to its owner's graveyard (CR 701.6a)");
 
     // Countering it again is a no-op: it is not on the stack any more.
     assert!(!mtg_engine::cards::helpers::counter_spell(&mut state, second, &reg),

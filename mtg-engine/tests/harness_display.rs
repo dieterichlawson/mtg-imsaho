@@ -509,7 +509,7 @@ fn a_prompt_shows_its_own_description_and_falls_back_to_a_header() {
 /// #1018: the looked-at offers are one per card (#721), so Forbidden
 /// Alchemy's four cards with two copies of Moan of the Unhallowed among
 /// them were shown as three rows, and the second Moan going to the
-/// graveyard was never seen (CR 701.16a). The description, which the
+/// graveyard was never seen (CR 701.20e). The description, which the
 /// terminal, the model's prompt and the page all show, says which card a
 /// row stands for more than one copy of, and the prompt the seats read
 /// carries the same words; four different cards add nothing.
@@ -751,7 +751,7 @@ fn the_view_says_what_a_permanent_may_not_do() {
     assert_eq!(seen(&state, rider), vec!["can't attack", "can't block"],
         "the 'Otherwise' half, which is the only thing that changed about it");
     assert_eq!(state.effective_power(rider, &reg), Some(2),
-        "and the +2/+2 correctly does not apply (CR 613.1h), which is why \
+        "and the +2/+2 correctly does not apply (CR 613.4c), which is why \
          the P/T says nothing either");
     assert!(seen(&state, pilgrim).is_empty(), "the Aura is on one creature");
 
@@ -962,7 +962,7 @@ fn a_granted_ability_on_the_stack_is_named_after_the_object_that_has_it() {
 /// (issue #646).
 ///
 /// A spell carries its own characteristics; an ability, which has none
-/// (CR 113.1), carries the text of the card it is printed on — for a
+/// (CR 405.4), carries the text of the card it is printed on — for a
 /// granted one, the card that grants it.
 #[test]
 fn every_stack_entry_carries_the_text_it_does_what_it_does_by() {
@@ -993,7 +993,7 @@ fn every_stack_entry_carries_the_text_it_does_what_it_does_by() {
     let view = mtg_engine::view::GameView::for_player(&state, P1, &reg);
     let item = view.stack.last().expect("the ability is on the stack");
     assert_eq!(item.oracle_text, torch_text, "a granted ability reads as the card that grants it");
-    assert_eq!(item.cost, None, "an ability has no mana cost (CR 113.1)");
+    assert_eq!(item.cost, None, "an ability has no mana cost (CR 405.4)");
     assert!(item.card_types.is_empty(), "and no type line");
 
     // A triggered ability: its source card's text.

@@ -42,7 +42,7 @@ pub enum GameEvent {
     LifeChanged { player: PlayerId, old: i32, new_life: i32 },
     /// A creature died.
     ///
-    /// Everything past `object` is last known information (CR 608.2g), captured
+    /// Everything past `object` is last known information (CR 608.2h), captured
     /// before the zone change rather than read back afterwards — by then the
     /// controller has reverted to the owner, the damage record is cleared, a
     /// transformed permanent has turned back to its front face (all CR 400.7),
@@ -51,7 +51,7 @@ pub enum GameEvent {
     /// `subtypes` is the active face's, which is why "whenever another **Human**
     /// dies" cannot read the object: a werewolf that died as a Werewolf is a
     /// Human again by the time anything looks.
-    /// A creature died, with its last known information (CR 608.2g). `name`
+    /// A creature died, with its last known information (CR 608.2h). `name`
     /// is its name as it died: a token is gone from `state.objects` by the
     /// time a trigger it caused is ordered, and the player ordering it
     /// needs to know which death it is for (issue #325).
@@ -63,7 +63,7 @@ pub enum GameEvent {
     Discarded { player: PlayerId, object: ObjectId },
     /// A creature card was milled from a player's library to their graveyard.
     CreatureCardMilled { object: ObjectId, milled_player: PlayerId },
-    /// A player's library was shuffled (CR 701.20a).
+    /// A player's library was shuffled (CR 701.24a).
     LibraryShuffled { player: PlayerId },
 }
 

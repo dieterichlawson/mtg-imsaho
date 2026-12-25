@@ -72,7 +72,7 @@ pub(crate) fn activated(ctx: &Ctx, actions: &mut Vec<Action>) {
             // off. Sacrificing it is one. Tapping it is the other: a permanent
             // that is part of the ability's own {T} cost cannot also be tapped
             // for mana to pay that ability's mana cost — one tap pays one cost
-            // (CR 602.2h). The five ISD utility lands are all "{cost}, {T}:"
+            // (CR 118.3). The five ISD utility lands are all "{cost}, {T}:"
             // over a "{T}: Add {C}" mana ability, so without this the planner
             // credited Gavony Township's own {C} toward its {2}{G}{W} and
             // offered the ability with one land too few.

@@ -53,7 +53,7 @@ fn copied_types_keywords_and_legendary_flag_do_not_survive_leaving_the_battlefie
     assert!(!state.is_legendary(bear, &reg));
 }
 
-/// CR 614.12b: the chosen creature is part of the answer, and by the time the
+/// CR 614.12a: the chosen creature is part of the answer, and by the time the
 /// answer arrives it may be gone (a token that ceased, a creature killed in
 /// response to the spell). The permanent then enters as its printed self —
 /// nothing is copied from an object that no longer exists.
@@ -67,7 +67,7 @@ fn a_copy_choice_whose_creature_is_gone_copies_nothing() {
     let twin_card = state.get_object(twin).unwrap().card_id;
     state.move_object(twin, Zone::Battlefield, &reg);
     assert_eq!(state.get_object(twin).unwrap().zone, Zone::Hand,
-        "the entry waits for the choice (CR 614.12b)");
+        "the entry waits for the choice (CR 614.12a)");
     state.awaiting_action = Some(AwaitingAction::ResolutionChoice {
         player: P0,
         source: twin,
@@ -127,7 +127,7 @@ fn a_token_copy_of_a_transformed_permanent_shows_the_back_face() {
 
 /// The same for Evil Twin copying a transformed permanent — and since the
 /// card under the copy is single-faced, "transform" does nothing to it
-/// (CR 701.28c), and leaving the battlefield restores the printed Twin.
+/// (CR 701.27d), and leaving the battlefield restores the printed Twin.
 #[test]
 fn an_evil_twin_copying_a_transformed_permanent_shows_the_back_face_and_cannot_transform() {
     let reg = registry();
@@ -141,7 +141,7 @@ fn an_evil_twin_copying_a_transformed_permanent_shows_the_back_face_and_cannot_t
 
     mtg_engine::cards::helpers::apply_transform(&mut state, twin, &reg);
     assert_eq!(state.name_of(twin, &reg), "Ironfang",
-        "a single-faced card showing a copied back face cannot transform (CR 701.28c)");
+        "a single-faced card showing a copied back face cannot transform (CR 701.27d)");
 
     state.move_object(twin, Zone::Graveyard, &reg);
     let o = state.get_object(twin).unwrap();

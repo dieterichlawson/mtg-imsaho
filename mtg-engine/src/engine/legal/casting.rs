@@ -301,7 +301,7 @@ fn graveyard_casts(
     // rest of the card's data: a card in a graveyard shows its front face.
     let (printed_cost, printed_flashback) =
         (registry.printed_cost(obj.card_id, false), registry.printed_flashback_cost(obj.card_id, false));
-    // CR 702.33: a card can have several instances of flashback at
+    // CR 113.2c: a card can have several instances of flashback at
     // once — a granted one (Snapcaster Mage, Past in Flames) alongside
     // its printed one — and the player may pay ANY of them. This used
     // to pick a single winner, granted-before-printed, and silently

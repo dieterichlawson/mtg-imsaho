@@ -227,7 +227,7 @@ fn caravan_vigil_offers_the_battlefield_only_if_a_creature_died() {
         let vigil = castable_spell(&mut state, &reg, "Caravan Vigil", P0);
         let mut state = cast_and_resolve(&state, &reg, vigil, vec![]);
 
-        // CR 701.19b: the find is offered, not taken — even with one basic.
+        // CR 701.23b: the find is offered, not taken — even with one basic.
         state = mtg_engine::engine::submit_action(
             &state,
             &Action::ResolveChoice {
@@ -252,11 +252,11 @@ fn caravan_vigil_offers_the_battlefield_only_if_a_creature_died() {
     }
 }
 
-/// CR 701.19b: "If a player is searching a hidden zone for cards with stated
+/// CR 701.23b: "If a player is searching a hidden zone for cards with stated
 /// characteristics ... that player isn't required to find some or all of those
 /// cards even if they're present in that zone."
 ///
-/// So the one basic land in the library is offered, not taken — and CR 701.19a
+/// So the one basic land in the library is offered, not taken — and CR 701.23a
 /// still shuffles, because the search happened either way.
 #[test]
 fn caravan_vigil_may_search_and_find_nothing() {
@@ -291,7 +291,7 @@ fn caravan_vigil_may_search_and_find_nothing() {
     assert!(state.awaiting_action.is_none(),
         "and there is no morbid question, because nothing was found");
     assert_ne!(state.get_player(P0).library_order, before,
-        "CR 701.19a: the search happened, so the library is shuffled anyway");
+        "CR 701.23a: the search happened, so the library is shuffled anyway");
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -515,7 +515,7 @@ fn night_terrors_takes_the_nonland_and_leaves_the_land() {
     assert_eq!(state.get_object(forest).unwrap().zone, Zone::Hand, "the land is not");
 }
 
-/// "Reveals their hand" makes the WHOLE hand public (CR 701.16a) — lands
+/// "Reveals their hand" makes the WHOLE hand public (CR 701.20a) — lands
 /// included — and the log records what was shown. The reveal used to
 /// surface only the choosable nonland cards (issue #133).
 #[test]

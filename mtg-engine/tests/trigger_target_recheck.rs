@@ -98,7 +98,7 @@ fn an_attack_in_an_earlier_turn_does_not_keep_the_brute_transformed() {
 }
 
 /// The same-turn case still holds: an attack this turn keeps it transformed
-/// (CR 712.8 — transforming does not make a new object).
+/// (CR 712.15 — transforming does not make a new object).
 #[test]
 fn an_attack_this_turn_keeps_the_brute_transformed() {
     let reg = registry();

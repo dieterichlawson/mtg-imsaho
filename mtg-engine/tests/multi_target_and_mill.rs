@@ -295,7 +295,7 @@ fn trepanation_blade_emits_creature_card_milled() {
 }
 
 /// The event belongs to the zone change, not to any one helper: anything that
-/// moves a card from a library to a graveyard is a mill (CR 701.13a).
+/// moves a card from a library to a graveyard is a mill (CR 701.17a).
 #[test]
 fn move_object_emits_creature_card_milled_for_any_library_to_graveyard_move() {
     let reg = registry();
@@ -353,7 +353,7 @@ fn a_library_search_only_touches_the_card_it_puts_onto_the_battlefield() {
     assert!(!o.tapped, "a card in hand is not tapped");
     assert!(o.summoning_sick, "and nothing about the battlefield was done to it");
 
-    // Either way the library is shuffled (CR 701.20).
+    // Either way the library is shuffled (CR 701.24).
     assert!(state.events.iter().any(|e|
         matches!(e, GameEvent::LibraryShuffled { player } if *player == P0)),
         "a search shuffles the library it read");

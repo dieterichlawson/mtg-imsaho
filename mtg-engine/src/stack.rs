@@ -374,7 +374,7 @@ fn resolve_top_of_stack_inner(state: &mut GameState, registry: &CardRegistry) {
             if let Some(behavior) = registry.get(behavior_card_id) {
                 state.resolving_ability_activator = Some(activator);
                 if loyalty {
-                    // CR 606.5: loyalty abilities resolve like any other
+                    // CR 606.2: loyalty abilities resolve like any other
                     // activated ability; their effects live in the loyalty
                     // hook. The source may be gone — a planeswalker that paid
                     // itself to 0 died to CR 704.5i in the meantime — and the

@@ -430,7 +430,7 @@ enum Decision {
     Ability(mtg_engine::ids::ObjectId, usize, Option<mtg_engine::ids::CardId>),
     /// WHICH cost is being paid is part of the decision: a spell castable
     /// both normally and via Rooftop Storm is two choices, and a graveyard
-    /// card carrying two instances of flashback at once (CR 702.33 — Past in
+    /// card carrying two instances of flashback at once (CR 113.2c — Past in
     /// Flames grants one alongside the printed one) is two more. Keyed on
     /// whether there *was* an alternative cost, two flashback costs were one
     /// decision here and one menu row on the CLI (issue #610); the engine

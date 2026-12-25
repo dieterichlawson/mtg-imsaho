@@ -1,5 +1,5 @@
 //! The double-faced cards that ask their controller whether to transform
-//! (CR 701.28, 712).
+//! (CR 701.27, 712).
 //!
 //! Scope: proved here is what each card declares (its abilities, costs,
 //! targets, triggers and static effects) and what its own code writes to
@@ -18,7 +18,7 @@
 //!   step, you lose 1 life."
 //!
 //! Each face's triggers are pinned, the engine reading the face that is up
-//! (CR 712.8d, `proofs::actions`). Each proof runs the card's code over the
+//! (CR 712.6, `proofs::actions`). Each proof runs the card's code over the
 //! creature on the battlefield or gone by then, front face up or back,
 //! under either player's control; and, for Delver, a library whose top
 //! card is an instant (Lightning Bolt), a sorcery (Lava Axe), the blank

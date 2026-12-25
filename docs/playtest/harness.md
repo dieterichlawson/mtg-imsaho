@@ -477,7 +477,7 @@ say what your stub says.
   stands still, so a prompt whose unusable answer CHANGES the state is invisible
   to it by construction — and it keeps only the previous fingerprint, resetting
   on any change, so a cycle of period >= 2 is invisible too. The mulligan is the
-  archetype: CR 103.4 caps nothing, `legal/awaiting.rs` offers the mull
+  archetype: CR 103.5 caps nothing, `legal/awaiting.rs` offers the mull
   unconditionally at every count, and each one shuffles and redraws seven, so a
   seat answering "mull" forever resets the fingerprint every decision and would
   run to the 50,000-action cap. It is bounded today by `mulligan_is_dominated`
@@ -695,7 +695,7 @@ say what your stub says.
   from the rows" is one greppable predicate over a whole harvested game
   — **played 2026-09-29: the case this idea guessed was unreachable is
   reachable, and it costs a row on both surfaces for two different reasons.**
-  Two flashback instances on one graveyard card is the board: CR 702.33 allows
+  Two flashback instances on one graveyard card is the board: CR 113.2c allows
   it and `casting.rs`'s `flashback()` implements it on purpose ("the player may
   pay ANY of them"), so **Past in Flames** plus any printed-flashback instant or
   sorcery gives one object two different alternative costs — Geistflame in the

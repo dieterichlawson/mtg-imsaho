@@ -963,7 +963,7 @@ fn cackling_counterpart_copies_the_printed_creature_and_nothing_else() {
 /// Ruling: "If the copied creature is copying something else, then the token
 /// enters the battlefield as whatever that creature copied" — and the same
 /// logic makes a transformed permanent copiable as the face it is showing
-/// (CR 712.8a), not as the front face its card id names.
+/// (CR 707.8), not as the front face its card id names.
 #[test]
 fn cackling_counterpart_copies_the_face_that_is_up() {
     let reg = registry();

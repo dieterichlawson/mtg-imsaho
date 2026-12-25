@@ -117,7 +117,7 @@ card_proof! {
     /// Garruk Relentless: three loyalty (CR 306.5b); face up, his two 0
     /// abilities, the first targeting a creature; transformed, Garruk, the
     /// Veil-Cursed's +1, −1 and −3, none targeting, at indices of their own
-    /// (a face's abilities are its own, CR 712.8d).
+    /// (a face's abilities are its own, CR 712.6).
     fn garruk_relentless_has_his_abilities() {
         let garruk = isd::garruk_relentless::GarrukRelentless;
         assert!(garruk.starting_loyalty() == Some(3));

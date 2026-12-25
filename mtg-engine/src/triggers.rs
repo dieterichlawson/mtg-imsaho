@@ -57,7 +57,7 @@ pub struct TriggerSource {
     /// triggered, not whatever face is up by then.
     #[serde(default)]
     pub from_back_face: bool,
-    /// The source's transform count as this went on the stack (CR 701.28f);
+    /// The source's transform count as this went on the stack (CR 701.27g);
     /// stamped by `GameState::put_on_stack`.
     #[serde(default)]
     pub source_transforms: Option<u32>,
@@ -81,7 +81,7 @@ impl TriggerSource {
                named_zone_changes: None }
     }
 
-    /// Record which face this triggered from (CR 712.8 — the faces have
+    /// Record which face this triggered from (CR 712.6 — the faces have
     /// different abilities).
     #[must_use]
     pub fn from_face(mut self, is_transformed: bool) -> Self {
@@ -105,7 +105,7 @@ pub struct DeadCreature {
     pub damaged_by: Vec<ObjectId>,
     pub toughness: i32,
     pub is_token: bool,
-    /// The active face's subtypes as it died (CR 608.2g). Not readable from
+    /// The active face's subtypes as it died (CR 608.2h). Not readable from
     /// the object afterwards: `move_object` clears `is_transformed`, so a
     /// Werewolf reads back as the Human on its front face, and a token is gone
     /// from `state.objects` altogether.
@@ -470,7 +470,7 @@ impl PendingTrigger {
     ///
     /// Not the face up now: once on the stack a triggered ability exists
     /// independently of its source (CR 113.7a) and stays that face's ability
-    /// (CR 712.8). Read off the permanent, a Delver's upkeep trigger flipped
+    /// (CR 712.6). Read off the permanent, a Delver's upkeep trigger flipped
     /// in response was "Insectile Aberration's upkeep trigger" on the stack
     /// and in the log, a face with no such trigger, while its own question
     /// said Delver (#996), and a back-face source that had left the

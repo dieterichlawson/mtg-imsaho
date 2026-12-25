@@ -522,7 +522,7 @@ pub(crate) fn activate_loyalty_ability(state: &mut GameState, object_id: ObjectI
                 if let Some(obj) = state.get_object_mut(object_id) {
                     obj.abilities_activated_this_turn.insert(999); // sentinel for "used loyalty this turn"
                 }
-                // CR 606.5: a loyalty ability is an activated ability and uses
+                // CR 606.2: a loyalty ability is an activated ability and uses
                 // the stack. Resolving it on the spot meant its effect read
                 // the battlefield before state-based actions had seen the
                 // loyalty payment — Liliana's -6 put herself, at 0 loyalty, in
@@ -531,7 +531,7 @@ pub(crate) fn activate_loyalty_ability(state: &mut GameState, object_id: ObjectI
                     .map_or(crate::ids::CardId(0), |o| o.card_id);
                 crate::cards::push_loyalty_ability(&mut *state, object_id, ability_index,
                     behavior_card_id, targets, ab.target_requirement.clone(), player);
-                // CR 117.3b: taking an action resets the pass count, as for
+                // CR 117.4: taking an action resets the pass count, as for
                 // regular activated abilities above.
                 state.consecutive_passes = 0;
             }

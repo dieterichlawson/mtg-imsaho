@@ -329,7 +329,7 @@ each_resolution! {
 /// stack, CR 400.7, may still be targeted by its source, meets the
 /// requirement the ability declared, if `required`, and what the card
 /// asks), it does nothing; otherwise its card's resolution (a loyalty
-/// ability's own, if `loyalty`, 606.5) is handed each target as chosen or,
+/// ability's own, if `loyalty`, 606.2) is handed each target as chosen or,
 /// where it is no longer legal, as illegal. Either way it leaves the
 /// stack. For an ability either player activated with `n` targets, each
 /// gone and back since or not, their zone changes recorded or not.
@@ -536,7 +536,7 @@ fn loyalty_counters(state: &mut GameState, id: ObjectId, kind: crate::types::Cou
 #[kani::stub(crate::state::GameState::move_object, entered)]
 #[kani::stub(crate::state::GameState::add_counters_quiet, loyalty_counters)]
 /// A spell of a card with no resolution of its own resolving (the
-/// default `CardBehavior::on_resolve`, CR 608.3, 306.5b, 205.4d): a
+/// default `CardBehavior::on_resolve`, CR 608.3a, 306.5b, 205.4d): a
 /// permanent spell (a land, creature, enchantment, artifact or
 /// planeswalker card) is put onto the battlefield, legendary exactly when
 /// the card is, and, a planeswalker card's, with its starting loyalty in
@@ -583,7 +583,7 @@ fn a_spell_with_no_resolution_of_its_own_enters_the_battlefield_if_it_is_a_perma
 crate::proofs::cards::card_proof! {
     /// Where a spell goes once it has resolved, or once it is countered
     /// (`move_spell_after_resolve`, `move_countered_spell`, CR 608.2n,
-    /// 701.5a, 702.34a): into exile if it was cast with flashback, and into
+    /// 701.6a, 702.34a): into exile if it was cast with flashback, and into
     /// its owner's graveyard otherwise (the owner's is `move_object`'s,
     /// `moving`). For a spell either player's, cast with flashback or not,
     /// resolved or countered.

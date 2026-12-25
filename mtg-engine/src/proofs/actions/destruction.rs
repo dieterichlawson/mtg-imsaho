@@ -1,8 +1,8 @@
 //! Destroying and sacrificing permanents, which a card proof's
 //! `record_destroy`, `record_destroy_by`, `record_destroy_no_regen`,
 //! `record_destroy_all`, `record_destroy_all_by` and `record_sacrifice`
-//! stand in for: `destruction::try_destroy` and its forms (CR 701.7) and
-//! `destruction::sacrifice_by` (701.17a).
+//! stand in for: `destruction::try_destroy` and its forms (CR 701.8) and
+//! `destruction::sacrifice_by` (701.21a).
 //!
 //! The move to the graveyard is `move_object`'s, recorded here (its own
 //! proof says what it does), and whether a permanent is indestructible is
@@ -68,9 +68,9 @@ fn a_permanent(state: &mut GameState, blank: CardId) -> Asked {
 }
 
 /// What destroying it is by the rules: nothing, if it is not a permanent
-/// (CR 701.7a); nothing, if it is indestructible (702.12b); if it has a
+/// (CR 701.8a); nothing, if it is indestructible (702.12b); if it has a
 /// regeneration shield and may be regenerated, its regeneration instead
-/// (701.15a); else it dies.
+/// (701.19a); else it dies.
 fn by_the_rules(a: &Asked, may_regenerate: bool) -> DestroyResult {
     if !a.on_battlefield {
         DestroyResult::NotAPermanent
@@ -83,7 +83,7 @@ fn by_the_rules(a: &Asked, may_regenerate: bool) -> DestroyResult {
     }
 }
 
-/// Whether `e` is the death of `a`, as it was before it died (CR 608.2g).
+/// Whether `e` is the death of `a`, as it was before it died (CR 608.2h).
 fn is_death_of(e: Option<&GameEvent>, a: &Asked, blank: CardId) -> bool {
     matches!(e, Some(GameEvent::CreatureDied {
         object, name, card_id, controller, damaged_by, last_known_toughness, is_token, subtypes,
@@ -94,9 +94,9 @@ fn is_death_of(e: Option<&GameEvent>, a: &Asked, blank: CardId) -> bool {
 
 /// That each of `asked` came to its outcome, and nothing else happened. A
 /// regenerated permanent is tapped (announced, if it was not already),
-/// loses its damage and one shield (CR 701.15a); a permanent that died
+/// loses its damage and one shield (CR 701.19a); a permanent that died
 /// was put into its owner's graveyard, and if it was a creature its death
-/// was announced first, as it was (608.2g), and a creature died this turn
+/// was announced first, as it was (608.2h), and a creature died this turn
 /// (the morbid flag). Regenerations come first, then deaths, each in the
 /// order asked.
 fn came_to(state: &GameState, before: &Snapshot, asked: &[Asked], outcomes: &[DestroyResult], blank: CardId) {
@@ -143,15 +143,15 @@ enum Way {
     Sacrifice,
 }
 
-/// "Destroy target permanent" (CR 701.7a): a permanent that is not
+/// "Destroy target permanent" (CR 701.8a): a permanent that is not
 /// indestructible (702.12b) and has no regeneration shield is put into
 /// its owner's graveyard, and a creature's death is announced; one with a
-/// shield regenerates instead (701.15a), unless it can't be regenerated;
+/// shield regenerates instead (701.19a), unless it can't be regenerated;
 /// an indestructible one, or a card no longer on the battlefield, is left
 /// as it was. What comes back says which. Through `try_destroy`,
 /// `try_destroy_by`, `try_destroy_no_regen` (which "can't be
 /// regenerated") and, ignoring indestructible and shields alike,
-/// `sacrifice_by` (701.17a), whose answer is whether it was sacrificed;
+/// `sacrifice_by` (701.21a), whose answer is whether it was sacrificed;
 /// for a permanent as `a_permanent` makes it, or an object no longer in
 /// the game. Nothing else changes.
 fn destroying(way: Way) {
@@ -195,7 +195,7 @@ fn destroying_one(way: Way, gone: bool) {
     std::mem::forget((registry, state));
 }
 
-/// "Destroy all creatures" (CR 701.7a, 700.2c): each permanent comes to
+/// "Destroy all creatures" (CR 701.8a, 700.2c): each permanent comes to
 /// the outcome destroying it alone would, decided before any of them has
 /// moved, and the outcomes come back in the order asked. For two
 /// permanents as `a_permanent` makes them, through `try_destroy_all` or,

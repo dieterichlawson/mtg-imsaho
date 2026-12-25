@@ -76,7 +76,7 @@ impl CardBehavior for BackFromTheBrink {
 
         creatures.into_iter().map(|(creature, cost)| {
             // X is 0 in a mana cost paid other than by casting the spell, and
-            // there is no announcement (CR 107.3g) — without this the engine
+            // there is no announcement (CR 107.3h) — without this the engine
             // saw {X} in the ability's cost and put the player through the
             // X-funding prompt, letting them dump mana into a value that can
             // only be 0.
@@ -126,7 +126,7 @@ impl CardBehavior for BackFromTheBrink {
 
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         // CR 602.2a: an activated ability's controller is the player who
-        // activated it, which the engine records; CR 608.2g falls back to the
+        // activated it, which the engine records; CR 608.2h falls back to the
         // source's last known controller. Reading `o.controller` here gave the
         // *current* controller, so an opponent taking the permanent in
         // response to the ability collected the effect — and `None => return`

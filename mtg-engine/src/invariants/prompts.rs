@@ -1,7 +1,7 @@
 //! The shape of every prompt the engine can park in `awaiting_action`: a
 //! choice offers real things (CR 608.2d, 101.4), and a turn-based-action
 //! prompt sits in the step that raises it with the state that step
-//! guarantees (CR 703, 508.1, 509.1, 514.1, 103.4). Core tier: a prompt is
+//! guarantees (CR 703, 508.1, 509.1, 514.1, 103.5). Core tier: a prompt is
 //! its own decision point and nothing moves while it is up.
 
 use super::{player_ok, Violations};
@@ -261,7 +261,7 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
         }
     }
     // A choice out of a library offers one copy of each card: the zone is
-    // hidden and shuffled afterwards (CR 701.19a), so "which copy" is no
+    // hidden and shuffled afterwards (CR 701.23a), so "which copy" is no
     // choice (#673). Hand-rolled searches kept listing every copy (#692).
     let library_options: Vec<ObjectId> = match choice {
         K::ChooseTarget { options, .. } => options.iter()
@@ -283,7 +283,7 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
             let w = "target prompt";
             // The options are in the zone the effect acts on (CR 608.2d):
             // permanents for destroy, creatures for the rest, one's own for
-            // a sacrifice (CR 701.17a), a creature or planeswalker for damage.
+            // a sacrifice (CR 701.21a), a creature or planeswalker for damage.
             let zone_rule = match effect {
                 PendingEffect::Destroy { .. } => Some(("destroy", false, false)),
                 PendingEffect::DestroyCreature { .. } => Some(("destroy-creature", true, false)),
@@ -303,7 +303,7 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
                             } else if creature && !state.is_creature(*id, registry) {
                                 v.push(format!("{what} prompt offers #{} which is no creature", id.0));
                             } else if own && o.controller != player {
-                                v.push(format!("{what} prompt offers #{} which p{} does not control (CR 701.17a)", id.0, player.0));
+                                v.push(format!("{what} prompt offers #{} which p{} does not control (CR 701.21a)", id.0, player.0));
                             }
                         }
                         other => v.push(format!("{what} prompt offers {other:?}")),
@@ -431,7 +431,7 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
                 match state.get_object(*r) {
                     None => v.push(format!("looked-at prompt offers missing #{}", r.0)),
                     Some(o) if o.is_token => v.push(format!("looked-at prompt offers token #{}", r.0)),
-                    // CR 701.16a: looking moves nothing — the cards are still
+                    // CR 701.20b: looking moves nothing — the cards are still
                     // in the library until the answer.
                     _ => library_option(state, player, *r, "looked-at prompt", v),
                 }

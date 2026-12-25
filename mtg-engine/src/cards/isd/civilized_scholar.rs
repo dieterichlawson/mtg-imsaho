@@ -24,7 +24,7 @@ pub struct CivilizedScholar;
 
 impl CivilizedScholar {
     /// "If a creature **card** is discarded this way" — a question about the
-    /// card's printed type, which lives on its active face (CR 711.5), not
+    /// card's printed type, which lives on its active face (CR 712.6a), not
     /// about `obj.power`. `obj.power` holds runtime grants only for a
     /// registry-backed card, so testing it first meant the authoritative face
     /// data was consulted only when the object field happened to be unset.
@@ -106,7 +106,7 @@ impl CardBehavior for CivilizedScholar {
 
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         // CR 602.2a: an activated ability's controller is the player who
-        // activated it, which the engine records; CR 608.2g falls back to the
+        // activated it, which the engine records; CR 608.2h falls back to the
         // source's last known controller. Reading `o.controller` here gave the
         // *current* controller, so an opponent taking the permanent in
         // response to the ability collected the effect — and `None => return`

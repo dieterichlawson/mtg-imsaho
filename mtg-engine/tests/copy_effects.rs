@@ -16,7 +16,7 @@ use mtg_engine::triggers::{PendingTrigger, TriggerEvent, TriggerSource};
 use mtg_engine::types::*;
 
 /// Bring an Evil Twin in as a copy of `victim`, through the real entering
-/// path: the choice is answered first (CR 614.12b), and the copy is applied
+/// path: the choice is answered first (CR 614.12a), and the copy is applied
 /// as the permanent enters.
 fn twin_copying(state: &mut GameState, reg: &CardRegistry, victim: ObjectId) -> ObjectId {
     enters_as_copy_of(state, reg, "Evil Twin", P0, Some(victim))
@@ -25,7 +25,7 @@ fn twin_copying(state: &mut GameState, reg: &CardRegistry, victim: ObjectId) -> 
 // ── Evil Twin: choosing is not targeting ─────────────────────────
 
 /// CR 115.1: hexproof and protection restrict TARGETING. Evil Twin's copy is
-/// a choice (CR 614.12b), so an opponent's hexproof creature is fair game.
+/// a choice (CR 614.12a), so an opponent's hexproof creature is fair game.
 #[test]
 fn evil_twin_may_copy_a_hexproof_creature_it_could_not_target() {
     let reg = registry();
@@ -280,7 +280,7 @@ fn evil_twin_is_not_marked_as_a_copy_until_the_choice_is_made() {
     assert!(state.awaiting_action.is_some(),
         "with a creature on the battlefield, the copy choice must be offered");
     assert_eq!(state.get_object(twin).unwrap().zone, Zone::Hand,
-        "and the permanent does not enter until it is answered (CR 614.12b)");
+        "and the permanent does not enter until it is answered (CR 614.12a)");
     assert!(state.get_object(twin).is_some_and(|o| o.printed_as.is_none()),
         "so nothing has been copied, and the 'except it has' ability is not \
          granted yet");
@@ -317,7 +317,7 @@ fn evil_twin_keeps_its_granted_ability_after_copying() {
 ///
 /// Offering the ability and dispatching it are two lookups. The permanent's
 /// `card_id` is the COPIED card now, so the ability has to be dispatched to
-/// the card whose copy effect granted it (CR 706.2) — `printed_as`, which
+/// the card whose copy effect granted it (CR 707.9a) — `printed_as`, which
 /// for a plain enters-as-a-copy is just the printed card remembered for the
 /// zone-change revert, and only for a card that grants abilities to its
 /// copies is it the dispatch target. Sending the activation to the copied
@@ -348,7 +348,7 @@ fn activating_evil_twins_granted_ability_destroys_the_creature_it_names() {
         "and the Twin, which shares that name, is not: the ability targets");
 }
 
-/// CR 614.12b: "enter as a copy" is a replacement effect, so the permanent is
+/// CR 614.12a: "enter as a copy" is a replacement effect, so the permanent is
 /// already the copy when it arrives — and until the choice is answered it has
 /// not arrived at all. Evil Twin's printed body is 0/0, which SBA 704.5f
 /// would destroy; there is no such window to protect any more, because the
@@ -576,7 +576,7 @@ fn a_token_copy_of_a_legendary_card_keeps_its_face_and_its_legend_flag() {
         "legendary is copiable (CR 707.2), and the legend rule reads this flag");
 }
 
-/// CR 706.2: the view says what the permanent HAS, not what its face prints.
+/// CR 707.9a: the view says what the permanent HAS, not what its face prints.
 ///
 /// A permanent that entered as a copy shows the copied card's oracle text,
 /// and that text is the copied card's alone. The `i` detail screen printed

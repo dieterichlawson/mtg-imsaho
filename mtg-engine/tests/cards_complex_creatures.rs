@@ -130,7 +130,7 @@ fn curse_of_stalked_prey_triggers_for_any_creature_whoever_controls_it() {
          creature you control'");
 }
 
-/// CR 121.1: a counter goes only on a permanent still on the battlefield. A
+/// CR 122.6: a counter goes only on a permanent still on the battlefield. A
 /// creature that dealt its combat damage and died in the same step gets
 /// nothing, even though the ability did trigger.
 #[test]
@@ -438,7 +438,7 @@ fn bitterheart_witch_finds_curse_on_death() {
         &Action::ResolveChoice { choice: ResolvedChoice::YesNoDecision(true) },
         &reg,
     );
-    // ...then picks the Curse. CR 701.19b: searching never forces a find, so
+    // ...then picks the Curse. CR 701.23b: searching never forces a find, so
     // the choice is offered even with a single Curse in the library.
     state = engine::submit_action(
         &state,
@@ -1410,7 +1410,7 @@ fn manor_gargoyle_dies_to_damage_marked_while_it_was_indestructible() {
     assert_eq!(state.get_object(gargoyle).unwrap().zone, Zone::Battlefield,
         "lethal damage does not destroy an indestructible creature (CR 704.5g)");
     assert_eq!(state.get_object(gargoyle).unwrap().damage_marked, 4,
-        "but the damage stays marked on it (CR 120.3) — surviving is not \
+        "but the damage stays marked on it (CR 120.6) — surviving is not \
          healing");
 
     activate_via_hooks(&mut state, &reg, gargoyle, 0, &[]);
@@ -1443,7 +1443,7 @@ fn tree_of_redemption_swaps_life_and_toughness() {
     assert_eq!(state.effective_toughness(tree, &reg), Some(20),
         "Tree's toughness should become old life total (20)");
     assert_eq!(state.get_object(tree).unwrap().toughness, Some(13),
-        "and the printed 0/13 is untouched (CR 706.2, 400.7)");
+        "and the printed 0/13 is untouched (CR 707.2, 400.7)");
 }
 
 /// Ruling (2018-03-16): "Any toughness-modifying effects, counters, Auras, or
@@ -1835,7 +1835,7 @@ fn grimgrin_sacrifice_untaps_and_counters() {
     assert_eq!(new_state.get_object(zombie).unwrap().zone, Zone::Graveyard);
 }
 
-/// CR 701.20a: "only tapped permanents can be untapped". Grimgrin is often
+/// CR 701.26b: "only tapped permanents can be untapped". Grimgrin is often
 /// already untapped when the ability resolves — an opponent's Spidery Grasp,
 /// or a previous activation — and the line claimed the untap regardless
 /// (issue #359).
@@ -2054,7 +2054,7 @@ fn evil_twin_enters_as_a_copy_of_a_chosen_creature() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
     let opponent_creature = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
-    // CR 614.12b: the choice is made as it enters, so the entry waits for it.
+    // CR 614.12a: the choice is made as it enters, so the entry waits for it.
     let twin = spell_in_hand(&mut state, &reg, "Evil Twin", P0);
     state.move_object(twin, Zone::Battlefield, &reg);
     mtg_engine::replacement::process_pending_entry_choices(&mut state, &reg);
@@ -2079,7 +2079,7 @@ fn evil_twin_enters_as_a_copy_of_a_chosen_creature() {
     // Should still have the Evil Twin marker.
     assert!(state.get_object(twin).unwrap().printed_as.is_some(),
         "a permanent that entered as a copy records the card whose copy \
-         effect made it, so the granted ability can be found (CR 706.2)");
+         effect made it, so the granted ability can be found (CR 707.9a)");
 }
 
 /// A copy of a legendary creature is itself legendary (CR 707.2), so an Evil
@@ -2716,7 +2716,7 @@ fn essence_overrides_entering_creatures() {
     assert_eq!(state.get_object(bear).unwrap().subtypes, vec!["Avatar".to_string()]);
 }
 
-/// Issue #93 / CR 706.2: a creature that entered as an Essence of the Wild
+/// Issue #93 / CR 707.2: a creature that entered as an Essence of the Wild
 /// copy has Essence's abilities and ONLY those — its own printed activated
 /// ability must not be offered. (Triggered abilities were already dropped
 /// correctly; the activated-ability collector consulted `printed_as`
@@ -2745,7 +2745,7 @@ fn an_essence_copy_does_not_keep_its_printed_activated_ability() {
         a, Action::ActivateAbility { object_id, .. } if *object_id == ranger));
     assert!(!offered,
         "a permanent that entered as an Essence copy has only Essence's \
-         abilities (CR 706.2) — Daybreak Ranger's printed ping must be gone");
+         abilities (CR 707.2) — Daybreak Ranger's printed ping must be gone");
 }
 
 #[test]
@@ -3327,7 +3327,7 @@ fn creepy_doll_can_destroy_a_creature_that_regenerated_from_its_damage() {
         "the trigger's destroy is a second one, and there is no shield left");
 }
 
-/// CR 701.7a through the whole trigger path: when the Doll's damage was
+/// CR 701.8a through the whole trigger path: when the Doll's damage was
 /// lethal and the creature is already in the graveyard by the time the
 /// trigger resolves, the destroy does nothing — one death, one
 /// `CreatureDied`. The unit half lives in `destroy_targets_permanents.rs`;
@@ -3362,7 +3362,7 @@ fn creepy_doll_destroys_nothing_when_the_creature_already_died() {
     mtg_engine::triggers::process_triggers(&mut state, &reg);
 
     assert_eq!(died(&state), 1,
-        "destroying an object that already left the battlefield is a no-op (CR 701.7a)");
+        "destroying an object that already left the battlefield is a no-op (CR 701.8a)");
     assert!(state.game_log.iter().any(|e| e.message.contains("is no longer on the battlefield")),
         "the log says why nothing was destroyed");
 }
@@ -3776,7 +3776,7 @@ fn bitterheart_witch_targets_its_player_when_the_trigger_goes_on_the_stack() {
         "no target, no ability — it must not fall back to asking at resolution");
 }
 
-/// CR 701.19b: "If a player is instructed to search a hidden zone for cards
+/// CR 701.23b: "If a player is instructed to search a hidden zone for cards
 /// with a stated quality ... that player isn't required to find some or all of
 /// those cards even if they're present."
 ///

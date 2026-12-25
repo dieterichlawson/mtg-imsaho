@@ -73,7 +73,7 @@ pub(crate) fn source_needs_disambiguating(
     // carries the object id, which is exactly why the log could say which
     // Sentry transformed while the prompt could not. Read through `name_of`
     // so a transformed permanent is compared by the face that is up
-    // (CR 712.4), not by the display cache.
+    // (CR 712.6d), not by the display cache.
     if state.get_object(id).is_none() {
         return false;
     }
@@ -146,7 +146,7 @@ pub fn draw_cards(state: &mut GameState, player: PlayerId, count: usize, registr
 }
 /// Mill N cards from a player's library (move top N cards to graveyard).
 /// Put one card from a library into its owner's graveyard — a mill
-/// (CR 701.13a), whether it comes off the top, the bottom, or out of a pile
+/// (CR 701.17a), whether it comes off the top, the bottom, or out of a pile
 /// of revealed cards.
 ///
 /// `CreatureCardMilled` is `move_object`'s, emitted for any library-to-
@@ -174,7 +174,7 @@ pub(crate) fn card_list(names: &[String]) -> String {
         .collect::<Vec<_>>().join(", ")
 }
 
-/// Mill up to `count` cards, and say how many actually went (CR 701.13b: a
+/// Mill up to `count` cards, and say how many actually went (CR 701.17b: a
 /// player with fewer cards than that mills all of them and does not lose).
 ///
 /// `source` names the card doing it, so there is one line and it is accurate.
@@ -221,7 +221,7 @@ pub fn mill_cards(state: &mut GameState, player: PlayerId, count: usize, source:
 /// Have `player` discard `count` cards of their choice — the whole of "target
 /// player discards two cards", including the asking.
 ///
-/// A player with fewer cards than that discards all of them (CR 701.8a: you do
+/// A player with fewer cards than that discards all of them (CR 609.3: you do
 /// as much as you can). Where there is nothing to decide — one card left, or
 /// none — no prompt is raised; where there is, the choice is the discarding
 /// player's, and the engine comes back for the next one when it is answered.

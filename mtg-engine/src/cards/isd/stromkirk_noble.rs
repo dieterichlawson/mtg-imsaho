@@ -38,7 +38,7 @@ impl CardBehavior for StromkirkNoble {
     }
 
     fn on_combat_damage_to_player(&self, state: &mut GameState, self_id: ObjectId, _damaged_player: PlayerId, _amount: u32, _registry: &CardRegistry) {
-        // `add_counters` is where CR 121.1 says a Noble that has left the
+        // `add_counters` is where CR 122.6 says a Noble that has left the
         // battlefield is not there to take a counter — for every card at once,
         // rather than here again.
         state.add_counters(self_id, CounterType::PlusOnePlusOne, 1);

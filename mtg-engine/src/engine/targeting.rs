@@ -1086,7 +1086,7 @@ pub(crate) fn matches_target_filter(
         TargetFilter::Another => source_id.is_none_or(|s| obj.id != s),
         TargetFilter::SameNameAsSource => {
             // `name_of`, not `obj.name`: a name comparison is a rules decision
-            // and has to read the active face. CR 712.8a — a double-faced
+            // and has to read the active face. CR 712.6d — a double-faced
             // permanent has only the name of the face that is up.
             // And the name the source last had, if it is gone (CR 113.7a).
             source_id.is_some_and(|s| state.name_of(obj.id, registry) == state.source_name(s, registry))

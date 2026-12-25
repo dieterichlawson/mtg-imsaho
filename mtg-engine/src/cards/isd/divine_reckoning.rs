@@ -89,7 +89,7 @@ impl DivineReckoning {
     /// creature and stopping to ask anyone with a real choice. When nobody is
     /// left, "destroy the rest".
     ///
-    /// Spell cleanup is engine-owned (CR 608.2m) and runs once the choice
+    /// Spell cleanup is engine-owned (CR 608.2n) and runs once the choice
     /// chain finishes, so this deliberately does not move the spell itself.
     fn advance(
         state: &mut GameState,

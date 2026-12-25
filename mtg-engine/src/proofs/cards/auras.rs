@@ -5,7 +5,7 @@
 //! proves for each kind. "Enchant creature" is the requirement "target
 //! creature" (CR 303.4a, 115.1), proved for each Aura here and in
 //! `proofs::actions::targeting`. An Aura spell's resolution, its becoming
-//! attached to the creature it targets (CR 303.4f, 608.3a), is the
+//! attached to the creature it targets (CR 303.4f, 608.3c), is the
 //! engine's, and is played with the engine by `tests/card_semantics.rs`,
 //! not proved here.
 //!

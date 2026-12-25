@@ -1,6 +1,6 @@
 //! Searching a library, which a card proof's `record_search` stands in
 //! for: `helpers::search_library`, and what its answer does,
-//! `helpers::finish_library_search` (CR 701.19). The moves and the
+//! `helpers::finish_library_search` (CR 701.23). The moves and the
 //! shuffle are `move_object`'s and `shuffle_library`'s, recorded here
 //! (their own proofs say what they do).
 
@@ -18,7 +18,7 @@ use crate::types::Zone;
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
 #[kani::stub(crate::cards::helpers::shuffle_library, crate::proofs::cards::record_shuffle)]
-/// "Search your library for a card with a quality" (CR 701.19): the
+/// "Search your library for a card with a quality" (CR 701.23): the
 /// searcher is asked to choose among the cards of the library with that
 /// quality, each card offered once however many copies there are (the
 /// copies are alike: which one is found makes no difference). With
@@ -71,7 +71,7 @@ fn searching_asks_among_the_cards_with_the_quality() {
 #[kani::stub(crate::state::GameState::move_object, crate::proofs::cards::record_move)]
 #[kani::stub(crate::state::GameState::arrives_tapped, crate::proofs::cards::record_arrives_tapped)]
 #[kani::stub(crate::cards::helpers::shuffle_library, crate::proofs::cards::record_shuffle)]
-/// The card found is put where the search says (CR 701.19a), onto the
+/// The card found is put where the search says (CR 701.23a), onto the
 /// battlefield tapped if it says so (614.1c: it arrives tapped, nothing
 /// taps it), and then the library is shuffled. Nothing else is done to
 /// the card: whether it is summoning sick is what entering made it

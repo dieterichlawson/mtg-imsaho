@@ -46,7 +46,7 @@ fn no_names(_: &GameState, _: &[(ObjectId, usize)]) -> String {
 /// "You may pay": the player is asked yes or no, by the ability's
 /// source, its words the ones made of the tap plan, exactly when the
 /// cost can be paid; when it cannot, the "may" is a no, nothing is
-/// asked and nothing changes (CR 117.3: no player can choose to pay a
+/// asked and nothing changes (CR 118.3: no player can choose to pay a
 /// cost they cannot pay). Whether it can be paid is asked of that
 /// player and that cost, once. For either player, from a source of
 /// theirs on the battlefield.

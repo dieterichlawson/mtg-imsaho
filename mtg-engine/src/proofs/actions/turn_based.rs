@@ -44,7 +44,7 @@ fn game(step: Step) -> (CardRegistry, crate::ids::CardId, GameState, PlayerId) {
 
 card_proof! {
     #[kani::stub(crate::state::GameState::untaps_normally, untaps_normally)]
-    /// The untap step (CR 502.2-502.4, 302.6, 305.2): each permanent the
+    /// The untap step (CR 502.3-502.4, 302.6, 305.2): each permanent the
     /// active player controls that is tapped and untaps normally is
     /// untapped, in the board's order, and nothing else; each creature
     /// they control is no longer new to their control; they may play a
@@ -169,7 +169,7 @@ fn any_first_strike(_: &GameState, _: &CardRegistry) -> bool {
 card_proof! {
     #[kani::stub(crate::combat::combat_damage_step, damage_step)]
     #[kani::stub(crate::combat::any_first_strike_in_combat, any_first_strike)]
-    /// A combat damage step (CR 510.1-510.5): with a creature in combat, a
+    /// A combat damage step (CR 510.1-510.4): with a creature in combat, a
     /// second step deals the regular damage; a first with a first or
     /// double striker in combat deals only theirs, and a second step is
     /// then due; a first with none deals all of it, and no second is due.
@@ -391,7 +391,7 @@ card_proof! {
 
 card_proof! {
     #[kani::stub(crate::engine::finish_cleanup, cleanup_finished)]
-    /// Discarding (`discard_cards`, CR 514.1, 701.8): each card named is
+    /// Discarding (`discard_cards`, CR 514.1, 701.9): each card named is
     /// discarded, in order, and the question answered; as the answer to
     /// the cleanup step's discard, the rest of the step is then taken, and
     /// otherwise it is not. For two cards and the cleanup's question
@@ -448,7 +448,7 @@ card_proof! {
     #[kani::stub(crate::engine::empty_mana_pools, emptied)]
     #[kani::stub(crate::combat::end_combat, combat_over)]
     #[kani::stub(crate::engine::perform_turn_based_actions, step_actions)]
-    /// Going on to the next step (`advance_step`, CR 500.1-500.4, 511.3,
+    /// Going on to the next step (`advance_step`, CR 500.1-500.5, 511.3,
     /// 106.4): the mana pools empty; leaving the end of combat step, combat
     /// ends (511.3); the next step is the one the turn kernel gives
     /// (`mtg_kernel::turn::next_step`, proved against 500.1's order and the

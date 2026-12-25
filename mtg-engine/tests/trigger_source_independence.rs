@@ -21,7 +21,7 @@ use mtg_engine::types::*;
 ///
 /// The source is given a different owner first. Leaving the battlefield resets
 /// `controller` to `owner` (CR 400.7), so a source whose two agree cannot tell
-/// `helpers::controller_of` — which answers CR 608.2g with the *last known*
+/// `helpers::controller_of` — which answers CR 608.2h with the *last known*
 /// controller — from a raw read of the reset field. Every test in this file
 /// passed against code that read the raw field until this line existed.
 fn resolve_after_source_dies(
@@ -106,7 +106,7 @@ fn rakish_heir_gives_its_counter_after_trading_in_combat() {
 //
 // The Captain is owned by P1 and controlled by P0, because leaving the
 // battlefield resets `controller` to `owner` — with the two the same, a test
-// cannot tell `controller_of` (CR 608.2g) from the reset field.
+// cannot tell `controller_of` (CR 608.2h) from the reset field.
 #[test]
 fn hamlet_captain_pumps_the_team_after_being_killed_in_response() {
     let reg = registry();
@@ -121,7 +121,7 @@ fn hamlet_captain_pumps_the_team_after_being_killed_in_response() {
 
     assert_eq!(state.effective_power(human, &reg).unwrap(), before + 1,
         "CR 113.7a: the attack trigger resolves without its source, and \
-         CR 608.2g makes \"you control\" the Captain's last known controller");
+         CR 109.5 makes \"you control\" the Captain's last known controller");
 }
 
 // Ghoulraiser: "When this creature enters, return a Zombie card at random from
@@ -141,7 +141,7 @@ fn ghoulraiser_returns_its_zombie_after_being_killed_in_response() {
     assert_eq!(state.get_object(zombie).unwrap().zone, Zone::Hand,
         "CR 113.7a: killing Ghoulraiser with its enters trigger on the stack \
          does not counter the trigger, and \"your graveyard\" is its last \
-         known controller's (CR 608.2g)");
+         known controller's (CR 109.5)");
 }
 
 // Balefire Dragon: "Whenever Balefire Dragon deals combat damage to a player,
@@ -223,7 +223,7 @@ fn curiosity_offers_its_draw_after_the_aura_is_destroyed() {
                 must still present the 'you may draw a card' choice; got {:?}",
                state.awaiting_action);
     };
-    // CR 608.2g: the ability uses the source's last known information, which
+    // CR 109.5: the ability uses the source's last known information, which
     // includes who controlled it. Leaving the battlefield resets `controller`
     // to `owner`, so reading that field offered the draw to the wrong player.
     assert_eq!(*player, P0,

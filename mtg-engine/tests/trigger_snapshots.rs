@@ -190,7 +190,7 @@ fn x_cost_creature_activation_costs_only_non_x_portion() {
         .expect("Back from the Brink should offer Mikaeus");
     assert!(!ability.cost.has_x(),
         "X is 0 when a mana cost is paid other than by casting the spell \
-         (CR 107.3e), so the ability must not carry {{X}} into the engine's \
+         (CR 107.3h), so the ability must not carry {{X}} into the engine's \
          X-funding prompt; cost was {:?}", ability.cost);
     assert_eq!(ability.cost.symbols, vec![ManaSymbol::Colored(Color::White)],
         "only the {{W}} remains");

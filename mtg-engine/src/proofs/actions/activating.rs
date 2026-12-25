@@ -337,7 +337,7 @@ each_sacrifice! {
 }
 
 /// An ability put on the stack (`cards::push_ability`, CR 602.2a, 601.2c,
-/// 608.2h, 701.28f, 113.7a): one entry, on top, from its source, as the ability of
+/// 608.2h, 701.27g, 113.7a): one entry, on top, from its source, as the ability of
 /// that index of the card granting it, holding its targets and the
 /// requirement they were chosen under (a creature, if `required`, none
 /// otherwise: each its own harness, a requirement the solver chose being

@@ -215,7 +215,7 @@ fn step_index(s: Step) -> usize {
     s as usize
 }
 
-/// CR 500.1, 103.7a, 508.8, 510.5, 514.3a: steps advance in order, turns
+/// CR 500.1, 103.8a, 508.8, 510.4, 514.3a: steps advance in order, turns
 /// alternate, and every step change was announced.
 fn walk(prev: &GameState, cur: &GameState, single: bool, events: &[GameEvent], v: &mut Violations) {
     let d = cur.turn_number.saturating_sub(prev.turn_number);
@@ -370,7 +370,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
             continue;
         }
         let tag = format!("#{} ({})", b.id.0, b.name);
-        // CR 701.20a/701.21a: tap and untap are edges with events.
+        // CR 701.26a/701.21a: tap and untap are edges with events.
         if b.zone == Zone::Battlefield && a.tapped != b.tapped {
             let want = if b.tapped { "Tapped" } else { "Untapped" };
             let seen = events.iter().any(|e| match e {
@@ -382,7 +382,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
                 v.push(format!("{tag} became {} with no {want} event", if b.tapped { "tapped" } else { "untapped" }));
             }
         }
-        // CR 120.3, 701.15a, 514.2: marked damage grows by the damage dealt
+        // CR 120.3, 701.19a, 514.2: marked damage grows by the damage dealt
         // and shrinks only through regeneration or cleanup.
         if b.zone == Zone::Battlefield && !cur.has_card_type(b.id, crate::types::CardType::Planeswalker, registry) {
             let dealt: u32 = events.iter().map(|e| match e {
@@ -401,14 +401,14 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
                 v.push(format!("{tag} was marked with deathtouch damage that was never dealt"));
             }
         }
-        // CR 701.15a: regenerating taps and removes from combat.
+        // CR 701.19a: regenerating taps and removes from combat.
         if b.zone == Zone::Battlefield && b.regeneration_shields < a.regeneration_shields && !cleanup {
             if !a.tapped && !events.iter().any(|e| matches!(e, GameEvent::Tapped { object } if *object == b.id)) {
-                v.push(format!("{tag} regenerated without tapping (CR 701.15a)"));
+                v.push(format!("{tag} regenerated without tapping (CR 701.19a)"));
             }
             if let Some(c) = &cur.combat {
                 if c.attackers.contains_key(&b.id) || c.is_blocking(b.id) {
-                    v.push(format!("{tag} regenerated but is still in combat (CR 701.15a)"));
+                    v.push(format!("{tag} regenerated but is still in combat (CR 701.19a)"));
                 }
             }
         }
@@ -433,7 +433,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
             }
         }
     }
-    // CR 701.20a: without a shuffle, a library keeps its order (draws and
+    // CR 401.2: without a shuffle, a library keeps its order (draws and
     // mills take the top, searches shuffle, cards go to the top or bottom).
     for (pa, pb) in prev.players.iter().zip(&cur.players) {
         let p = pa.id;
@@ -443,7 +443,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
         let common: Vec<ObjectId> = pa.library_order.iter().copied().filter(|id| pb.library_order.contains(id)).collect();
         let after: Vec<ObjectId> = pb.library_order.iter().copied().filter(|id| common.contains(id)).collect();
         if common != after {
-            v.push(format!("p{}'s library was reordered without a shuffle (CR 701.20a)", p.0));
+            v.push(format!("p{}'s library was reordered without a shuffle (CR 401.2)", p.0));
         }
         // CR 121.3/701.13a: a draw and a mill take the top card. Order alone
         // cannot see the difference — taking from the bottom preserves the
@@ -473,7 +473,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
             let top: BTreeSet<ObjectId> = pa.library_order.iter().take(taken.len().max(drawn.len())).copied().collect();
             if !drawn.is_subset(&top) {
                 let below: Vec<ObjectId> = drawn.difference(&top).copied().collect();
-                v.push(format!("p{} drew {below:?} from below the top {} of a library that starts {top:?} (CR 121.3)",
+                v.push(format!("p{} drew {below:?} from below the top {} of a library that starts {top:?} (CR 121.1)",
                     p.0, taken.len().max(drawn.len())));
             }
         }
@@ -577,7 +577,7 @@ fn life_and_loss(prev: &GameState, cur: &GameState, action: Option<&Action>, eve
     }
 }
 
-/// CR 106.4, 500.4: mana appears only through ManaAdded and leaves only by
+/// CR 106.4, 500.5: mana appears only through ManaAdded and leaves only by
 /// payment or the end of a step.
 fn mana_ledger(prev: &GameState, cur: &GameState, action: Option<&Action>, events: &[GameEvent], v: &mut Violations) {
     let cleanup = events.iter().any(|e| matches!(e, GameEvent::StepStarted { step: Step::Cleanup }));
@@ -600,7 +600,7 @@ fn mana_ledger(prev: &GameState, cur: &GameState, action: Option<&Action>, event
                 v.push(format!("p{} has {after} {t:?} mana after {before} + {added} added (CR 106.4)", p.0));
             }
             if after < before && !emptied && !cleanup && !paying {
-                v.push(format!("p{} lost {t:?} mana ({before} -> {after}) with nothing paid and no step ending (CR 500.4)", p.0));
+                v.push(format!("p{} lost {t:?} mana ({before} -> {after}) with nothing paid and no step ending (CR 500.5)", p.0));
             }
         }
     }
@@ -630,7 +630,7 @@ fn entry_sig(e: &StackEntry) -> String {
 }
 
 /// What the chosen action must have done (CR 117.3c/117.4, 305, 601, 602,
-/// 508.1, 509.1, 514.1, 103.4).
+/// 508.1, 509.1, 514.1, 103.5).
 fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &[GameEvent],
                    stayed: &dyn Fn(ObjectId) -> bool, registry: &CardRegistry, v: &mut Violations) {
     let p = prev.priority_player;
@@ -742,7 +742,7 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
             // nothing yet, whether it waits on its X (#290) or on the
             // creatures its cost taps (#670).
             if pushed {
-                // CR 602.2f: an activation cost is paid like any other, and
+                // CR 602.2b: an activation cost is paid like any other, and
                 // no ledger here ever looked at one.
                 if let (Some(who), Some(o)) = (p, prev.get_object(*object_id)) {
                     let def_card = source_card_id.unwrap_or(o.card_id);
@@ -755,7 +755,7 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
                         let after = cur.get_player(who).mana_pool.total();
                         let added = mana_added(events, who);
                         if after + need > before + added {
-                            v.push(format!("ActivateAbility #{}/{} left p{} with {after} mana after {before} + {added} for a cost of {need} (CR 602.2f)",
+                            v.push(format!("ActivateAbility #{}/{} left p{} with {after} mana after {before} + {added} for a cost of {need} (CR 602.2b)",
                                 object_id.0, ability_index, who.0));
                         }
                     }
@@ -788,7 +788,7 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
             let pushed = cur.stack.iter().skip(prev.stack.len()).any(|e| matches!(e,
                 StackEntry::Ability { source_id, ability_index: i, .. } if *source_id == *object_id && *i == *ability_index));
             if !pushed {
-                v.push(format!("loyalty ability #{}/{} did not go on the stack (CR 606.5)", object_id.0, ability_index));
+                v.push(format!("loyalty ability #{}/{} did not go on the stack (CR 602.2a)", object_id.0, ability_index));
             }
         }
         Action::DeclareAttackers { attackers, planeswalker_attacks } => {
@@ -1005,10 +1005,10 @@ fn action_contract(prev: &GameState, cur: &GameState, action: &Action, events: &
                     }
                 }
             }
-            // CR 608.2m, 601.2: a paused resolution or cast is resumed, not dropped.
+            // CR 608.2n, 601.2: a paused resolution or cast is resumed, not dropped.
             if let Some(id) = prev.resolving_spell {
                 if cur.resolving_spell != Some(id) && cur.get_object(id).is_some_and(|o| o.zone == Zone::Stack) && stayed(id) {
-                    v.push(format!("resolving spell #{} was dropped while still in the stack zone (CR 608.2m)", id.0));
+                    v.push(format!("resolving spell #{} was dropped while still in the stack zone (CR 608.2n)", id.0));
                 }
             }
             if let Some(c) = &prev.pending_spell_cast {

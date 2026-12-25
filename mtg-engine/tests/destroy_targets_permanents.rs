@@ -1,4 +1,4 @@
-//! CR 701.7a: "destroy" moves a permanent from the battlefield to its
+//! CR 701.8a: "destroy" moves a permanent from the battlefield to its
 //! owner's graveyard. A card that is already in the graveyard is not a
 //! permanent — and, being a new object (CR 400.7), it is not the creature an
 //! earlier "destroy that creature" was about. Found by fuzzing: Creepy

@@ -643,7 +643,7 @@ card_proof! {
     /// replacement made kills Undead Alchemist: it was there as the card
     /// was milled, so its ability is raised, under the controller it had,
     /// when that player is an opponent of the player milled (CR 603.2,
-    /// 608.2g). It used to raise nothing. Either player's last.
+    /// 608.2h). It used to raise nothing. Either player's last.
     fn a_creature_card_milled_raises_the_ability_of_a_watcher_gone_in_the_same_check() {
         let (registry, blank, cards) = registry_of(vec![Box::new(watching(TriggerKind::CreatureCardMilled))]);
         let mut state = crate::proofs::cards::new_game();

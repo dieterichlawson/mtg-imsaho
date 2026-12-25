@@ -28,7 +28,7 @@ impl CardBehavior for EvilTwin {
         }
     }
 
-    /// CR 614.12b: "You may have this creature enter as a copy of any
+    /// CR 614.1c: "You may have this creature enter as a copy of any
     /// creature on the battlefield" is a replacement effect applied as it
     /// enters, not a triggered ability. The engine defers the entry until
     /// the choice is answered and records the answer on the object; this

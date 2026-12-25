@@ -114,7 +114,7 @@ impl CardBehavior for GrimgrinCorpseBorn {
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], _registry: &CardRegistry) {
         // The engine already sacrificed another creature as part of paying the cost.
         // Now untap Grimgrin and add a +1/+1 counter.
-        // CR 701.20a: only tapped permanents can be untapped. Grimgrin is
+        // CR 701.26b: only tapped permanents can be untapped. Grimgrin is
         // often already untapped — an opponent's Spidery Grasp, or a previous
         // activation — and the line used to claim the untap regardless, the
         // same way `resolve_card_effect` below would if it did not branch on

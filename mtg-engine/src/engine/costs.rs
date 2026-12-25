@@ -354,7 +354,7 @@ pub(crate) fn additional_cost_is_payable(
 ) -> bool {
     // A named sacrifice must be the caster's own battlefield creature,
     // whatever the card's cost says: "sacrifice" can only reach what you
-    // control (CR 701.17a).
+    // control (CR 701.21a).
     if let Some(id) = sacrifice {
         let ok = state.get_object(id).is_some_and(|o|
             o.zone == Zone::Battlefield && o.controller == player)

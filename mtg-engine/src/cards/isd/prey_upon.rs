@@ -34,12 +34,12 @@ impl CardBehavior for PreyUpon {
         // it resolves and the fight does not happen.
         //
         // Both halves of that are `combat::fight`'s: an illegal target arrives
-        // here as `Target::Illegal` and fails the pattern, and CR 701.12b
+        // here as `Target::Illegal` and fails the pattern, and CR 701.14b
         // ("if one or both creatures ... are no longer on the battlefield or
         // are no longer creatures, neither of them fights") is checked there.
         // This card used to re-check the battlefield half itself, and to sort
         // the two creatures into "mine" and "theirs" before handing them over
-        // — a fight is symmetric (CR 701.12a), so the sort decided nothing.
+        // — a fight is symmetric (CR 701.14a), so the sort decided nothing.
         if let [Target::Object(a), Target::Object(b)] = targets {
             crate::combat::fight(state, *a, *b, registry);
         }

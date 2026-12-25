@@ -449,7 +449,7 @@ The gaps, in each of which the engine was right:
   in the other pile keeps it alive (loyalty abilities, one board in
   sixty of three pieces);
 - a library that has been shuffled is in an order nobody knows (CR
-  701.20a), so what a trigger then mills or draws from it is any card
+  701.24a), so what a trigger then mills or draws from it is any card
   of it. Memory's Journey, cast by flashback, shuffles the one creature
   card in a graveyard into its owner's library; their Boneyard Wurm
   dies a 0/0 of that; and a Selhoff Occultist's trigger mills the
@@ -830,7 +830,7 @@ the repository now keeps them, 12 minutes under a 10 GB cap.
 **Permanents.** 393 harnesses over 180 cards. For a card with a hook,
 the hook as its trigger or ability resolves, for a source still on the
 battlefield and, where the text does not need it there, for one gone
-from it by then (a counter then lands nowhere, CR 121.1; a drain, a
+from it by then (a counter then lands nowhere, CR 122.6; a drain, a
 draw, a token or damage happens all the same, for the player who last
 controlled it, 608.2h). For a card with none, the card on the
 battlefield and the board read back through the engine's own layers

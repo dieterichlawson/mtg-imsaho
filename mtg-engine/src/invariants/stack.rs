@@ -250,7 +250,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         }
     }
 
-    // ── Resolution bookkeeping (CR 608.2m/n, 602.2a, 603.4) ─────────────
+    // ── Resolution bookkeeping (CR 608.2n/n, 602.2a, 603.4) ─────────────
     if let Some(id) = state.resolving_spell {
         // Resolution stops part-way for one of two reasons: a player choice
         // (`awaiting_action`), or the game ending under it — Laboratory

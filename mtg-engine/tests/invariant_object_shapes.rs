@@ -415,14 +415,14 @@ fn a_copy_whose_name_cache_disagrees_with_its_face_is_flagged() {
     flags(&s, &reg, "name cache says \"Chapel Geist\" but the face is \"Grizzly Bears\" (CR 707.8)");
 }
 
-/// CR 614.12b: a permanent still waiting on its enters-as-a-copy choice has
+/// CR 614.12a: a permanent still waiting on its enters-as-a-copy choice has
 /// not entered the battlefield.
 #[test]
 fn a_permanent_waiting_on_its_copy_choice_is_not_on_the_battlefield() {
     let (mut state, reg) = base();
     let bear = named_permanent(&mut state, &reg, "Grizzly Bears", P0);
     state.pending_entry_choices.push(bear);
-    flags(&state, &reg, "is on the battlefield while still queued for its enters-as-copy choice (CR 614.12b)");
+    flags(&state, &reg, "is on the battlefield while still queued for its enters-as-copy choice (CR 614.12a)");
 }
 
 /// CR 400.7/702.34a/611.2b: an effect record points at something that can

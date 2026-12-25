@@ -389,7 +389,7 @@ type Highlight = "option" | "marked" | "selected" | "target" | "verb";
 
 /**
  * A stack chip's board key. A spell is an object, `o<id>`, and can be a
- * target. An ability has no characteristics (CR 113.1: no card types) and
+ * target. An ability has no characteristics (CR 405.4: no card types) and
  * the view gives it its source's id, so keyed `o<id>` its chip was the
  * source permanent to every click: at a target pick it lit as an option and
  * a click on it targeted the creature, and in the menu it opened the
@@ -1148,7 +1148,7 @@ export function inspectorFacts(state: LiveState, e: IndexEntry): string[] {
   if (o.keywords && o.keywords.length) out.push(keywordLine(o.keywords));
   if (o.counters) for (const [k, n] of Object.entries(o.counters)) if (n) out.push(counterFact(k, n));
   // The count, not just a badge. A shield is spent one per destruction
-  // (CR 701.15a), so six of them and one of them are different boards —
+  // (CR 701.19a), so six of them and one of them are different boards —
   // and the board's `R` badge carries no number and is 8th of the badges
   // `drawPerm` slices to three, so it is often not on screen at all
   // (issue #525, #468 on the fourth surface).

@@ -96,7 +96,7 @@ fn one_object() -> (crate::cards::CardRegistry, crate::state::GameState, ObjectI
 #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-/// "Tap" (CR 701.21a, 110.5): only an untapped permanent is tapped.
+/// "Tap" (CR 701.26a, 110.5): only an untapped permanent is tapped.
 /// Tapping one taps it and announces it, once, and says it did; anything
 /// else (a tapped permanent, a card in a graveyard, hand or exile, an
 /// object no longer in the game) is left as it was, unannounced, and the
@@ -129,7 +129,7 @@ fn tapping_taps_exactly_an_untapped_permanent() {
 #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-/// "Untap" (CR 701.21b, 110.5): only a tapped permanent is untapped.
+/// "Untap" (CR 701.26b, 110.5): only a tapped permanent is untapped.
 /// Untapping one untaps it and announces it, once, and says it did;
 /// anything else is left as it was, unannounced, and the answer is that
 /// nothing was untapped. Through `untap` and `untap_for`; nor is a
@@ -162,7 +162,7 @@ fn untapping_untaps_exactly_a_tapped_permanent() {
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
 #[kani::stub(crate::state::GameState::move_object, crate::proofs::cards::record_move)]
-/// "Discard a card" (CR 701.8a): a card in its owner's hand is put into
+/// "Discard a card" (CR 701.9a): a card in its owner's hand is put into
 /// a graveyard (which is its owner's, 404.1, as `move_object` says) and
 /// the discard announced once, naming that player; anything else (a card
 /// in a graveyard or exile, a permanent, an object no longer in the game)
@@ -338,7 +338,7 @@ fn removing_counters_removes_up_to_that_many_of_their_kind() {
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
 /// "Attach it to that object" (CR 701.3a): it is taken from where it is,
-/// the object or the player it was attached to (702.6c), and put onto that
+/// the object or the player it was attached to (701.3a), and put onto that
 /// object; attached to it already, nothing happens at all (701.3b). The
 /// answer is whether anything changed, and nothing else does. For a
 /// permanent on nothing, on either of two objects or on either player,
@@ -381,7 +381,7 @@ fn attaching_puts_it_onto_that_object_from_wherever_it_was() {
 #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-/// "Regenerate it" (CR 701.15a) sets up a shield on a permanent: it has
+/// "Regenerate it" (CR 701.19a) sets up a shield on a permanent: it has
 /// one more regeneration shield, and nothing else changes; anything else
 /// (a card off the battlefield, which would carry the shield through a
 /// graveyard and back, an object no longer in the game) gets none, nor
@@ -725,7 +725,7 @@ fn adding_mana_adds_it_to_that_players_pool() {
     std::mem::forget(state);
 }
 
-/// "Target player discards N cards" (CR 701.8a): the player chooses N
+/// "Target player discards N cards" (CR 701.9b): the player chooses N
 /// cards of their hand, and a player with no more than N discards them
 /// all, unasked (as much as they can, 101.3), each of the hand in its
 /// order; a player with more is asked, once, to choose a card of their

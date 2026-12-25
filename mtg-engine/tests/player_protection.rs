@@ -140,7 +140,7 @@ fn bitterheart_witch_attaches_a_curse_of_another_color_to_the_same_player() {
     let behavior = reg.get(state.get_object(witch).unwrap().card_id).unwrap();
     behavior.on_dies(&mut state, witch, &[Target::Player(P1)], &reg);
     behavior.on_yes_no_choice(&mut state, witch, true, &reg);
-    // CR 701.19b: the search offers the Curse rather than forcing it, so the
+    // CR 701.23b: the search offers the Curse rather than forcing it, so the
     // find is a separate step even with one Curse in the library.
     behavior.resolve_card_effect(&mut state, witch, "", &Target::Object(curse), &reg);
 

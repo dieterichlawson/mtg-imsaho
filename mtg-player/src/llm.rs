@@ -3543,7 +3543,7 @@ impl LlmPlayer {
 
         // Show flashback-eligible cards in your graveyard.
         //
-        // Every cost the card carries, not just the printed one: CR 702.33
+        // Every cost the card carries, not just the printed one: CR 113.2c
         // lets a card have several instances of flashback at once, and this
         // section is the only place in the prompt that names a flashback cost
         // at all. Naming the printed one alone stated the cost of a row the
@@ -3697,7 +3697,7 @@ impl LlmPlayer {
             // says "token" here rather than in the name (issues #331, #334).
             if c.is_token { flag_parts.push("token".into()); }
             // CR 707.2: a copy is a different permanent from what it copied
-            // — an Evil Twin clone can never transform (CR 701.28c) whatever
+            // — an Evil Twin clone can never transform (CR 701.27d) whatever
             // face it shows, and the seat cannot tell from the name, the P/T
             // or its own decklist, all of which are the copied card's. The
             // granted ability below says it only when the copy effect had an
@@ -3773,7 +3773,7 @@ impl LlmPlayer {
             if c.once_per_turn_used {
                 flag_parts.push("once-per-turn ability used".into());
             }
-            // A live regeneration shield (CR 701.15a), which decides whether
+            // A live regeneration shield (CR 701.19a), which decides whether
             // removal is worth casting and whether an attack trades. The seat
             // could not find it anywhere: not here, not in the log, which
             // mentions a shield only when it is spent (issue #468).
@@ -3793,7 +3793,7 @@ impl LlmPlayer {
             let auras = aura_map.get(&c.object_id)
                 .map(|entries| format!(" ({})", entries.join("; ")))
                 .unwrap_or_default();
-            // CR 706.2: an ability the copy effect added ("except it has
+            // CR 707.9a: an ability the copy effect added ("except it has
             // ..."). The row is built from the copied card's name and
             // characteristics, and the seat reads ability text off its own
             // decklist — which is the copied card's text, so this ability is
@@ -8462,7 +8462,7 @@ pub(crate) mod tests {
         assert_eq!(alternative_cost, Some(dear), "index 2 is the second cost");
     }
 
-    /// Issue #611: CR 702.33 lets one card in the graveyard carry several
+    /// Issue #611: CR 113.2c lets one card in the graveyard carry several
     /// instances of flashback at once — Past in Flames grants one equal to the
     /// card's mana cost, alongside the printed one — and CR 601.2b makes which
     /// to pay the caster's choice. The row's cost note was gated on
@@ -9600,7 +9600,7 @@ pub(crate) mod tests {
     /// Issue #611: `Flashback available:` is the only place in the prompt that
     /// names a flashback cost at all, and it printed the card's printed cost
     /// and nothing else. With Past in Flames' granted cost also on the card
-    /// (CR 702.33 allows several instances at once) the section stated the
+    /// (CR 113.2c allows several instances at once) the section stated the
     /// cost of a row the seat was NOT offered — picking the row it was
     /// offered spent one mana against the `{3}{R}` the prompt had named.
     #[test]
@@ -10370,7 +10370,7 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
         }
     }
 
-    /// CR 706.2: an ability a copy effect added is on neither surface the
+    /// CR 707.9a: an ability a copy effect added is on neither surface the
     /// seat can read. The row is built from the COPIED card's name and
     /// characteristics, and the seat looks ability text up in its own
     /// decklist — which holds the copied card's text, not the clone's. So

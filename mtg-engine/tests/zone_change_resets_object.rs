@@ -139,7 +139,7 @@ fn a_reanimated_permanent_brings_back_neither_counters_nor_card_state() {
     state.move_object(subject, Zone::Battlefield, &registry);
 
     assert_eq!(state.get_counter_count(subject, CounterType::Hatchling), 0,
-        "counters do not survive the trip through the graveyard (CR 121.2)");
+        "counters do not survive the trip through the graveyard (CR 122.2)");
     assert!(state.get_object(subject).unwrap().card_state.is_empty(),
         "and neither does anything else the old object was carrying");
 }

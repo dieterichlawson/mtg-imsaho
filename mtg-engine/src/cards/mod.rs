@@ -73,7 +73,7 @@ pub fn push_ability(
     });
 }
 
-/// Put a planeswalker loyalty ability on the stack (CR 606.5).
+/// Put a planeswalker loyalty ability on the stack (CR 602.2a).
 ///
 /// The loyalty cost has been paid by the caller. No X, no sacrifice — a
 /// loyalty ability's cost is loyalty counters, so the `last_activated_*`
@@ -673,7 +673,7 @@ pub trait CardBehavior: Send + Sync {
     fn chooses_as_it_enters(&self) -> bool { false }
 
     /// Whether this card's controller is asked, as it enters, what to have
-    /// it enter as a copy of (CR 614.12b — Evil Twin).
+    /// it enter as a copy of (CR 614.12a — Evil Twin).
     ///
     /// The choice is part of entering, so a card that returns true is not
     /// moved onto the battlefield until it has been answered: `move_object`
@@ -903,7 +903,7 @@ pub trait CardBehavior: Send + Sync {
     /// for a dying Zombie.
     ///
     /// Consulted at COLLECTION time, and given the dead creature's last known
-    /// information (CR 608.2g) rather than its object — a token is already out
+    /// information (CR 608.2h) rather than its object — a token is already out
     /// of `state.objects` by now (SBA 704.5d), and any creature's controller,
     /// damage record and toughness were reset by the zone change (CR 400.7).
     /// Default: trigger for every death.
@@ -1116,8 +1116,8 @@ pub trait CardBehavior: Send + Sync {
     /// Declining used to be silent, so a card could not tell the difference
     /// between a choice it never offered and one the player turned down. That
     /// matters wherever declining is not the same as doing nothing: a search
-    /// of a hidden zone may legally find nothing (CR 701.19b) and the library
-    /// is still shuffled, because the search happened (CR 701.19a).
+    /// of a hidden zone may legally find nothing (CR 701.23b) and the library
+    /// is still shuffled, because the search happened (CR 701.23a).
     fn on_declined_choice(&self, _state: &mut GameState, _self_id: ObjectId, _registry: &CardRegistry) {}
 
     /// Called when this spell resolves from the stack.
@@ -1254,7 +1254,7 @@ pub struct CardRegistry {
     name_to_id: NameList,
     /// BACK-face names, to the card that prints them.
     ///
-    /// A card is named by its front face (CR 712.3), so that is what
+    /// A card is named by its front face (CR 712.6a), so that is what
     /// `name_to_id` holds and what a decklist line means. A *permanent*
     /// showing its back face is named by that face, and every surface handed
     /// such a name had no way back to the card: the ordering screen's
@@ -1474,7 +1474,7 @@ impl CardRegistry {
         self.printed_face(id, transformed)?.cost.as_ref()
     }
 
-    /// The flashback cost printed on that face (CR 702.33), as
+    /// The flashback cost printed on that face (CR 702.34), as
     /// [`Self::printed_cost`].
     #[must_use]
     pub fn printed_flashback_cost(&self, id: CardId, transformed: bool) -> Option<&ManaCost> {

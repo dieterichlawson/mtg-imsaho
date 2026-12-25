@@ -130,7 +130,7 @@ fn elder_of_laurels_bonus_does_not_follow_the_creature_count() {
 
 /// The Elder destroyed in response to its own ability: the ability still
 /// resolves (CR 113.7a), "you" is the player who last controlled it
-/// (CR 608.2g), and it is no longer one of the creatures that player controls.
+/// (CR 109.5), and it is no longer one of the creatures that player controls.
 #[test]
 fn elder_of_laurels_killed_in_response_no_longer_counts_itself() {
     let reg = registry();
@@ -463,7 +463,7 @@ fn nephalia_drownyard_may_target_either_player_but_not_a_hexproof_one() {
         "hexproof stops opponents, so P0 can still target themselves; offered {offered:?}");
 }
 
-/// CR 701.13a: "If a library has fewer cards in it than the number of cards
+/// CR 701.17b: "If a library has fewer cards in it than the number of cards
 /// the player is instructed to mill, that player mills as many cards as they
 /// can." Not "the ability does nothing", and not a loss — CR 704.5b costs you
 /// the game for attempting to *draw* from an empty library, which milling is

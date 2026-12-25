@@ -26,7 +26,7 @@ impl CardBehavior for ForbiddenAlchemy {
     fn on_resolve(&self, state: &mut GameState, object_id: ObjectId, _targets: &[Target], registry: &CardRegistry) {
         let controller = crate::cards::helpers::controller_of(state, object_id);
         // "Look at the top four cards of your library" — looking moves
-        // nothing (CR 701.16a), so they stay in the library and stay in its
+        // nothing (CR 701.20b), so they stay in the library and stay in its
         // order until the choice is answered. This used to drain them out of
         // `library_order` while leaving their zone as `Library`, which left
         // the library's two halves disagreeing for as long as the prompt was
@@ -47,7 +47,7 @@ impl CardBehavior for ForbiddenAlchemy {
         } else {
             // 2+ cards -- ask the player which one to keep. Which cards they
             // are is the caster's alone: "look at" is not "reveal" (CR
-            // 701.18a), so the names go in at Private, which neither the
+            // 701.20e), so the names go in at Private, which neither the
             // shared --log nor either seat's LOG pane carries (issue #217).
             let names: Vec<String> = looked_at.iter()
                 .map(|id| state.obj_name(*id))

@@ -68,7 +68,7 @@ impl CardBehavior for TreeOfRedemption {
 
         // CR 613.4b: "exchange your life total with this creature's toughness"
         // SETS toughness in layer 7b. It does not touch the printed value,
-        // which is what a copy effect reads (CR 706.2) and what a zone change
+        // which is what a copy effect reads (CR 707.2) and what a zone change
         // restores (CR 400.7) — writing `obj.toughness` made the card's own
         // printed 0/13 read 0/20 in the save file and in the inspector, and
         // left two other code paths patched by hand to compensate (#302).

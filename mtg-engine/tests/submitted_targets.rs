@@ -297,7 +297,7 @@ fn a_mana_ability_submitted_for_a_source_that_cannot_pay_produces_nothing() {
 }
 
 /// The same rule for an additional cost: what the caster names to pay with
-/// must really be theirs to pay (CR 601.2h, CR 701.17a).
+/// must really be theirs to pay (CR 601.2h, CR 701.21a).
 ///
 /// Found at Altar's Reap: the offer path never proposes an opponent's
 /// creature, but the submit path sacrificed whatever id it was handed —

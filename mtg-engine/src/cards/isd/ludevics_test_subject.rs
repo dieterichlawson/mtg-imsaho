@@ -53,7 +53,7 @@ impl CardBehavior for LudevicsTestSubject {
 
     fn activated_abilities(&self, state: &GameState, object_id: ObjectId, _registry: &CardRegistry) -> Vec<ActivatedAbilityDef> {
         // The ability is printed on the front face only, so it can only be
-        // activated while that face is up (CR 712.8a).
+        // activated while that face is up (CR 712.6d).
         let front_face_up = state.get_object(object_id)
             .is_some_and(|o| o.zone == Zone::Battlefield && !o.is_transformed);
         if !front_face_up {
@@ -85,7 +85,7 @@ impl CardBehavior for LudevicsTestSubject {
     /// abilities the back face has says nothing about what an ability already
     /// on the stack does. The ability exists on the stack independently of its
     /// source (CR 113.7a), transforming is not a zone change so the permanent
-    /// is the same object throughout (CR 400.7, CR 712.8), and "this creature"
+    /// is the same object throughout (CR 400.7, CR 712.15), and "this creature"
     /// is a self-reference to that object rather than to a permanent with a
     /// particular name. So surplus activations held on the stack really do
     /// stack hatchling counters onto Ludevic's Abomination, and at five remove

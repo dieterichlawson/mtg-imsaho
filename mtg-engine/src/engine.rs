@@ -946,7 +946,7 @@ AwaitingAction::BottomAfterMulligan { .. }))
 
 
 
-/// Empty every mana pool (CR 500.4), and say what went.
+/// Empty every mana pool (CR 500.5), and say what went.
 ///
 /// The last word the log had on a pool was "tapped Swamp for mana (pool:
 /// Black:1)"; when the step ended the mana was gone and nothing said so,
@@ -986,7 +986,7 @@ pub fn advance_step(state: &mut GameState, registry: &CardRegistry) {
         combat::end_combat(state, registry);
     }
 
-    // CR 510.5: with first/double strikers in combat there are TWO combat
+    // CR 510.4: with first/double strikers in combat there are TWO combat
     // damage steps. The first instance set combat_damage_step_pending; repeat
     // Step::CombatDamage (regular damage) instead of moving to EndCombat.
     // The step that follows is proved in `mtg_kernel::turn::next_step`
@@ -1004,7 +1004,7 @@ pub fn advance_step(state: &mut GameState, registry: &CardRegistry) {
     //   damage steps. Observable in rules terms: a "beginning of the
     //   declare blockers step" trigger must not fire, and no priority
     //   windows open in steps that don't happen.
-    // - CR 103.7a: in a two-player game the player on the play skips the
+    // - CR 103.8a: in a two-player game the player on the play skips the
     //   draw STEP of their first turn — the whole step, so no
     //   beginning-of-draw-step triggers and no priority window in it.
     //   Suppressing only the card draw used to leave an extra priority
@@ -1017,7 +1017,7 @@ pub fn advance_step(state: &mut GameState, registry: &CardRegistry) {
     };
     let next = mtg_kernel::turn::next_step(state.step.index(), facts).map(Step::from_index);
     if state.step == Step::Upkeep && next == Some(Step::PrecombatMain) {
-        state.log(LogLevel::Debug, "Turn 1: draw step skipped (CR 103.7a)".into());
+        state.log(LogLevel::Debug, "Turn 1: draw step skipped (CR 103.8a)".into());
     }
     if let Some(next_step) = next {
         state.step = next_step;
@@ -1096,9 +1096,9 @@ pub(crate) fn perform_turn_based_actions(state: &mut GameState, registry: &CardR
 
         Step::Draw => {
             // CR 504.1: the active player draws. The first turn's skip is the
-            // whole STEP (CR 103.7a, handled in advance_step), so a draw step
+            // whole STEP (CR 103.8a, handled in advance_step), so a draw step
             // that is entered always draws — in a multiplayer game the first
-            // player doesn't skip it at all (CR 103.7b applies only to
+            // player doesn't skip it at all (CR 103.8a applies only to
             // two-player games).
             let _ = draw_cards(state, active, 1, registry);
             state.priority_player = Some(active);
@@ -1128,20 +1128,20 @@ pub(crate) fn perform_turn_based_actions(state: &mut GameState, registry: &CardR
         }
 
         Step::CombatDamage => {
-            // CR 510.5: this flag is what made `advance_step` come back here
+            // CR 510.4: this flag is what made `advance_step` come back here
             // for the second combat damage step, so entering the step consumes
             // it. It used to be cleared inside the `has_attackers` branch
             // below — and when combat emptied between the two steps (an
-            // attacker regenerating, CR 701.15) the branch was skipped, the
+            // attacker regenerating, CR 701.19) the branch was skipped, the
             // flag survived, and `advance_step` chose Step::CombatDamage
             // again, forever. The game never reached end of combat: about one
             // random game in twenty-five ground to a halt cycling this step.
             let second_damage_step = std::mem::take(&mut state.combat_damage_step_pending);
             if second_damage_step {
                 // Named even when combat emptied between the steps — the
-                // step still happened (issue #140, CR 510.5).
+                // step still happened (issue #140, CR 510.4).
                 state.log(LogLevel::Debug,
-                    "Regular combat damage step (second of two, CR 510.5)".into());
+                    "Regular combat damage step (second of two, CR 510.4)".into());
             }
 
             // Attacking or blocking creatures: a first-strike blocker whose
@@ -1154,12 +1154,12 @@ pub(crate) fn perform_turn_based_actions(state: &mut GameState, registry: &CardR
 
             if has_combatants {
                 if second_damage_step {
-                    // Second combat damage step (CR 510.5): regular damage
+                    // Second combat damage step (CR 510.4): regular damage
                     // from creatures that didn't deal first-strike damage,
                     // plus double strikers.
                     combat::combat_damage_step(state, registry, false);
                 } else if combat::any_first_strike_in_combat(state, registry) {
-                    // First of two combat damage steps (CR 510.5): only
+                    // First of two combat damage steps (CR 510.4): only
                     // first/double strikers deal damage now. advance_step
                     // repeats Step::CombatDamage after this step's SBA /
                     // trigger / priority round. Say which step this is —
@@ -1293,7 +1293,7 @@ pub(crate) fn names_that_cant_be_cast<'a>(state: &'a GameState, registry: &'a Ca
 pub(crate) fn end_until_end_of_turn_effects(state: &mut GameState) {
     // First, revert control changes before clearing. Who a permanent
     // goes to is derived from the control effects that are still in
-    // force once this one is gone (CR 613.7a): a durable "for as long
+    // force once this one is gone (CR 613.7): a durable "for as long
     // as you control this" effect that outlives the cleanup step
     // keeps it (issue #253), and with nothing left it goes to its
     // default controller (CR 110.2a) — not to whoever happened to
@@ -1734,7 +1734,7 @@ fn run_game_loop_inner<F>(
 
 /// What happens each time a player would receive priority, before they do
 /// (CR 117.5, 704.3, 603.3): a permanent waiting on what it enters as is
-/// asked first (614.12b); then state-based actions are checked until none
+/// asked first (614.12a); then state-based actions are checked until none
 /// is performed, and the abilities that have triggered are put on the
 /// stack, and both again until neither does anything. While a choice of
 /// what to enter as is open, the effect that asked has not finished
@@ -1745,7 +1745,7 @@ pub(crate) fn before_priority(state: &mut GameState, registry: &CardRegistry) {
     // triggered abilities onto the stack. Repeat until neither produces
     // new work. Triggers resolve through the normal priority cycle,
     // giving players a chance to respond between each resolution.
-    // CR 614.12b: a permanent whose controller must choose what it
+    // CR 614.12a: a permanent whose controller must choose what it
     // enters as is not on the battlefield until they have. Ask before
     // anything else looks at the board — the entry itself is waiting on
     // the answer, so SBAs and triggers have nothing to say about it yet.

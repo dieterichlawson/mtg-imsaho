@@ -176,7 +176,7 @@ fn is_cast(state: &mut GameState, registry: &CardRegistry, expected: &mut Everyt
 /// that: what the card's text does, and the card where it rests, an
 /// instant or a sorcery in its owner's graveyard (CR 608.2n) or, cast
 /// with flashback, in exile (702.34a), a permanent on the battlefield
-/// (608.3).
+/// (608.3a).
 fn resolves(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, spell: Spell, id: ObjectId, by: u8) {
     assert!(state.stack.last().expect("a spell").as_spell() == Some(id));
     all_pass(state, registry);

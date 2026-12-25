@@ -241,7 +241,7 @@ pub fn compute_autotap(
 /// activated ability of a permanent they control.
 ///
 /// `keep` is the permanent an ability taps as part of its cost (`{T}`,
-/// CR 602.2h): tapping it for mana spends the ability too, and it cannot
+/// CR 118.3): tapping it for mana spends the ability too, and it cannot
 /// pay for its own ability. A utility land's `{T}: Add {C}` is the first
 /// thing Phase 3 spends on generic, and the hand-only check never noticed
 /// that it took Nephalia Drownyard's mill off the menu while a redundant

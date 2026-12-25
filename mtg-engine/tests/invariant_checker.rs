@@ -316,7 +316,7 @@ fn a_creature_that_should_be_dead_is_flagged() {
     assert_flags(&state, &reg, "deathtouch damage");
 }
 
-/// CR 614.12b: a permanent whose enters-as-a-copy choice is still queued has
+/// CR 614.12a: a permanent whose enters-as-a-copy choice is still queued has
 /// not entered. There is no exemption to leak any more — being on the
 /// battlefield in that state is itself the violation.
 #[test]

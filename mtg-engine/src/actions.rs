@@ -284,7 +284,7 @@ impl CombatPrompt {
 /// What a `SetPrompt` is asking for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SetPromptKind {
-    /// CR 103.4: the cards put on the bottom after mulligans.
+    /// CR 103.5: the cards put on the bottom after mulligans.
     BottomAfterMulligan,
     /// CR 514.1: the cards discarded down to hand size in the cleanup step.
     DiscardToHandSize,

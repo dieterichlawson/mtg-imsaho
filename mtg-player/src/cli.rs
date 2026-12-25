@@ -2621,7 +2621,7 @@ impl CliPlayer {
     ///
     /// CR 707.2: a copy is a different permanent from what it copied, and
     /// the difference decides play — an Evil Twin clone has an ability the
-    /// original does not and can never transform (CR 701.28c). Unmarked, the
+    /// original does not and can never transform (CR 701.27d). Unmarked, the
     /// clone's row was byte-identical to the original's and `collapse_rows`
     /// counted the two as `2x`, which is not a thin row but a false one
     /// (#557, and #508 for why this pane must not group what differs).
@@ -2993,7 +2993,7 @@ impl CliPlayer {
     ///
     /// The controller is marked only when it differs from the host's — the
     /// case the row cannot otherwise convey, and the one that is actively
-    /// misleading: CR 301.5e keeps an Equipment attached across a control
+    /// misleading: CR 301.5d keeps an Equipment attached across a control
     /// change, so a stolen creature carries its former controller's Equipment
     /// into the thief's half of the pane. Where they agree, the half of the
     /// pane the row is printed in has already said it.
@@ -3153,7 +3153,7 @@ impl CliPlayer {
         // a card named Spirit render identically, and the CARDS pane
         // (which excludes tokens) is the only thing that tells them
         // apart (issues #331, #334).
-        // A live regeneration shield (CR 701.15a) is public information and
+        // A live regeneration shield (CR 701.19a) is public information and
         // it decides whether removal is worth casting and whether a block
         // trades. The row carried every other mark and not this one, so the
         // only trace of a shield was the line that spent it (issue #468).
@@ -6080,7 +6080,7 @@ impl CliPlayer {
             Self::push_oracle(&mut d, Color::Yellow, &other.oracle_text);
         }
 
-        // CR 706.2: what the copy effect's "except it has ..." added. The
+        // CR 707.9a: what the copy effect's "except it has ..." added. The
         // text above is the COPIED card's and says nothing about it, so an
         // Evil Twin clone's destroy ability was offered in the action menu
         // one keypress away and printed nowhere here — two permanents with
@@ -6091,7 +6091,7 @@ impl CliPlayer {
             for ability in &perm.granted_abilities {
                 Self::push_oracle(&mut d, Color::Yellow, ability);
             }
-            d.push((None, "  (gained as it entered as a copy — CR 706.2)".to_string()));
+            d.push((None, "  (gained as it entered as a copy — CR 707.9a)".to_string()));
         }
         d
     }
@@ -8874,7 +8874,7 @@ impl CliPlayer {
             if seen.contains(&d.source_name) { continue; }
             seen.push(d.source_name.clone());
             // By FACE name. `source_name` is the face the ability triggered
-            // from (#996), and a card is named by its front face (CR 712.3),
+            // from (#996), and a card is named by its front face (CR 712.6a),
             // so a lookup by card name returned `None` for every transformed
             // DFC in the set and the `continue` below took the whole block
             // with it -- heading included, on a screen that said nothing
@@ -9278,7 +9278,7 @@ impl CliPlayer {
                     }
                     KeyCode::Esc => {
                         // With an empty filter, Esc declines an optional
-                        // search ("you may search...", CR 701.19b) — the
+                        // search ("you may search...", CR 701.23b) — the
                         // decline entry that used to force this prompt into
                         // a flat menu (issue #111). With text in the filter
                         // it clears the filter first, as before.
@@ -9393,7 +9393,7 @@ impl CliPlayer {
         // CR 601.2b choice (issue #128).
         //
         // Keyed by what the cost *is*, not by whether there is one. CR
-        // 702.33 lets one graveyard card carry several flashback instances
+        // 113.2c lets one graveyard card carry several flashback instances
         // at once — a granted one from Past in Flames alongside its printed
         // one — and the engine offers each as its own way to cast. The bool
         // could not tell them apart, so the second flashback cost was
@@ -9618,7 +9618,7 @@ impl CliPlayer {
 
         // Special case: library search — show interactive card browser.
         if Self::uses_card_browser(legal) {
-            // An OPTIONAL search (CR 701.19b: "you may search...") carries
+            // An OPTIONAL search (CR 701.23b: "you may search...") carries
             // one trailing ChosenTarget(None) decline, which the browser
             // takes along and offers on Esc (issue #111).
             let decline = legal_actions.iter().find(|a| matches!(a,
@@ -10980,7 +10980,7 @@ Wolves or Werewolves is prevented".into()];
         }
     }
 
-    /// Issue #610: CR 702.33 lets one card carry several instances of
+    /// Issue #610: CR 113.2c lets one card carry several instances of
     /// flashback at once — Past in Flames grants one equal to the card's mana
     /// cost, alongside the printed one — and CR 601.2b makes which cost to
     /// pay the caster's choice. The engine offers each as its own cast and
@@ -11327,7 +11327,7 @@ Wolves or Werewolves is prevented".into()];
     /// Issue #558: the "Sources:" block exists because "all their info"
     /// includes what the card says, and a source that has already died is on
     /// no pane. It found the card by name, `source_name` is the name of the
-    /// face that is UP, and a card is named by its front face (CR 712.3) —
+    /// face that is UP, and a card is named by its front face (CR 712.6a) —
     /// so for a transformed permanent the lookup missed, the `continue`
     /// fired, and the whole block including its heading was dropped with
     /// nothing on the screen saying so. Every transforming card in the set
@@ -11407,7 +11407,7 @@ Wolves or Werewolves is prevented".into()];
         assert_eq!(second.prev_offset(), 0);
     }
 
-    /// Issue #468: a live regeneration shield (CR 701.15a) is public
+    /// Issue #468: a live regeneration shield (CR 701.19a) is public
     /// information — it decides whether removal is worth casting and whether
     /// a block trades — and nothing on the interactive surface read it. The
     /// row carried `[T]`, `[S]`, `(2d)` and the aura list and not this, so
@@ -11426,7 +11426,7 @@ Wolves or Werewolves is prevented".into()];
         let row = CliPlayer::inspect_row(&corpse, 7, PlayerId(0));
         assert!(row.contains(" [R]"), "the inspector says it too; got {row}");
 
-        // A second shield stacks (CR 701.15a is per-destruction), so the
+        // A second shield stacks (CR 701.19a is per-destruction), so the
         // count is what a player needs, not the fact.
         corpse.regeneration_shields = 2;
         let (_, _, flags) = CliPlayer::creature_row_parts(&corpse, None);
@@ -11467,7 +11467,7 @@ Wolves or Werewolves is prevented".into()];
         assert_eq!(marks,
             " [aura Spectral Flight (opp)] [equip Silver-Inlaid Dagger]");
 
-        // CR 301.5e: an Equipment stays attached across a control change, so
+        // CR 301.5d: an Equipment stays attached across a control change, so
         // a stolen creature carries its former controller's Equipment into
         // the thief's half of the pane. This is the case the bare bracket was
         // actively misleading about.
@@ -14351,7 +14351,7 @@ Wolves or Werewolves is prevented".into()];
     /// marked nowhere at all. An Evil Twin clone and the creature it copied
     /// have the same name, the same P/T and different ability sets — the
     /// clone has one the original does not and can never transform
-    /// (CR 701.28c) — so the two rows came out byte-identical and
+    /// (CR 701.27d) — so the two rows came out byte-identical and
     /// `collapse_rows` counted them as `2x`. #508 settled that this pane
     /// must not group rows that are not the same permanent; here the strings
     /// really were equal, which makes `2x` a false claim rather than a thin
@@ -14591,7 +14591,7 @@ Wolves or Werewolves is prevented".into()];
         assert_crlf("permanent detail of a copy", &buf);
     }
 
-    /// CR 706.2: the page renders the permanent's ability set, not the
+    /// CR 707.9a: the page renders the permanent's ability set, not the
     /// copied card's printed text. An Evil Twin clone's granted destroy
     /// ability was in the action menu one keypress away and absent from the
     /// card text here, so the clone and the creature it copied — same name,
@@ -14624,7 +14624,7 @@ Wolves or Werewolves is prevented".into()];
             "the granted ability is missing from {text}");
         assert!(flat.contains("transform this creature"),
             "and the copied card's own text is still there: {text}");
-        assert!(text.contains("CR 706.2"), "said to be a copy effect's: {text}");
+        assert!(text.contains("CR 707.9a"), "said to be a copy effect's: {text}");
         assert_crlf("permanent detail with a granted ability", &buf);
     }
 

@@ -63,7 +63,7 @@ fn a_card_drawn_and_named_is_flagged_unless_private_or_revealed() {
     assert!(found.iter().all(|f| f.contains("Moon Heron")), "{found:?}");
     assert!(said(&before, &after, LogLevel::Private, &line).is_empty(), "a Private line is the player's own");
     let revealed = format!("p1 searched their library and revealed Moon Heron (#{})", heron.0);
-    assert!(said(&before, &after, LogLevel::Event, &revealed).is_empty(), "a revealed card is public (CR 701.16a)");
+    assert!(said(&before, &after, LogLevel::Event, &revealed).is_empty(), "a revealed card is public (CR 701.20a)");
 }
 
 /// A card looked at and left where it is, named by its name alone, as
@@ -155,7 +155,7 @@ fn a_name_revealed_is_seen_and_no_other() {
     assert!(log.check(None, &state).is_empty());
     let mut revealed = state.clone();
     revealed.log(LogLevel::Event, "Mulch revealed: Moon Heron".into());
-    assert!(log.check(Some(&state), &revealed).is_empty(), "a reveal is public (CR 701.16a)");
+    assert!(log.check(Some(&state), &revealed).is_empty(), "a reveal is public (CR 701.20a)");
     let mut later = revealed.clone();
     later.log(LogLevel::Event, "Mulch: Moon Heron put into hand".into());
     assert!(log.check(Some(&revealed), &later).is_empty(), "Moon Heron was revealed, so its name is known");

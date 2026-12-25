@@ -733,7 +733,7 @@ through_the_stack! {
 /// empty. The turn ends: in the cleanup step the damage marked on every
 /// permanent is removed and the effects that last until end of turn end
 /// (CR 514.2), and no player receives priority (514.3); the mana in a
-/// pool is lost as the step it was added in ends (500.4); the next turn
+/// pool is lost as the step it was added in ends (500.5); the next turn
 /// is the second player's (500.7), in whose untap step their permanents
 /// untap (502.3), their creatures are no longer new this turn (302.6)
 /// and their land play is theirs again (305.2), and no player receives
@@ -782,8 +782,8 @@ fn the_turn_ends((): ()) {
 /// In a turn that is not the game's first the draw step follows, and as
 /// it begins the active player draws the top card of their library (CR
 /// 504.1); in the first turn of a two-player game the player on the play
-/// has no draw step and the first main phase follows (103.7a). The mana
-/// left in a pool is lost as the upkeep ends (500.4). Priority is the
+/// has no draw step and the first main phase follows (103.8a). The mana
+/// left in a pool is lost as the upkeep ends (500.5). Priority is the
 /// active player's, and nothing else of the game has changed.
 fn the_upkeep_ends(first_turn: bool) {
     let (mut registry, mut state) = a_table();

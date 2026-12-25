@@ -217,7 +217,7 @@ fn a_walker_that_dies_first_takes_the_attack_with_it() {
     combat::deal_combat_damage(&mut state, &reg);
 
     assert_eq!(state.get_player(P1).life, 20,
-        "an attacker whose walker left combat deals no combat damage (CR 510.1c)");
+        "an attacker whose walker left combat deals no combat damage (CR 510.1b)");
 }
 
 /// The submit path is the authority: attacking your own walker, or a
@@ -423,7 +423,7 @@ fn combat_damage_to_a_walker_is_not_combat_damage_to_a_player() {
         "so 'deals combat damage to a player' did not trigger");
 }
 
-/// CR 510.1c + CR 702.19: trample overflow past a planeswalker's loyalty
+/// CR 510.1b + CR 702.19: trample overflow past a planeswalker's loyalty
 /// goes nowhere when the walker has already left — the 2018 removal of the
 /// redirect rule means it does NOT fall through to the player. Both the
 /// unblocked and the blocked-overflow paths. Kills the mutation-testing

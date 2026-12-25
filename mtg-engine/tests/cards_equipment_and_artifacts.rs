@@ -43,7 +43,7 @@ fn travelers_amulet_finds_basic_land() {
     state.get_player_mut(P0).mana_pool.add(ManaType::Colorless, 1);
 
     let new_state = activate(&state, &reg, amulet, 0, vec![]);
-    // CR 701.19b: the search stops and asks, even with one candidate.
+    // CR 701.23b: the search stops and asks, even with one candidate.
     let new_state = answer_library_search(&new_state, &reg, Some(forest));
 
     // Amulet should be in graveyard (sacrificed).
@@ -62,8 +62,8 @@ fn travelers_amulet_finds_basic_land() {
 }
 
 /// The same rule through the shared search helper: a mandatory search of a
-/// hidden zone may still come back with nothing (CR 701.19b), and the library
-/// is shuffled either way (CR 701.19a). The helper used to take the only
+/// hidden zone may still come back with nothing (CR 701.23b), and the library
+/// is shuffled either way (CR 701.23a). The helper used to take the only
 /// matching card for the player.
 #[test]
 fn a_mandatory_library_search_may_still_find_nothing() {

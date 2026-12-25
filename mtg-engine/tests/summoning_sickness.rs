@@ -134,7 +134,7 @@ fn bug_summoning_sickness_not_enforced_for_tap_abilities() {
         "Priest with summoning sickness should NOT be able to activate {{T}} ability");
 }
 
-/// CR 613.10c-adjacent bookkeeping: "gaining" control of a permanent you
+/// CR 302.6-adjacent bookkeeping: "gaining" control of a permanent you
 /// already control is not a control change — it must not re-apply the
 /// summoning-sickness reset that a real change of controller causes.
 #[test]

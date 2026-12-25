@@ -60,7 +60,7 @@ impl CardBehavior for Curiosity {
 
     fn on_any_damage_to_player(&self, state: &mut GameState, self_id: ObjectId, _source_id: ObjectId, _damaged_player: PlayerId, _amount: u32, _registry: &CardRegistry) {
         // CR 113.7a: the draw happens even if Curiosity is destroyed in
-        // response to its own trigger — and CR 608.2g says the "you" is then
+        // response to its own trigger — and CR 109.5 says the "you" is then
         // the player who last controlled it, which is what `controller_of`
         // answers. Reading `o.controller` gave the owner in that one case,
         // because leaving the battlefield resets the field.

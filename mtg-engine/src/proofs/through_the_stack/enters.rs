@@ -185,7 +185,7 @@ const NO_TARGET: bool = false;
 /// main phase, each player passing.
 ///
 /// It resolves and is on the battlefield under its caster as the Oracle
-/// prints it (CR 608.3), and its ability has triggered (603.6a) unless
+/// prints it (CR 608.3a), and its ability has triggered (603.6a) unless
 /// its text asks for a creature to have died this turn and none has
 /// (603.4). The trigger is put on the stack the next time a player
 /// would receive priority, and its controller chooses its target then

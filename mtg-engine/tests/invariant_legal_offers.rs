@@ -285,12 +285,12 @@ fn a_cast_offer_names_a_castable_card() {
     l.actions.insert(1, cast_action(pump, vec![Target::Illegal]));
     flags(&state, P0, &l, &reg, "offers an Illegal target");
 
-    // CR 701.17a: an additional sacrifice cost names a creature you control.
+    // CR 701.21a: an additional sacrifice cost names a creature you control.
     let mut l = legal.clone();
     l.actions.insert(1, Action::CastSpell {
         object_id: pump, targets: vec![Target::Object(bear)], sacrifice: Some(ObjectId(4242)),
         exile_count: None, exile_ids: vec![], alternative_cost: None, tap_plan: vec![] });
-    flags(&state, P0, &l, &reg, "which is not a creature p0 controls (CR 701.17a)");
+    flags(&state, P0, &l, &reg, "which is not a creature p0 controls (CR 701.21a)");
 
     // An exile cost comes out of the caster's own graveyard.
     let mut l = legal.clone();
@@ -312,15 +312,15 @@ fn a_cast_offer_names_a_castable_card() {
     };
     let mut s = state.clone();
     let theirs = named_permanent(&mut s, &reg, "Grizzly Bears", P1);
-    flags(&s, P0, &sacrificing(&s, theirs), &reg, "(CR 701.17a)");
+    flags(&s, P0, &sacrificing(&s, theirs), &reg, "(CR 701.21a)");
     let mut s = state.clone();
     let land = named_permanent(&mut s, &reg, "Forest", P0);
-    flags(&s, P0, &sacrificing(&s, land), &reg, "(CR 701.17a)");
+    flags(&s, P0, &sacrificing(&s, land), &reg, "(CR 701.21a)");
     let mut s = state.clone();
     let buried_creature = named_card_in_graveyard(&mut s, &reg, "Grizzly Bears", P0);
-    flags(&s, P0, &sacrificing(&s, buried_creature), &reg, "(CR 701.17a)");
+    flags(&s, P0, &sacrificing(&s, buried_creature), &reg, "(CR 701.21a)");
     // And the one that is right is not flagged.
-    quiet_about(&state, P0, &sacrificing(&state, bear), &reg, "(CR 701.17a)");
+    quiet_about(&state, P0, &sacrificing(&state, bear), &reg, "(CR 701.21a)");
     // A spell that costs a creature names it (CR 601.2h): Altar's Reap.
     let mut s = state.clone();
     let reap = spell_in_hand(&mut s, &reg, "Altar's Reap", P0);
@@ -498,7 +498,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
 
     // The other way a card grants an ability to a permanent that is not
     // printed with it: a copy that keeps the copier's own abilities (CR
-    // 706.2, Evil Twin). The grantor has to be the card this permanent is a
+    // 707.9a, Evil Twin). The grantor has to be the card this permanent is a
     // copy of AND a card that grants its abilities to its copies.
     let (mut copies, reg) = base();
     let bear = named_permanent(&mut copies, &reg, "Grizzly Bears", P1);
@@ -524,7 +524,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
     // Being the card a permanent is printed as is not enough on its own:
     // under Essence of the Wild a Grizzly Bears enters as a copy of the
     // Essence, so the Bears is what it is printed as and grants a copy
-    // nothing (CR 706.2).
+    // nothing (CR 707.2).
     let (mut wild, reg) = base();
     let essence = named_permanent(&mut wild, &reg, "Essence of the Wild", P0);
     let shaped = enters_as_copy_of(&mut wild, &reg, "Grizzly Bears", P0, Some(essence));
@@ -561,7 +561,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
     s.get_object_mut(forest).unwrap().tapped = true;
     flags(&s, P0, &mana_from(forest, 0), &reg, "(CR 605.3a)");
 
-    // CR 701.17a: an activation's sacrifice cost names a creature its
+    // CR 701.21a: an activation's sacrifice cost names a creature its
     // controller has on the battlefield — and "another creature" means
     // another one.
     let (mut state, reg) = base();
@@ -581,20 +581,20 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
             sacrifice: Some(victim), x_value: None, source_card_id: None });
         l
     };
-    quiet_about(&state, P0, &sacrificing(fodder), &reg, "(CR 701.17a)");
-    flags(&state, P0, &sacrificing(theirs), &reg, "(CR 701.17a)");
-    flags(&state, P0, &sacrificing(land), &reg, "(CR 701.17a)");
-    flags(&state, P0, &sacrificing(buried), &reg, "(CR 701.17a)");
+    quiet_about(&state, P0, &sacrificing(fodder), &reg, "(CR 701.21a)");
+    flags(&state, P0, &sacrificing(theirs), &reg, "(CR 701.21a)");
+    flags(&state, P0, &sacrificing(land), &reg, "(CR 701.21a)");
+    flags(&state, P0, &sacrificing(buried), &reg, "(CR 701.21a)");
     // "Sacrifice another creature": not this one.
-    flags(&state, P0, &sacrificing(grimgrin), &reg, "(CR 701.17a)");
+    flags(&state, P0, &sacrificing(grimgrin), &reg, "(CR 701.21a)");
     // And naming none at all when the cost asks for one.
     let mut l = legal.clone();
     l.actions.insert(1, Action::ActivateAbility {
         object_id: grimgrin, ability_index: 0, targets: vec![], tap_plan: vec![],
         sacrifice: None, x_value: None, source_card_id: None });
-    flags(&state, P0, &l, &reg, "names no creature to sacrifice (CR 701.17a)");
+    flags(&state, P0, &l, &reg, "names no creature to sacrifice (CR 701.21a)");
 
-    // CR 602.2h: a tap plan taps the caster's own battlefield permanents,
+    // CR 602.2: a tap plan taps the caster's own battlefield permanents,
     // each for a mana ability it really has.
     let (mut state, reg) = base();
     let forest = named_permanent(&mut state, &reg, "Forest", P0);
@@ -612,9 +612,9 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
         l
     };
     quiet_about(&state, P0, &tapping(vec![(forest, 0)]), &reg, "which is not an available untapped source");
-    quiet_about(&state, P0, &tapping(vec![(forest, 0)]), &reg, "twice (CR 602.2h)");
+    quiet_about(&state, P0, &tapping(vec![(forest, 0)]), &reg, "twice (CR 118.3)");
     quiet_about(&state, P0, &tapping(vec![(forest, 0)]), &reg, "under Stony Silence");
-    flags(&state, P0, &tapping(vec![(forest, 0), (forest, 0)]), &reg, "twice (CR 602.2h)");
+    flags(&state, P0, &tapping(vec![(forest, 0), (forest, 0)]), &reg, "twice (CR 118.3)");
     flags(&state, P0, &tapping(vec![(theirs, 0)]), &reg, "which is not an available untapped source");
     flags(&state, P0, &tapping(vec![(in_hand, 0)]), &reg, "which is not an available untapped source");
     flags(&state, P0, &tapping(vec![(forest, 7)]), &reg, "which is not an available untapped source");
@@ -746,7 +746,7 @@ fn a_loyalty_offer_costs_loyalty_the_planeswalker_has() {
     flags(&state, P0, &l, &reg, "which the card does not have");
 }
 
-/// CR 602.2h/605.3a: a tap plan taps real, own sources, once each.
+/// CR 118.3/605.3a: a tap plan taps real, own sources, once each.
 #[test]
 fn a_tap_plan_taps_each_source_once() {
     let (mut state, reg) = base();
@@ -765,7 +765,7 @@ fn a_tap_plan_taps_each_source_once() {
     };
 
     flags(&state, P0, &with_plan(vec![(forest, 0), (forest, 0)]), &reg,
-        "tap plan taps #2 twice (CR 602.2h)");
+        "tap plan taps #2 twice (CR 118.3)");
     flags(&state, P0, &with_plan(vec![(bear, 0)]), &reg,
         "which is not an available untapped source of p0");
     let mut s = state.clone();
@@ -936,7 +936,7 @@ fn every_resolution_prompt_enumerates_to_its_own_options() {
         flags(&s, P0, &l, &reg, "(CR 608.2)");
     }
 
-    // CR 701.19b: a library search always offers taking none of them.
+    // CR 701.23b: a library search always offers taking none of them.
     let mut s = state.clone();
     let library = stock_library(&mut s, &reg, P0, 2);
     for id in &library {
@@ -1580,7 +1580,7 @@ fn a_cast_with_a_slot_still_to_ask_is_announced_with_no_targets() {
     flags(&state, P0, &l, &reg, "offers 3 targets");
 }
 
-/// CR 602.2h: an ability is offered with a tap plan that, with the pool,
+/// CR 118.3: an ability is offered with a tap plan that, with the pool,
 /// pays its cost. `tap_plan_ok` says the plan taps real sources; this says
 /// the plan is enough — an ability a mana short is not an offer.
 #[test]

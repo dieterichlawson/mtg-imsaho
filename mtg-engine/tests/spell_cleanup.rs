@@ -1,4 +1,4 @@
-//! Regression tests for engine-owned spell cleanup (CR 608.2m).
+//! Regression tests for engine-owned spell cleanup (CR 608.2n).
 //!
 //! A spell that presents player choices during resolution must stay on the
 //! stack until the choice chain completes; moving it to the graveyard is
@@ -54,7 +54,7 @@ fn divine_reckoning_stays_on_stack_until_choices_complete() {
 
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
-    // Mid-resolution: the spell must still be on the stack (CR 608.2m —
+    // Mid-resolution: the spell must still be on the stack (CR 608.2n —
     // moving to the graveyard is the final step of resolution).
     assert_eq!(state.get_object(spell).unwrap().zone, Zone::Stack,
         "Divine Reckoning must remain on the stack while choices are pending");
@@ -103,7 +103,7 @@ fn immediate_resolution_cleanup_and_no_tracker_leak() {
 /// Night Terrors is "target player reveals their hand, you choose a nonland
 /// card from it, exile that card". With more than one nonland card the
 /// controller gets a choice, so the spell is mid-resolution and must stay on
-/// the stack until that choice is answered (CR 608.2m).
+/// the stack until that choice is answered (CR 608.2n).
 ///
 /// The choice is answered by *name*, not by taking `options.first()`: a
 /// Night Terrors that offered the wrong cards — or the land — would still
@@ -124,7 +124,7 @@ fn night_terrors_stays_on_stack_until_its_choice_is_answered() {
     state = cast_and_resolve(&state, &reg, nt, vec![Target::Player(P1)]);
 
     assert_eq!(state.get_object(nt).unwrap().zone, Zone::Stack,
-        "Night Terrors must stay on the stack while its choice is pending (CR 608.2m)");
+        "Night Terrors must stay on the stack while its choice is pending (CR 608.2n)");
 
     let mut offered = pending_choice_options(&state);
     offered.sort_by_key(|t| match t { Target::Object(o) => o.0, _ => u64::MAX });

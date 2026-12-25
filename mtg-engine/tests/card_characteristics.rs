@@ -7,7 +7,7 @@
 //! text (reminder text aside), the keyword abilities the engine models that
 //! the text prints on a line of their own, and the flashback cost the text
 //! prints (CR 109.3, 202.1, 204, 205, 207.2a, 208, 209.1, 306.5b, 702.34a,
-//! 712.8).
+//! 712.6).
 //!
 //! Both sides are finite and fixed, and every card is compared, so this is
 //! a complete check of every card's characteristics, not a sample: a card
@@ -221,7 +221,7 @@ fn every_card_prints_what_its_oracle_record_prints() {
             failures.push(format!("{name}: {why}"));
         }
         // The loyalty it enters with is the loyalty printed on its front
-        // face (CR 306.5b); a back face prints none (712.8).
+        // face (CR 306.5b); a back face prints none (712.6).
         let printed = front.loyalty.as_deref().map(|l| l.parse::<u32>().expect("a number"));
         if behavior.starting_loyalty() != printed {
             failures.push(format!("{name}: loyalty: the engine has {:?}, the Oracle {printed:?}", behavior.starting_loyalty()));

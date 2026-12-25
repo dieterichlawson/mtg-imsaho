@@ -276,7 +276,7 @@ card_proof! {
 
 card_proof! {
     /// Essence of the Wild: another creature entering under its
-    /// controller's control enters as a copy of it (CR 614.1c, 706.9),
+    /// controller's control enters as a copy of it (CR 614.1c, 707.5),
     /// even one already entering as a copy of something else, another copy
     /// effect having been applied first (its ruling: "No matter what order
     /// these effects are applied, the creature will be a copy of Essence of

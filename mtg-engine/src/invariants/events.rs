@@ -527,9 +527,9 @@ fn zone_changes(state: &GameState, registry: &CardRegistry, events: &[GameEvent]
                 if !state.get_object(*object).is_some_and(|o| !o.is_token && o.owner == *player) {
                     v.push(format!("Discarded #{} by p{}: not that player's card (CR 701.9a)", object.0, player.0));
                 }
-                // CR 701.8a: discarding puts the card in the graveyard.
+                // CR 701.9a: discarding puts the card in the graveyard.
                 if !later_mention(*object) && state.get_object(*object).is_some_and(|o| o.zone != Zone::Graveyard) {
-                    v.push(format!("Discarded #{} but it is in {:?} (CR 701.8a)", object.0, state.get_object(*object).map(|o| o.zone).unwrap()));
+                    v.push(format!("Discarded #{} but it is in {:?} (CR 701.9a)", object.0, state.get_object(*object).map(|o| o.zone).unwrap()));
                 }
             }
             // CR 104.2a: a loss ends the game in the same breath.

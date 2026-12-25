@@ -76,7 +76,7 @@ fn lantern_spirit_returns_itself_to_hand() {
 }
 
 /// Manor Skeleton's "{1}{B}: Regenerate Manor Skeleton" — the shield is placed
-/// on activation and spent by the next lethal state-based check (CR 701.15),
+/// on activation and spent by the next lethal state-based check (CR 701.19),
 /// clearing the damage rather than the creature.
 #[test]
 fn manor_skeleton_regenerates_out_of_lethal_damage() {

@@ -73,7 +73,7 @@ impl CardBehavior for MoldgrafMonstrosity {
         // Both in one event: an Evil Twin among them chooses from what was
         // already on the battlefield, not the card returning beside it, and
         // neither is announced as returned while the Twin is still choosing
-        // (CR 603.6a, 614.12b; #1065, #1067 on Grimoire of the Dead).
+        // (CR 603.6a, 614.12a; #1065, #1067 on Grimoire of the Dead).
         state.put_onto_battlefield_together(
             to_return,
             Some(controller),

@@ -344,7 +344,7 @@ fn travelers_amulet_offers_every_basic_land_in_the_library() {
     assert_eq!(state.get_object(basics[0]).unwrap().zone, Zone::Library);
 }
 
-/// A library search's answer is one of the cards it offered (CR 701.19a-b):
+/// A library search's answer is one of the cards it offered (CR 701.23a-b):
 /// the search was for a basic land card, so naming the Grizzly Bears or the
 /// Ghost Quarter in the same library is no answer, and the question stands
 /// with nothing moved. The answer was taken on trust, so any card named was
@@ -714,7 +714,7 @@ fn bug_bf_travelers_amulet_shuffles_library_after_search() {
     let amulet = named_permanent(&mut state, &registry, "Traveler's Amulet", P0);
     activate_via_hooks(&mut state, &registry, amulet, 0, &[]);
     mtg_engine::stack::resolve_top_of_stack(&mut state, &registry);
-    // CR 701.19b: the search stops and asks, even with one candidate.
+    // CR 701.23b: the search stops and asks, even with one candidate.
     state = answer_library_search(&state, &registry, Some(forest));
 
     // Forest should have moved to hand.
@@ -1005,7 +1005,7 @@ fn mentor_of_the_meek_says_what_paying_taps() {
 
 /// #940: with nothing untapped to pay {1}, Mentor of the Meek still asked,
 /// and Yes logged "could not pay {1}". An unpayable "may pay" is a no (CR
-/// 117.3), and is not asked: as Screeching Bat has done, and both go through
+/// 118.3), and is not asked: as Screeching Bat has done, and both go through
 /// one `helpers::ask_may_pay` now.
 #[test]
 fn an_unpayable_may_pay_is_not_asked() {
@@ -1194,7 +1194,7 @@ fn one_permanent_of_a_name_is_prompted_for_without_an_id() {
 
 /// Issue #673: a library search offers one card per card, not one per copy.
 /// Copies in a library are interchangeable (a hidden zone, shuffled after
-/// the search, CR 701.19a), and listing each made Ghost Quarter's search 17
+/// the search, CR 701.23a), and listing each made Ghost Quarter's search 17
 /// rows for 3 distinct answers. Every distinct card is still offered.
 #[test]
 fn a_library_search_offers_each_card_once_however_many_copies() {

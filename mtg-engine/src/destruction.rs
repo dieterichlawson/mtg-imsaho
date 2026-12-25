@@ -19,7 +19,7 @@ pub enum DestroyResult {
     Indestructible,
     /// Destruction replaced by regeneration (state changed: tapped, damage cleared).
     Regenerated,
-    /// Nothing to destroy: the object is not on the battlefield (CR 701.7a
+    /// Nothing to destroy: the object is not on the battlefield (CR 701.8a
     /// destroys permanents; a card already in the graveyard is a new object
     /// that an earlier "destroy that creature" no longer concerns, CR 400.7).
     /// No event, no zone change — a second death used to be announced for a
@@ -61,13 +61,13 @@ pub fn try_destroy(state: &mut GameState, id: ObjectId, registry: &CardRegistry)
 /// reason).
 fn decide_destroy(state: &GameState, id: ObjectId, registry: &CardRegistry) -> DestroyResult {
     if !on_battlefield(state, id) {
-        // CR 701.7a destroys permanents.
+        // CR 701.8a destroys permanents.
         DestroyResult::NotAPermanent
     } else if state.has_keyword(id, Keyword::Indestructible, registry) {
-        // Indestructible prevents destruction (CR 701.7b).
+        // Indestructible prevents destruction (CR 702.12b).
         DestroyResult::Indestructible
     } else if state.get_object(id).is_some_and(|o| o.regeneration_shields > 0) {
-        // Regeneration replaces destruction (CR 701.15a).
+        // Regeneration replaces destruction (CR 701.19a).
         DestroyResult::Regenerated
     } else {
         DestroyResult::Died
@@ -142,7 +142,7 @@ pub fn try_destroy_all_by(
     apply_destroy_all(state, &decisions, registry)
 }
 
-/// Destroy several permanents simultaneously (CR 700.2c, CR 701.7b).
+/// Destroy several permanents simultaneously (CR 700.2c, CR 608.2f).
 ///
 /// "Destroy all creatures" is one event, not a sequence of them, and the
 /// difference is observable. Angelic Overseer is "indestructible as long as
@@ -154,7 +154,7 @@ pub fn try_destroy_all_by(
 ///
 /// So this decides for every permanent against the same game state, the one
 /// before any of them has died, and captures each death's last known
-/// information there as well (CR 608.2g) before moving anything. Results come
+/// information there as well (CR 608.2h) before moving anything. Results come
 /// back in the order given.
 pub fn try_destroy_all(
     state: &mut GameState,
@@ -243,7 +243,7 @@ pub fn sacrifice(state: &mut GameState, id: ObjectId, registry: &CardRegistry) -
 /// `sacrifice`, with the one line the log was missing: **who** sacrificed
 /// **what**, and **why**.
 ///
-/// CR 701.17a is "a player sacrifices a permanent they control", and the
+/// CR 701.21a is "a player sacrifices a permanent they control", and the
 /// sacrificing player was exactly the fact the log dropped. The only trace of
 /// an ability's sacrifice cost used to be `move_object`'s generic
 /// `<name> died`, indistinguishable from a combat death or a Doom Blade; with
@@ -321,7 +321,7 @@ pub fn sacrifice_for_ability(
 fn regenerate(state: &mut GameState, id: ObjectId) {
     state.tap(id);
     if let Some(obj) = state.get_object_mut(id) {
-        // CR 701.15a: regenerating "removes all damage marked on it". It does
+        // CR 701.19a: regenerating "removes all damage marked on it". It does
         // not un-deal that damage. `damaged_by` is the record of who dealt
         // damage to this creature *this turn* — a fact about the turn, which
         // cleanup clears (CR 514.2) and regeneration does not. Clearing it
@@ -341,7 +341,7 @@ fn regenerate(state: &mut GameState, id: ObjectId) {
 }
 
 /// The `CreatureDied` event for a permanent about to be destroyed, built from
-/// last known information (CR 608.2g) — so it has to be called BEFORE the zone
+/// last known information (CR 608.2h) — so it has to be called BEFORE the zone
 /// change, which clears the object's battlefield state. `None` for a
 /// non-creature, which announces no death.
 pub(crate) fn death_event(state: &GameState, id: ObjectId, registry: Option<&CardRegistry>) -> Option<GameEvent> {

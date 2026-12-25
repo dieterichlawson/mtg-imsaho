@@ -1,6 +1,6 @@
 //! Transforming a permanent, which a card proof's recorder
 //! (`Act::Transform`) stands in for: `helpers::apply_transform` (CR
-//! 701.28), on a board of a double-faced card and the blank card.
+//! 701.27), on a board of a double-faced card and the blank card.
 
 use crate::cards::{helpers, helpers::TransformResult, CardBehavior, CardData};
 use crate::ids::PlayerId;
@@ -28,14 +28,14 @@ impl CardBehavior for TwoFaced {
 #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-/// "Transform it" (CR 701.28a): a permanent represented by a
+/// "Transform it" (CR 701.27a): a permanent represented by a
 /// double-faced card is turned over, so its other face is up and named
 /// so, and it has transformed once more; and the answer says it did.
 /// A token is judged as a card is: a token copy of a double-faced card is
 /// a transforming token (CR 707.8a) and transforms. Anything else is left
 /// as it was, and the answer says why: a card not on the battlefield is no
 /// permanent (400.7); a permanent whose card has one face cannot transform
-/// (701.28c), nor can one that is a copy by way of a card with one (Evil
+/// (701.27d), nor can one that is a copy by way of a card with one (Evil
 /// Twin copying a werewolf); nor
 /// one that has transformed since its own ability resolving now was put on
 /// the stack (701.28f); nor one that has left the battlefield and come

@@ -125,7 +125,7 @@ fn abattoir_ghoul_gains_the_toughness_the_creature_died_with() {
 /// "a creature **dealt damage by this creature this turn**" is a fact about
 /// the turn, not about damage still marked on the creature.
 ///
-/// Regenerating removes the damage (CR 701.15a) — it does not un-deal it. A
+/// Regenerating removes the damage (CR 701.19a) — it does not un-deal it. A
 /// creature the Ghoul damaged, that regenerated and then died later the same
 /// turn, still feeds the Ghoul. `regenerate` used to clear `damaged_by`
 /// alongside the marked damage, so it did not.
@@ -494,7 +494,7 @@ fn rakish_heir_counters_itself_as_one_of_the_vampires_you_control() {
     assert_eq!(counters_of(&state, heir, CounterType::PlusOnePlusOne), 1);
 }
 
-/// CR 121.1: a counter can only be put on a permanent that is there to take
+/// CR 122.6: a counter can only be put on a permanent that is there to take
 /// it. A Vampire that traded with a blocker in the same combat damage step is
 /// in the graveyard by the time the trigger resolves, and gets nothing — which
 /// is a different thing from the *Heir* dying, where CR 113.7a means the

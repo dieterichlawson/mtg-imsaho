@@ -60,7 +60,7 @@ impl CardBehavior for CurseOfStalkedPrey {
 
     fn on_any_combat_damage_to_player(&self, state: &mut GameState, _self_id: ObjectId, source_id: ObjectId, _damaged_player: PlayerId, _amount: u32, _registry: &CardRegistry) {
         // Whether this triggered was settled above. What is left is a
-        // resolution-time question: CR 121.1, a counter can only be put on a
+        // resolution-time question: CR 122.6, a counter can only be put on a
         // permanent that is still on the battlefield. A creature that dealt
         // its combat damage and died in the same step gets nothing.
         //

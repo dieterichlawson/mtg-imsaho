@@ -142,7 +142,7 @@ fn player_or_planeswalker_reaches_both() {
     ]));
 }
 
-/// CR 111.4: only a spell on the stack, and never this one — a spell cannot
+/// CR 115.5: only a spell on the stack, and never this one — a spell cannot
 /// counter itself.
 #[test]
 fn spell_reaches_the_stack_but_not_the_counterspell_itself() {

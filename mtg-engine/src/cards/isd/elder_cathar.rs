@@ -50,7 +50,7 @@ impl CardBehavior for ElderCathar {
     /// enumeration to this card's controller.
     ///
     /// `caster` is the trigger's controller, which for a death trigger is the
-    /// Cathar's *last known* controller (CR 608.2g) — leaving the battlefield
+    /// Cathar's *last known* controller (CR 608.2h) — leaving the battlefield
     /// resets the object's own `controller` to its owner (CR 400.7), so this
     /// must not be re-derived from the source here.
     ///

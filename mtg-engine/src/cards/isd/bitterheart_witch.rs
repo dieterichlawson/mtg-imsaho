@@ -100,7 +100,7 @@ impl CardBehavior for BitterheartWitch {
             return;
         }
 
-        // CR 701.19b: searching a hidden zone never forces you to find. Even
+        // CR 701.23b: searching a hidden zone never forces you to find. Even
         // with exactly one Curse in the library the player may decline it, so
         // the choice is offered — and offered as optional — rather than taken
         // for them.

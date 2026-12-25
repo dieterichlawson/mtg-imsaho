@@ -229,7 +229,7 @@ fn a_token_copy_leaving_the_battlefield_is_still_what_it_was() {
     assert_eq!(after.name, before.name,
         "a token keeps its name on the way out — there is no printed card to restore it from");
     assert_eq!((after.power, after.toughness), (before.power, before.toughness),
-        "and its power and toughness, which are equally its own (CR 111.1)");
+        "and its power and toughness, which are equally its own (CR 111.3)");
     assert_eq!(after.card_id, before.card_id,
         "and the card it is a copy of, which is not the card that granted it an ability");
 }

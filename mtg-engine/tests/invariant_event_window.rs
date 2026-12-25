@@ -791,13 +791,13 @@ fn a_zone_change_event_leaves_the_card_where_it_says() {
     s.get_object_mut(drawn).unwrap().zone = Zone::Exile;
     flags(&s, &reg, "but it is in Exile (CR 121.1)");
 
-    // CR 701.8a: discarding puts the card in the graveyard.
+    // CR 701.9a: discarding puts the card in the graveyard.
     let mut s = state.clone();
     let card = spell_in_hand(&mut s, &reg, "Moment of Heroism", P0);
     s.events = vec![GameEvent::Discarded { player: P0, object: card }];
-    flags(&s, &reg, "but it is in Hand (CR 701.8a)");
+    flags(&s, &reg, "but it is in Hand (CR 701.9a)");
     s.get_object_mut(card).unwrap().zone = Zone::Graveyard;
-    quiet_about(&s, &reg, "(CR 701.8a)");
+    quiet_about(&s, &reg, "(CR 701.9a)");
 
     // CR 701.9a: and it is that player's own card.
     let mut s = state.clone();

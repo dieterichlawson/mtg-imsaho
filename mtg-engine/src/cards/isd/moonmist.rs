@@ -31,7 +31,7 @@ impl CardBehavior for Moonmist {
         //   e.g., Thraben Militia is Human on its back face)
         // Every Human on the battlefield is asked to transform. Which of them
         // *can* is not this card's question: "(Only double-faced cards can be
-        // transformed.)" is CR 701.28c, and `apply_transform` refuses a
+        // transformed.)" is CR 701.27a, and `apply_transform` refuses a
         // single-faced permanent without being asked to. A token copy of a
         // double-faced Human is a transforming token (CR 707.8a) and flips.
         let humans: Vec<ObjectId> = state.all_objects_in_zone(Zone::Battlefield).into_iter()
@@ -47,7 +47,7 @@ impl CardBehavior for Moonmist {
         // `clone_from`ing a face over them threw away everything granted to that
         // permanent (Olivia Voldaren's "Vampire", Grimoire of the Dead's types,
         // any until-end-of-turn keyword) and pinned its P/T against later
-        // effects. It also skipped the CR 701.28c refusal for single-faced clones.
+        // effects. It also skipped the CR 701.27d refusal for single-faced clones.
         // Counted from what each ask came back with, because asking is not
         // transforming: a single-faced Human is asked and refused. This used
         // to read `is_transformed` either side of the call and compare, which

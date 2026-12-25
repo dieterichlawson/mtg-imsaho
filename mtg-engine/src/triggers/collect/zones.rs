@@ -116,7 +116,7 @@ pub(super) fn creature_died(
     // this list and lost its trigger entirely.
     //
     // Each under the controller it had as the creature died (CR 603.3a,
-    // 608.2g): one that died with it is off the battlefield now, its
+    // 608.2h): one that died with it is off the battlefield now, its
     // `controller` back to its owner, and a Falkenrath Noble its owner's
     // opponent had taken, dying beside another creature, gave its owner the
     // drain for that death. Read off the object in hand, as the milled-card
@@ -133,7 +133,7 @@ pub(super) fn creature_died(
         .collect();
     for (watcher_id, watcher_card_id, watcher_controller, watcher_transformed) in watchers {
         // Only create death-watch triggers for permanents whose ACTIVE
-        // face has an AnyCreatureDies triggered ability (CR 712.8d —
+        // face has an AnyCreatureDies triggered ability (CR 712.6d —
         // a transformed DFC only has its back face's abilities).
         let has_death_trigger = registry.prints_trigger(
             watcher_card_id, watcher_transformed, &crate::cards::TriggerKind::AnyCreatureDies);
@@ -184,7 +184,7 @@ pub(super) fn creature_card_milled(
     let milled_player = *milled_player;
     // Watchers with CreatureCardMilled triggers that were on the battlefield
     // as the card was milled, under the controller they had then (CR 603.2,
-    // 608.2g): one the state-based actions took after the same step still
+    // 608.2h): one the state-based actions took after the same step still
     // sees it. Undead Alchemist dying to a deathtoucher in the combat damage
     // step in which its replacement milled a creature card used to set off
     // nothing, the card left in the graveyard and no Zombie made.

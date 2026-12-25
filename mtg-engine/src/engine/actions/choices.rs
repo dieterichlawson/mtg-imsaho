@@ -177,7 +177,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         }
                     }
                     // The card kept went to a hidden zone (CR 400.2) and was
-                    // never revealed (CR 701.18a), so its name is the chooser's
+                    // never revealed (CR 701.20e), so its name is the chooser's
                     // alone. That an unnamed card was taken is public — the
                     // rest land in the graveyard where everyone can count them
                     // (issue #217).
@@ -192,7 +192,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 }
                 (ResolutionChoiceKind::ChooseFromLibrary { options, searcher, destination, tapped, .. },
                  ResolvedChoice::ChosenCard(chosen_id)) => {
-                    // One of the cards the search offered (CR 701.19a-b),
+                    // One of the cards the search offered (CR 701.23a-b),
                     // the ones with the quality it searches for. Taken on
                     // trust, as the looked-at choice above once was, any
                     // card named was found: "a basic land card" fetched a
@@ -206,8 +206,8 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     crate::cards::helpers::finish_library_search(
                         &mut *state, *searcher, *chosen_id, *destination, *tapped, registry);
                 }
-                // CR 701.19b: the player searched and chose to find nothing.
-                // CR 701.19a: they searched, so they still shuffle.
+                // CR 701.23b: the player searched and chose to find nothing.
+                // CR 701.23a: they searched, so they still shuffle.
                 (ResolutionChoiceKind::ChooseFromLibrary { searcher, .. },
                  ResolvedChoice::ChosenTarget(None)) => {
                     let searcher = *searcher;

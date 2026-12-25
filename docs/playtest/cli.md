@@ -1291,7 +1291,7 @@ whether it told the truth.
   (a) **a row that is never built.** `build_action_menu` keys the cast collapse
   on `(object_id, alternative_cost.is_some())` (`cli.rs:7244`) where the engine
   and the LLM seat key on the cost itself, so a graveyard card carrying two
-  flashback costs (CR 702.33 — Past in Flames plus any printed-flashback
+  flashback costs (CR 113.2c — Past in Flames plus any printed-flashback
   instant) gets one row and the other cost cannot be chosen (#610).
   (b) **a row whose text cannot distinguish it**, because the thing that
   distinguishes it is inside a card's own ability description rather than in

@@ -340,7 +340,7 @@ fn bug_angelic_overseer_sba_ordering() {
 
 /// CR 702.12b: indestructible means "destroy" effects and lethal damage do not
 /// destroy this permanent. It is not general immunity — 0 toughness (CR 704.5f)
-/// still kills, and sacrificing is not destruction at all (CR 701.17b).
+/// still kills, and sacrificing is not destruction at all (CR 701.21a).
 ///
 /// Seven tests used to cover these four claims, split across two files, and the
 /// only thing that distinguished the two halves was whether indestructible was
@@ -411,7 +411,7 @@ fn indestructible_stops_destruction_and_lethal_damage_but_nothing_else() {
         assert_eq!(state.get_object(creature).unwrap().zone, Zone::Graveyard,
             "indestructible does not save a creature from 0 toughness");
 
-        // Neither is sacrificing (CR 701.17b).
+        // Neither is sacrificing (CR 701.21a).
         let (mut state, creature) = setup(4);
         assert!(mtg_engine::destruction::sacrifice(&mut state, creature, &reg),
             "sacrifice succeeds on an indestructible creature");
@@ -590,7 +590,7 @@ fn reg() -> CardRegistry {
 }
 
 /// Start an Evil Twin's entry through the real chokepoint (move_object). It
-/// does not arrive: the entry waits on the CR 614.12b copy choice.
+/// does not arrive: the entry waits on the CR 614.12a copy choice.
 fn begin_entering_twin(state: &mut mtg_engine::state::GameState, r: &CardRegistry) -> mtg_engine::ids::ObjectId {
     let card = r.get_id_by_name("Evil Twin").unwrap();
     let twin = state.create_object(card, P0, Zone::Hand, Some(0), Some(0));
@@ -601,7 +601,7 @@ fn begin_entering_twin(state: &mut mtg_engine::state::GameState, r: &CardRegistr
 
 /// The 0/0 window is gone: a permanent whose copy choice is outstanding is
 /// not on the battlefield, so there is nothing for state-based actions to
-/// kill and nothing needs an exemption from them (CR 614.12b).
+/// kill and nothing needs an exemption from them (CR 614.12a).
 #[test]
 fn an_unanswered_copy_choice_keeps_the_permanent_off_the_battlefield() {
     let r = reg();

@@ -398,7 +398,7 @@ fn claustrophobia_taps_creature() {
     assert_eq!(state.get_object(cl).unwrap().attached_to, Some(creature));
 }
 
-/// CR 701.21a: "only untapped permanents can be tapped". A second
+/// CR 701.26a: "only untapped permanents can be tapped". A second
 /// Claustrophobia on a creature the first one is already holding down taps
 /// nothing, and the log must not say it did.
 ///
@@ -441,7 +441,7 @@ fn a_second_claustrophobia_does_not_log_a_tap_that_did_not_happen() {
 
 /// CR 113.7a: the enters trigger is on the stack independently of the Aura, so
 /// destroying Claustrophobia in response does not save the creature from being
-/// tapped — and CR 608.2g says "enchanted creature" is then the one the Aura
+/// tapped — and CR 608.2h says "enchanted creature" is then the one the Aura
 /// was last attached to.
 ///
 /// The card read `o.attached_to`, which the zone change clears, so the tap

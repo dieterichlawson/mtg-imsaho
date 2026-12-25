@@ -182,7 +182,7 @@ fn full_cast_and_resolve_sequence() {
 /// Bug: Mirror-Mad Phantasm's ability uses `draw_top_card` for the reveal loop,
 /// which sets `has_drawn_from_empty=true` if library runs out. This causes the
 /// player to lose via SBA even though they didn't actually draw from empty.
-/// CR 701.15a: revealing is not drawing. `reveal_top_card` must not set
+/// CR 701.20a: revealing is not drawing. `reveal_top_card` must not set
 /// `has_drawn_from_empty`, or a reveal loop that runs the library out — the
 /// shape Mirror-Mad Phantasm and Trepanation Blade both use — would lose its
 /// controller the game to SBA (CR 704.5b).
@@ -209,7 +209,7 @@ fn revealing_past_the_end_of_a_library_is_not_drawing_from_it() {
 
 // ── Mutation-motivated guards (reports/mutants-backlog.txt) ──────────────
 
-/// CR 701.20a: only a tapped permanent untaps. `untap` on an untapped
+/// CR 701.26b: only a tapped permanent untaps. `untap` on an untapped
 /// permanent is a complete no-op — no `Untapped` event — mirroring what
 /// `tap` already documents for the reverse.
 #[test]
@@ -249,7 +249,7 @@ fn untapping_a_card_off_the_battlefield_does_nothing() {
     assert!(state.events.is_empty(), "nothing untapped, nothing announced");
 }
 
-/// CR 701.8a: a discard moves a card from its owner's hand to their
+/// CR 701.9a: a discard moves a card from its owner's hand to their
 /// graveyard. Asked of a permanent, `discard_card` put it into the
 /// graveyard and announced a discard; every caller offers only a hand's
 /// cards, so no game reached it, and the discard proof in

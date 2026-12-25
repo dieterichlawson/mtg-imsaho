@@ -192,7 +192,7 @@ fn flashback_is_only_on_instants_and_sorceries_and_says_so() {
         if !d.oracle_text.to_lowercase().contains("flashback") {
             offenders.push(format!("{}: has a flashback cost but its text never mentions it", d.name));
         }
-        // CR 702.33a: flashback is an alternative cost, so there has to be one
+        // CR 702.34a: flashback is an alternative cost, so there has to be one
         // to pay. A free flashback is the "no mana cost" bug in disguise.
         if cost.mana_value() == 0 && cost.symbols.is_empty() {
             offenders.push(format!("{}: flashback for nothing", d.name));
@@ -693,7 +693,7 @@ fn no_card_announces_its_own_transform() {
         offenders.len(), offenders.join("\n  "));
 }
 
-/// An ability's "you" is its source's controller, and CR 608.2g says that is
+/// An ability's "you" is its source's controller, and CR 109.5 says that is
 /// the *last known* controller once the source has left the battlefield —
 /// which `helpers::controller_of` answers.
 ///
@@ -742,7 +742,7 @@ fn no_card_reads_its_sources_controller_by_hand() {
     }
     assert!(offenders.is_empty(),
         "{} site(s) read a source's controller by hand:\n  {}\n\n\
-         Use `helpers::controller_of`, which answers CR 608.2g.",
+         Use `helpers::controller_of`, which answers CR 109.5.",
         offenders.len(), offenders.join("\n  "));
 }
 
@@ -752,7 +752,7 @@ fn no_card_reads_its_sources_controller_by_hand() {
 ///
 /// Four cards used to reach into `obj.counters` directly, and the shortcuts
 /// were not free. `add_counters` refuses to put a counter on a permanent that
-/// has left the battlefield (CR 121.1) — a hand-rolled `entry().or_insert(0)`
+/// has left the battlefield (CR 122.6) — a hand-rolled `entry().or_insert(0)`
 /// does not, and it also leaves a zero-valued entry behind where the pipeline
 /// drops the key. Worse, a card that removes a counter by hand at resolution
 /// is almost always removing it on the wrong side of the priority window: if
@@ -816,7 +816,7 @@ fn no_card_reaches_into_the_counter_map_by_hand() {
 /// Hamlet Captain stopped pumping the rest of the team; Ghoulraiser stopped
 /// returning a Zombie, so removal in response ate the card advantage as well
 /// as the body. And once the source *has* left, `o.controller` is reset to
-/// `o.owner`, so the read is wrong on its own terms too (CR 608.2g).
+/// `o.owner`, so the read is wrong on its own terms too (CR 608.2h).
 ///
 /// Ask them separately: `helpers::controller_of` for the first,
 /// `helpers::still_on_battlefield` for the second. Most effects need neither
@@ -899,7 +899,7 @@ fn no_card_conflates_its_controller_with_still_being_on_the_battlefield() {
         "only {scanned} battlefield-guarded match arm(s) in src/cards — this invariant has stopped covering anything");
     assert!(offenders.is_empty(),
         "{} site(s) read a controller through a battlefield guard:\n  {}\n\n\
-         Split them: `helpers::controller_of` for who \"you\" is (CR 608.2g), \
+         Split them: `helpers::controller_of` for who \"you\" is (CR 109.5), \
          and `helpers::still_on_battlefield` only if the effect genuinely \
          needs the permanent to be there.",
         offenders.len(), offenders.join("\n  "));
@@ -1127,7 +1127,7 @@ fn no_card_spends_mana_out_of_the_pool_by_hand() {
 }
 
 /// Creating a regeneration shield is `state.add_regeneration_shield`, which
-/// refuses a permanent that is not on the battlefield (CR 701.15 — the shield
+/// refuses a permanent that is not on the battlefield (CR 701.19 — the shield
 /// replaces a destruction, and a permanent that has left is a different object
 /// that cannot be destroyed).
 ///
@@ -1602,7 +1602,7 @@ fn a_card_that_says_at_random_actually_randomizes() {
 
 /// Countering goes through the pipeline, not through `state.stack` directly.
 ///
-/// CR 701.5a makes countering two steps — remove the spell from the stack, and
+/// CR 701.6a makes countering two steps — remove the spell from the stack, and
 /// put it into its owner's graveyard (or exile, if it was cast with flashback)
 /// — and they must not come apart. Four places wrote both out by hand, and one
 /// of them, Dissipate, had already reached its destination without the second:
@@ -1641,7 +1641,7 @@ fn no_card_removes_a_spell_from_the_stack_itself() {
 
     assert!(offenders.is_empty(),
         "{} card(s) edit `state.stack` directly:\n  {}\n\n\
-         Countering is `helpers::counter_spell` (CR 701.5a), which removes the \
+         Countering is `helpers::counter_spell` (CR 701.6a), which removes the \
          stack entry AND disposes of the card — including exiling a spell cast \
          with flashback. Use `counter_spell_exiling` for a card that replaces \
          the destination.",
@@ -2227,7 +2227,7 @@ fn flashback_costs_are_the_costs_the_oracle_text_prints() {
 /// A spell whose text says "any target" declares `TargetRequirement::AnyTarget`,
 /// and one that declares it says so.
 ///
-/// CR 115.4a: "any target" means any creature, player, planeswalker or battle.
+/// CR 115.4: "any target" means any creature, player, planeswalker or battle.
 /// `damage_helper.rs::every_any_target_spell_can_point_at_a_planeswalker`
 /// sweeps the registry for cards declaring `AnyTarget` and checks each one
 /// offers a planeswalker — but a card that *stopped* declaring it simply drops
@@ -2466,7 +2466,7 @@ fn the_kept_faces_say_what_face_data_says() {
     assert_none(&offenders, "keep a face that differs from face_data");
 }
 
-/// CR 113.7a and CR 712.8: an ability on the stack is the ability that was
+/// CR 113.7a and CR 712.6: an ability on the stack is the ability that was
 /// activated, whichever face is up when it resolves and whether or not its
 /// source is still there. The stack entry names that ability by
 /// `ability_index` alone, so a double-faced card whose two faces both call
