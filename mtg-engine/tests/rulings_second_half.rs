@@ -1431,53 +1431,56 @@ fn every_manor_gargoyle_that_loses_indestructible_is_destroyed_by_the_lethal_dam
 
 /// Mask of Avacyn, 2011-09-22: "If Mask of Avacyn somehow becomes attached to
 /// a creature an opponent controls, that creature can't be the target of
-/// spells or abilities you control." The creature's controller may aim at it
-/// all the same. No card of the pool brings that about: equip asks for a
-/// creature you control, and with the Mask on it the other player can aim
-/// nothing at it that takes it. So the Mask is put back on by hand once the
-/// creature is taken.
+/// spells or abilities you control." So it does when a player takes the other
+/// one's creature, equips it with their Mask, and it goes home: as Traitorous
+/// Blood's turn ends, or as Olivia Voldaren dies. The creature's controller
+/// may aim at it all the same.
 #[test]
-fn every_creature_taken_with_mask_of_avacyn_on_it_is_no_target_of_the_masks_controller() {
+fn every_creature_that_goes_home_with_mask_of_avacyn_on_it_is_no_target_of_the_masks_controller() {
     let reg = cards();
-    every("a Vampire of either player with their Mask of Avacyn on it or without, taken by the other player with Traitorous Blood \
-           or with Olivia Voldaren, or not taken; each player at priority with a spell of each of three kinds and with \
-           Skirsdag Cultist's ability", |e| {
-        let (who, taken, masked) = (e.one(&[P0, P1]), e.one(&["not", "for a turn", "by Olivia"]), e.yes());
-        let mut g = Game::new(&reg, Step::PrecombatMain, other(who));
-        let vampire = g.put("Stromkirk Patrol", who);
-        let mask = masked.then(|| g.attach("Mask of Avacyn", who, vampire));
-        let olivia = g.put("Olivia Voldaren", other(who));
+    every("a Vampire of either player taken by the other one with Traitorous Blood or with Olivia Voldaren, equipped with that \
+           player's Mask of Avacyn or not, and still theirs or gone home, at the end of the turn or as Olivia dies; each player \
+           at priority with a spell of each of three kinds and with Skirsdag Cultist's ability", |e| {
+        let (who, by_olivia, masked, home) = (e.one(&[P0, P1]), e.yes(), e.yes(), e.yes());
+        let owner = other(who);
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let vampire = g.put("Rakish Heir", owner);
+        let mask = g.put("Mask of Avacyn", who);
+        let olivia = g.put("Olivia Voldaren", who);
         let cultists = [P0, P1].map(|p| g.put("Skirsdag Cultist", p));
         let spells: Vec<Vec<ObjectId>> = [P0, P1].iter()
             .map(|&p| ["Lightning Bolt", "Giant Growth", "Doom Blade"].iter().map(|n| g.hand(n, p)).collect()).collect();
+        for p in [P0, P1] { g.library("Forest", p, 3); }
         g.start();
-        if let Some(mask) = mask { g.state.unattach(mask); }
-        match taken {
-            "for a turn" => {
-                g.cast_new(other(who), "Traitorous Blood", &[obj(vampire)]);
-                g.resolve_top();
-            }
-            "by Olivia" => {
-                g.mana(other(who), &[(ManaType::Black, 5)]);
-                g.activate(other(who), olivia, 1, &[obj(vampire)]);
-                g.resolve_top();
-            }
-            _ => {}
+        if by_olivia {
+            g.mana(who, &[(ManaType::Black, 5)]);
+            g.activate(who, olivia, 1, &[obj(vampire)]);
+            g.resolve_top();
+        } else {
+            g.cast_new(who, "Traitorous Blood", &[obj(vampire)]);
+            g.resolve_top();
         }
-        if let Some(mask) = mask { assert!(g.state.attach(mask, vampire)); }
-        let controller = if taken == "not" { who } else { other(who) };
-        assert_eq!(g.controller(vampire), controller);
-        if let Some(mask) = mask { assert_eq!(g.controller(mask), who); }
-        for asks in [P1, P0].map(|p| if other(who) == P0 { other(p) } else { p }) {
+        assert_eq!(g.controller(vampire), who);
+        if masked {
+            g.mana(who, &[(ManaType::Colorless, 3)]);
+            g.activate(who, mask, 0, &[obj(vampire)]);
+            g.resolve_top();
+        }
+        if home && by_olivia { g.cast_new(owner, "Lightning Bolt", &[obj(olivia)]); g.resolve_top(); }
+        if home && !by_olivia { g.next_main(); }
+        let controller = if home { owner } else { who };
+        assert_eq!((g.controller(vampire), g.controller(mask)), (controller, who), "{}", g.log());
+        assert_eq!(g.state.get_object(mask).unwrap().attached_to, masked.then_some(vampire), "it stays on it\n{}", g.log());
+        assert_eq!(g.pt(vampire), if masked { (3, 4) } else { (2, 2) });
+        for asks in [P0, P1] {
+            let mut g = g.clone();
             g.give_priority(asks);
             g.mana(asks, &[(ManaType::Red, 2), (ManaType::Green, 1), (ManaType::Black, 2)]);
             let may = !masked || asks == controller;
-            for (i, &spell) in spells[at(asks)].iter().enumerate() {
+            for &spell in &spells[at(asks)] {
                 let aims = g.casts(asks, spell).iter()
                     .any(|a| matches!(a, Action::CastSpell { targets, .. } if targets.contains(&obj(vampire))));
-                // Doom Blade destroys no black creature, whoever aims.
-                let black = i == 2;
-                assert_eq!(aims, may && !black, "p{} and {}", asks.0, g.state.obj_name(spell));
+                assert_eq!(aims, may, "p{} and {}", asks.0, g.state.obj_name(spell));
             }
             let aims = g.activations(cultists[at(asks)], 0).iter()
                 .any(|a| matches!(a, Action::ActivateAbility { targets, .. } if targets.contains(&obj(vampire))));
@@ -1927,6 +1930,73 @@ fn every_phantasm_shuffled_in_is_looked_for_by_name_whatever_was_shuffled_in() {
         // Of two Phantasms among the cards the first ends it.
         assert_eq!(over.iter().copied().collect::<Vec<_>>(), want, "{what}, {others} other cards, another Phantasm: {another}");
     }
+}
+
+/// The last of those rulings' "its owner reveals cards" where the owner is not
+/// who activated it: "This creature's owner shuffles it into their library. If
+/// that player does, they reveal cards [...]. The player puts that card onto
+/// the battlefield and all other cards revealed this way into their
+/// graveyard."
+#[test]
+fn every_copy_of_a_phantasm_is_shuffled_in_and_looked_for_by_its_owner_whoever_activates_it() {
+    let reg = cards();
+    every("a Mirror-Mad Phantasm, an Evil Twin that is a copy of one and a token copy of one, owned by either player, whose \
+           ability is activated in the other player's turn, by its owner or by that player, who took it with Traitorous Blood; \
+           none to three other cards and a Phantasm or none in its owner's library; for each of eight random numbers", |e| {
+        let (owner, taken) = (e.one(&[P0, P1]), e.yes());
+        let what = e.one(&["the card", "an Evil Twin", "a token"]);
+        let (others, another, seed) = (e.of(4), e.yes(), e.of(8) as u64);
+        let taker = other(owner);
+        let mut g = Game::new(&reg, Step::PrecombatMain, owner);
+        let model = g.put("Mirror-Mad Phantasm", if what == "an Evil Twin" { taker } else { owner });
+        let deck = g.library("Island", owner, others);
+        let second = another.then(|| g.library("Mirror-Mad Phantasm", owner, 1)[0]);
+        g.library("Island", taker, 5);
+        g.start();
+        let it = match what {
+            "the card" => model,
+            "an Evil Twin" => {
+                let twin = g.cast_new(owner, "Evil Twin", &[]);
+                g.resolve_top();
+                g.choose(obj(model));
+                twin
+            }
+            _ => {
+                g.cast_new(owner, "Cackling Counterpart", &[obj(model)]);
+                g.resolve_top();
+                g.tokens(owner)[0]
+            }
+        };
+        g.next_main();
+        if taken {
+            g.cast_new(taker, "Traitorous Blood", &[obj(it)]);
+            g.resolve_top();
+        }
+        let by = if taken { taker } else { owner };
+        assert_eq!((g.controller(it), g.state.active_player), (by, taker));
+        let theirs = (g.state.get_player(taker).library_order.clone(), g.cards_in(Zone::Graveyard, taker));
+        g.state.rng_state = seed;
+        g.give_priority(by);
+        g.mana(by, &[(ManaType::Blue, 2)]);
+        g.activate(by, it, 0, &[]);
+        g.resolve_top();
+        let mut library = deck.clone();
+        library.extend(second);
+        if what != "a token" { library.push(it); }
+        let named: Vec<ObjectId> = second.into_iter().chain((what == "the card").then_some(it)).collect();
+        let found: Vec<ObjectId> = library.iter().copied().filter(|&c| g.on_battlefield(c)).collect();
+        assert_eq!(found.len(), usize::from(!named.is_empty()), "one is found if there is one\n{}", g.log());
+        for &f in &found { assert!(named.contains(&f) && g.controller(f) == owner, "its owner puts it there\n{}", g.log()); }
+        let left = g.state.get_player(owner).library_order.clone();
+        if named.is_empty() { assert!(left.is_empty(), "all of it is revealed\n{}", g.log()); }
+        let mut all: Vec<ObjectId> = g.cards_in(Zone::Graveyard, owner).into_iter().filter(|c| library.contains(c))
+            .chain(found).chain(left).collect();
+        all.sort();
+        library.sort();
+        assert_eq!(all, library, "each card of its owner's library is in one of the three places\n{}", g.log());
+        assert_eq!((g.state.get_player(taker).library_order.clone(), g.cards_in(Zone::Graveyard, taker)), theirs,
+            "nothing of the other player's is touched");
+    });
 }
 
 // ---------------------------------------------------- Moldgraf Monstrosity
@@ -4020,8 +4090,10 @@ fn every_creature_may_be_sacrificed_to_stitchers_apprentice_before_anything_else
 /// equip, are activated abilities and will have colons in their reminder
 /// text." "No abilities of artifacts can be activated, including mana
 /// abilities." "Stony Silence's ability affects only artifacts on the
-/// battlefield. [...] Triggered abilities (starting with "when," "whenever,"
-/// or "at") are unaffected."
+/// battlefield. Activated abilities that work in other zones (such as cycling)
+/// can still be activated. Triggered abilities (starting with "when,"
+/// "whenever," or "at") are unaffected." No artifact of the pool has an
+/// ability that works in another zone; Moorland Haunt, a land, is no artifact.
 #[test]
 fn every_activated_ability_of_every_artifact_and_of_nothing_else_is_shut_off_by_stony_silence() {
     let reg = cards();
