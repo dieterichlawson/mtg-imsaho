@@ -147,6 +147,12 @@ impl Game {
         let (who, _) = self.prompt();
         self.act(who, &Action::ResolveChoice { choice });
     }
+    /// The game goes on from what its save says.
+    fn save_and_load(&mut self) {
+        let save = serde_json::to_string(&self.state).expect("a game can be saved");
+        self.state = serde_json::from_str(&save).expect("and loaded");
+        self.state.observe_every_submit = true;
+    }
     fn attack(&mut self, attackers: &[ObjectId]) {
         while !matches!(self.state.awaiting_action, Some(AwaitingAction::DeclareAttackers)) { self.pass(); }
         let active = self.state.active_player;
@@ -184,6 +190,8 @@ enum Dealer {
     Zombie,
     /// Selfless Cathar, 1/1.
     Human,
+    /// Darkthicket Wolf, 2/2.
+    Wolf,
     /// Krallenhorde Wantons, 7/7: no Human.
     Werewolf,
     /// Grizzled Outcasts, 4/4: a Human Werewolf, and the Wantons once
@@ -213,8 +221,8 @@ enum Shield {
     Moonmist,
 }
 
-/// None, the one that counts for damage that is no combat damage, the other
-/// ones, and every two.
+/// None, each one and every two. The first alone counts for damage that is no
+/// combat damage.
 const SHIELDS: [&[Shield]; 11] = {
     use Shield::*;
     [&[], &[Spare], &[PossessedHorde], &[PossessedDealer], &[Moonmist], &[Spare, PossessedHorde], &[Spare, PossessedDealer],
@@ -228,10 +236,13 @@ struct Fighter {
     whose: PlayerId,
     horde: bool,
     human: bool,
+    /// A Werewolf or a Wolf, whose damage Moonmist does not prevent.
     werewolf: bool,
     first: bool,
     power: u32,
     toughness: u32,
+    /// Of a Horde: its +1/+1 counters.
+    counters: u32,
     marked: u32,
     alive: bool,
 }
@@ -246,6 +257,11 @@ struct Prevented {
     spared: Option<PlayerId>,
     possessed: Vec<ObjectId>,
     moonmist: bool,
+    /// What each Inquisitor's Flail is on.
+    flails: Vec<ObjectId>,
+    /// Whether the game is saved and loaded with a question open that is not
+    /// the first about the same damage.
+    saved: bool,
     questions: usize,
 }
 
@@ -262,15 +278,23 @@ impl Prevented {
             } else { 0 }
     }
 
+    /// How many Flails double `piece`, of combat damage: "If equipped creature
+    /// would deal combat damage", and "If another creature would deal combat
+    /// damage to equipped creature".
+    fn doubles(&self, piece: &Piece, combat: bool) -> u32 {
+        if combat { self.flails.iter().filter(|p| [piece.by, piece.to].contains(p)).count() as u32 } else { 0 }
+    }
+
     /// The damage `pieces` is dealt at once, the questions answered every
     /// way, and what has come of it is what must.
     fn dealt(&mut self, g: &mut Game, e: &mut Every, pieces: &[Piece], combat: bool) {
         let active = g.state.active_player;
         let horde = |me: &Self, p: &Piece| me.of(p.to).horde;
-        let mut open: Vec<Piece> = pieces.iter().copied().filter(|p| p.amount > 0).collect();
+        // With the Flails that have not doubled it yet.
+        let mut open: Vec<(Piece, u32)> = pieces.iter().copied().filter(|p| p.amount > 0).map(|p| (p, self.doubles(&p, combat))).collect();
         // CR 616.1e, 616.1f: a Horde's own effect is all that applies to some
         // of the damage, and takes a counter whatever is chosen for the rest.
-        let forced: BTreeSet<ObjectId> = open.iter().filter(|p| horde(self, p) && self.plain(p, combat) == 0).map(|p| p.to).collect();
+        let forced: BTreeSet<ObjectId> = open.iter().map(|(p, _)| p).filter(|p| horde(self, p) && self.plain(p, combat) == 0).map(|p| p.to).collect();
         let mut own: BTreeSet<ObjectId> = forced.clone();
         let nothing_yet = |g: &Game| {
             let each: Vec<_> = self.fighters.iter().map(|f| g.state.get_object(f.id).map(|o| (o.zone, o.damage_marked, o.counters.clone()))).collect();
@@ -282,23 +306,27 @@ impl Prevented {
             = g.state.awaiting_action.clone()
         {
             let DamageTarget::Object(to) = target else { panic!("a player is asked about their own damage: {}", g.asked()) };
-            let at = open.iter().position(|p| *p == Piece { by: source, to, amount })
+            let at = open.iter().position(|(p, _)| *p == Piece { by: source, to, amount })
                 .unwrap_or_else(|| panic!("not a piece of it still open, {open:?}: {}", g.asked()));
-            let piece = open[at];
+            let (piece, flails) = open[at];
             assert!(horde(self, &piece) && self.plain(&piece, combat) > 0, "two effects apply, and one is the Horde's: {}", g.asked());
             assert_eq!(player, self.of(to).whose, "616.1: the affected object's controller chooses: {}", g.asked());
             // Where the other's choice comes to something, theirs waits
             // for the active player's (101.4).
             if player != active {
-                let first = open.iter().find(|p| self.of(p.to).whose == active && horde(self, p) && self.plain(p, combat) > 0 && !forced.contains(&p.to));
+                let first = open.iter().map(|(p, _)| p).find(|p| self.of(p.to).whose == active && horde(self, p) && self.plain(p, combat) > 0 && !forced.contains(&p.to));
                 assert_eq!(first, None, "the active player chooses first: {}", g.asked());
             }
             assert_eq!(nothing_yet(g), was, "510.2: nothing of the damage has happened: {}", g.asked());
-            // One option for the Horde's own effect, and one for all those that
-            // prevent the damage and do nothing else, which are one answer.
-            assert_eq!(effects.len(), 2, "{}", g.asked());
+            // One option for the Horde's own effect, one for all those that
+            // prevent the damage and do nothing else, which are one answer,
+            // and one for a Flail that has not doubled it yet (614.5).
+            assert_eq!(effects.len(), if flails > 0 { 3 } else { 2 }, "{}", g.asked());
             let own_at = effects.iter().position(|x| *x == DamageEffect::PreventAndRemoveCounter { by: to }).expect("the Horde's own");
-            match &effects[1 - own_at] {
+            let double_at = effects.iter().position(|x| matches!(x, DamageEffect::Double { .. }));
+            assert_eq!(double_at.is_some(), flails > 0, "{}", g.asked());
+            let plain_at = (0..effects.len()).find(|&i| i != own_at && Some(i) != double_at).unwrap();
+            match &effects[plain_at] {
                 DamageEffect::PreventAll(Prevention::Protection) => assert!(self.spared == Some(player) && !self.of(source).human),
                 DamageEffect::PreventAll(Prevention::Permanent(by)) => {
                     let on = g.state.get_object(*by).unwrap().attached_to.unwrap();
@@ -307,33 +335,42 @@ impl Prevented {
                 DamageEffect::PreventAll(Prevention::ThisTurn(by)) => assert!(combat && self.moonmist && by == "Moonmist"),
                 other => panic!("{other:?}"),
             }
+            if self.saved && asked > 0 { g.save_and_load(); }
             asked += 1;
             assert!(asked < 20, "asked again and again: {}", g.asked());
             let options = match g.prompt().1 { ResolutionChoiceKind::ChooseDamageEffect { options, .. } => options, _ => unreachable!() };
-            let pick = if e.yes() {
-                own.insert(to);
-                open.retain(|p| p.to != to);
-                own_at
-            } else {
-                open.remove(at);
-                1 - own_at
+            let pick = match e.of(effects.len()) {
+                0 => {
+                    own.insert(to);
+                    open.retain(|(p, _)| p.to != to);
+                    own_at
+                }
+                1 => {
+                    open.remove(at);
+                    plain_at
+                }
+                // It is twice as much, and what prevents it still would.
+                _ => {
+                    open[at] = (Piece { amount: amount * 2, ..piece }, flails - 1);
+                    double_at.unwrap()
+                }
             };
             g.answer(ResolvedChoice::ChosenIndex(pick, options[pick].clone()));
         }
         self.questions += asked;
         // What is still open had no choice in it, or none that came to anything.
-        for p in &open {
+        for (p, _) in &open {
             assert!(!horde(self, p) || self.plain(p, combat) == 0 || own.contains(&p.to), "nobody was asked about {p:?}: {}", g.asked());
         }
 
         // All of it is dealt, or prevented, at once.
         for p in pieces.iter().filter(|p| p.amount > 0) {
             if !horde(self, p) && self.plain(p, combat) == 0 {
-                self.fighters.iter_mut().find(|f| f.id == p.to).unwrap().marked += p.amount;
+                self.fighters.iter_mut().find(|f| f.id == p.to).unwrap().marked += p.amount << self.doubles(p, combat);
             }
         }
         for f in self.fighters.iter_mut().filter(|f| f.alive) {
-            if own.contains(&f.id) && f.toughness > 0 { (f.power, f.toughness) = (f.power - 1, f.toughness - 1); }
+            if own.contains(&f.id) && f.counters > 0 { (f.power, f.toughness, f.counters) = (f.power - 1, f.toughness - 1, f.counters - 1); }
             f.alive = f.marked < f.toughness;
         }
         self.as_it_must_be(g);
@@ -349,7 +386,7 @@ impl Prevented {
             assert_eq!(o.zone, Zone::Battlefield, "{f:?} lives: {}", g.asked());
             assert_eq!(o.damage_marked, f.marked, "{f:?}: {}", g.asked());
             if f.horde {
-                assert_eq!(o.counters.get(&CounterType::PlusOnePlusOne).copied().unwrap_or(0), f.toughness, "{f:?}: {}", g.asked());
+                assert_eq!(o.counters.get(&CounterType::PlusOnePlusOne).copied().unwrap_or(0), f.counters, "{f:?}: {}", g.asked());
             }
         }
     }
@@ -372,12 +409,13 @@ fn dealer(g: &mut Game, kind: Dealer, whose: PlayerId) -> Fighter {
     let name = match kind {
         Dealer::Zombie | Dealer::FirstStriker => "Walking Corpse",
         Dealer::Human => "Selfless Cathar",
+        Dealer::Wolf => "Darkthicket Wolf",
         Dealer::Werewolf | Dealer::HumanWerewolf => "Grizzled Outcasts",
         Dealer::Horde => "Unbreathing Horde",
     };
     let id = g.put(name, whose);
     let (power, toughness) = match kind {
-        Dealer::Zombie | Dealer::FirstStriker | Dealer::Horde => (2, 2),
+        Dealer::Zombie | Dealer::FirstStriker | Dealer::Horde | Dealer::Wolf => (2, 2),
         Dealer::Human => (1, 1),
         Dealer::Werewolf => (7, 7),
         Dealer::HumanWerewolf => (4, 4),
@@ -396,9 +434,193 @@ fn dealer(g: &mut Game, kind: Dealer, whose: PlayerId) -> Fighter {
     }
     Fighter {
         id, whose, horde: kind == Dealer::Horde, human: matches!(kind, Dealer::Human | Dealer::HumanWerewolf),
-        werewolf: matches!(kind, Dealer::Werewolf | Dealer::HumanWerewolf), first: kind == Dealer::FirstStriker,
-        power, toughness, marked: 0, alive: true,
+        werewolf: matches!(kind, Dealer::Werewolf | Dealer::HumanWerewolf | Dealer::Wolf), first: kind == Dealer::FirstStriker,
+        power, toughness, counters: if kind == Dealer::Horde { 2 } else { 0 }, marked: 0, alive: true,
     }
+}
+
+/// Where an Inquisitor's Flail is: "If equipped creature would deal combat
+/// damage, it deals double that damage instead. If another creature would deal
+/// combat damage to equipped creature, it deals double that damage to equipped
+/// creature instead."
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Flail { Nowhere, Horde, Dealer, TwoOnDealer }
+
+/// An Unbreathing Horde about to be dealt damage, and what else is there.
+struct Set {
+    /// Who controls the Horde.
+    who: PlayerId,
+    by: By,
+    active: PlayerId,
+    kinds: Vec<Dealer>,
+    counters: u32,
+    /// A second Horde of theirs.
+    second: bool,
+    shields: &'static [Shield],
+    /// It is the other player's card.
+    taken: bool,
+    /// With a Glorious Anthem: "Creatures you control get +1/+1."
+    anthem: bool,
+    flail: Flail,
+    saved: bool,
+}
+
+/// The Horde is dealt the damage and each question is answered each way: how
+/// many there were.
+fn a_horde_is_dealt_damage(e: &mut Every, set: &Set) -> usize {
+    let Set { who, by, active, shields, .. } = *set;
+    let mut g = Game::new(Step::PrecombatMain, active);
+    let more = u32::from(set.anthem);
+    if set.anthem { g.put("Glorious Anthem", who); }
+    let horde = |g: &mut Game, n: u32| {
+        let id = g.put("Unbreathing Horde", if set.taken { other(who) } else { who });
+        if set.taken { g.state.change_control(id, who); }
+        let o = g.state.get_object_mut(id).unwrap();
+        o.summoning_sick = false;
+        if n > 0 { o.counters.insert(CounterType::PlusOnePlusOne, n); }
+        Fighter { id, whose: who, horde: true, human: false, werewolf: false, first: false, power: n + more, toughness: n + more, counters: n, marked: 0, alive: true }
+    };
+    let h = horde(&mut g, set.counters);
+    let dealers: Vec<Fighter> = set.kinds.iter().map(|&k| dealer(&mut g, k, other(who))).collect();
+    let second = set.second.then(|| (horde(&mut g, 2), (by != By::Dragon).then(|| dealer(&mut g, Dealer::Zombie, other(who)))));
+    let beside = (by == By::Dragon).then(|| dealer(&mut g, Dealer::Human, who));
+    let dragon = (by == By::Dragon).then(|| g.put("Balefire Dragon", other(who)));
+    let mut flails = Vec::new();
+    for on in match set.flail { Flail::Nowhere => vec![], Flail::Horde => vec![h.id], Flail::Dealer => vec![dealers[0].id], Flail::TwoOnDealer => vec![dealers[0].id; 2] } {
+        let id = g.put("Inquisitor's Flail", who);
+        g.state.get_object_mut(id).unwrap().attached_to = Some(on);
+        flails.push(on);
+    }
+    let prey = (by == By::Fight).then(|| g.hand("Prey Upon", active));
+    let spare = shields.contains(&Shield::Spare).then(|| g.hand("Spare from Evil", who));
+    let mist = shields.contains(&Shield::Moonmist).then(|| g.hand("Moonmist", who));
+    for p in [P0, P1] { g.library("Forest", p, 3); }
+    g.start();
+
+    // To where the damage is about to be dealt.
+    match by {
+        By::Blocked(_) => {
+            let mut attackers = vec![h.id];
+            let mut blocks: Vec<(ObjectId, ObjectId)> = dealers.iter().map(|d| (d.id, h.id)).collect();
+            if let Some((x, Some(y))) = &second { attackers.push(x.id); blocks.push((y.id, x.id)); }
+            g.attack(&attackers);
+            g.block(&blocks);
+        }
+        By::Blocking => {
+            let mut attackers = vec![dealers[0].id];
+            let mut blocks = vec![(h.id, dealers[0].id)];
+            if let Some((x, Some(y))) = &second { attackers.push(y.id); blocks.push((x.id, y.id)); }
+            g.attack(&attackers);
+            g.block(&blocks);
+        }
+        By::Fight => {
+            add_mana(&mut g.state, active, &[(ManaType::Green, 1)]);
+            let at = if active == who { [h.id, dealers[0].id] } else { [dealers[0].id, h.id] };
+            // Asked for one at a time as it is cast.
+            g.cast(active, prey.unwrap(), &[]);
+            for t in at { g.answer(ResolvedChoice::ChosenTargetSet(vec![obj(t)])); }
+            assert_eq!(g.state.get_object(prey.unwrap()).unwrap().targets, at.map(obj), "{}", g.asked());
+        }
+        By::Dragon => {
+            g.attack(&[dragon.unwrap()]);
+            g.block(&[]);
+            while g.state.stack.is_empty() { g.pass(); }
+            assert_eq!(g.life(who), 14);
+        }
+    }
+    // What else prevents it.
+    let mut p = Prevented { fighters: vec![h.clone()], spared: None, possessed: vec![], moonmist: false, flails, saved: set.saved, questions: 0 };
+    p.fighters.extend(dealers.iter().cloned());
+    if let Some((x, y)) = &second { p.fighters.push(x.clone()); p.fighters.extend(y.clone()); }
+    p.fighters.extend(beside.clone());
+    for on in [(Shield::PossessedHorde, Some(h.id)), (Shield::PossessedDealer, dealers.first().map(|d| d.id).or(dragon))] {
+        let (shield, Some(on)) = on else { continue };
+        if !shields.contains(&shield) { continue; }
+        g.interrupt(move |s, r| {
+            let id = named_permanent(s, r, "Ghostly Possession", who);
+            s.get_object_mut(id).unwrap().attached_to = Some(on);
+        });
+        p.possessed.push(on);
+    }
+    if let Some(mist) = mist {
+        g.give_priority(who);
+        add_mana(&mut g.state, who, &[(ManaType::Green, 2)]);
+        g.cast(who, mist, &[]);
+        g.resolve();
+        p.moonmist = true;
+        for f in &mut p.fighters {
+            if f.human && f.werewolf { (f.human, f.power, f.toughness) = (false, 7, 7); }
+        }
+    }
+    if let Some(spare) = spare {
+        g.give_priority(who);
+        add_mana(&mut g.state, who, &[(ManaType::White, 2)]);
+        g.cast(who, spare, &[]);
+        g.resolve();
+        p.spared = Some(who);
+    }
+
+    match by {
+        By::Fight => {
+            g.pass();
+            g.pass();
+            let (a, d) = (&p.fighters[0], &p.fighters[1]);
+            let pieces = [Piece { by: a.id, to: d.id, amount: a.power }, Piece { by: d.id, to: a.id, amount: d.power }];
+            p.dealt(&mut g, e, &pieces, false);
+            assert_eq!(g.zone(prey.unwrap()), Some(Zone::Graveyard), "{}", g.asked());
+        }
+        By::Dragon => {
+            g.pass();
+            g.pass();
+            let id = dragon.unwrap();
+            p.fighters.push(Fighter { id, whose: other(who), horde: false, human: false, werewolf: false, first: false, power: 6, toughness: 6, counters: 0, marked: 0, alive: true });
+            let pieces: Vec<Piece> = p.fighters.iter().filter(|f| f.whose == who).map(|f| Piece { by: id, to: f.id, amount: 6 }).collect();
+            p.dealt(&mut g, e, &pieces, false);
+            assert_eq!(g.life(who), 14);
+        }
+        By::Blocked(_) | By::Blocking => {
+            // Who is dealt damage by whom, and how the one with several
+            // blockers divides its own.
+            let mut pairs: Vec<(ObjectId, Vec<ObjectId>)> = vec![(h.id, dealers.iter().map(|d| d.id).collect())];
+            if let Some((x, Some(y))) = &second { pairs.push((x.id, vec![y.id])); }
+            g.pass();
+            g.pass();
+            // CR 510.4: with first strike there, a step of its own first.
+            let steps = if p.fighters.iter().any(|f| f.first) { vec![true, false] } else { vec![false] };
+            for first in steps {
+                if !first && p.fighters.iter().any(|f| f.first) { g.pass(); g.pass(); }
+                let mut divided: BTreeMap<ObjectId, u32> = BTreeMap::new();
+                let mut left = p.of(h.id).power;
+                while let Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::AssignCombatDamage { attacker, blocker, min, max, options, .. }, .. })
+                    = g.state.awaiting_action.clone()
+                {
+                    assert_eq!((attacker, min, max), (h.id, 0, left), "{}", g.asked());
+                    // One to each while there is any, the last taking the rest.
+                    divided.insert(blocker, 1);
+                    left -= 1;
+                    g.answer(ResolvedChoice::ChosenIndex(1, options[1].clone()));
+                }
+                let mut pieces = Vec::new();
+                for (x, ys) in &pairs {
+                    let x = p.of(*x);
+                    let there: Vec<&Fighter> = ys.iter().map(|y| p.of(*y)).filter(|y| y.alive).collect();
+                    if !x.alive { continue; }
+                    for y in &there {
+                        if y.first == first { pieces.push(Piece { by: y.id, to: x.id, amount: y.power }); }
+                    }
+                    if x.first != first { continue; }
+                    let rest: Vec<&&Fighter> = there.iter().filter(|y| !divided.contains_key(&y.id)).collect();
+                    for y in &there {
+                        let amount = divided.get(&y.id).copied().unwrap_or(if rest[0].id == y.id && x.id == h.id { left } else if x.id == h.id { 0 } else { x.power });
+                        pieces.push(Piece { by: x.id, to: y.id, amount });
+                    }
+                }
+                p.dealt(&mut g, e, &pieces, true);
+            }
+            assert_eq!((g.life(P0), g.life(P1)), (20, 20), "nothing got through: {}", g.asked());
+        }
+    }
+    p.questions
 }
 
 /// CR 616.1: "If two or more replacement and/or prevention effects are
@@ -414,23 +636,39 @@ fn dealer(g: &mut Game, kind: Dealer, whose: PlayerId) -> Fighter {
 /// damage and remove a +1/+1 counter from it", and of its rulings
 /// (2011-09-22): "Only one +1/+1 counter will be removed, no matter how much
 /// damage is prevented." So the choice is worth something: with another
-/// prevention chosen for all of it, no counter is removed. And CR 510.2: "all
-/// combat damage that's been assigned is dealt simultaneously", and 701.14a of
-/// a fight: until the last choice is made nothing of it has happened.
+/// prevention chosen, no counter is removed. And CR 510.2: "all combat damage
+/// that's been assigned is dealt simultaneously", and 701.14a of a fight:
+/// until the last choice is made nothing of it has happened.
 ///
 /// Two effects that both prevent the damage and do nothing else are one
 /// answer, and offered as one.
 #[test]
 fn every_damage_an_unbreathing_horde_would_be_dealt_is_prevented_by_the_effect_its_controller_chooses() {
+    each_horde_is_dealt_damage(&[By::Blocked(1), By::Blocking, By::Fight, By::Dragon],
+        "an Unbreathing Horde of either player's with one to three counters, attacking and blocked by one, blocking one, in a fight \
+         by Prey Upon of either player's, or dealt damage by Balefire Dragon's ability beside another creature; what else deals it \
+         damage a Zombie, a Human, a Werewolf, a Human Werewolf, one with first strike or another Horde; Spare from Evil, Ghostly \
+         Possession on either side, Moonmist, two of them or none; a second Horde of the same player's in the same combat, or dealt \
+         the Dragon's damage, or not; each question answered each way");
+}
+
+/// The same where one answer is for the damage of several creatures: with
+/// another prevention chosen for all of it, no counter is removed, and with
+/// the Horde's own chosen for some of it, or alone in applying to some, one.
+#[test]
+fn every_damage_two_or_three_blockers_would_deal_an_unbreathing_horde_is_prevented_by_the_effects_its_controller_chooses() {
+    each_horde_is_dealt_damage(&[By::Blocked(2), By::Blocked(3)],
+        "an Unbreathing Horde of either player's with one or two counters, attacking and blocked by two or three; what blocks it two \
+         in order of a Zombie, a Human, a Werewolf, a Human Werewolf, one with first strike and another Horde, one of a kind or of \
+         two, or two of these in one order and a Zombie; Spare from Evil, Ghostly Possession on the Horde or on the first of them, \
+         Moonmist, two of them or none; each question answered each way");
+}
+
+fn each_horde_is_dealt_damage(ways: &[By], range: &str) {
     let questions = std::cell::Cell::new(0);
-    every("an Unbreathing Horde of either player's with one to three counters, or one or two where more than one creature deals \
-           it damage, attacking and blocked by one, two or three, \
-           blocking one, in a fight by Prey Upon of either player's, or dealt damage by Balefire Dragon's ability beside another \
-           creature; what deals the damage a Zombie, a Human, a Werewolf, a Human Werewolf, one with first strike or another \
-           Horde, every two of these in order, and every two beside a Zombie; Spare from Evil, Ghostly Possession on either side, Moonmist, two of them or none; a second Horde of the \
-           same player's in the same combat, or dealt the Dragon's damage, or not; each question answered each way", |e| {
+    every(range, |e| {
         let who = e.one(&[P0, P1]);
-        let by = e.one(&[By::Blocked(1), By::Blocked(2), By::Blocked(3), By::Blocking, By::Fight, By::Dragon]);
+        let by = e.one(ways);
         let active = match by {
             By::Blocked(_) => who,
             By::Blocking | By::Dragon => other(who),
@@ -446,154 +684,47 @@ fn every_damage_an_unbreathing_horde_would_be_dealt_is_prevented_by_the_effect_i
             By::Blocked(2) => vec![e.one(&DEALERS), e.one(&DEALERS)],
             _ => vec![e.one(&DEALERS)],
         };
-        let combat = matches!(by, By::Blocked(_) | By::Blocking);
         // With one dealer, any number of counters; with more, one that leaves
         // a Horde in play and one that does not.
         let counters = if kinds.len() < 2 { e.number(1..=3) as u32 } else { e.number(1..=2) as u32 };
         let two = by != By::Fight && kinds.len() < 2 && e.yes();
-        let shields = e.one(if combat { &SHIELDS[..] } else { &SHIELDS[..2] });
+        let shields = e.one(&SHIELDS);
 
-        let mut g = Game::new(Step::PrecombatMain, active);
-        let horde = |g: &mut Game, n: u32| {
-            let id = g.put("Unbreathing Horde", who);
-            g.state.get_object_mut(id).unwrap().counters.insert(CounterType::PlusOnePlusOne, n);
-            Fighter { id, whose: who, horde: true, human: false, werewolf: false, first: false, power: n, toughness: n, marked: 0, alive: true }
+        let set = Set { who, by, active, kinds, counters, second: two, shields, taken: false, anthem: false, flail: Flail::Nowhere, saved: false };
+        questions.set(questions.get() + a_horde_is_dealt_damage(e, &set));
+    });
+    println!("{} questions asked", questions.get());
+}
+
+/// The same choice for a Horde that is the other player's card ("the affected
+/// object's controller ... chooses one to apply", CR 616.1), for one with no
+/// counter that a Glorious Anthem keeps alive (its ruling of 2011-09-22: "any
+/// damage dealt to it will still be prevented, even though no counter will be
+/// removed"), and beside an Inquisitor's Flail. The Flail's effect is one more
+/// that may be chosen, once (CR 614.5: "it gets only one opportunity to affect
+/// an event"), and what may prevent the damage is asked about again, of twice
+/// as much; the Flail's own ruling (2011-09-22) has a second one double it
+/// again.
+#[test]
+fn every_effect_on_damage_to_an_unbreathing_horde_is_its_controllers_to_order_whoever_owns_it() {
+    let questions = std::cell::Cell::new(0);
+    every("an Unbreathing Horde of either player's with one or two counters, or none beside a Glorious Anthem, attacking and \
+           blocked by one, blocking one, or in a fight by Prey Upon of either player's; what deals it damage a Zombie, a Human, a \
+           Wolf, a Werewolf, a Human Werewolf, one with first strike or another Horde; an Inquisitor's Flail on the one, on the \
+           other or two on the other; or none, the Horde its controller's card or the other player's, and the game saved and loaded \
+           with every question open but the first; Spare from Evil, Ghostly Possession on either, Moonmist or none; each question \
+           answered each way", |e| {
+        let who = e.one(&[P0, P1]);
+        let by = e.one(&[By::Blocked(1), By::Blocking, By::Fight]);
+        let active = match by { By::Blocking => other(who), By::Fight => e.one(&[P0, P1]), _ => who };
+        let kinds = vec![e.one(&[&DEALERS[..], &[Dealer::Wolf]].concat())];
+        let counters = e.number(0..=2) as u32;
+        let flail = e.one(&[Flail::Nowhere, Flail::Horde, Flail::Dealer, Flail::TwoOnDealer]);
+        let set = Set {
+            who, by, active, kinds, counters, second: false, shields: e.one(&SHIELDS[..5]),
+            taken: flail == Flail::Nowhere && e.yes(), anthem: counters == 0, flail, saved: flail == Flail::Nowhere,
         };
-        let h = horde(&mut g, counters);
-        let dealers: Vec<Fighter> = kinds.iter().map(|&k| dealer(&mut g, k, other(who))).collect();
-        let second = two.then(|| (horde(&mut g, 2), (by != By::Dragon).then(|| dealer(&mut g, Dealer::Zombie, other(who)))));
-        let beside = (by == By::Dragon).then(|| dealer(&mut g, Dealer::Human, who));
-        let dragon = (by == By::Dragon).then(|| g.put("Balefire Dragon", other(who)));
-        let prey = (by == By::Fight).then(|| g.hand("Prey Upon", active));
-        let spare = shields.contains(&Shield::Spare).then(|| g.hand("Spare from Evil", who));
-        let mist = shields.contains(&Shield::Moonmist).then(|| g.hand("Moonmist", who));
-        for p in [P0, P1] { g.library("Forest", p, 3); }
-        g.start();
-
-        // To where the damage is about to be dealt.
-        match by {
-            By::Blocked(_) => {
-                let mut attackers = vec![h.id];
-                let mut blocks: Vec<(ObjectId, ObjectId)> = dealers.iter().map(|d| (d.id, h.id)).collect();
-                if let Some((x, Some(y))) = &second { attackers.push(x.id); blocks.push((y.id, x.id)); }
-                g.attack(&attackers);
-                g.block(&blocks);
-            }
-            By::Blocking => {
-                let mut attackers = vec![dealers[0].id];
-                let mut blocks = vec![(h.id, dealers[0].id)];
-                if let Some((x, Some(y))) = &second { attackers.push(y.id); blocks.push((x.id, y.id)); }
-                g.attack(&attackers);
-                g.block(&blocks);
-            }
-            By::Fight => {
-                add_mana(&mut g.state, active, &[(ManaType::Green, 1)]);
-                let at = if active == who { [h.id, dealers[0].id] } else { [dealers[0].id, h.id] };
-                // Asked for one at a time as it is cast.
-                g.cast(active, prey.unwrap(), &[]);
-                for t in at { g.answer(ResolvedChoice::ChosenTargetSet(vec![obj(t)])); }
-                assert_eq!(g.state.get_object(prey.unwrap()).unwrap().targets, at.map(obj), "{}", g.asked());
-            }
-            By::Dragon => {
-                g.attack(&[dragon.unwrap()]);
-                g.block(&[]);
-                while g.state.stack.is_empty() { g.pass(); }
-                assert_eq!(g.life(who), 14);
-            }
-        }
-        // What else prevents it.
-        let mut p = Prevented { fighters: vec![h.clone()], spared: None, possessed: vec![], moonmist: false, questions: 0 };
-        p.fighters.extend(dealers.iter().cloned());
-        if let Some((x, y)) = &second { p.fighters.push(x.clone()); p.fighters.extend(y.clone()); }
-        p.fighters.extend(beside.clone());
-        for on in [(Shield::PossessedHorde, Some(h.id)), (Shield::PossessedDealer, dealers.first().map(|d| d.id))] {
-            let (shield, Some(on)) = on else { continue };
-            if !shields.contains(&shield) { continue; }
-            g.interrupt(move |s, r| {
-                let id = named_permanent(s, r, "Ghostly Possession", who);
-                s.get_object_mut(id).unwrap().attached_to = Some(on);
-            });
-            p.possessed.push(on);
-        }
-        if let Some(mist) = mist {
-            g.give_priority(who);
-            add_mana(&mut g.state, who, &[(ManaType::Green, 2)]);
-            g.cast(who, mist, &[]);
-            g.resolve();
-            p.moonmist = true;
-            for f in &mut p.fighters {
-                if f.human && f.werewolf { (f.human, f.power, f.toughness) = (false, 7, 7); }
-            }
-        }
-        if let Some(spare) = spare {
-            g.give_priority(who);
-            add_mana(&mut g.state, who, &[(ManaType::White, 2)]);
-            g.cast(who, spare, &[]);
-            g.resolve();
-            p.spared = Some(who);
-        }
-
-        match by {
-            By::Fight => {
-                g.pass();
-                g.pass();
-                let (a, d) = (&p.fighters[0], &p.fighters[1]);
-                let pieces = [Piece { by: a.id, to: d.id, amount: a.power }, Piece { by: d.id, to: a.id, amount: d.power }];
-                p.dealt(&mut g, e, &pieces, false);
-                assert_eq!(g.zone(prey.unwrap()), Some(Zone::Graveyard), "{}", g.asked());
-            }
-            By::Dragon => {
-                g.pass();
-                g.pass();
-                let id = dragon.unwrap();
-                p.fighters.push(Fighter { id, whose: other(who), horde: false, human: false, werewolf: false, first: false, power: 6, toughness: 6, marked: 0, alive: true });
-                let pieces: Vec<Piece> = p.fighters.iter().filter(|f| f.whose == who).map(|f| Piece { by: id, to: f.id, amount: 6 }).collect();
-                p.dealt(&mut g, e, &pieces, false);
-                assert_eq!(g.life(who), 14);
-            }
-            By::Blocked(_) | By::Blocking => {
-                // Who is dealt damage by whom, and how the one with several
-                // blockers divides its own.
-                let mut pairs: Vec<(ObjectId, Vec<ObjectId>)> = vec![(h.id, dealers.iter().map(|d| d.id).collect())];
-                if let Some((x, Some(y))) = &second { pairs.push((x.id, vec![y.id])); }
-                g.pass();
-                g.pass();
-                // CR 510.4: with first strike there, a step of its own first.
-                let steps = if p.fighters.iter().any(|f| f.first) { vec![true, false] } else { vec![false] };
-                for first in steps {
-                    if !first && p.fighters.iter().any(|f| f.first) { g.pass(); g.pass(); }
-                    let mut divided: BTreeMap<ObjectId, u32> = BTreeMap::new();
-                    let mut left = p.of(h.id).power;
-                    while let Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::AssignCombatDamage { attacker, blocker, min, max, options, .. }, .. })
-                        = g.state.awaiting_action.clone()
-                    {
-                        assert_eq!((attacker, min, max), (h.id, 0, left), "{}", g.asked());
-                        // One to each while there is any, the last taking the rest.
-                        divided.insert(blocker, 1);
-                        left -= 1;
-                        g.answer(ResolvedChoice::ChosenIndex(1, options[1].clone()));
-                    }
-                    let mut pieces = Vec::new();
-                    for (x, ys) in &pairs {
-                        let x = p.of(*x);
-                        let there: Vec<&Fighter> = ys.iter().map(|y| p.of(*y)).filter(|y| y.alive).collect();
-                        if !x.alive { continue; }
-                        for y in &there {
-                            if y.first == first { pieces.push(Piece { by: y.id, to: x.id, amount: y.power }); }
-                        }
-                        if x.first != first { continue; }
-                        let rest: Vec<&&Fighter> = there.iter().filter(|y| !divided.contains_key(&y.id)).collect();
-                        for y in &there {
-                            let amount = divided.get(&y.id).copied().unwrap_or(if rest[0].id == y.id && x.id == h.id { left } else if x.id == h.id { 0 } else { x.power });
-                            pieces.push(Piece { by: x.id, to: y.id, amount });
-                        }
-                    }
-                    p.dealt(&mut g, e, &pieces, true);
-                }
-                assert_eq!((g.life(P0), g.life(P1)), (20, 20), "nothing got through: {}", g.asked());
-            }
-        }
-        questions.set(questions.get() + p.questions);
+        questions.set(questions.get() + a_horde_is_dealt_damage(e, &set));
     });
     println!("{} questions asked", questions.get());
 }
