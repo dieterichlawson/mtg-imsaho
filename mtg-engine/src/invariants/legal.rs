@@ -717,7 +717,7 @@ fn combat_prompt(state: &GameState, acting: PlayerId, prompt: &CombatPrompt, reg
 /// CR 514.1, 103.5, 608.2: the prompt's answers are exactly the enumeration
 /// of what the state asks.
 fn prompt_offers(state: &GameState, acting: PlayerId, legal: &LegalActions, registry: &CardRegistry, v: &mut Violations) {
-    let hand: Vec<ObjectId> = state.objects_in_zone(Zone::Hand, acting).iter().map(|o| o.id).collect();
+    let hand = state.cards_in_hand(acting);
     match &state.awaiting_action {
         Some(AwaitingAction::DiscardToHandSize { discard_count, .. }) => {
             // CR 514.1: exactly the cards over the limit, out of that

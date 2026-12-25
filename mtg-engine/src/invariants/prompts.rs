@@ -108,7 +108,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
                 v.push(format!("{w} with combat state present"));
             }
             if player_ok(state, *player) {
-                let hand = state.objects_in_zone(Zone::Hand, *player).len();
+                let hand = state.cards_in_hand(*player).len();
                 if *discard_count == 0 || hand != discard_count + 7 {
                     v.push(format!("{w} asks for {discard_count} discards from a hand of {hand} (CR 514.1)"));
                 }
