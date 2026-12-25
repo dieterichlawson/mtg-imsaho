@@ -814,7 +814,7 @@ fn every_static_ability_gives_what_it_says_to_what_it_speaks_of_then_and_while_i
     let worlds: Way<(u8, bool, usize), (Table, World)> = Way::new();
     every("each of 20 permanents of the pool whose static ability changes creatures' power, toughness or keywords, an Aura or an Equipment on each creature it can be on and a \
            Curse on either player, cast by either player; each player with a Human Werewolf, a Spirit and two Zombie tokens, and one of them an Olivia Voldaren and, or not, \
-           a Glorious Anthem there from the start; before it comes and after it has come one of: all Humans are transformed, the Olivia makes the other player's Werewolf a \
+           a Glorious Anthem there from the start, and two creature cards in that one's graveyard and one in the other's; before it comes and after it has come one of: all Humans are transformed, the Olivia makes the other player's Werewolf a \
            Vampire, the active player takes that player's Spirit or Werewolf, or nothing; then it is destroyed or exiled", |e| {
         let who = e.one(&BOTH);
         let foe = other(who);
@@ -849,7 +849,13 @@ fn every_static_ability_gives_what_it_says_to_what_it_speaks_of_then_and_while_i
                     w.bodies.push(Body { id, name: "Zombie Token", owner: p, whose: p, turned: false, vampire: false, token: true, fired_up: false, counters: 0, damage: 0 });
                 }
             }
-            w.yard = [1, 1].map(|_| 0);
+            // Two creature cards in one graveyard and one in the other, for the
+            // X of Wreath of Geists.
+            for p in BOTH {
+                let n = if p == who { 2 } else { 1 };
+                for _ in 0..n { g.graveyard("Walking Corpse", p); }
+                w.yard[at(p)] = n;
+            }
             if anthem {
                 let id = g.play_through(who, "Glorious Anthem", &[]);
                 w.gives.push(Gives { id, name: "Glorious Anthem", whose: who, on: None, on_player: None });
