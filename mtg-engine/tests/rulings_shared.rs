@@ -2672,14 +2672,15 @@ fn every_creature_that_dies_before_an_unruly_mob_counts_for_it() {
 // mechanics article." The ruling itself asks for nothing; what it points to
 // does. Read on December 24, 2026, the article says, of the cards themselves
 // rather than of sleeves and checklist cards: each face has its own name,
-// types, abilities, power and toughness; only the face that is up counts on
+// types, abilities, power and toughness, and its own colours, which the rules
+// say are those of its colour indicator; only the face that is up counts on
 // the battlefield, and only the front face anywhere else; the card is cast
 // by its front face for its mana cost and enters with that face up; one that
 // transforms never leaves the battlefield, so what is attached to it, its
 // counters, what applies to it, whether it is tapped, attacks or blocks and
 // how long it has been there are as they were; some transform back and most
 // do not; and an ability of its own transforms it only if it has not
-// transformed since that ability was put onto the stack. The five tests
+// transformed since that ability was put onto the stack. The six tests
 // below hold the engine to each of these, of each of the thirteen cards.
 //
 // It says two things more that are true and that nothing here can ask. The
@@ -2687,13 +2688,17 @@ fn every_creature_that_dies_before_an_unruly_mob_counts_for_it() {
 // copy of the back face has none (CR 202.3b): the two cards of the pool that
 // read a mana value, Mindshrieker and Heretic's Punishment, read that of
 // cards just milled, whose front face alone counts, and
-// `rules_in_force_3::every_card_milled_has_the_mana_value_it_prints_whatever_it_would_cost`
+// `every_card_milled_counts_for_its_mana_cost_and_not_for_what_it_would_cost`
 // mills each of these. And a card that is not double-faced stays where it is
 // when it is told to enter transformed: no card of the pool tells one to.
 
-/// One face of a card, as printed.
+/// One face of a card, as printed. Its colours are those of its mana cost,
+/// or of its colour indicator where it has no mana cost (CR 202.2, 204.2);
+/// its keywords those its text begins a line with.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Face { name: String, types: BTreeSet<String>, size: (i32, i32), text: String }
+struct Face {
+    name: String, types: BTreeSet<String>, colors: BTreeSet<Color>, keywords: BTreeSet<&'static str>, size: (i32, i32), text: String,
+}
 
 /// A double-faced card: its mana cost and its faces.
 #[derive(Clone, Debug)]
@@ -2703,9 +2708,17 @@ fn faces(name: &str) -> TwoFaces {
     let card = &cache()["cards"][name];
     let face = |of: &serde_json::Value| {
         let word = |key: &str| of[key].as_str().unwrap().to_string();
+        let colors: String = match &of["color_indicator"] {
+            serde_json::Value::Array(all) => all.iter().map(|c| c.as_str().unwrap()).collect(),
+            _ => word("mana_cost"),
+        };
         Face {
             name: word("name"),
             types: word("type_line").split_once("Creature — ").unwrap().1.split(' ').map(String::from).collect(),
+            colors: "WUBRG".chars().zip([Color::White, Color::Blue, Color::Black, Color::Red, Color::Green])
+                .filter(|&(c, _)| colors.contains(c)).map(|(_, color)| color).collect(),
+            keywords: Keyword::ALL.iter().map(Keyword::label)
+                .filter(|k| word("oracle_text").to_lowercase().lines().any(|l| l == *k || l.starts_with(&format!("{k} (")))).collect(),
             size: (word("power").parse().unwrap(), word("toughness").parse().unwrap()),
             text: word("oracle_text"),
         }
@@ -2728,11 +2741,22 @@ impl TwoFaces {
     fn werewolf(&self) -> bool { self.front.text.contains("if no spells were cast last turn, transform") }
 }
 
-/// Everything `id` is by the face that is up: its name, its creature types
-/// and its size.
-fn as_it_is(g: &Game, id: ObjectId) -> (String, BTreeSet<String>, Option<(i32, i32)>) {
-    let size = if g.zone(id) == Some(Zone::Battlefield) { Some(g.size(id)) } else { None };
-    (g.name(id), g.state.subtypes_of(id, g.reg).into_iter().collect(), size)
+/// Everything `id` is by the face that is up: its name, its creature types,
+/// its colours, its keywords and its size.
+type Shown = (String, BTreeSet<String>, BTreeSet<Color>, BTreeSet<&'static str>, Option<(i32, i32)>);
+
+fn as_it_is(g: &Game, id: ObjectId) -> Shown {
+    let there = g.zone(id) == Some(Zone::Battlefield);
+    let keywords = if there { g.state.keywords_among(id, &Keyword::ALL, g.reg) } else { g.state.printed_keywords_of(id, g.reg) };
+    (g.name(id), g.state.subtypes_of(id, g.reg).into_iter().collect(), g.state.colors_of(id, g.reg).into_iter().collect(),
+        keywords.iter().map(Keyword::label).collect(), there.then(|| g.size(id)))
+}
+
+impl Face {
+    /// What a permanent or a card showing it is, nothing else applying to it.
+    fn shown(&self, there: bool) -> Shown {
+        (self.name.clone(), self.types.clone(), self.colors.clone(), self.keywords.clone(), there.then_some(self.size))
+    }
 }
 
 /// How a double-faced permanent comes to transform here.
@@ -2847,13 +2871,13 @@ fn every_double_faced_card_is_its_front_face_off_the_battlefield() {
         let spell = g.hand(with, by);
         let rites = g.hand("Unburial Rites", me);
         g.start();
-        assert_eq!(as_it_is(&g, id), (shown.name.clone(), shown.types.clone(), Some(shown.size)));
+        assert_eq!(as_it_is(&g, id), shown.shown(true));
         g.mana(by, [12; 6]);
         g.cast_for(by, spell, None, Some(&if to == Zone::Graveyard { vec![] } else { vec![obj(id)] }), 0, &[]);
         g.resolve_all();
         g.mana(by, [0; 6]);
         assert_eq!(g.zone(id), Some(to), "{}", g.log());
-        assert_eq!(as_it_is(&g, id), (card.front.name.clone(), card.front.types.clone(), None));
+        assert_eq!(as_it_is(&g, id), card.front.shown(false));
         let it = g.state.get_object(id).unwrap();
         assert_eq!((it.is_transformed, it.power, it.toughness), (false, Some(card.front.size.0), Some(card.front.size.1)));
         for who in [P0, P1] {
@@ -2897,7 +2921,7 @@ fn every_double_faced_card_is_its_front_face_off_the_battlefield() {
             return;
         }
         assert_eq!(g.zone(id), Some(Zone::Battlefield), "{}", g.log());
-        assert_eq!(as_it_is(&g, id), (card.front.name.clone(), card.front.types.clone(), Some(card.front.size)));
+        assert_eq!(as_it_is(&g, id), card.front.shown(true));
     });
 }
 
@@ -2970,7 +2994,11 @@ fn every_double_faced_card_keeps_all_that_is_on_it_as_it_transforms() {
             for it in w.field.values_mut().filter(|it| it.name == "Vampire Interloper") { it.size = Some((4, 3)); }
         }
         assert_eq!(World::of(&g), w, "{} by {how:?}, with {on:?}\n{}", was.name, g.log());
-        assert_eq!(as_it_is(&g, t.id).1, is.types);
+        // "As long as equipped creature is a Human, it has lifelink."
+        let mut expected = is.shown(true);
+        expected.4 = Some(bonus(is));
+        if on.contains(&Equipment) && is.types.contains("Human") { expected.3.insert("lifelink"); }
+        assert_eq!(as_it_is(&g, t.id), expected);
         assert_eq!(g.state.get_object(t.id).unwrap().is_transformed, !back);
         for (there, name) in [(Aura, "Holy Strength"), (Equipment, "Butcher's Cleaver")] {
             assert_eq!(g.state.each_object().filter(|o| o.name == name && o.attached_to == Some(t.id)).count(), usize::from(on.contains(&there)));
@@ -2980,7 +3008,109 @@ fn every_double_faced_card_keeps_all_that_is_on_it_as_it_transforms() {
             let it = seen.battlefield.iter().find(|p| p.object_id == t.id).unwrap();
             assert_eq!((it.name.as_str(), it.printed_power, it.printed_toughness), (is.name.as_str(), Some(is.size.0), Some(is.size.1)));
             assert_eq!((it.effective_power, it.effective_toughness), (Some(bonus(is).0), Some(bonus(is).1)));
+            assert_eq!((it.colors.iter().copied().collect(), it.keywords.iter().map(Keyword::label).collect(), it.subtypes.iter().cloned().collect()),
+                (expected.2.clone(), expected.3.clone(), is.types.clone()), "to p{}", who.0);
         }
+    });
+}
+
+/// "Any effects that applied to that permanent will continue to apply to
+/// it" (CR 701.27c): the effects that say who controls it and what it is
+/// besides, and the one that waits to save it.
+///
+/// Each of the cards by each of its faces, the other player's, made a
+/// Vampire and taken by an Olivia Voldaren ("Olivia Voldaren deals 1 damage
+/// to another target creature. That creature becomes a Vampire in addition to
+/// its other types."; "Gain control of target Vampire for as long as you
+/// control Olivia Voldaren."), regenerated by a Skeletal Grimace on it
+/// ("Enchanted creature gets +1/+1 and has '{B}: Regenerate this creature.'"),
+/// and turned each way it can be while the player who took it has it. It is
+/// its other face, a Vampire still, that player's still, and damage enough
+/// to destroy it taps it and is taken from it instead (CR 701.19a); and when
+/// Olivia Voldaren is gone it is its owner's, with the same face up, a
+/// Vampire.
+#[test]
+fn every_double_faced_card_another_player_has_taken_stays_taken_as_it_transforms() {
+    let mut each: Vec<(TwoFaces, bool, Turns)> = turns(&double_faced()).into_iter().filter(|t| t.3).map(|t| (t.0, t.1, t.2)).collect();
+    // The werewolves that go back do so in anybody's upkeep.
+    each.retain(|(card, _, how)| *how == Turns::Itself || card.human());
+    assert_eq!(each.len(), 13 + 10 + 10);
+    every("each of the thirteen double-faced cards turned from either face each way the pool has, while the player who does \
+        not own it has it by an Olivia Voldaren who made it a Vampire, a shield of a Skeletal Grimace's on it, either \
+        player its owner", |e| {
+        let (card, back, how) = e.one(&each);
+        let me = e.one(&[P0, P1]);
+        let you = other(me);
+        let (was, is) = if back { (&card.back, &card.front) } else { (&card.front, &card.back) };
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let id = g.put(&card.front.name, you);
+        if back { turn_over(&mut g, id); }
+        let olivia = g.put("Olivia Voldaren", me);
+        let grimace = g.put("Skeletal Grimace", me);
+        g.state.get_object_mut(grimace).unwrap().attached_to = Some(id);
+        // Vampires enough for a Bloodline Keeper, and four hatchling counters
+        // for a Test Subject.
+        for _ in 0..4 { g.put("Vampire Interloper", me); }
+        if card.front.name == "Ludevic's Test Subject" && !back { g.state.add_counters(id, CounterType::Hatchling, 4); }
+        for p in [P0, P1] { for _ in 0..4 { g.library("Forest", p); } }
+        let moonmist = g.hand("Moonmist", me);
+        let twice = [0, 1].map(|_| g.hand("Lightning Bolt", me));
+        let bolts: Vec<ObjectId> = (0..5).map(|_| g.hand("Lightning Bolt", you)).collect();
+        let swords = g.hand("Swords to Plowshares", you);
+        g.start();
+        for ability in [0, 1] {
+            g.activate(me, olivia, ability, &[obj(id)]);
+            g.resolve_top();
+        }
+        let whose = |g: &Game| { let it = g.state.get_object(id).unwrap(); (it.controller, it.owner, it.zone) };
+        let like = |face: &Face, larger: i32| {
+            let mut shown = face.shown(true);
+            shown.1.insert("Vampire".into());
+            shown.4 = Some((face.size.0 + larger, face.size.1 + larger));
+            shown
+        };
+        assert_eq!((whose(&g), as_it_is(&g, id)), ((me, you, Zone::Battlefield), like(was, 1)), "{}", g.log());
+
+        // On to where it turns: its own ability on the stack, or Moonmist cast.
+        let main = matches!(card.front.name.as_str(), "Bloodline Keeper" | "Ludevic's Test Subject");
+        if how == Turns::Moonmist {
+            g.cast(me, moonmist, &[]);
+        } else if main {
+            g.activate(me, id, usize::from(card.front.name == "Bloodline Keeper"), &[]);
+        } else {
+            if back && card.werewolf() {
+                for bolt in twice { g.cast(me, bolt, &[Target::Player(you)]); g.resolve_top(); }
+            }
+            loop {
+                g.next_turn();
+                if card.werewolf() || g.state.active_player == me { break; }
+            }
+        }
+        assert_eq!(g.state.stack.len(), 1, "{}", g.log());
+        // "{B}: Regenerate this creature": the last of the abilities it has.
+        g.give_priority(me);
+        g.mana(me, [0, 0, 1, 0, 0, 0]);
+        let shield = g.legal().actions.into_iter().find(|a| matches!(a, Action::ActivateAbility { object_id, source_card_id: Some(of), .. }
+            if *object_id == id && cards().get_id_by_name("Skeletal Grimace") == Some(*of))).expect("its controller may regenerate it");
+        g.act(me, &shield);
+        g.resolve_top();
+        assert_eq!(g.state.stack.len(), 1, "{}", g.log());
+        g.mana(me, [0, 0, 2, 0, 0, 2]);
+        g.resolve_top();
+        g.mana(me, [0; 6]);
+        assert_eq!((whose(&g), as_it_is(&g, id)), ((me, you, Zone::Battlefield), like(is, 1)), "{} by {how:?}\n{}", was.name, g.log());
+
+        // Damage enough, with what Olivia Voldaren dealt it if that was this
+        // turn: the shield is still there.
+        let left = is.size.1 as u32 + 1 - g.state.get_object(id).unwrap().damage_marked;
+        for &bolt in &bolts[..left.div_ceil(3) as usize] { g.cast(you, bolt, &[obj(id)]); }
+        while !g.state.stack.is_empty() { g.resolve_top(); }
+        let it = g.state.get_object(id).unwrap();
+        assert_eq!((it.zone, it.tapped, it.damage_marked), (Zone::Battlefield, true, 0), "{}", g.log());
+
+        g.cast(you, swords, &[obj(olivia)]);
+        g.resolve_top();
+        assert_eq!((whose(&g), as_it_is(&g, id)), ((you, you, Zone::Battlefield), like(is, 1)), "Olivia Voldaren is gone\n{}", g.log());
     });
 }
 
@@ -3160,7 +3290,7 @@ fn every_double_faced_card_transforms_once_for_the_abilities_put_there_before() 
         for _ in 0..2 {
             g.next_turn();
             g.advance_to(Step::PrecombatMain);
-            assert_eq!(as_it_is(&g, id), (card.back.name.clone(), card.back.types.clone(), Some(card.back.size)), "{}", g.log());
+            assert_eq!(as_it_is(&g, id), card.back.shown(true), "{}", g.log());
         }
     });
 }
