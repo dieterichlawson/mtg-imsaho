@@ -712,8 +712,8 @@ impl Cost {
     /// how much is left over.
     fn pools(&self) -> Vec<(String, Vec<(ManaType, u32)>, u32, bool, u32)> {
         let mut all = vec![];
-        let x = u32::from(self.x);
-        if self.generic + x > 0 {
+        for x in if self.x { 1..=2 } else { 0..=0 } {
+            if self.generic + x == 0 { continue; }
             for kind in KINDS { all.push((format!("the generic mana paid with {kind:?}"), self.paid_with(kind, x), x, true, 0)); }
         }
         let bare = self.paid_with(ManaType::Colorless, 0);
@@ -770,7 +770,7 @@ fn every_symbol_of_every_mana_cost_is_paid_with_the_mana_it_asks_for() {
     let at_hand = std::cell::RefCell::new(None::<(PlayerId, String, Game, ObjectId)>);
     every(&format!("each of the {} cards of the pool with a mana cost, but Blasphemous Act, cast by either player with a pool of just \
         the mana its symbols ask for, the generic part of each of the six kinds; with one mana of each color of it replaced by each \
-        other kind; with one mana of each kind too few; and with one of each kind more; an X of none and of one", costs.len()), |e| {
+        other kind; with one mana of each kind too few; and with one of each kind more; an X of none to two", costs.len()), |e| {
         let (who, (name, cost)) = (e.one(&[P0, P1]), e.one(&costs));
         let (what, mana, x, pays, left) = e.one(&cost.pools());
         let mut cached = at_hand.borrow_mut();
@@ -836,7 +836,7 @@ fn every_symbol_of_every_activation_cost_is_paid_with_the_mana_it_asks_for() {
     every(&format!("each of the {} activated abilities of the pool's permanent cards whose cost has mana in it, but Back from the \
         Brink's, activated by either player with a pool of just the mana its symbols ask for, the generic part of each of the six \
         kinds; with one mana of each color of it replaced by each other kind; with one mana of each kind too few; and with one of each \
-        kind more; an X of none and of one", abilities.len()), |e| {
+        kind more; an X of none to two", abilities.len()), |e| {
         let (who, (name, index, cost)) = (e.one(&[P0, P1]), e.one(&abilities));
         let (what, mana, x, pays, left) = e.one(&cost.pools());
         let mut cached = at_hand.borrow_mut();
