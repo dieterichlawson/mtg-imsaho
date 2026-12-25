@@ -1310,8 +1310,13 @@ enum Arrives {
     Revealed, LookedAt,
     /// From the hand, by Liliana of the Veil's +1, the active player's.
     Discarded,
-    /// From the hand, as a cost of the owner's Grimoire of the Dead.
-    DiscardedAsACost,
+    /// From the hand, as a cost of the owner's Grimoire of the Dead; from the
+    /// top of the library, as a cost of their Deranged Assistant.
+    DiscardedAsACost, MilledAsACost,
+    /// From the hand, down to seven cards in the owner's cleanup step; and in
+    /// one in which a creature dies as an effect ends, so that they have
+    /// priority in it.
+    DiscardedInTheCleanup, DiscardedAndSomethingDies,
     /// From the top of the library, by a Curse of the Bloody Tome on them,
     /// in their upkeep.
     MilledInTheUpkeep,
@@ -1321,14 +1326,26 @@ enum Arrives {
 use Arrives::*;
 
 impl Arrives {
-    const ALL: [Arrives; 10] = [Milled, MilledByTheOther, FromTheBottom, Revealed, LookedAt, Discarded, DiscardedAsACost,
-        MilledInTheUpkeep, CounteredFromTheHand, ResolvedFromTheHand];
+    const ALL: [Arrives; 13] = [Milled, MilledByTheOther, FromTheBottom, Revealed, LookedAt, Discarded, DiscardedAsACost,
+        MilledAsACost, DiscardedInTheCleanup, DiscardedAndSomethingDies, MilledInTheUpkeep, CounteredFromTheHand, ResolvedFromTheHand];
     fn never_cast(self) -> bool { !matches!(self, CounteredFromTheHand | ResolvedFromTheHand) }
+    /// Whether it is a cost: the ability it pays for is on the stack then,
+    /// and who activated it has priority (CR 117.3c).
+    fn is_a_cost(self) -> bool { matches!(self, DiscardedAsACost | MilledAsACost) }
+    fn in_the_cleanup(self) -> bool { matches!(self, DiscardedInTheCleanup | DiscardedAndSomethingDies) }
+    /// The step a game with it begins in.
+    fn step(self) -> Step {
+        match self {
+            MilledInTheUpkeep => Step::Upkeep,
+            DiscardedInTheCleanup | DiscardedAndSomethingDies => Step::EndStep,
+            _ => Step::PrecombatMain,
+        }
+    }
     /// Whether it can happen in that turn: a sorcery's effect and a cast at a
     /// sorcery's time only in the owner's own.
     fn can(self, instant: bool, own_turn: bool) -> bool {
         match self {
-            Revealed | MilledInTheUpkeep => own_turn,
+            Revealed | MilledInTheUpkeep | DiscardedInTheCleanup | DiscardedAndSomethingDies => own_turn,
             CounteredFromTheHand | ResolvedFromTheHand => own_turn || instant,
             _ => true,
         }
@@ -1345,6 +1362,16 @@ impl Arrives {
             LookedAt => Some(g.hand("Forbidden Alchemy", me)),
             Discarded => Some(g.put("Liliana of the Veil", active)),
             DiscardedAsACost => Some(g.put("Grimoire of the Dead", me)),
+            MilledAsACost => Some(g.put("Deranged Assistant", me)),
+            DiscardedInTheCleanup | DiscardedAndSomethingDies => {
+                for _ in 0..7 { g.hand("Forest", me); }
+                if self == DiscardedAndSomethingDies {
+                    // A 0/0 that lives until end of turn.
+                    let horde = g.put("Unbreathing Horde", you);
+                    g.state.until_end_of_turn.push(TemporaryEffect::ModifyPT { target: horde, power_mod: 3, toughness_mod: 3 });
+                }
+                None
+            }
             MilledInTheUpkeep => {
                 attach_curse_to_player(&mut g.state, g.reg, "Curse of the Bloody Tome", you, me);
                 None
@@ -1354,7 +1381,8 @@ impl Arrives {
         };
         for p in [P0, P1] { for _ in 0..8 { g.library("Forest", p); } }
         let card = match self {
-            Discarded | DiscardedAsACost | CounteredFromTheHand | ResolvedFromTheHand => g.hand(name, me),
+            Discarded | DiscardedAsACost | DiscardedInTheCleanup | DiscardedAndSomethingDies | CounteredFromTheHand
+                | ResolvedFromTheHand => g.hand(name, me),
             FromTheBottom => g.library(name, me),
             _ => {
                 let card = g.library(name, me);
@@ -1390,6 +1418,12 @@ impl Arrives {
                 g.activate(me, source, 0, &[]);
                 g.answer_all();
             }
+            MilledAsACost => g.activate(me, source, 0, &[]),
+            DiscardedInTheCleanup | DiscardedAndSomethingDies => {
+                while !g.asking() { g.pass(); }
+                assert!(matches!(g.state.awaiting_action, Some(AwaitingAction::DiscardToHandSize { player, discard_count: 1 }) if player == me));
+                g.act(me, &Action::DiscardCards { cards: vec![card] });
+            }
             MilledInTheUpkeep => g.resolve_top(),
             CounteredFromTheHand | ResolvedFromTheHand => {
                 g.give_priority(me);
@@ -1412,13 +1446,17 @@ impl Arrives {
 /// 702.34a, 117.3b: "The active player receives priority after a spell or
 /// ability (other than a mana ability) resolves.")
 ///
-/// Every card with flashback, put into its owner's graveyard each way the
-/// pool has (milled, from the bottom, revealed, looked at, discarded to an
-/// ability or as a cost, and, having been cast, countered or resolved), in a
-/// turn of either player's. In its owner's turn the owner is the next to be
-/// asked, and may cast it there and then when it is a time for its type: an
-/// instant always, a sorcery when it came in a main phase and left the stack
-/// empty. Otherwise it is cast as soon as there is such a time. It costs its
+/// Every card with flashback, put into its owner's graveyard by an effect
+/// (milled, from the bottom, revealed, looked at, discarded), as a cost
+/// (discarded, milled), by the turn itself (discarded down to seven cards),
+/// and, having been cast, countered or resolved, in a turn of either
+/// player's. In its owner's turn the owner is the next to be asked, and may
+/// cast it there and then when it is a time for its type: an instant always,
+/// a sorcery when it came in a main phase and left the stack empty. In the
+/// cleanup step it is no time for either: "Normally, no player receives
+/// priority during the cleanup step" (CR 514.3); but where a creature dies in
+/// it "the active player gets priority" (CR 514.3a), and may cast an instant.
+/// Otherwise it is cast as soon as there is such a time. It costs its
 /// flashback cost, and is exiled.
 #[test]
 fn every_flashback_card_put_into_a_graveyard_may_be_cast_from_there_before_anybody_else_acts() {
@@ -1426,15 +1464,16 @@ fn every_flashback_card_put_into_a_graveyard_may_be_cast_from_there_before_anybo
     assert_eq!(flashback_cards("If a card with flashback is put into your graveyard during your turn").len(), its.len());
     let ways = std::cell::RefCell::new(BTreeSet::new());
     every("each card with flashback, put into its owner's graveyard milled by either player, from the bottom, revealed, \
-        looked at, discarded to an ability or as a cost, milled in the upkeep, countered or resolved, in a turn of either \
-        player's in which that can happen, either player its owner", |e| {
+        looked at, discarded to an ability, discarded or milled as a cost, discarded in the cleanup step, in which a \
+        creature dies or not, milled in the upkeep, countered or resolved, in a turn of either player's in which that \
+        can happen, either player its owner", |e| {
         let card = e.one(&its);
         let me = e.one(&[P0, P1]);
         let own_turn = e.yes();
         let active = if own_turn { me } else { other(me) };
         let can: Vec<Arrives> = Arrives::ALL.into_iter().filter(|w| w.can(card.instant(), own_turn)).collect();
         let way = e.one(&can);
-        let mut g = Game::new(if way == MilledInTheUpkeep { Step::Upkeep } else { Step::PrecombatMain }, active);
+        let mut g = Game::new(way.step(), active);
         let library = [vec![], vec![]];
         let you = other(me);
         // Two of everything a card of these is aimed at: it may be cast twice.
@@ -1469,20 +1508,26 @@ fn every_flashback_card_put_into_a_graveyard_may_be_cast_from_there_before_anybo
         }
         let (aim, x) = b.aim(&card.name);
         way.play(&mut g, me, active, spell, by, (&aim, x));
-        // It is there: whoever is asked next is the first to do anything.
+        // It is there: whoever is asked next is the first to do anything. In
+        // the cleanup step nobody is, and it is the next turn.
         g.asked.clear();
-        assert_eq!(g.next, Some(if way == DiscardedAsACost { me } else { active }), "{way:?}\n{}", g.log());
+        let over = way == DiscardedInTheCleanup;
+        assert_eq!(g.next, Some(if way.is_a_cost() { me } else if over { you } else { active }), "{way:?}\n{}", g.log());
+        assert_eq!((g.state.active_player, g.state.step), if over { (you, Step::Upkeep) }
+            else if way.in_the_cleanup() { (me, Step::Cleanup) } else { (active, way.step()) });
         let (aim, x) = again.aim(&card.name);
         let cost = card.flashback.clone().unwrap();
-        let at_once = card.instant() || own_turn && g.state.step == Step::PrecombatMain && g.state.stack.is_empty();
-        assert_eq!(at_once, card.instant() || own_turn && !matches!(way, DiscardedAsACost | MilledInTheUpkeep));
+        let at_once = !over && (card.instant() || own_turn && way.step() == Step::PrecombatMain && !way.is_a_cost());
+        assert_eq!(g.state.stack.is_empty(), !way.is_a_cost(), "{way:?}\n{}", g.log());
         if own_turn || g.holder() == me {
             assert_eq!(!g.ways_with_plenty(me, spell).is_empty(), at_once, "{} {way:?}\n{}", card.name, g.log());
         }
         if at_once {
             if !own_turn { g.give_priority(me); }
+        } else if card.instant() {
+            g.give_priority(me);
         } else {
-            if way == DiscardedAsACost { g.resolve_top(); }
+            if way.is_a_cost() { g.resolve_top(); }
             while !(g.state.active_player == me && g.state.step == Step::PrecombatMain && g.state.stack.is_empty()) {
                 if g.state.active_player != me { g.next_turn(); }
                 g.resolve_all();
@@ -1497,7 +1542,7 @@ fn every_flashback_card_put_into_a_graveyard_may_be_cast_from_there_before_anybo
         assert_eq!(g.zone(spell), Some(Zone::Exile), "{} {way:?}\n{}", card.name, g.log());
         ways.borrow_mut().insert((format!("{way:?}"), own_turn));
     });
-    assert_eq!(ways.borrow().len(), 18, "ten ways, two of them in the owner's turn alone: {ways:?}");
+    assert_eq!(ways.borrow().len(), 22, "thirteen ways, four of them in the owner's turn alone: {ways:?}");
 }
 
 /// The same two rulings of the flashback Snapcaster Mage and Past in Flames
@@ -1514,10 +1559,10 @@ fn every_spell_never_cast_may_be_cast_at_once_when_it_is_given_flashback() {
         assert!(GIVERS.iter().all(|g| cards_of(ruling).contains(&g.name().to_string())), "{ruling}");
     }
     let all = spells();
-    let ways: Vec<Arrives> = Arrives::ALL.into_iter().filter(|w| w.never_cast() && *w != MilledInTheUpkeep).collect();
+    let ways: Vec<Arrives> = Arrives::ALL.into_iter().filter(|w| w.never_cast() && w.step() == Step::PrecombatMain).collect();
     every("each instant and sorcery card, put into its owner's graveyard milled by either player, from the bottom, \
-        revealed, looked at, discarded to an ability or as a cost, and given flashback by Snapcaster Mage or Past in \
-        Flames in that main phase, either player its owner", |e| {
+        revealed, looked at, discarded to an ability, discarded or milled as a cost, and given flashback by Snapcaster \
+        Mage or Past in Flames in that main phase, either player its owner", |e| {
         let card = e.one(&all);
         let giver = e.one(&GIVERS);
         let me = e.one(&[P0, P1]);
@@ -2457,6 +2502,15 @@ fn every_creature_that_dies_before_an_unruly_mob_counts_for_it() {
 // do not; and an ability of its own transforms it only if it has not
 // transformed since that ability was put onto the stack. The five tests
 // below hold the engine to each of these, of each of the thirteen cards.
+//
+// It says two things more that are true and that nothing here can ask. The
+// mana value of a back face is that of its front face's mana cost, and a
+// copy of the back face has none (CR 202.3b): the two cards of the pool that
+// read a mana value, Mindshrieker and Heretic's Punishment, read that of
+// cards just milled, whose front face alone counts, and
+// `rules_in_force_3::every_card_milled_has_the_mana_value_it_prints_whatever_it_would_cost`
+// mills each of these. And a card that is not double-faced stays where it is
+// when it is told to enter transformed: no card of the pool tells one to.
 
 /// One face of a card, as printed.
 #[derive(Clone, Debug, PartialEq, Eq)]
