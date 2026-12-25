@@ -9,7 +9,7 @@
 
 mod common;
 use common::*;
-use mtg_engine::actions::{Action, Target};
+use mtg_engine::actions::{Action, ResolvedChoice, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::state::GameState;
 use mtg_engine::triggers::{PendingTrigger, TriggerEvent, TriggerSource};
@@ -706,4 +706,60 @@ fn the_damage_of_a_copy_that_died_is_that_of_what_it_was() {
     let line = format!("Pitchburn Devils (#{}) dealt 3 damage to p1 (17)", twin.0);
     assert!(state.game_log.iter().any(|l| l.message == line),
         "{:?}", state.game_log.iter().map(|l| &l.message).collect::<Vec<_>>());
+}
+
+/// CR 707.2: a copy has "the copiable values", "as modified by other copy
+/// effects". An Evil Twin that is itself a token (Back from the Brink) and
+/// entered as a copy of a Spirit token is a Spirit token, and so is what
+/// copies it. The copy was a blue 0/0 of no creature type and died at once:
+/// it took what the Evil Twin token had been created as.
+#[test]
+fn a_copy_of_a_token_that_copied_a_token_is_that_token() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let spirit = a_spirit_token(&mut state, &reg);
+    let card = spell_in_hand(&mut state, &reg, "Evil Twin", P0);
+    state.move_object(card, Zone::Exile, &reg);
+    state.create_token_copy(card, P0, &reg);
+    mtg_engine::replacement::process_pending_entry_choices(&mut state, &reg);
+    assert!(state.awaiting_action.is_some(), "what it enters as is asked");
+    let choice = ResolvedChoice::ChosenTarget(Some(Target::Object(spirit)));
+    let mut state = mtg_engine::engine::submit_action(&state, &Action::ResolveChoice { choice }, &reg);
+    let twin = state.objects_in_id_order().iter().rfind(|o| o.is_token && o.zone == Zone::Battlefield).unwrap().id;
+    assert_ne!(twin, spirit);
+    is_a_spirit_token(&state, &reg, twin);
+
+    let copy = state.create_token_copy(twin, P0, &reg);
+    is_a_spirit_token(&state, &reg, copy);
+}
+
+/// The rest of the rule: "Other effects (including type-changing and
+/// text-changing effects) ... are not copied." An Evil Twin that entered as
+/// a copy of a Spirit token and is a Vampire besides by an Olivia Voldaren
+/// is copied as a Spirit. The copy was a Vampire too.
+#[test]
+fn a_copy_of_a_copy_of_a_token_does_not_have_the_type_the_copy_was_given() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let spirit = a_spirit_token(&mut state, &reg);
+    let twin = twin_copying(&mut state, &reg, spirit);
+    state.get_object_mut(twin).unwrap().subtypes.push("Vampire".into());
+    assert_eq!(state.subtypes_of(twin, &reg), ["Spirit", "Vampire"]);
+
+    let copy = state.create_token_copy(twin, P0, &reg);
+    is_a_spirit_token(&state, &reg, copy);
+}
+
+fn a_spirit_token(state: &mut GameState, reg: &CardRegistry) -> ObjectId {
+    state.create_token_with_subtypes("Spirit Token", P0, 1, 1, vec![Color::White], vec![CardType::Creature],
+        vec![Keyword::Flying], vec!["Spirit".into()], reg)[0]
+}
+
+fn is_a_spirit_token(state: &GameState, reg: &CardRegistry, id: ObjectId) {
+    assert_eq!(state.obj_name(id), format!("Spirit Token (#{})", id.0));
+    assert_eq!((state.effective_power(id, reg), state.effective_toughness(id, reg)), (Some(1), Some(1)));
+    assert_eq!(state.subtypes_of(id, reg), ["Spirit"]);
+    assert_eq!(state.colors_of(id, reg), [Color::White]);
+    assert_eq!(state.card_types_of(id, reg), [CardType::Creature]);
+    assert!(state.has_keyword(id, Keyword::Flying, reg));
 }

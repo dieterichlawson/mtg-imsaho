@@ -2600,6 +2600,9 @@ impl GameState {
                 obj.card_id = source_card;
             }
             obj.copied_ability = copied_ability;
+            if token_face.is_some() {
+                obj.token_face = token_face;
+            }
             // It has the size-defining ability of what it copies and not its
             // own: an Ooze that enters as a copy of Essence of the Wild is a
             // 6/6 and counts no slime.
@@ -2616,9 +2619,6 @@ impl GameState {
             obj.keywords = keywords;
             obj.is_legendary = legendary;
             obj.is_transformed = transformed;
-            if token_face.is_some() {
-                obj.token_face = token_face;
-            }
             // The copy has no instance effects of its own: whatever the
             // pre-copy object was given is gone, and the copied card's static
             // abilities come from its face (CR 706.2).
