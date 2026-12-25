@@ -5939,11 +5939,11 @@ pub struct DeferredActivationCost {
 /// Context stashed between `CastSpell` action submission and the follow-up
 /// `ChooseXFunding` resolution for X-cost spells. The spell stays in its
 /// originating zone (Hand for normal casts, Graveyard for flashback/
-/// cast-from-graveyard) until funding completes — per CR 601.2h → 601.2i
-/// the total cost is paid before the spell becomes cast. Once funding
-/// resolves the engine executes the stashed plan atomically: tap mana,
-/// pay mana (non-X + X), pay additional costs, move to stack, fire
-/// `SpellCast`.
+/// cast-from-graveyard) until funding completes. That is the engine's own
+/// order: CR 601.2a puts the spell on the stack before X is announced.
+/// Once funding resolves the engine executes the stashed plan atomically:
+/// tap mana, pay mana (non-X + X), move to stack, pay additional costs,
+/// fire `SpellCast`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingSpellCast {
     /// The spell object being cast (still in its origin zone).
@@ -6235,35 +6235,6 @@ pub enum ResolutionChoiceKind {
         /// The source permanent that needs the chosen name.
         source_id: ObjectId,
     },
-    /// Choose how to fund X for an X-cost spell or activated ability.
-    ///
-    /// The player picks specific mana sources to tap plus amounts to drain
-    /// from each color in their pool; the sum determines X. This replaces
-    /// the older `ChooseXValue` flow which only let the player pick X as a
-    /// single number and auto-selected sources.
-    ///
-    /// Rules ordering: this prompt runs BEFORE the spell is placed on the
-    /// stack and before `SpellCast`-style triggers fire, matching CR 601.2b
-    /// (announce X) → 601.2h (pay total cost) → 601.2i (spell becomes cast).
-    /// Choose which cards to exile from the graveyard as an additional
-    /// cost to cast a spell with `AdditionalCost::ExileXFromGraveyard`
-    /// (Harvest Pyre) or `AdditionalCost::ExileCreaturesFromGraveyard(n)`
-    /// (Stitched Drake / Skaab Ruinator / Makeshift Mauler / Corpse
-    /// Lunge).
-    ///
-    /// Rules ordering: this prompt runs BEFORE the spell is placed on the
-    /// stack. Per CR 601.2h → 601.2i the total cost (including additional
-    /// costs) is paid before the spell becomes cast. The engine stashes
-    /// the partially-specified cast context on
-    /// [`GameState::pending_spell_cast`]; the resolution handler fills in
-    /// the chosen exile set and executes the cast atomically (tap mana,
-    /// pay mana, exile cards, move to stack, fire `SpellCast`).
-    ///
-    /// For `ExileXFromGraveyard` (variable count): any size `0..=options.len()`
-    /// is legal — the damage/etc. scales with X. For
-    /// `ExileCreaturesFromGraveyard(n)` (fixed count): exactly `n` must be
-    /// chosen. The count constraint is surfaced to players via `min`/`max`
-    /// and enforced at resolve time.
     /// CR 601.2c: the targets for a spell whose requirement is "up to N",
     /// chosen as a set rather than enumerated as one cast per subset.
     ///
@@ -6312,6 +6283,24 @@ pub enum ResolutionChoiceKind {
         /// Applied once per chosen object, in the order chosen.
         effect: PendingEffect,
     },
+    /// Choose which cards to exile from the graveyard as an additional
+    /// cost to cast a spell with `AdditionalCost::ExileXFromGraveyard`
+    /// (Harvest Pyre) or `AdditionalCost::ExileCreaturesFromGraveyard(n)`
+    /// (Stitched Drake / Skaab Ruinator / Makeshift Mauler / Corpse
+    /// Lunge).
+    ///
+    /// This prompt runs with the spell still in its origin zone, which is
+    /// the engine's own order (CR 601.2a puts it on the stack first). The
+    /// engine stashes the partially-specified cast context on
+    /// [`GameState::pending_spell_cast`]; the resolution handler fills in
+    /// the chosen exile set and executes the cast atomically (tap mana,
+    /// pay mana, move to stack, exile cards, fire `SpellCast`).
+    ///
+    /// For `ExileXFromGraveyard` (variable count): any size `0..=options.len()`
+    /// is legal — the damage/etc. scales with X. For
+    /// `ExileCreaturesFromGraveyard(n)` (fixed count): exactly `n` must be
+    /// chosen. The count constraint is surfaced to players via `min`/`max`
+    /// and enforced at resolve time.
     ChooseExileFromGraveyard {
         description: String,
         /// Graveyard cards eligible for exile — filtered per the spell's
@@ -6326,12 +6315,22 @@ pub enum ResolutionChoiceKind {
         /// prompt resolves).
         source_id: ObjectId,
     },
+    /// Choose how to fund X for an X-cost spell or activated ability.
+    ///
+    /// The player picks specific mana sources to tap plus amounts to drain
+    /// from each color in their pool; the sum determines X. This replaces
+    /// the older `ChooseXValue` flow which only let the player pick X as a
+    /// single number and auto-selected sources.
+    ///
+    /// This prompt runs with the spell still in its origin zone, which is
+    /// the engine's own order (CR 601.2a puts it on the stack first), and
+    /// before `SpellCast`-style triggers fire (601.2i).
     ChooseXFunding {
         description: String,
         /// All available funding options (pool mana + tap sources).
         options: crate::funding::FundingOptions,
-        /// For spells: the object being cast (currently in `Zone::Stack` as a
-        /// staging area with `x_value = None` until funding completes).
+        /// For spells: the object being cast (in its origin zone until
+        /// funding completes).
         /// For abilities: the source permanent.
         source_id: ObjectId,
         /// True for activated abilities (sets `last_activated_x_value`),

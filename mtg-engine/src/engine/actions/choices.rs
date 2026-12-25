@@ -707,16 +707,6 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         );
                     }
                 }
-                // Exile-choice resolution: player picked a subset of
-                // graveyard cards to exile as the additional cost.
-                // Reconstruct the CastSpell action with exile_ids
-                // populated and recurse through submit_action — this
-                // re-enters the CastSpell handler, which now sees a
-                // non-empty exile_ids and takes the eager path
-                // (tap mana, pay mana, exile, move to stack, fire
-                // SpellCast).
-                // CR 601.2c: the "up to N" slot comes back as a set, and
-                // the cast resumes with the fixed targets in front of it.
                 // The creatures an activation's cost taps (issue #670):
                 // checked like any set, then the activation resumes where it
                 // stopped — X, then the whole cost, then the stack.
@@ -804,6 +794,8 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                             &mut *state, &crate::actions::Target::Object(id), effect, registry);
                     }
                 }
+                // CR 601.2c: the "up to N" slot comes back as a set, and
+                // the cast resumes with the fixed targets in front of it.
                 (ResolutionChoiceKind::ChooseTargetSet { min, max, options, fixed, by_count, .. },
                  ResolvedChoice::ChosenTargetSet(chosen)) => {
                     let n = chosen.len();
@@ -881,6 +873,14 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     cancel_stashed_cast(state, registry);
                     return Applied::ReturnNow;
                 }
+                // Exile-choice resolution: player picked a subset of
+                // graveyard cards to exile as the additional cost.
+                // Reconstruct the CastSpell action with exile_ids
+                // populated and recurse through submit_action — this
+                // re-enters the CastSpell handler, which now sees a
+                // non-empty exile_ids and takes the eager path
+                // (tap mana, pay mana, move to stack, exile, fire
+                // SpellCast).
                 (ResolutionChoiceKind::ChooseExileFromGraveyard { min, max, options, .. },
                  ResolvedChoice::ChosenExileSet(chosen)) => {
                     // Validate: every chosen id must be in options,
