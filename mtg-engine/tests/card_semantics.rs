@@ -4849,6 +4849,7 @@ fn observe(state: &GameState, registry: &CardRegistry) -> Observed {
                         kind: mtg_engine::damage::DamageKind::Combat,
                         applied: Vec::new(),
                         settled: false,
+                        instead: None,
                     };
                     mtg_engine::damage::applicable_effects(state, &at, registry).iter()
                         .any(|e| matches!(e, mtg_engine::damage::DamageEffect::PreventAll(_)))

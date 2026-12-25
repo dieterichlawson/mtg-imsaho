@@ -1004,7 +1004,7 @@ fn bug_undead_alchemist_trigger_only_from_own_mill() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
     // Place Undead Alchemist
-    let alchemist = named_permanent(&mut state, &registry, "Undead Alchemist", P0);
+    named_permanent(&mut state, &registry, "Undead Alchemist", P0);
 
     // Place a regular Zombie (not the Alchemist)
     let zombie = ready_creature(&mut state, P0, 2, 2);
@@ -1024,16 +1024,12 @@ fn bug_undead_alchemist_trigger_only_from_own_mill() {
 
     // Simulate the Zombie dealing 2 combat damage to P1
     // This should trigger Undead Alchemist's replacement: mill 2 instead of damage
-    let behavior = registry.get(state.get_object(alchemist).unwrap().card_id).unwrap();
-    behavior.replace_event(
+    mtg_engine::damage::deal_damage(
         &mut state,
-        alchemist,
-        &mtg_engine::replacement::ReplaceableEvent::DealsDamage {
-            source: zombie,
-            target: mtg_engine::events::DamageTarget::Player(P1),
-            amount: 2,
-            combat: true,
-        },
+        zombie,
+        mtg_engine::events::DamageTarget::Player(P1),
+        2,
+        mtg_engine::damage::DamageKind::Combat,
         &registry,
     );
 

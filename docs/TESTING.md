@@ -66,6 +66,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | the rules of a card's parts, the zones and the turn that no other test plays (CR 200-514) | `rules_in_force_4.rs` |
 | games of rules on keywords, copies, double-faced cards and loops that nothing else plays | `rules_in_force_6.rs` |
 | what a source, a sacrifice, an enchanted creature or an exiled card is once something has died and come back, or two abilities resolve after their source is gone (CR 400.7, 607.2a); what a copy of a copy of a token is (707.3) | `engine_review_1.rs` |
+| games of what a second reading of the engine found it did otherwise than the rules | `engine_review_2.rs` |
 | every combination of a range, counted: the enumerator range tests play by (`every.rs`, in `common`) | `every_combination.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 614.12b) | `enters_as_copy.rs` |

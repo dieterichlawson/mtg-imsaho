@@ -110,11 +110,13 @@ impl CardBehavior for UndeadAlchemist {
         event: &crate::replacement::ReplaceableEvent,
         registry: &CardRegistry,
     ) -> Option<crate::replacement::Replacement> {
+        use crate::replacement::{ReplaceableEvent, Replacement};
         let (player, amount) = replaced_combat_damage(state, self_id, event, registry)?;
-        // mill_cards emits CreatureCardMilled, which the trigger system picks
-        // up to fire our on_creature_card_milled (exile + Zombie token).
-        crate::engine::mill_cards(state, player, amount as usize, "Undead Alchemist", registry);
-        Some(crate::replacement::Replacement::Replaced)
+        // The damage step carries the mill out with the rest of the damage
+        // (CR 510.2). `mill_cards` then emits CreatureCardMilled, which the
+        // trigger system picks up to fire our on_creature_card_milled
+        // (exile + Zombie token).
+        Some(Replacement::Modified(ReplaceableEvent::Mills { player, amount }))
     }
 }
 

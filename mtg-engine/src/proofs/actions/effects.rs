@@ -387,7 +387,7 @@ fn damage_of(a: &Attached, registry: &CardRegistry, combat: bool, to_creature: b
     let pd = PendingDamage {
         source: a.creatures[source], target, amount: 2,
         kind: if combat { DamageKind::Combat } else { DamageKind::NonCombat },
-        applied: Vec::new(), settled: false,
+        applied: Vec::new(), settled: false, instead: None,
     };
     let effects = crate::damage::applicable_effects(&a.state, &pd, registry);
     std::mem::forget(pd);

@@ -66,6 +66,24 @@ pub struct PendingDamage {
     /// it stands.
     #[serde(default)]
     pub settled: bool,
+    /// What happens in the place of this damage, when it would have been
+    /// dealt.
+    #[serde(default)]
+    pub instead: Option<Instead>,
+}
+
+/// The event a replacement effect put in the place of damage (CR 614.6):
+/// `player` mills `amount` cards, by the effect of `by`.
+///
+/// It keeps the damage's place in the queue rather than happening as the
+/// effect applies. Damage dealt at once is dealt once every choice about it
+/// is made (CR 510.2, 616.1), so nobody chooses for the rest of a combat's
+/// damage having seen the cards milled in the place of some of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Instead {
+    pub player: PlayerId,
+    pub amount: u32,
+    pub by: ObjectId,
 }
 
 /// One replacement or prevention effect that applies to a damage event —
@@ -160,7 +178,7 @@ pub fn queue_damage(
         return;
     }
     state.pending_damage.push(PendingDamage {
-        source, target, amount, kind, applied: Vec::new(), settled: false,
+        source, target, amount, kind, applied: Vec::new(), settled: false, instead: None,
     });
 }
 
@@ -194,8 +212,8 @@ fn no_damage_line(state: &mut GameState, source: ObjectId, target: &DamageTarget
 /// Where both players have such a choice to make about damage dealt at the
 /// same time, the active player makes all of theirs first (CR 616.1, 101.4).
 ///
-/// Once every queued event is settled, all of it is dealt, in the order it
-/// was queued.
+/// Once every queued event is settled, all of it is dealt, or what happens
+/// instead of it carried out, in the order it was queued.
 pub fn process_pending_damage(state: &mut GameState, registry: &CardRegistry) {
     settle_pending_damage(state, Some(state.active_player), registry);
     settle_pending_damage(state, None, registry);
@@ -711,9 +729,10 @@ fn effect_label(
     }
 }
 
-/// Apply one effect to the pending damage at `index`: a prevention or a
-/// card's replacement removes the event from the queue; a modification
-/// changes it in place and is recorded as applied (CR 614.5).
+/// Apply one effect to the pending damage at `index`: a prevention removes
+/// the event from the queue; what a card has happen instead takes its place
+/// there; a modification changes it in place and is recorded as applied (CR
+/// 614.5).
 fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, registry: &CardRegistry) {
     // The event's fields, not a clone of it (`process_pending_damage` says
     // why): what replacing it is told is built from them.
@@ -808,6 +827,11 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
                     entry.kind = if combat { DamageKind::Combat } else { DamageKind::NonCombat };
                     entry.applied.push(effect.clone());
                 }
+                Some(Replacement::Modified(ReplaceableEvent::Mills { player, amount })) => {
+                    let entry = &mut state.pending_damage[index];
+                    entry.instead = Some(Instead { player, amount, by: *by });
+                    entry.settled = true;
+                }
                 Some(Replacement::Modified(_)) | None => {
                     // The card offered the effect and then did not apply it:
                     // a card bug, and not one to loop on.
@@ -822,9 +846,15 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
 }
 
 /// Deal settled damage: mark it (or remove loyalty), record who dealt it,
-/// emit the event and the log line, and gain lifelink life.
+/// emit the event and the log line, and gain lifelink life. Or carry out
+/// what happens instead of it.
 pub(crate) fn perform(state: &mut GameState, pd: PendingDamage, registry: &CardRegistry) {
-    let PendingDamage { source, target, amount, kind, .. } = pd;
+    let PendingDamage { source, target, amount, kind, instead, .. } = pd;
+    if let Some(Instead { player, amount, by }) = instead {
+        let name = state.name_of(by, registry);
+        crate::engine::mill_cards(state, player, amount as usize, &name, registry);
+        return;
+    }
     if amount == 0 {
         return;
     }

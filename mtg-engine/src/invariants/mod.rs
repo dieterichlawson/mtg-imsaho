@@ -205,6 +205,13 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
             v.push(format!("queued damage from #{} which is at or past next_object_id {}",
                 d.source.0, state.next_object_id));
         }
+        // What happens instead of it is some permanent's doing, and is all
+        // that is left to happen (CR 614.6).
+        if let Some(instead) = d.instead {
+            if !d.settled || !player_ok(state, instead.player) || instead.by.0 >= state.next_object_id {
+                v.push(format!("queued damage from #{} replaced by {instead:?}", d.source.0));
+            }
+        }
     }
     for obj in state.objects_in_id_order() {
         if obj.zone != Zone::Stack {

@@ -73,16 +73,21 @@ pub enum ReplaceableEvent {
         amount: u32,
         combat: bool,
     },
+    /// `player` mills `amount` cards: what Undead Alchemist has happen in
+    /// the place of damage.
+    Mills { player: PlayerId, amount: u32 },
 }
 
 /// What a replacement effect did to an event.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Replacement {
-    /// The event happens, but like this instead.
+    /// The event happens, but like this instead (CR 614.6), when it would
+    /// have. An effect that puts another event in its place says which and
+    /// does nothing itself: Undead Alchemist's mill waits with the rest of
+    /// the damage until every choice about it is made.
     Modified(ReplaceableEvent),
     /// The event does not happen at all. The effect has already done whatever
-    /// it does instead — Laboratory Maniac has won the game, Undead Alchemist
-    /// has milled.
+    /// it does instead: Laboratory Maniac has won the game.
     Replaced,
 }
 

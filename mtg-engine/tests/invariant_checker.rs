@@ -15,7 +15,7 @@ mod common;
 use common::*;
 use mtg_engine::actions::Target;
 use mtg_engine::cards::CardRegistry;
-use mtg_engine::ids::{CardId, ObjectId};
+use mtg_engine::ids::{CardId, ObjectId, PlayerId};
 use mtg_engine::invariants::{check_core, check_settled};
 use mtg_engine::state::{CombatState, StackEntry};
 use mtg_engine::types::*;
@@ -1158,9 +1158,19 @@ fn a_trigger_needs_a_source_that_existed() {
     let mut s = state.clone();
     s.pending_damage.push(mtg_engine::damage::PendingDamage {
         source: ObjectId(99_999), target: mtg_engine::events::DamageTarget::Player(P1),
-        amount: 2, kind: mtg_engine::damage::DamageKind::NonCombat, applied: vec![], settled: false,
+        amount: 2, kind: mtg_engine::damage::DamageKind::NonCombat, applied: vec![], settled: false, instead: None,
     });
     core(&s, "queued damage from #99999 which is at or past next_object_id");
+    // What is to happen instead of damage: by a permanent there has been, to
+    // a player there is, and settled.
+    let queued = s.pending_damage.pop().unwrap();
+    for (settled, player, by) in [(false, P1, ObjectId(1)), (true, PlayerId(2), ObjectId(1)), (true, P1, ObjectId(99_999))] {
+        let mut s = state.clone();
+        s.pending_damage.push(mtg_engine::damage::PendingDamage {
+            source: ObjectId(1), settled, instead: Some(mtg_engine::damage::Instead { player, amount: 2, by }), ..queued.clone()
+        });
+        core(&s, "queued damage from #1 replaced by Instead");
+    }
 }
 
 /// A permanent's controller is its base controller unless a control effect

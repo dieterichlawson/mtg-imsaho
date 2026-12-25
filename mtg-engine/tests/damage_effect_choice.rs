@@ -398,7 +398,7 @@ fn the_checker_refuses_damage_left_waiting() {
     let source = ready_creature(&mut state, P0, 2, 2);
     state.pending_damage.push(mtg_engine::damage::PendingDamage {
         source, target: DamageTarget::Player(P1), amount: 2,
-        kind: mtg_engine::damage::DamageKind::NonCombat, applied: vec![], settled: true,
+        kind: mtg_engine::damage::DamageKind::NonCombat, applied: vec![], settled: true, instead: None,
     });
 
     let complaints = mtg_engine::invariants::check_settled(&state, &reg);

@@ -618,9 +618,9 @@ pub trait CardBehavior: Send + Sync {
     /// Replace or modify an event before it happens (CR 614).
     ///
     /// Return `None` to leave the event alone, `Replacement::Modified` with
-    /// the event as it should instead happen, or `Replacement::Replaced` when
-    /// the event does not happen at all and this effect has already done
-    /// whatever it does instead.
+    /// the event as it should instead happen, or with the event that should
+    /// happen in its place, or `Replacement::Replaced` when nothing is left
+    /// to happen and this effect has already done whatever it does instead.
     ///
     /// This is the only replacement mechanism. It replaced seven — an engine
     /// enum plus six bespoke hooks — each consulted from exactly one call

@@ -247,7 +247,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     };
                     let event = crate::damage::PendingDamage {
                         source: *source, target: *target, amount: *amount, kind: *kind,
-                        applied: Vec::new(), settled: false,
+                        applied: Vec::new(), settled: false, instead: None,
                     };
                     let chooser = crate::damage::affected_player(&*state, target);
                     crate::damage::apply_chosen_effect(&mut *state, chooser, &event, effect, registry);

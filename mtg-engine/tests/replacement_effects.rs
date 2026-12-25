@@ -10,7 +10,6 @@
 mod common;
 use common::*;
 use mtg_engine::events::DamageTarget;
-use mtg_engine::replacement::{ReplaceableEvent, apply};
 use mtg_engine::types::*;
 use mtg_engine::actions::Target;
 
@@ -169,14 +168,10 @@ fn a_replaced_event_is_not_replaced_again() {
     }
     let before = state.get_player(P1).library_order.len();
 
-    let outcome = apply(&mut state, ReplaceableEvent::DealsDamage {
-        source: zombie,
-        target: DamageTarget::Player(P1),
-        amount: 2,
-        combat: true,
-    }, &reg);
+    mtg_engine::damage::deal_damage(
+        &mut state, zombie, DamageTarget::Player(P1), 2, mtg_engine::damage::DamageKind::Combat, &reg);
 
-    assert!(outcome.is_none(), "the damage was replaced");
+    assert_eq!(state.get_player(P1).life, 20, "the damage was replaced");
     assert_eq!(before - state.get_player(P1).library_order.len(), 2,
         "one replacement, so two cards — not four");
 }

@@ -265,7 +265,7 @@ fn combat_damage_this_turn_is_prevented_from_what_the_filter_does_not_match() {
     let target = if kani::any() { DamageTarget::Object(other) } else { DamageTarget::Player(PlayerId(u8::from(kani::any::<bool>()))) };
     let pd = PendingDamage {
         source, target, amount: 2, kind: if combat { DamageKind::Combat } else { DamageKind::NonCombat },
-        applied: Vec::new(), settled: false,
+        applied: Vec::new(), settled: false, instead: None,
     };
 
     let effects = applicable_effects(&state, &pd, &registry);

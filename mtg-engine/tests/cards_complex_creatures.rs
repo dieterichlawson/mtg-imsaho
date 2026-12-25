@@ -843,18 +843,10 @@ fn undead_alchemist_mills_instead_of_damage() {
     let initial_life = state.get_player(P1).life;
 
     // The replacement effect intercepts damage before it's applied.
-    let replaced = mtg_engine::replacement::apply(
-        &mut state,
-        mtg_engine::replacement::ReplaceableEvent::DealsDamage {
-            source: zombie,
-            target: mtg_engine::events::DamageTarget::Player(P1),
-            amount: 2,
-            combat: true,
-        },
-        &reg,
-    )
-    .is_none();
-    assert!(replaced, "Undead Alchemist should replace Zombie combat damage");
+    mtg_engine::damage::deal_damage(
+        &mut state, zombie, DamageTarget::Player(P1), 2, mtg_engine::damage::DamageKind::Combat, &reg);
+    assert!(!state.events.iter().any(|e| matches!(e, GameEvent::CombatDamageDealt { .. })),
+        "Undead Alchemist should replace Zombie combat damage");
 
     // Process triggers so the CreatureCardMilled events fire the exile+token ability.
     mtg_engine::triggers::process_triggers(&mut state, &reg);

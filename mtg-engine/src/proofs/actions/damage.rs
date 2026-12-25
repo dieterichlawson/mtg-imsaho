@@ -156,7 +156,7 @@ fn performing(to: Option<PlayerId>, sc: PlayerId, walker: bool, damaged_before: 
     let kind = if kani::any() { DamageKind::Combat } else { DamageKind::NonCombat };
     let before = Snapshot::of(&state);
 
-    damage::perform(&mut state, PendingDamage { source, target, amount, kind, applied: Vec::new(), settled: true }, &registry);
+    damage::perform(&mut state, PendingDamage { source, target, amount, kind, applied: Vec::new(), settled: true, instead: None }, &registry);
 
     let dealt = amount > 0 && match target {
         DamageTarget::Object(_) => on,
@@ -315,7 +315,7 @@ fn on_a_board_printing_none_only_protection_applies() {
     let target = if kani::any() { DamageTarget::Object(other) } else { DamageTarget::Player(PlayerId(u8::from(kani::any::<bool>()))) };
     let pd = PendingDamage {
         source, target, amount: 3, kind: if kani::any() { DamageKind::Combat } else { DamageKind::NonCombat },
-        applied: Vec::new(), settled: false,
+        applied: Vec::new(), settled: false, instead: None,
     };
 
     let effects = damage::applicable_effects(&state, &pd, &registry);
