@@ -23,6 +23,7 @@ use mtg_engine::funding::FundingResponse;
 use mtg_engine::invariants::check_settled;
 use mtg_engine::sba::check_state_based_actions;
 use mtg_engine::state::{AwaitingAction, GameResult, GameState, PendingEffect, ResolutionChoiceKind, StackEntry, TemporaryEffect};
+use mtg_engine::triggers::{PendingTrigger, TriggerEvent, TriggerSource};
 use mtg_engine::types::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -540,6 +541,79 @@ fn every_check_that_leaves_one_player_or_none_asks_about_no_legends() {
         }
         assert!(!g.asked() && !g.over());
         same(g.table(), wanted, &g.log());
+        g.settled();
+    });
+}
+
+/// A game may be saved at the question which legend to keep, and one saved
+/// by the engine as it was may have a player in it who has lost: the check
+/// before had stopped for the state trigger of a Garruk Relentless (603.8),
+/// which waits in the save, he being there still with loyalty or without. As
+/// the question is answered such a game is over (104.1), whoever else has two
+/// of one legend. In a game nobody has lost, the legend not kept goes, with a
+/// Garruk without loyalty (704.5i), and his ability is put on the stack.
+#[test]
+fn every_game_saved_at_the_question_which_legend_to_keep_goes_on_from_the_answer_or_is_over() {
+    every("a game of either player's turn read back from a save made at the question which of two Grimgrins either player keeps, \
+           the other player having two as well or not, with a Garruk Relentless of either player's with none to three loyalty \
+           counters; saved before anything else of the check, or by the engine that had noted his trigger in the check before and \
+           asked all the same with neither, either or both of the players having lost; and each answer", |e| {
+        let active = player(e);
+        let (owner, walkers) = (player(e), player(e));
+        let left = u32::try_from(e.number(0..=3)).unwrap();
+        let both = e.yes();
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let mut pairs: Vec<(PlayerId, Vec<ObjectId>)> = [active, other(active)].into_iter().filter(|&p| both || p == owner)
+            .map(|p| (p, (0..2).map(|_| g.put("Grimgrin, Corpse-Born", p)).collect())).collect();
+        let garruk = g.put("Garruk Relentless", walkers);
+        set_loyalty(&mut g.state, garruk, left);
+        g.start();
+        assert_eq!(g.legends_asked(), Some(pairs[0].clone()), "{}", g.log());
+
+        let mut lost = [false; 2];
+        if e.yes() {
+            for p in [P0, P1] {
+                lost[at(p)] = e.yes();
+                if !lost[at(p)] { continue; }
+                let them = g.state.get_player_mut(p);
+                (them.life, them.lost, them.loss_reason) = (0, true, Some(LossReason::LifeReachedZero));
+            }
+            if left <= 2 {
+                let object = g.state.get_object_mut(garruk).unwrap();
+                object.state_trigger_on_stack = true;
+                let source = TriggerSource::new(garruk, object.card_id, walkers, "two or fewer loyalty counters");
+                let waiting = if walkers == active { &mut g.state.pending_trigger_pushes_ap } else { &mut g.state.pending_trigger_pushes_nap };
+                waiting.push(PendingTrigger::new(source, TriggerEvent::StateTriggered));
+            }
+        }
+        g.state = serde_json::from_str(&serde_json::to_string(&g.state).expect("it is saved")).expect("it is read back");
+        g.state.observe_every_submit = true;
+        let before = g.table();
+        let mut wanted = before.clone();
+
+        if lost[0] || lost[1] {
+            let (who, two) = pairs.remove(0);
+            let kept = e.one(&two);
+            g.choose(who, obj(kept));
+            assert_eq!(g.state.result, Some(if lost == [true, true] { GameResult::Draw } else { GameResult::Winner(if lost[0] { P1 } else { P0 }) }));
+            assert!(!g.asked() && g.state.stack.is_empty() && g.here(kept), "{:?}\n{}", g.state.awaiting_action, g.log());
+            return;
+        }
+        for (who, two) in pairs {
+            assert_eq!(g.legends_asked(), Some((who, two.clone())), "{}", g.log());
+            same(g.table(), before.clone(), "nothing goes before the last answer");
+            let kept = e.of(2);
+            g.choose(who, obj(two[kept]));
+            wanted.dies(two[1 - kept], who);
+        }
+        if left == 0 { wanted.dies(garruk, walkers); }
+        assert!(!g.asked() && !g.over(), "{:?}\n{}", g.state.awaiting_action, g.log());
+        same(g.table(), wanted, &g.log());
+        assert_eq!((g.state.stack.len(), g.triggers_of(garruk)), if left <= 2 { (1, 1) } else { (0, 0) }, "{}", g.log());
+        assert_eq!(g.holder(), active);
+        g.settled();
+        g.resolve_all();
+        assert_eq!(g.state.get_object(garruk).unwrap().is_transformed, left == 1 || left == 2, "{}", g.log());
         g.settled();
     });
 }
