@@ -652,9 +652,9 @@ pub(crate) fn note_triggers(state: &mut GameState, registry: &CardRegistry) -> b
 
     let had_triggers = !c.is_empty();
 
-    // CR 603.3d: triggers go on the stack in APNAP order — AP first, then NAP.
+    // CR 603.3b: triggers go on the stack in APNAP order — AP first, then NAP.
     // For each trigger, if it has a target requirement, the player chooses the
-    // target as it goes on the stack (handled by process_pending_trigger_pushes).
+    // target as it goes on the stack (CR 603.3d; process_pending_trigger_pushes).
     state.pending_trigger_pushes_ap.extend(c.ap);
     state.pending_trigger_pushes_nap.extend(c.nap);
 

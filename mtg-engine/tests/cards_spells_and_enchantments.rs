@@ -55,7 +55,7 @@ fn scourge_of_geier_reach_counts_only_opponents_creatures() {
 }
 
 /// "Gets +1/+1 for each ..." is a plain static ability, not a CDA, so it
-/// functions only on the battlefield (CR 604.3): in hand the card is its
+/// functions only on the battlefield (CR 113.6): in hand the card is its
 /// printed 3/3 whatever the board looks like. The hand panel used to show
 /// it growing with the opponent's creature count (issue #105).
 #[test]

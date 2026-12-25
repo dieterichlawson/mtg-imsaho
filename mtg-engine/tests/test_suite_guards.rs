@@ -855,7 +855,7 @@ fn only_the_damage_pipeline_removes_loyalty_for_damage() {
     let mut offenders = Vec::new();
     for (rel, text) in crate_sources() {
         // `damage.rs` implements CR 120.3c; `cards/mod.rs` and the planeswalker
-        // cards pay and add loyalty as an activation cost (CR 606.3).
+        // cards pay and add loyalty as an activation cost (CR 606.4).
         if rel == "damage.rs" {
             continue;
         }

@@ -673,7 +673,7 @@ fn entering_with_counters_is_one_line_not_two() {
 }
 
 /// A loyalty ability's cost is a loyalty change, and the log says which way
-/// and to what (CR 606.3). The old -N path wrote the counters directly and
+/// and to what (CR 606.4). The old -N path wrote the counters directly and
 /// said nothing.
 #[test]
 fn a_loyalty_ability_logs_the_loyalty_change_with_the_total() {

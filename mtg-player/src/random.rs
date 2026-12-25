@@ -443,7 +443,7 @@ enum Decision {
     /// (issue #667). A card cast from anywhere else keeps its object, since
     /// where it sits is part of what is being done.
     Cast(CastSource, String),
-    /// A loyalty ability is an activated ability (CR 606.3) whose target is
+    /// A loyalty ability is an activated ability (CR 606.2) whose target is
     /// a slot of the one decision (CR 602.2b), as it is for `Ability`. The
     /// engine emits one entry per target, so keyed on the entry Garruk
     /// Relentless's fight took a share per creature on the battlefield

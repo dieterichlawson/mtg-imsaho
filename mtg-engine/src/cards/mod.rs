@@ -763,8 +763,8 @@ pub trait CardBehavior: Send + Sync {
     /// This card's own "gets +N/+N for each ..." static ability: a P/T
     /// *modification* (layer 7c) added on top of printed P/T, counters and
     /// the rest. Unlike [`dynamic_pt`](CardBehavior::dynamic_pt) it
-    /// applies only while the card is on the battlefield (CR 604.3 limits
-    /// non-CDA static abilities to the battlefield; a card in hand shows
+    /// applies only while the card is on the battlefield (CR 113.6: a static
+    /// ability that is no CDA functions only there; a card in hand shows
     /// its printed box, CR 208.1). Example: Scourge of Geier Reach.
     fn self_static_pt_mod(&self, _state: &GameState, _object_id: ObjectId, _registry: &CardRegistry) -> Option<(i32, i32)> {
         None
