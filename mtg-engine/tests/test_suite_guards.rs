@@ -1127,7 +1127,7 @@ fn no_card_uses_obj_power_as_a_creature_test() {
 /// push*, so overriding it to do the effect deleted the push: 46 of the set's
 /// 53 activated abilities did, and Ghost Quarter destroyed a land the instant
 /// it was activated, Elder of Laurels counted creatures at announcement rather
-/// than at resolution, and no opponent ever got the priority CR 117.3b owes
+/// than at resolution, and no opponent ever got the priority CR 117.4 owes
 /// them.
 ///
 /// The hook is gone. `engine::actions::abilities::put_ability_on_stack` owns

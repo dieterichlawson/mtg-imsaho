@@ -31,7 +31,7 @@ pub(crate) fn activate_mana_ability(state: &mut GameState, object_id: ObjectId, 
 /// default body of an `on_activate_ability` hook they were free to override —
 /// 46 of the set's 53 activated abilities overrode it to do their effect
 /// instead, so the effect happened at announcement and no opponent ever got
-/// the priority CR 117.3b owes them. A card also cannot know
+/// the priority CR 117.4 owes them. A card also cannot know
 /// `behavior_card_id`: an ability granted by an attached Aura or Equipment is
 /// activated on the *creature*, so the object's own card id is the wrong
 /// behavior to dispatch to on resolution.
@@ -468,8 +468,8 @@ pub(crate) fn finish_activation(
     }
     put_ability_on_stack(&mut *state, object_id, ability_index, behavior_card_id, targets, player,
         a.target_requirement.clone(), registry);
-    // CR 117.3b: taking an action means every player gets priority
-    // again before anything resolves. This used to be moot — the
+    // CR 117.4: with an action taken, all players must pass again
+    // in succession before anything resolves. This used to be moot — the
     // ability was resolved on the spot — but now it waits on the
     // stack like any other object, and a stale pass count would
     // resolve it without the opponent ever seeing it.
