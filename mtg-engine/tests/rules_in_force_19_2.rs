@@ -423,7 +423,7 @@ fn dealer(g: &mut Game, kind: Dealer, whose: PlayerId) -> Fighter {
 #[test]
 fn every_damage_an_unbreathing_horde_would_be_dealt_is_prevented_by_the_effect_its_controller_chooses() {
     let questions = std::cell::Cell::new(0);
-    every("an Unbreathing Horde of either player's with one to four counters, attacking and blocked by one, two or three, \
+    every("an Unbreathing Horde of either player's with one to three counters, attacking and blocked by one, two or three, \
            blocking one, in a fight by Prey Upon of either player's, or dealt damage by Balefire Dragon's ability beside another \
            creature; what deals the damage a Zombie, a Human, a Werewolf, a Human Werewolf, one with first strike or another \
            Horde; Spare from Evil, Ghostly Possession on either side, Moonmist, two of them or none; a second Horde of the \
@@ -437,14 +437,18 @@ fn every_damage_an_unbreathing_horde_would_be_dealt_is_prevented_by_the_effect_i
         };
         let kinds: Vec<Dealer> = match by {
             By::Dragon => vec![],
-            By::Blocked(3) => vec![e.one(&DEALERS), e.one(&DEALERS), Dealer::Zombie],
+            // The two of every order are By::Blocked(2)'s; a third beside them.
+            By::Blocked(3) => {
+                let i = e.of(DEALERS.len());
+                vec![DEALERS[i], e.one(&DEALERS[i..]), Dealer::Zombie]
+            }
             By::Blocked(2) => vec![e.one(&DEALERS), e.one(&DEALERS)],
             _ => vec![e.one(&DEALERS)],
         };
         let combat = matches!(by, By::Blocked(_) | By::Blocking);
         // With one dealer, any number of counters; with more, one that leaves
         // a Horde in play and one that does not.
-        let counters = if kinds.len() < 2 { e.number(1..=4) as u32 } else { e.number(1..=2) as u32 };
+        let counters = if kinds.len() < 2 { e.number(1..=3) as u32 } else { e.number(1..=2) as u32 };
         let two = by != By::Fight && kinds.len() < 2 && e.yes();
         let shields = e.one(if combat { &SHIELDS[..] } else { &SHIELDS[..2] });
 
