@@ -208,7 +208,10 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
         // What happens instead of it is some permanent's doing, and is all
         // that is left to happen (CR 614.6).
         if let Some(instead) = d.instead {
-            if !d.settled || !player_ok(state, instead.player) || instead.by.0 >= state.next_object_id {
+            use crate::damage::Instead as I;
+            let (I::Mills { by, .. } | I::RemovesCounter { by } | I::PreventedWithIt { by }) = instead;
+            let whom = matches!(instead, I::Mills { player, .. } if !player_ok(state, player));
+            if !d.settled || whom || by.0 >= state.next_object_id {
                 v.push(format!("queued damage from #{} replaced by {instead:?}", d.source.0));
             }
         }

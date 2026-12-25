@@ -13,7 +13,7 @@
 
 use crate::proofs::held::Held;
 use crate::cards::CardRegistry;
-use crate::damage::{self, DamageEffect, DamageKind, PendingDamage};
+use crate::damage::{self, DamageEffect, DamageKind, Instead, PendingDamage};
 use crate::events::{DamageTarget, GameEvent};
 use crate::ids::{ObjectId, PlayerId};
 use crate::proofs::cards::{blank_board, Snapshot};
@@ -43,6 +43,9 @@ fn has_keyword(_: &GameState, id: ObjectId, keyword: Keyword, _: &CardRegistry) 
 type Performed = (usize, Option<(ObjectId, DamageTarget, u32, DamageKind)>);
 static mut PERFORMED: Held<Performed> = Held::new((0, None), (&raw const PERFORMED).cast());
 
+/// What `perform` was to have happen instead of the last event's damage.
+static mut INSTEAD: Held<Option<Instead>> = Held::new(None, (&raw const INSTEAD).cast());
+
 /// Stands in for `damage::perform`, which deals an event's damage once
 /// every effect on it is settled (`performing`, below, proves what it
 /// does): recorded.
@@ -52,6 +55,7 @@ fn record_perform(_: &mut GameState, pd: PendingDamage, _: &CardRegistry) {
     unsafe {
         let p = &mut *std::ptr::addr_of_mut!(PERFORMED.value);
         *p = (p.0 + 1, Some((pd.source, pd.target, pd.amount, pd.kind)));
+        *std::ptr::addr_of_mut!(INSTEAD.value) = pd.instead;
     }
     std::mem::forget(pd);
 }
@@ -214,6 +218,68 @@ fn performing(to: Option<PlayerId>, sc: PlayerId, walker: bool, damaged_before: 
     std::mem::forget((registry, state));
 }
 
+/// `damage::perform` of damage a shield prevented (Unbreathing Horde's
+/// "prevent that damage and remove a +1/+1 counter from it", CR 615.5): a
+/// +1/+1 counter comes off the shield's permanent, if it has one; and of what
+/// the same effect prevented with it, dealt at the same time, no counter
+/// more (615.13, and the Horde's ruling). Nothing is dealt, and nothing else
+/// changes. For up to three counters on it, up to 20 damage of a source of
+/// `sc`'s, with lifelink and deathtouch or without.
+fn performing_what_a_shield_prevented(sc: PlayerId, with_it: bool) {
+    let (registry, mut state, blank) = blank_board();
+    let source = state.create_object(blank, sc, Zone::Battlefield, Some(2), Some(2));
+    let shield = state.create_object(blank, PlayerId(0), Zone::Battlefield, Some(0), Some(0));
+    let counters: u32 = kani::any();
+    kani::assume(counters <= 3);
+    if counters > 0 {
+        state.get_object_mut(shield).expect("just created").counters.insert(CounterType::PlusOnePlusOne, counters);
+    }
+    let amount: u32 = kani::any();
+    kani::assume(amount <= 20);
+    let kind = if kani::any() { DamageKind::Combat } else { DamageKind::NonCombat };
+    let instead = Some(if with_it { Instead::PreventedWithIt { by: shield } } else { Instead::RemovesCounter { by: shield } });
+    let before = Snapshot::of(&state);
+
+    damage::perform(&mut state, PendingDamage {
+        source, target: DamageTarget::Object(shield), amount, kind, applied: Vec::new(), settled: true, instead,
+    }, &registry);
+
+    let left = if with_it { counters } else { counters.saturating_sub(1) };
+    assert!(state.events.is_empty() && Snapshot::of(&state) == before.with_counters(shield, CounterType::PlusOnePlusOne, left));
+    let o = state.get_object(shield).expect("just created");
+    assert!(o.damaged_by.is_empty() && !o.dealt_deathtouch_damage);
+    assert!(o.counters.contains_key(&CounterType::PlusOnePlusOne) == (left > 0));
+    std::mem::forget((registry, state));
+}
+
+/// `performing_what_a_shield_prevented`, each with its two cases a constant,
+/// as below.
+macro_rules! each_shield {
+    ($($name:ident: $sc:literal, $with_it:literal;)*) => {$(
+        #[kani::proof]
+        #[kani::unwind(7)]
+        #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
+        #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
+        #[kani::stub(crate::state::GameState::resolving_source_name, crate::proofs::cards::no_name)]
+        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+        #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
+        #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+        #[kani::stub(crate::state::GameState::has_keyword, has_keyword)]
+        /// The proof above it, for one source's controller and one place
+        /// among what the shield prevented.
+        fn $name() {
+            performing_what_a_shield_prevented(PlayerId($sc), $with_it);
+        }
+    )*};
+}
+
+each_shield! {
+    damage_a_shield_prevented_of_its_controllers_removes_a_counter_and_is_not_dealt: 0, false;
+    damage_a_shield_prevented_of_the_other_players_removes_a_counter_and_is_not_dealt: 1, false;
+    damage_a_shield_prevented_with_other_of_its_controllers_removes_none_and_is_not_dealt: 0, true;
+    damage_a_shield_prevented_with_other_of_the_other_players_removes_none_and_is_not_dealt: 1, true;
+}
+
 /// `performing`, a harness for each target, source's controller and
 /// permanent damaged, each a constant: a player the solver chose is an
 /// index into the players it leaves open, which life lost and lifelink's
@@ -361,9 +427,11 @@ fn some_effects(_: &GameState, pd: &PendingDamage, _: &CardRegistry) -> Vec<Dama
 const SHIELD: ObjectId = ObjectId(1);
 const FLAIL: ObjectId = ObjectId(2);
 
-/// Prevention and replacement (CR 615, 616.1): damage that protection or
-/// a shield prevents is not dealt, the shield taking a +1/+1 counter off
-/// its permanent if it has one; damage a doubler doubles is performed
+/// Prevention and replacement (CR 615, 616.1): damage that protection
+/// prevents is not performed; damage a shield prevents is performed as a
+/// counter coming off its permanent and nothing dealt ([`performing_what_a_
+/// shield_prevented`]), and until then the counter is there (615.5); damage
+/// a doubler doubles is performed
 /// twice over, once (a doubled event is not doubled again), and nothing
 /// else changes before it is (what performing it does is `performing`'s);
 /// and where the
@@ -393,7 +461,7 @@ fn preventing_and_doubling(which: [bool; 3], p: PlayerId, amount: u32) {
 
     let [protection, shielded, doubled] = which;
     // SAFETY: as in `record_perform`.
-    let performed = unsafe { *std::ptr::addr_of!(PERFORMED.value) };
+    let (performed, instead) = unsafe { (*std::ptr::addr_of!(PERFORMED.value), *std::ptr::addr_of!(INSTEAD.value)) };
     if protection && shielded {
         // Protection first leaves the shield's counter; the shield first
         // takes it, if there is one to take (and with none, the player is
@@ -404,13 +472,12 @@ fn preventing_and_doubling(which: [bool; 3], p: PlayerId, amount: u32) {
         }) if *player == p && effects.len() == 2 + usize::from(doubled)));
         assert!(state.pending_damage.len() == 1 && performed == (0, None));
     } else if protection || shielded {
-        // Prevented, by whichever is listed first; the counter, if the
-        // shield prevented it.
-        let took = !protection && countered;
-        let expected = if took { before.with_counters(shield, crate::types::CounterType::PlusOnePlusOne, 0) } else { before };
-        assert!(state.events.is_empty() && Snapshot::of(&state) == expected && state.pending_damage.is_empty());
-        assert!(performed == (0, None));
+        // Prevented by the one there is.
+        assert!(state.events.is_empty() && Snapshot::of(&state) == before && state.pending_damage.is_empty());
+        let by = instead.is_some_and(|i| matches!(i, Instead::RemovesCounter { by } if by == shield));
+        assert!(performed.0 == usize::from(shielded) && by == shielded);
     } else {
+        assert!(instead.is_none());
         let dealt = if doubled { 2 * amount } else { amount };
         assert!(state.pending_damage.is_empty() && state.events.is_empty() && Snapshot::of(&state) == before);
         assert!(performed == (1, Some((source, DamageTarget::Player(p), dealt, DamageKind::Combat))));

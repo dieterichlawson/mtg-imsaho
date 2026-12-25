@@ -67,23 +67,31 @@ pub struct PendingDamage {
     #[serde(default)]
     pub settled: bool,
     /// What happens in the place of this damage, when it would have been
-    /// dealt.
+    /// dealt; nothing of it is dealt then.
     #[serde(default)]
     pub instead: Option<Instead>,
 }
 
-/// The event a replacement effect put in the place of damage (CR 614.6):
-/// `player` mills `amount` cards, by the effect of `by`.
+/// What an effect put in the place of damage (CR 614.6), or what is left of
+/// it once it is prevented (CR 615.5), and whose effect that is.
 ///
 /// It keeps the damage's place in the queue rather than happening as the
 /// effect applies. Damage dealt at once is dealt once every choice about it
 /// is made (CR 510.2, 616.1), so nobody chooses for the rest of a combat's
-/// damage having seen the cards milled in the place of some of it.
+/// damage having seen the cards milled in the place of some of it, or a
+/// counter gone for it: "The prevention takes place at the time the original
+/// event would have happened; the rest of the effect takes place immediately
+/// afterward" (CR 615.5). The first of two Unbreathing Hordes was a counter
+/// smaller while its controller was asked about the damage to the second.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Instead {
-    pub player: PlayerId,
-    pub amount: u32,
-    pub by: ObjectId,
+pub enum Instead {
+    /// `player` mills `amount` cards.
+    Mills { player: PlayerId, amount: u32, by: ObjectId },
+    /// Nothing, and a +1/+1 counter is removed from `by`.
+    RemovesCounter { by: ObjectId },
+    /// Nothing, by the same effect as removes a counter for other damage
+    /// dealt at the same time.
+    PreventedWithIt { by: ObjectId },
 }
 
 /// One replacement or prevention effect that applies to a damage event —
@@ -728,10 +736,10 @@ fn effect_label(
     }
 }
 
-/// Apply one effect to the pending damage at `index`: a prevention removes
-/// the event from the queue; what a card has happen instead takes its place
-/// there; a modification changes it in place and is recorded as applied (CR
-/// 614.5).
+/// Apply one effect to the pending damage at `index`: a prevention that does
+/// nothing else removes the event from the queue; what a card has happen
+/// instead, or after the prevention, takes its place there; a modification
+/// changes it in place and is recorded as applied (CR 614.5).
 fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, registry: &CardRegistry) {
     // The event's fields, not a clone of it (`process_pending_damage` says
     // why): what replacing it is told is built from them.
@@ -753,24 +761,11 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
             state.pending_damage.remove(index);
         }
         DamageEffect::PreventAndRemoveCounter { by } => {
-            let counters = state.get_counter_count(*by, CounterType::PlusOnePlusOne);
-            if counters > 0 {
-                if let Some(obj) = state.get_object_mut(*by) {
-                    let entry = obj.counters.entry(CounterType::PlusOnePlusOne).or_insert(0);
-                    *entry = entry.saturating_sub(1);
-                    if *entry == 0 {
-                        obj.counters.remove(&CounterType::PlusOnePlusOne);
-                    }
-                }
-                state.log(LogLevel::Event, format!(
-                    "{target}: {amount} damage from {source_name} prevented, removed a +1/+1 counter"));
-            } else {
-                // Ruling (2011-09-22): the effect still prevents the damage
-                // with no counter left to remove.
-                state.log(LogLevel::Event, format!(
-                    "{target}: {amount} damage from {source_name} prevented (no +1/+1 counter to remove)"));
-            }
-            state.pending_damage.remove(index);
+            // The counter comes off as the damage would have been dealt, and
+            // not now (`Instead`).
+            let entry = &mut state.pending_damage[index];
+            entry.instead = Some(Instead::RemovesCounter { by: *by });
+            entry.settled = true;
             // "Prevent that damage" is all the damage the creature would
             // be dealt at that time, and the counter comes off once for
             // it (CR 615.5: the rest of the effect happens once, after
@@ -790,16 +785,14 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
             // Only what lies after `index`: every event before it is
             // settled, which one this effect applies to never is, or the
             // other player's, whose creatures this is none of.
-            let mut k = index;
-            while k < state.pending_damage.len() {
-                if !applicable_effects(state, &state.pending_damage[k], registry).contains(effect) {
-                    k += 1;
-                    continue;
+            for k in index + 1..state.pending_damage.len() {
+                if !state.pending_damage[k].settled
+                    && applicable_effects(state, &state.pending_damage[k], registry).contains(effect)
+                {
+                    let also = &mut state.pending_damage[k];
+                    also.instead = Some(Instead::PreventedWithIt { by: *by });
+                    also.settled = true;
                 }
-                let also = state.pending_damage.remove(k);
-                let from = state.resolving_source_name(also.source);
-                state.log(LogLevel::Event, format!(
-                    "{target}: {} damage from {from} prevented with it", also.amount));
             }
         }
         DamageEffect::Double { by } => {
@@ -828,7 +821,7 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
                 }
                 Some(Replacement::Modified(ReplaceableEvent::Mills { player, amount })) => {
                     let entry = &mut state.pending_damage[index];
-                    entry.instead = Some(Instead { player, amount, by: *by });
+                    entry.instead = Some(Instead::Mills { player, amount, by: *by });
                     entry.settled = true;
                 }
                 Some(Replacement::Modified(_)) | None => {
@@ -849,10 +842,27 @@ fn apply_effect(state: &mut GameState, index: usize, effect: &DamageEffect, regi
 /// what happens instead of it.
 pub(crate) fn perform(state: &mut GameState, pd: PendingDamage, registry: &CardRegistry) {
     let PendingDamage { source, target, amount, kind, instead, .. } = pd;
-    if let Some(Instead { player, amount, by }) = instead {
-        let name = state.name_of(by, registry);
-        crate::engine::mill_cards(state, player, amount as usize, &name, registry);
-        return;
+    match instead {
+        Some(Instead::Mills { player, amount, by }) => {
+            let name = state.name_of(by, registry);
+            crate::engine::mill_cards(state, player, amount as usize, &name, registry);
+            return;
+        }
+        Some(Instead::RemovesCounter { by }) => {
+            let (from, to) = (state.resolving_source_name(source), target_name(state, &target));
+            let had = remove_plus_counter(state, by);
+            // Ruling (2011-09-22): the effect still prevents the damage with
+            // no counter left to remove.
+            let counter = if had { ", removed a +1/+1 counter" } else { " (no +1/+1 counter to remove)" };
+            state.log(LogLevel::Event, format!("{to}: {amount} damage from {from} prevented{counter}"));
+            return;
+        }
+        Some(Instead::PreventedWithIt { .. }) => {
+            let (from, to) = (state.resolving_source_name(source), target_name(state, &target));
+            state.log(LogLevel::Event, format!("{to}: {amount} damage from {from} prevented with it"));
+            return;
+        }
+        None => {}
     }
     if amount == 0 {
         return;
@@ -861,6 +871,18 @@ pub(crate) fn perform(state: &mut GameState, pd: PendingDamage, registry: &CardR
         DamageTarget::Object(id) => perform_on_object(state, source, id, amount, kind, registry),
         DamageTarget::Player(pid) => perform_on_player(state, source, pid, amount, kind, registry),
     }
+}
+
+/// One +1/+1 counter off `id`, if it has one: whether it had. Without a line
+/// of its own in the log, which the damage's says.
+fn remove_plus_counter(state: &mut GameState, id: ObjectId) -> bool {
+    let Some(n) = state.get_object_mut(id).and_then(|o| o.counters.get_mut(&CounterType::PlusOnePlusOne)) else { return false };
+    let had = *n > 0;
+    *n = n.saturating_sub(1);
+    if *n == 0 {
+        if let Some(o) = state.get_object_mut(id) { o.counters.remove(&CounterType::PlusOnePlusOne); }
+    }
+    had
 }
 
 fn perform_on_object(

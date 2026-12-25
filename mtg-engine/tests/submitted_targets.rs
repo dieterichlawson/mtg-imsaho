@@ -184,6 +184,59 @@ fn a_player_is_not_a_legal_target_for_a_spell_that_wants_a_creature() {
         "and nothing else was destroyed in its place");
 }
 
+/// "Target creature" is a permanent (CR 109.2, 115.2), so a creature spell is
+/// none: Spidery Grasp could be submitted at one and went on the stack.
+#[test]
+fn a_creature_spell_is_not_a_legal_target_for_a_spell_that_wants_a_creature() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let traveler = castable_spell(&mut state, &reg, "Doomed Traveler", P0);
+    let grasp = castable_spell(&mut state, &reg, "Spidery Grasp", P0);
+
+    let state = cast_onto_stack(&state, &reg, traveler, vec![]);
+    assert_eq!(state.get_object(traveler).unwrap().zone, Zone::Stack);
+    let state = cast_onto_stack(&state, &reg, grasp, vec![Target::Object(traveler)]);
+
+    assert_eq!(state.get_object(grasp).unwrap().zone, Zone::Hand, "the spell never left the hand");
+    assert_eq!(state.stack.len(), 1, "the Traveler alone waits");
+}
+
+/// CR 115.4: "any target" may be a creature, a player or a planeswalker, and
+/// "Other game objects, such as noncreature artifacts or spells, can't be
+/// chosen". Geistflame could be submitted at a Forest and went on the stack.
+#[test]
+fn a_land_is_not_any_target() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let forest = named_permanent(&mut state, &reg, "Forest", P1);
+    let flame = castable_spell(&mut state, &reg, "Geistflame", P0);
+
+    let state = cast_onto_stack(&state, &reg, flame, vec![Target::Object(forest)]);
+
+    assert_eq!(state.get_object(flame).unwrap().zone, Zone::Hand, "the spell never left the hand");
+    assert!(state.stack.is_empty());
+}
+
+/// CR 115.3: "The same target can't be chosen multiple times for any one
+/// instance of the word 'target' on a spell or ability", and "two target
+/// Zombie cards" is one: Ghoulcaller's Chant took a single Zombie card named
+/// twice.
+#[test]
+fn two_target_cards_are_not_one_named_twice() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let one = named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P0);
+    let other = named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P0);
+    let chant = castable_spell(&mut state, &reg, "Ghoulcaller's Chant", P0);
+
+    let after = cast_onto_stack(&state, &reg, chant, vec![Target::Object(one), Target::Object(one)]);
+    assert_eq!(after.get_object(chant).unwrap().zone, Zone::Hand, "the spell never left the hand");
+    assert!(after.stack.is_empty());
+
+    let after = cast_onto_stack(&state, &reg, chant, vec![Target::Object(one), Target::Object(other)]);
+    assert_eq!(after.get_object(chant).unwrap().zone, Zone::Stack, "two of them are two");
+}
+
 /// The same rule for the rest of the resolution choices, which ask for a card
 /// or an index rather than a target.
 ///

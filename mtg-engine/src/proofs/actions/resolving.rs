@@ -32,13 +32,19 @@ enum Asked {
     Valid,
 }
 
-/// The answers, by target (the board's objects 1 and 2) and question.
-static mut ANSWERS: Held<[[Option<bool>; 3]; 2]> = Held::new([[None; 3]; 2], (&raw const ANSWERS).cast());
+/// The answers, by target (the board's objects 1 and 2, and a player) and
+/// question.
+static mut ANSWERS: Held<[[Option<bool>; 3]; 3]> = Held::new([[None; 3]; 3], (&raw const ANSWERS).cast());
+
+/// What the answers about a player who is a target are filed under: an id no
+/// object of a board here has.
+const PLAYER: ObjectId = ObjectId(9);
 
 fn answer(id: ObjectId, asked: Asked) -> bool {
     let i = match id.0 {
         1 => 0,
         2 => 1,
+        9 => 2,
         _ => panic!("a target this proof does not make"),
     };
     // SAFETY: a proof runs on one thread, and only this function names ANSWERS.
@@ -81,7 +87,8 @@ impl CardBehavior for Resolving {
     fn is_valid_target(&self, _: &GameState, _: PlayerId, target: &Target, _: &CardRegistry) -> bool {
         match target {
             Target::Object(id) => answer(*id, Asked::Valid),
-            _ => false,
+            Target::Player(_) => answer(PLAYER, Asked::Valid),
+            Target::Illegal => false,
         }
     }
     fn on_resolve(&self, _: &mut GameState, _: ObjectId, targets: &[Target], _: &CardRegistry) {
@@ -95,13 +102,14 @@ impl CardBehavior for Resolving {
     }
 }
 
-/// Stands in for `stack::is_target_legal`: any answer for an object, none
-/// for a target already illegal.
+/// Stands in for `stack::is_target_legal`: any answer for an object and for
+/// a player, no for a target already illegal.
 #[allow(dead_code)] // named only by `kani::stub`
 fn is_target_legal(_: &GameState, target: &Target, _: &TargetRequirement, _: PlayerId, _: Option<ObjectId>, _: &CardRegistry) -> bool {
     match target {
         Target::Object(id) => answer(*id, Asked::Legal),
-        _ => false,
+        Target::Player(_) => answer(PLAYER, Asked::Legal),
+        Target::Illegal => false,
     }
 }
 
@@ -318,10 +326,44 @@ each_resolution! {
     a_spell_with_two_targets_is_resolved_with_both_in_order: a_spell_on_top(2),
 }
 
+/// [`a_spell_resolving`] whose only target is a player: asked the same of
+/// (whether it meets the requirement, hexproof and protection among what
+/// that asks of a player, CR 702.11c, 702.16b, and what the card asks), but
+/// not whether it is the object it was, which only an object can fail to be.
+/// For a spell either player's at either player, the target's zone changes
+/// recorded, as nothing, or not.
+fn a_spell_resolving_at_a_player(p: PlayerId) {
+    let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(Resolving));
+    let controller = PlayerId(u8::from(kani::any::<bool>()));
+    let spell = state.create_object(card, controller, Zone::Stack, None, None);
+    let events = state.events.len();
+    let mut targets = Vec::with_capacity(2);
+    targets.push(Target::Player(p));
+    let mut counts = Vec::with_capacity(2);
+    if kani::any() {
+        counts.push(0);
+    }
+
+    crate::stack::resolve_spell_as(&mut state, &registry, spell, card, targets, &counts, controller);
+
+    // SAFETY: as in `answer`.
+    let (none, moved) = unsafe { ((*std::ptr::addr_of!(RESOLVED.value)).is_none(), *std::ptr::addr_of!(MOVED.value)) };
+    assert!(moved == 1);
+    if answer(PLAYER, Asked::Legal) && answer(PLAYER, Asked::Valid) {
+        assert!(resolved_with(Hook::Spell, &[Some(Target::Player(p)), None], 1));
+        assert!(matches!(&state.events[events..], [GameEvent::SpellResolved { object }] if *object == spell));
+    } else {
+        assert!(none && state.events.len() == events);
+    }
+    std::mem::forget((registry, state));
+}
+
 each_resolution! {
     a_spell_with_no_target_resolves: a_spell_resolving(0),
     a_spell_with_one_target_resolves_unless_it_is_illegal: a_spell_resolving(1),
     a_spell_with_two_targets_resolves_unless_both_are_illegal: a_spell_resolving(2),
+    a_spell_at_the_first_player_resolves_unless_they_are_no_legal_target: a_spell_resolving_at_a_player(PlayerId(0)),
+    a_spell_at_the_second_player_resolves_unless_they_are_no_legal_target: a_spell_resolving_at_a_player(PlayerId(1)),
 }
 
 /// An activated ability resolving (CR 608.2b, 602.2a): with targets, none
@@ -380,7 +422,44 @@ fn an_ability_resolving((n, required, loyalty): (usize, bool, bool)) {
     std::mem::forget((registry, state));
 }
 
+/// [`an_ability_resolving`] whose only target is a player, as
+/// [`a_spell_resolving_at_a_player`] is of a spell: one who has gained
+/// hexproof since is no legal target, and the ability does nothing. For an
+/// ability either player activated at either player, declaring a
+/// requirement, a loyalty ability or not.
+fn an_ability_resolving_at_a_player((p, loyalty): (PlayerId, bool)) {
+    let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(Resolving));
+    let activator = PlayerId(u8::from(kani::any::<bool>()));
+    let source = state.create_object(card, activator, Zone::Battlefield, None, None);
+    let mut targets = Vec::with_capacity(2);
+    targets.push(Target::Player(p));
+    let mut counts = Vec::with_capacity(2);
+    if kani::any() {
+        counts.push(0);
+    }
+    state.stack.push(StackEntry::Ability {
+        source_id: source, ability_index: 0, behavior_card_id: card, targets, activator,
+        x_value: None, target_requirement: Some(TargetRequirement::PlayerOnly), target_zone_changes: counts,
+        sacrificed: None, sacrificed_toughness: None, loyalty, source_transforms: None, source_zone_changes: None, source_name: None, source_lost: false,
+    });
+
+    crate::stack::resolve_top_of_stack(&mut state, &registry);
+
+    // SAFETY: as in `answer`.
+    let none = unsafe { (*std::ptr::addr_of!(RESOLVED.value)).is_none() };
+    assert!(state.stack.is_empty());
+    if answer(PLAYER, Asked::Legal) && answer(PLAYER, Asked::Valid) {
+        assert!(resolved_with(if loyalty { Hook::Loyalty } else { Hook::Ability }, &[Some(Target::Player(p)), None], 1));
+    } else {
+        assert!(none);
+    }
+    std::mem::forget((registry, state));
+}
+
 each_resolution! {
+    an_ability_at_the_first_player_resolves_unless_they_are_no_legal_target: an_ability_resolving_at_a_player((PlayerId(0), false)),
+    an_ability_at_the_second_player_resolves_unless_they_are_no_legal_target: an_ability_resolving_at_a_player((PlayerId(1), false)),
+    a_loyalty_ability_at_a_player_resolves_unless_they_are_no_legal_target: an_ability_resolving_at_a_player((PlayerId(1), true)),
     an_ability_with_no_target_resolves: an_ability_resolving((0, false, false)),
     an_ability_with_one_target_resolves_unless_it_is_illegal: an_ability_resolving((1, true, false)),
     an_ability_with_two_targets_resolves_unless_both_are_illegal: an_ability_resolving((2, true, false)),
