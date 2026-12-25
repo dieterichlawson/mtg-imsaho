@@ -1056,28 +1056,36 @@ fn a_ghoul_gains_nothing_from_a_toughness_below_none() {
 /// 104.2b and 121.6: Laboratory Maniac's controller wins instead, and only
 /// its controller. Each way the pool has a player draw without choosing to,
 /// from a library of none to three cards, for either player, beside a
-/// Maniac of their own, of the other player's, or none.
+/// Maniac of their own, of the other player's, or none. "A game ends
+/// immediately when a player wins" (104.1): what the spell or ability says
+/// after the draw that won, a discard or a loss of life, is not done, and
+/// the spell is on the stack still.
 #[test]
 fn every_draw_from_too_small_a_library_loses_or_wins_beside_the_drawers_maniac() {
     let reg = cards();
-    // The way, how many cards it draws, and how many of the hand go after.
-    let ways = [("Divination", 2, 0), ("Altar's Reap", 2, 0), ("Think Twice", 1, 0),
-        ("Desperate Ravings", 2, 1), ("Civilized Scholar", 1, 1), ("the draw step", 1, 0)];
-    every("each of six ways the pool has a player draw without choosing to, of one or two cards, for either player, from a library of \
+    // The way, how many cards it draws, and how many of the hand and how much
+    // life go after.
+    let ways = [("Divination", 2, 0, 0), ("Altar's Reap", 2, 0, 0), ("Think Twice", 1, 0, 0),
+        ("Desperate Ravings", 2, 1, 0), ("Civilized Scholar", 1, 1, 0), ("Bloodgift Demon", 1, 0, 1), ("the draw step", 1, 0, 0)];
+    every("each of seven ways the pool has a player draw without choosing to, of one or two cards, for either player, from a library of \
            none to three cards, beside a Laboratory Maniac of their own, of the other player's, or none", |e| {
         let who = e.one(&[P0, P1]);
         let maniac = e.one(&[None, Some(who), Some(other(who))]);
-        let (way, draws, discards) = e.one(&ways);
+        let (way, draws, discards, loses) = e.one(&ways);
         let library = e.of(4);
-        let turn = way == "the draw step";
-        let mut g = Game::new(&reg, if turn { Step::Upkeep } else { Step::PrecombatMain }, who);
+        let mut g = match way {
+            "the draw step" => Game::new(&reg, Step::Upkeep, who),
+            // Its ability is of the beginning of its controller's upkeep.
+            "Bloodgift Demon" => Game::new(&reg, Step::EndStep, other(who)),
+            _ => Game::new(&reg, Step::PrecombatMain, who),
+        };
         if let Some(m) = maniac { g.put("Laboratory Maniac", m); }
         let deck = g.library("Forest", who, library);
         g.library("Forest", other(who), 3);
         for land in ["Island", "Swamp", "Mountain"] { g.lands(land, who, 2); }
         let source = match way {
             "the draw step" => None,
-            "Civilized Scholar" => Some(g.put(way, who)),
+            "Civilized Scholar" | "Bloodgift Demon" => Some(g.put(way, who)),
             _ => Some(g.hand(way, who)),
         };
         let fodder = (way == "Altar's Reap").then(|| g.put("Grizzly Bears", who));
@@ -1085,9 +1093,16 @@ fn every_draw_from_too_small_a_library_loses_or_wins_beside_the_drawers_maniac()
         match source {
             None => { while !g.over() && g.state.step == Step::Upkeep { g.pass(); } }
             Some(s) if way == "Civilized Scholar" => { g.activate(who, s, &[]); g.resolve_all(); }
+            Some(_) if way == "Bloodgift Demon" => {
+                while g.state.awaiting_action.is_none() { g.pass(); }
+                assert_eq!((g.prompt().0, g.state.active_player, g.state.step), (who, who, Step::Upkeep));
+                g.answer(ResolvedChoice::ChosenTarget(Some(Target::Player(who))));
+                g.resolve_all();
+            }
             Some(s) => { g.cast_sacrificing(who, s, fodder); g.resolve_all(); }
         }
         let short = library < draws;
+        let won = short && maniac == Some(who);
         let said = format!("{way} for p{}, {library} in the library, Maniac {maniac:?}\n{}", who.0, g.log());
         assert_eq!((g.over(), g.winner()), match (short, maniac == Some(who)) {
             (false, _) => (false, None),
@@ -1097,11 +1112,13 @@ fn every_draw_from_too_small_a_library_loses_or_wins_beside_the_drawers_maniac()
         // The cards that were there were drawn, the top ones.
         let drawn = library.min(draws);
         assert_eq!(g.state.get_player(who).library_order, deck[drawn..], "{said}");
-        if !(short && maniac == Some(who)) {
-            let left: Vec<Zone> = deck[..drawn].iter().map(|&c| g.zone(c).unwrap()).collect();
-            let gone = left.iter().filter(|&&z| z == Zone::Graveyard).count();
-            assert_eq!(gone, discards.min(drawn), "{said}");
-            assert_eq!(left.iter().filter(|&&z| z == Zone::Hand).count(), drawn - gone, "{said}");
+        let left: Vec<Zone> = deck[..drawn].iter().map(|&c| g.zone(c).unwrap()).collect();
+        let gone = left.iter().filter(|&&z| z == Zone::Graveyard).count();
+        assert_eq!(gone, if won { 0 } else { discards.min(drawn) }, "{said}");
+        assert_eq!(left.iter().filter(|&&z| z == Zone::Hand).count(), drawn - gone, "{said}");
+        assert_eq!((g.life(who), g.life(other(who))), (if won { 20 } else { 20 - loses }, 20), "{said}");
+        if let Some(spell) = source.filter(|_| !matches!(way, "Civilized Scholar" | "Bloodgift Demon")) {
+            assert_eq!(g.zone(spell), Some(if won { Zone::Stack } else { Zone::Graveyard }), "{said}");
         }
     });
 }
