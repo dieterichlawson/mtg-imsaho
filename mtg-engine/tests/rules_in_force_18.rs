@@ -762,12 +762,14 @@ fn died_at_once(g: &Game) -> Vec<ObjectId> {
 /// with them is a Mikaeus that has no toughness (704.5f), kept or not.
 ///
 /// The four come back by one ability: "Put all creature cards from all
-/// graveyards onto the battlefield under your control."
+/// graveyards onto the battlefield under your control." So what dies is its
+/// controller's, whoever owns it: an Unruly Mob ("Whenever another creature
+/// you control dies") is asked beside a Falkenrath Noble.
 #[test]
 fn every_two_pairs_of_legends_are_asked_about_before_any_goes_and_go_at_once() {
     every("two cards of each of two of the pool's four legendary creatures, each in either player's graveyard, returned by a \
-           Grimoire of the Dead of either player's, with a Glorious Anthem of theirs or none, a Falkenrath Noble of theirs, \
-           of the other player's or none, and each answer to each question", |e| {
+           Grimoire of the Dead of either player's, with a Glorious Anthem of theirs or none, a Falkenrath Noble and an Unruly \
+           Mob of theirs, of the other player's or none, and each answer to each question", |e| {
         let who = player(e);
         let a = e.of(3);
         let names = [LEGENDS[a], LEGENDS[a + 1 + e.of(3 - a)]];
@@ -779,7 +781,7 @@ fn every_two_pairs_of_legends_are_asked_about_before_any_goes_and_go_at_once() {
             (g.graveyard(name, owner), name, owner)
         }).collect();
         if anthem { g.put("Glorious Anthem", who); }
-        let noble = nobles.map(|p| g.put("Falkenrath Noble", p));
+        let watchers = nobles.map(|p| [g.put("Falkenrath Noble", p), g.put("Unruly Mob", p)]);
         let book = g.put("Grimoire of the Dead", who);
         g.state.add_counters(book, CounterType::Study, 3);
         g.start();
@@ -808,8 +810,9 @@ fn every_two_pairs_of_legends_are_asked_about_before_any_goes_and_go_at_once() {
             if gone.contains(&id) { wanted.dies(id, owner); }
         }
         same(g.table(), wanted, &g.log());
-        assert_eq!(g.state.stack.len(), noble.map_or(0, |_| gone.len()), "{}", g.log());
-        if let Some(noble) = noble { assert_eq!(g.triggers_of(noble), gone.len()); }
+        let mobs = if nobles == Some(who) { gone.len() } else { 0 };
+        assert_eq!(g.state.stack.len(), watchers.map_or(0, |_| gone.len() + mobs), "{}", g.log());
+        if let Some([noble, mob]) = watchers { assert_eq!((g.triggers_of(noble), g.triggers_of(mob)), (gone.len(), mobs)); }
         assert_eq!(g.holder(), who);
         g.settled();
     });
