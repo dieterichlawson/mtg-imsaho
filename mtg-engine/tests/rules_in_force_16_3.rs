@@ -184,6 +184,51 @@ enum Goes {
     IsDiscarded, IsMilled,
 }
 
+impl Goes {
+    fn whither(self) -> Zone {
+        match self {
+            Goes::Dies | Goes::IsSacrificed | Goes::IsDiscarded | Goes::IsMilled => Zone::Graveyard,
+            Goes::ToExile => Zone::Exile,
+            Goes::ToHand => Zone::Hand,
+            Goes::OntoLibrary => Zone::Library,
+        }
+    }
+}
+
+/// What the permanent that leaves is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Form { Card, Token, Twin }
+
+impl Table {
+    /// `it`, `owner`'s and under `who`, goes this way, by the active player
+    /// where any may see to it, and what is on the stack then that did it: a
+    /// Grimoire of the Dead and a Ghoulcaller's Bell of `owner`'s are there.
+    fn moves(&mut self, it: ObjectId, goes: Goes, owner: PlayerId, who: PlayerId, book: ObjectId, bell: ObjectId) -> Vec<On> {
+        let active = self.state.active_player;
+        match goes {
+            Goes::Dies => { self.play_through(active, "Blasphemous Act", &[]); }
+            Goes::IsSacrificed => {
+                let reap = self.hand("Altar's Reap", who);
+                self.rich();
+                self.give_priority(who);
+                self.act_on(who, "Altar's Reap", |a| matches!(a, Action::CastSpell { object_id, sacrifice: Some(s), .. } if *object_id == reap && *s == it));
+                return vec![On::Spell(reap)];
+            }
+            Goes::ToExile => { self.play_through(active, "Swords to Plowshares", &[obj(it)]); }
+            Goes::ToHand => { self.play_through(active, "Silent Departure", &[obj(it)]); }
+            Goes::OntoLibrary => { self.play_through(active, "Grasp of Phantoms", &[obj(it)]); }
+            Goes::IsDiscarded => {
+                self.rich();
+                // The one card in hand, so that nothing is asked.
+                self.activate(owner, book, 0, &[]);
+                return vec![On::Ability(book)];
+            }
+            Goes::IsMilled => { self.activate(owner, bell, 0, &[]); self.resolve_top(); }
+        }
+        vec![]
+    }
+}
+
 /// CR 603.6c: "Leaves-the-battlefield abilities trigger when a permanent moves
 /// from the battlefield to another zone [...] An ability that attempts to do
 /// something to the card that left the battlefield checks for it only in the
@@ -199,21 +244,23 @@ fn every_ability_of_leaving_the_battlefield_triggers_on_the_moves_it_names_alone
         "When this creature leaves the battlefield"].iter().any(|w| l.starts_with(w)))).map(|c| &c.name[..]).collect();
     assert_eq!(names, ["Bitterheart Witch", "Doomed Traveler", "Elder Cathar", "Falkenrath Noble", "Fiend Hunter", "Mausoleum Guard", "Moldgraf Monstrosity",
         "Pitchburn Devils", "Selhoff Occultist"], "each creature of the pool with an ability of its own leaving");
-    every("each creature of the pool with an ability that triggers as it dies or leaves the battlefield, the card or a token copy of it, \
-           under either player, its owner or one who took it with Traitorous Blood, in either player's turn if it was not taken: destroyed by \
-           damage, sacrificed for a cost, exiled, returned to its owner's hand or put on top of a library, or its card discarded or milled; \
+    every("each creature of the pool with an ability that triggers as it dies or leaves the battlefield, the card, a token copy of it or an \
+           Evil Twin that is one, under either player, its owner or one who took it with Traitorous Blood, in either player's turn if it was \
+           not taken: destroyed by damage, sacrificed for a cost, exiled, returned to its owner's hand or put on top of a library, or its card discarded or milled; \
            and where it died, the card shuffled into its owner's library before the ability resolves or not", |e| {
         let name = e.one(&names);
         let owner = e.one(&[P0, P1]);
         let goes = e.one(&[Goes::Dies, Goes::IsSacrificed, Goes::ToExile, Goes::ToHand, Goes::OntoLibrary, Goes::IsDiscarded, Goes::IsMilled]);
         let there = !matches!(goes, Goes::IsDiscarded | Goes::IsMilled);
-        let (token, taken) = if there { (e.yes(), e.yes()) } else { (false, false) };
+        let (form, taken) = if there { (e.one(&[Form::Card, Form::Token, Form::Twin]), e.yes()) } else { (Form::Card, false) };
+        let token = form == Form::Token;
         let who = if taken { other(owner) } else { owner };
         let active = if taken || !there { who } else { e.one(&[P0, P1]) };
         let dies = matches!(goes, Goes::Dies | Goes::IsSacrificed);
         let journey = dies && !token && e.yes();
 
-        let mut t = Table::new(Step::PrecombatMain, active);
+        // An Evil Twin is cast in its owner's turn.
+        let mut t = Table::new(Step::PrecombatMain, if form == Form::Twin { owner } else { active });
         for p in [P0, P1] {
             t.library("Forest", p, 5);
             t.put("Manor Gargoyle", p); // indestructible, and something to target
@@ -224,55 +271,38 @@ fn every_ability_of_leaving_the_battlefield_triggers_on_the_moves_it_names_alone
             Goes::IsMilled => { t.state.get_player_mut(owner).library_order.clear(); t.library(name, owner, 1)[0] }
             _ => t.put(name, owner),
         };
-        // A token Fiend Hunter exiles it as he enters.
-        let exiled = (token && name == "Fiend Hunter").then(|| t.put("Grizzly Bears", other(owner)));
+        // A copy of the Fiend Hunter exiles it as he enters.
+        let exiled = (form != Form::Card && name == "Fiend Hunter").then(|| t.put("Grizzly Bears", other(owner)));
         t.start();
-        if token {
-            t.play_through(owner, "Cackling Counterpart", &[obj(it)]);
-            let copy = *t.tokens().last().unwrap();
+        if form != Form::Card {
+            let copy = if token {
+                t.play_through(owner, "Cackling Counterpart", &[obj(it)]);
+                *t.tokens().last().unwrap()
+            } else {
+                let twin = t.play_through(owner, "Evil Twin", &[]);
+                t.choose(&obj(it));
+                twin
+            };
             if let Some(bears) = exiled {
                 t.choose(&obj(bears));
                 t.resolve_top();
                 t.answer_all();
                 assert_eq!(t.zone(bears), Some(Zone::Exile), "{}", t.log());
             }
-            // The board is with the token and without the card.
+            // The board is with the copy and without the card.
             t.state.move_object(it, Zone::Exile, reg());
             it = copy;
             t.start();
+            assert_eq!(t.name(it), name, "{}", t.log());
+            if t.state.active_player != active { for step in [Step::Upkeep, Step::PrecombatMain] { t.reach(step, &[], &[]); } }
         }
         if taken { t.play_through(who, "Traitorous Blood", &[obj(it)]); }
         assert!(t.stack().is_empty() && t.state.awaiting_action.is_none(), "{}", t.log());
 
-        let mut under = vec![];
-        match goes {
-            Goes::Dies => { t.play_through(active, "Blasphemous Act", &[]); }
-            Goes::IsSacrificed => {
-                let reap = t.hand("Altar's Reap", who);
-                t.rich();
-                t.give_priority(who);
-                t.act_on(who, "Altar's Reap", |a| matches!(a, Action::CastSpell { object_id, sacrifice: Some(s), .. } if *object_id == reap && *s == it));
-                under.push(On::Spell(reap));
-            }
-            Goes::ToExile => { t.play_through(active, "Swords to Plowshares", &[obj(it)]); }
-            Goes::ToHand => { t.play_through(active, "Silent Departure", &[obj(it)]); }
-            Goes::OntoLibrary => { t.play_through(active, "Grasp of Phantoms", &[obj(it)]); }
-            Goes::IsDiscarded => {
-                t.rich();
-                // The one card in hand, so that nothing is asked.
-                t.activate(owner, book, 0, &[]);
-                under.push(On::Ability(book));
-            }
-            Goes::IsMilled => { t.activate(owner, bell, 0, &[]); t.resolve_top(); }
-        }
+        let under = t.moves(it, goes, owner, who, book, bell);
         // Where the card is now; a token is nowhere but on the battlefield
         // for long (704.5d).
-        let mut now = match goes {
-            Goes::Dies | Goes::IsSacrificed | Goes::IsDiscarded | Goes::IsMilled => Zone::Graveyard,
-            Goes::ToExile => Zone::Exile,
-            Goes::ToHand => Zone::Hand,
-            Goes::OntoLibrary => Zone::Library,
-        };
+        let mut now = goes.whither();
         let is_there = |t: &Table, now: Zone| assert_eq!(t.zone(it).filter(|_| !token || t.there(it)), (!token).then_some(now), "{name} {goes:?}\n{}", t.log());
         // The targets of the ability, as it is put on the stack.
         while t.state.awaiting_action.is_some() { t.answer_somehow(); }
@@ -314,6 +344,96 @@ fn every_ability_of_leaving_the_battlefield_triggers_on_the_moves_it_names_alone
         if name == "Moldgraf Monstrosity" && now == Zone::Graveyard { now = Zone::Exile; }
         is_there(&t, now);
         if let Some(bears) = exiled { assert_eq!(t.zone(bears), Some(Zone::Battlefield), "returned\n{}", t.log()); }
+    });
+}
+
+/// What has an ability of others dying, and of which: whether of its own
+/// controller's alone (`Some(true)`), of Humans alone, of no tokens, and of
+/// those it has dealt damage alone.
+struct Watcher { name: &'static str, mine: bool, humans: bool, cards: bool, damaged: bool }
+
+const WATCHERS: [Watcher; 11] = {
+    const fn any(name: &'static str) -> Watcher { Watcher { name, mine: false, humans: false, cards: false, damaged: false } }
+    [
+        Watcher { damaged: true, ..any("Abattoir Ghoul") },
+        any("Falkenrath Noble"), any("Galvanic Juggernaut"),
+        Watcher { mine: true, cards: true, ..any("Gutter Grime") },
+        any("Lumberknot"), any("Murder of Crows"), any("Rage Thrower"), any("Selhoff Occultist"),
+        Watcher { mine: true, ..any("Thraben Sentry") },
+        Watcher { mine: true, ..any("Unruly Mob") },
+        Watcher { humans: true, ..any("Village Cannibals") },
+    ]
+};
+
+/// CR 603.6c of the abilities that watch others: "Whenever [something] is put
+/// into a graveyard from the battlefield", which is what "dies" means (700.4),
+/// triggers as a permanent moves from the battlefield to a graveyard, not as
+/// it goes from there to another zone, nor as a card comes to the graveyard
+/// from a hand or a library. Undead Alchemist's, "Whenever a creature card is
+/// put into an opponent's graveyard from their library", is of that last move
+/// and no other.
+#[test]
+fn every_ability_of_others_dying_triggers_on_a_death_and_on_no_other_move() {
+    let cards = printed();
+    let found: Vec<&str> = cards.iter().filter(|c| c.lines.iter().any(|l| l.starts_with("Whenever") && l.contains(" dies, "))).map(|c| &c.name[..]).collect();
+    assert_eq!(found, WATCHERS.map(|w| w.name), "each card of the pool with such an ability");
+    every("each card of the pool with an ability of other creatures dying, and Undead Alchemist, of either player's, in either player's turn if \
+           what is done can be then; and a Selfless Cathar, a Human, or a Grizzly Bears of either player's, the card or a token copy of it, dealt damage \
+           this turn by the Abattoir Ghoul or not: destroyed, sacrificed for a cost, exiled, returned to its owner's hand \
+           or put on top of a library, or its card discarded or milled", |e| {
+        let n = e.of(WATCHERS.len() + 1);
+        let watcher = WATCHERS.get(n);
+        let (who, owner) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
+        let goes = e.one(&[Goes::Dies, Goes::IsSacrificed, Goes::ToExile, Goes::ToHand, Goes::OntoLibrary, Goes::IsDiscarded, Goes::IsMilled]);
+        let there = !matches!(goes, Goes::IsDiscarded | Goes::IsMilled);
+        let human = e.yes();
+        let name = if human { "Selfless Cathar" } else { "Grizzly Bears" };
+        let token = there && e.yes();
+        let active = if there { e.one(&[P0, P1]) } else { owner };
+        // It fights the Ghoul, whose controller casts that in their turn.
+        let fought = watcher.is_some_and(|w| w.damaged) && there && owner != who && active == who && e.yes();
+
+        let mut t = Table::new(Step::PrecombatMain, active);
+        for p in [P0, P1] {
+            t.library("Forest", p, 5);
+            t.put("Manor Gargoyle", p); // indestructible, and something to target
+        }
+        let on = t.put(watcher.map_or("Undead Alchemist", |w| w.name), who);
+        let (book, bell) = (t.put("Grimoire of the Dead", owner), t.put("Ghoulcaller's Bell", owner));
+        let mut it = match goes {
+            Goes::IsDiscarded => t.hand(name, owner),
+            Goes::IsMilled => { t.state.get_player_mut(owner).library_order.clear(); t.library(name, owner, 1)[0] }
+            _ => t.put(name, owner),
+        };
+        t.start();
+        if token {
+            t.play_through(owner, "Cackling Counterpart", &[obj(it)]);
+            let copy = *t.tokens().last().unwrap();
+            // The board is with the token and without the card.
+            t.state.move_object(it, Zone::Exile, reg());
+            it = copy;
+            t.start();
+        }
+        if fought {
+            // The Ghoul a 6/5 of two power then, and neither dies of it.
+            t.state.add_counters(on, CounterType::PlusOnePlusOne, 3);
+            t.state.add_counters(it, CounterType::PlusOnePlusOne, 2);
+            t.play_through(owner, "Hysterical Blindness", &[]);
+            t.play(who, "Prey Upon", &[]);
+            for one in [on, it] { t.answer(ResolvedChoice::ChosenTargetSet(vec![obj(one)])); }
+            t.resolve_top();
+            assert!(t.there(on) && t.there(it) && t.state.get_object(it).unwrap().damage_marked > 0, "{}", t.log());
+        }
+        assert!(t.stack().is_empty() && t.state.awaiting_action.is_none(), "{}", t.log());
+        let under = if goes == Goes::Dies { t.play_through(active, "Doom Blade", &[obj(it)]); vec![] } else { t.moves(it, goes, owner, owner, book, bell) };
+        while t.state.awaiting_action.is_some() { t.answer_somehow(); }
+        let ought = match watcher {
+            Some(w) => matches!(goes, Goes::Dies | Goes::IsSacrificed) && (!w.mine || owner == who) && (!w.humans || human) && (!w.cards || !token) && (!w.damaged || fought),
+            None => goes == Goes::IsMilled && owner != who,
+        };
+        assert!(!t.there(it) && t.there(on), "{}", t.log());
+        assert_eq!(t.stack(), [&under[..], &[On::Trigger(on)][..usize::from(ought)]].concat(), "{goes:?} of {name}, {token}\n{}", t.log());
+        if ought { assert_eq!(t.triggers(), [(on, who)]); }
     });
 }
 
