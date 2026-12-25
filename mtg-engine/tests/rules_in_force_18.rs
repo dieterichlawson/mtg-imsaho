@@ -20,7 +20,7 @@ use mtg_engine::damage::{DamageEffect, Prevention};
 use mtg_engine::engine::{self, LegalActions};
 use mtg_engine::events::{DamageTarget, GameEvent, LossReason};
 use mtg_engine::funding::FundingResponse;
-use mtg_engine::invariants::check_settled;
+use mtg_engine::invariants::{check_core, check_settled};
 use mtg_engine::sba::check_state_based_actions;
 use mtg_engine::state::{AwaitingAction, GameResult, GameState, PendingEffect, ResolutionChoiceKind, StackEntry, TemporaryEffect};
 use mtg_engine::triggers::{PendingTrigger, TriggerEvent, TriggerSource};
@@ -145,6 +145,12 @@ impl Game {
         self.state.pending_triggers.clear();
         self.state.creature_died_this_turn = false;
         engine::resume_game_loop(&mut self.state, &self.reg, |_, _, _| Action::AbandonGame);
+    }
+
+    /// The game written to a save and read back from it.
+    fn saved(&mut self) {
+        self.state = serde_json::from_str(&serde_json::to_string(&self.state).expect("it is saved")).expect("it is read back");
+        self.state.observe_every_submit = true;
     }
 
     /// `who` takes `action`, which must be offered to them now; the loop then
@@ -505,18 +511,20 @@ fn every_check_in_which_a_player_loses_ends_the_game_and_asks_nothing() {
 /// the pool brings together: the choice of 704.5j would be part of the single
 /// event that ends the game, and there is nobody to make it for. The boards
 /// are made by hand. A player who has lost already, in a game nobody has
-/// ended, is what a game saved at such a question comes back with.
+/// ended, is what a game saved at such a question comes back with: the one
+/// left in it has won by then (104.2a: "This happens immediately"), at 0 life
+/// or not.
 #[test]
 fn every_check_that_leaves_one_player_or_none_asks_about_no_legends() {
     every("a check that finds each player with life left, at 0 life, or out of the game already, each with one or two Grimgrins, \
            in either player's turn, and each answer to which to keep", |e| {
         let active = player(e);
         let mut g = Game::new(Step::PrecombatMain, active);
-        let mut lost = [false; 2];
+        let (mut out, mut lost) = ([false; 2], [false; 2]);
         let mut legends: [Vec<ObjectId>; 2] = [vec![], vec![]];
         for p in [P0, P1] {
             let how = e.of(3);
-            lost[at(p)] = how > 0;
+            (out[at(p)], lost[at(p)]) = (how == 2, how > 0);
             if how > 0 { g.state.get_player_mut(p).life = 0; }
             if how == 2 {
                 g.state.get_player_mut(p).lost = true;
@@ -526,6 +534,7 @@ fn every_check_that_leaves_one_player_or_none_asks_about_no_legends() {
         }
         let mut wanted = g.table();
         g.start();
+        if out[0] || out[1] { lost = out; }
         if lost[0] || lost[1] {
             assert_eq!(g.state.result, Some(if lost == [true, true] { GameResult::Draw } else { GameResult::Winner(if lost[0] { P1 } else { P0 }) }));
             assert!(!g.asked(), "{:?}", g.state.awaiting_action);
@@ -546,24 +555,28 @@ fn every_check_that_leaves_one_player_or_none_asks_about_no_legends() {
 }
 
 /// A game may be saved at the question which legend to keep, and one saved
-/// by the engine as it was may have a player in it who has lost: the check
-/// before had stopped for the state trigger of a Garruk Relentless (603.8),
-/// which waits in the save, he being there still with loyalty or without. As
-/// the question is answered such a game is over (104.1), whoever else has two
-/// of one legend. In a game nobody has lost, the legend not kept goes, with a
-/// Garruk without loyalty (704.5i), and his ability is put on the stack.
+/// by the engine as it was may have been asked after a check that had stopped
+/// for the state trigger of a Garruk Relentless (603.8): that waits in the
+/// save, he being there still with loyalty or without. The legend not kept
+/// goes, with a Garruk without loyalty (704.5i), and his ability is put on
+/// the stack once.
+///
+/// That engine asked it in a game somebody had lost too. Such a game is over
+/// (104.1) and is so as it is read back: `mtg-runner --resume` lets the save in
+/// (`invariants::check_core`). Whoever has won is asked nothing in it: asked,
+/// they could concede, and the game was drawn.
 #[test]
 fn every_game_saved_at_the_question_which_legend_to_keep_goes_on_from_the_answer_or_is_over() {
-    every("a game of either player's turn read back from a save made at the question which of two Grimgrins either player keeps, \
-           the other player having two as well or not, with a Garruk Relentless of either player's with none to three loyalty \
+    every("a game of either player's turn read back from a save made at each question which of two Grimgrins a player keeps, \
+           one player having two or both, with a Garruk Relentless of either player's with none to three loyalty \
            counters; saved before anything else of the check, or by the engine that had noted his trigger in the check before and \
-           asked all the same with neither, either or both of the players having lost; and each answer", |e| {
+           asked all the same with neither, either or both of the players having lost; and each answer where nobody has", |e| {
         let active = player(e);
         let (owner, walkers) = (player(e), player(e));
         let left = u32::try_from(e.number(0..=3)).unwrap();
         let both = e.yes();
         let mut g = Game::new(Step::PrecombatMain, active);
-        let mut pairs: Vec<(PlayerId, Vec<ObjectId>)> = [active, other(active)].into_iter().filter(|&p| both || p == owner)
+        let pairs: Vec<(PlayerId, Vec<ObjectId>)> = [active, other(active)].into_iter().filter(|&p| both || p == owner)
             .map(|p| (p, (0..2).map(|_| g.put("Grimgrin, Corpse-Born", p)).collect())).collect();
         let garruk = g.put("Garruk Relentless", walkers);
         set_loyalty(&mut g.state, garruk, left);
@@ -586,20 +599,22 @@ fn every_game_saved_at_the_question_which_legend_to_keep_goes_on_from_the_answer
                 waiting.push(PendingTrigger::new(source, TriggerEvent::StateTriggered));
             }
         }
-        g.state = serde_json::from_str(&serde_json::to_string(&g.state).expect("it is saved")).expect("it is read back");
-        g.state.observe_every_submit = true;
         let before = g.table();
         let mut wanted = before.clone();
 
         if lost[0] || lost[1] {
-            let (who, two) = pairs.remove(0);
-            let kept = e.one(&two);
-            g.choose(who, obj(kept));
+            g.saved();
+            assert_eq!(check_core(&g.state, &g.reg), Vec::<String>::new());
+            engine::resume_game_loop(&mut g.state, &g.reg, |_, p, legal| panic!("p{} is asked {:?} in a game that is lost", p.0, legal.actions));
             assert_eq!(g.state.result, Some(if lost == [true, true] { GameResult::Draw } else { GameResult::Winner(if lost[0] { P1 } else { P0 }) }));
-            assert!(!g.asked() && g.state.stack.is_empty() && g.here(kept), "{:?}\n{}", g.state.awaiting_action, g.log());
+            assert!(matches!(g.state.events.last(), Some(GameEvent::GameEnded { .. })), "{:?}", g.state.events.last());
+            same(g.table(), wanted, &g.log());
             return;
         }
         for (who, two) in pairs {
+            // The second question's save holds the answer to the first.
+            g.saved();
+            assert_eq!(check_core(&g.state, &g.reg), Vec::<String>::new());
             assert_eq!(g.legends_asked(), Some((who, two.clone())), "{}", g.log());
             same(g.table(), before.clone(), "nothing goes before the last answer");
             let kept = e.of(2);

@@ -1469,6 +1469,12 @@ pub fn resume_game_loop<F>(
     F: FnMut(&GameState, PlayerId, &LegalActions) -> Action,
 {
     let over_on_entry = state.is_game_over();
+    // CR 104.1, 104.2a: a game with one player left in it is over. A check
+    // ends it as it finds the loss, but one that a state trigger had stopped
+    // short once asked which of two legends to keep in it, and a save made at
+    // that question holds the loss and no result: its winner was asked, and
+    // drew the game by conceding.
+    state.end_game_if_decided();
     run_game_loop_inner(state, registry, &mut choose_action);
     // CR 104.1: whatever the loop did after the game ended — the rest of a
     // turn-based draw's step, a trigger collected on the way out — did not
