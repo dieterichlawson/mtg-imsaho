@@ -36,22 +36,29 @@ enum Asked {
     Valid,
 }
 
-/// The answers for the target (the board's object 1), by question.
+/// The answers for the target (the board's object 1, or a player), by
+/// question.
 static mut ANSWERS: Held<[Option<bool>; 3]> = Held::new([None; 3], (&raw const ANSWERS).cast());
 
+/// What the answers about a player who is the target are filed under: a
+/// trigger here has one target, so its place is the object's.
+const TARGET: ObjectId = ObjectId(1);
+
 fn answer(id: ObjectId, asked: Asked) -> bool {
-    assert!(id == ObjectId(1), "a target this proof does not make");
+    assert!(id == TARGET, "a target this proof does not make");
     // SAFETY: a proof runs on one thread, and only this function names ANSWERS.
     let answers = unsafe { &mut *std::ptr::addr_of_mut!(ANSWERS.value) };
     *answers[asked as usize].get_or_insert_with(kani::any::<bool>)
 }
 
-/// Stands in for `stack::is_target_legal`: any answer for the target.
+/// Stands in for `stack::is_target_legal`: any answer for the target, an
+/// object or a player.
 #[allow(dead_code)] // named only by `kani::stub`
 fn is_target_legal(_: &GameState, target: &Target, _: &TargetRequirement, _: PlayerId, _: Option<ObjectId>, _: &CardRegistry) -> bool {
     match target {
         Target::Object(id) => answer(*id, Asked::Legal),
-        _ => panic!("a target this proof does not make"),
+        Target::Player(_) => answer(TARGET, Asked::Legal),
+        Target::Illegal => panic!("a target this proof does not make"),
     }
 }
 
@@ -139,7 +146,8 @@ impl CardBehavior for Hooked {
     fn is_valid_target(&self, _: &GameState, _: PlayerId, target: &Target, _: &CardRegistry) -> bool {
         match target {
             Target::Object(id) => answer(*id, Asked::Valid),
-            _ => panic!("a target this proof does not make"),
+            Target::Player(_) => answer(TARGET, Asked::Valid),
+            Target::Illegal => panic!("a target this proof does not make"),
         }
     }
     fn on_enter_battlefield(&self, state: &mut GameState, s: ObjectId, targets: &[Target], _: &CardRegistry) {
@@ -359,42 +367,83 @@ fn resolving(kind: Kind) {
     std::mem::forget((registry, state, c));
 }
 
+/// [`resolving`] of a trigger whose target is a player (Pitchburn Devils'
+/// "any target" as it dies, Burning Vengeance's as a spell is cast from a
+/// graveyard): it does nothing if they are no legal target any more, by what
+/// the requirement asks of a player (hexproof and protection among it, CR
+/// 702.11c, 702.16b) or by what the card asks, and otherwise the hook for its
+/// event is handed the player. For a trigger either player's, its source on
+/// the battlefield or gone, at either player.
+fn resolving_at_a_player(kind: Kind) {
+    let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(Hooked));
+    let controller = PlayerId(u8::from(kani::any::<bool>()));
+    let source = state.create_object(card, controller, if kani::any() { Zone::Battlefield } else { Zone::Graveyard }, Some(1), Some(1));
+    let p = PlayerId(u8::from(kani::any::<bool>()));
+    let (event, hook, data, _) = event_of(kind);
+    // Filed as in `resolving`, and why.
+    let mut c = crate::triggers::collect::Collector::new(PlayerId(0));
+    c.emit_from_face(source, card, PlayerId(0), String::new(), event, false);
+    let mut trigger = c.ap.pop().expect("just emitted");
+    trigger.source.controller = controller;
+    trigger.source.chosen_targets = Vec::with_capacity(1);
+    trigger.source.chosen_targets.push(Target::Player(p));
+    state.stack.push(StackEntry::Trigger(trigger));
+
+    assert!(crate::triggers::resolve_next_trigger(&mut state, &registry));
+
+    // SAFETY: as in `answer`.
+    let h = unsafe { &*std::ptr::addr_of!(HOOKED.value) };
+    assert!(state.stack.is_empty());
+    if answer(TARGET, Asked::Legal) && answer(TARGET, Asked::Valid) {
+        let Some((called, on, handed, chosen, n, _, while_resolving, you)) = h else { panic!("a hook called") };
+        let same = (0..5).all(|i| handed[i] == data[i]);
+        assert!(*called == hook && *on == source && same && *chosen == Some(Target::Player(p)) && *n == 1
+            && *while_resolving && *you == Some(controller));
+    } else {
+        assert!(h.is_none());
+    }
+    assert!(state.resolving_ability.is_none() && state.resolving_ability_activator.is_none());
+    std::mem::forget((registry, state, c));
+}
+
 /// The proofs of a trigger's resolving, the re-check's questions answered
 /// as above.
 macro_rules! each_trigger_event {
-    ($($name:ident: $kind:expr,)*) => {$(
+    ($($name:ident: $proof:ident($kind:expr),)*) => {$(
         card_proof! {
             #[kani::stub(crate::stack::is_target_legal, is_target_legal)]
             #[kani::stub(crate::engine::can_be_targeted_by, can_be_targeted_by)]
             #[kani::stub(crate::triggers::target_requirement, no_requirement)]
-            /// [`resolving`] for the event of its name.
+            /// [`resolving`], or [`resolving_at_a_player`], for the event of its name.
             fn $name() {
-                resolving($kind);
+                $proof($kind);
             }
         }
     )*};
 }
 
 each_trigger_event! {
-    an_entering_trigger_resolves_with_its_target_unless_it_is_illegal: Kind::Enters,
-    a_dying_trigger_resolves_with_its_target_unless_it_is_illegal: Kind::Dies,
-    a_creature_dying_trigger_resolves_with_the_dead_and_its_target_unless_it_is_illegal: Kind::AnyDies,
-    a_creature_entering_trigger_resolves_with_the_creature: Kind::AnyEnters,
-    a_combat_damage_to_a_player_trigger_resolves_with_the_player_and_amount: Kind::DamagesPlayer,
-    a_combat_damage_to_a_creature_trigger_resolves_with_the_creature_and_amount: Kind::DamagesCreature,
-    a_watchers_combat_damage_trigger_resolves_with_the_dealer_player_and_amount: Kind::AnyCombatDamage,
-    a_watchers_damage_trigger_resolves_with_the_dealer_player_and_amount: Kind::AnyDamage,
-    an_end_of_combat_trigger_resolves: Kind::EndCombat,
-    an_upkeep_trigger_resolves_with_its_target_unless_it_is_illegal: Kind::Upkeep,
-    an_end_step_trigger_resolves_with_its_target_unless_it_is_illegal: Kind::EndStep,
-    a_spell_cast_trigger_resolves_with_the_caster_spell_and_target_unless_it_is_illegal: Kind::SpellCast,
-    a_leaving_trigger_resolves: Kind::Leaves,
-    an_attack_trigger_resolves_with_the_attack_and_its_target_unless_it_is_illegal: Kind::Attacks,
-    a_watchers_attack_trigger_resolves_with_the_attacker: Kind::AnyAttacks,
-    a_blocking_trigger_resolves_with_the_attacker_blocked: Kind::Blocks,
-    a_blocked_trigger_resolves_with_the_blocker: Kind::Blocked,
-    a_milling_trigger_resolves_with_the_card_and_its_owner: Kind::Milled,
-    a_state_trigger_resolves_with_its_flag_down: Kind::State,
+    an_entering_trigger_resolves_with_its_target_unless_it_is_illegal: resolving(Kind::Enters),
+    a_dying_trigger_resolves_with_its_target_unless_it_is_illegal: resolving(Kind::Dies),
+    a_creature_dying_trigger_resolves_with_the_dead_and_its_target_unless_it_is_illegal: resolving(Kind::AnyDies),
+    a_creature_entering_trigger_resolves_with_the_creature: resolving(Kind::AnyEnters),
+    a_combat_damage_to_a_player_trigger_resolves_with_the_player_and_amount: resolving(Kind::DamagesPlayer),
+    a_combat_damage_to_a_creature_trigger_resolves_with_the_creature_and_amount: resolving(Kind::DamagesCreature),
+    a_watchers_combat_damage_trigger_resolves_with_the_dealer_player_and_amount: resolving(Kind::AnyCombatDamage),
+    a_watchers_damage_trigger_resolves_with_the_dealer_player_and_amount: resolving(Kind::AnyDamage),
+    an_end_of_combat_trigger_resolves: resolving(Kind::EndCombat),
+    an_upkeep_trigger_resolves_with_its_target_unless_it_is_illegal: resolving(Kind::Upkeep),
+    an_end_step_trigger_resolves_with_its_target_unless_it_is_illegal: resolving(Kind::EndStep),
+    a_spell_cast_trigger_resolves_with_the_caster_spell_and_target_unless_it_is_illegal: resolving(Kind::SpellCast),
+    a_leaving_trigger_resolves: resolving(Kind::Leaves),
+    an_attack_trigger_resolves_with_the_attack_and_its_target_unless_it_is_illegal: resolving(Kind::Attacks),
+    a_watchers_attack_trigger_resolves_with_the_attacker: resolving(Kind::AnyAttacks),
+    a_blocking_trigger_resolves_with_the_attacker_blocked: resolving(Kind::Blocks),
+    a_blocked_trigger_resolves_with_the_blocker: resolving(Kind::Blocked),
+    a_milling_trigger_resolves_with_the_card_and_its_owner: resolving(Kind::Milled),
+    a_state_trigger_resolves_with_its_flag_down: resolving(Kind::State),
+    a_dying_trigger_at_a_player_resolves_unless_they_are_no_legal_target: resolving_at_a_player(Kind::Dies),
+    a_spell_cast_trigger_at_a_player_resolves_unless_they_are_no_legal_target: resolving_at_a_player(Kind::SpellCast),
 }
 
 /// A card printing an entering trigger that targets a creature and a dying
