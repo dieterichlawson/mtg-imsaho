@@ -326,3 +326,55 @@ fn a_restored_seat_draws_what_the_original_draws_next() {
                (0..8).map(|_| chacha.next_u64()).collect::<Vec<_>>(),
                "the seat's generator is StdRng's, seeded alike");
 }
+
+/// An attacker nobody can block, before a wide board: Vampire Interloper
+/// flies, and none of the defending seat's Zombies does. A declaration with
+/// one block that is not allowed is refused whole and asked for again (CR
+/// 509.1), so a seat that rolled for each Zombie whether to try had 7.5% of
+/// them try, and from forty on hardly a declaration was allowed: a harness
+/// stops a game a hundred answers have not moved, and stopped this one.
+///
+/// Played through the engine's loop, at each size of board: the seat's
+/// declaration is taken after a few tries at the most, and some of them are
+/// refused, since the refusal is this seat's to try.
+#[test]
+fn a_wide_board_that_cannot_block_a_flier_does_not_stall_the_game() {
+    use mtg_engine::engine::resume_game_loop;
+    use mtg_engine::state::AwaitingAction;
+    use mtg_player::watchdog::ProgressWatchdog;
+
+    for zombies in [80, 20, 1] {
+        let (mut start, reg) = main_phase();
+        start.step = Step::DeclareAttackers;
+        start.priority_player = None;
+        let flier = named_permanent(&mut start, &reg, "Vampire Interloper", P0);
+        for _ in 0..zombies { ready_creature(&mut start, P1, 2, 2); }
+        start.awaiting_action = Some(AwaitingAction::DeclareAttackers);
+        let (mut asked, mut refused, games) = (0, 0, 60);
+        for seed in 0..games {
+            let mut state = start.clone();
+            let mut seat = RandomPlayer::with_seed("p1", seed);
+            let mut watchdog = ProgressWatchdog::new();
+            let mut tries = 0;
+            resume_game_loop(&mut state, &reg, |gs, who, legal| {
+                assert!(!watchdog.observe(gs), "{zombies} Zombies, seed {seed}: the game stands still");
+                match &gs.awaiting_action {
+                    Some(AwaitingAction::DeclareAttackers) =>
+                        Action::DeclareAttackers { attackers: vec![(flier, P1)], planeswalker_attacks: vec![] },
+                    Some(AwaitingAction::DeclareBlockers { .. }) => {
+                        assert_eq!(who, P1);
+                        tries += 1;
+                        seat.choose_combat(legal.combat_prompt.as_ref().expect("blocks to declare"))
+                    }
+                    _ if tries == 0 => Action::PassPriority,
+                    _ => Action::AbandonGame,
+                }
+            });
+            assert!(tries > 0, "the seat was asked");
+            asked += tries;
+            refused += tries - 1;
+        }
+        assert!(refused > 0, "{zombies} Zombies: a block that is not allowed is tried in some of {games} games");
+        assert!(asked < games * 3 / 2, "{zombies} Zombies: {asked} declarations asked for in {games} games");
+    }
+}

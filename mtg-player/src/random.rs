@@ -568,35 +568,28 @@ impl<R: Rng> RandomPlayer<R> {
                 // and asks again since): the declaration was silently
                 // thinner than the decision, and `--check-invariants`, which
                 // sees the state after the drop, is consistent either way.
+                // A blocker with nothing legal to block declines.
+                let mut refused: Vec<(mtg_engine::ids::ObjectId, mtg_engine::ids::ObjectId)> = Vec::new();
                 for &blocker in &unused {
-                    if !rng.gen_bool(BLOCK_CHANCE) {
-                        continue;
+                    let (legal, not_legal): (Vec<mtg_engine::ids::ObjectId>, Vec<_>) = attackers.iter().copied()
+                        .partition(|a| legal_blocks.get(&blocker).is_some_and(|l| l.contains(a)));
+                    refused.extend(not_legal.into_iter().map(|a| (blocker, a)));
+                    if !legal.is_empty() && rng.gen_bool(BLOCK_CHANCE) {
+                        assignments.push((blocker, legal[rng.gen_range(0..legal.len())]));
                     }
-                    let legal: Vec<mtg_engine::ids::ObjectId> = legal_blocks.get(&blocker)
-                        .map(|l| l.iter().copied().filter(|a| attackers.contains(a)).collect())
-                        .unwrap_or_default();
-                    // Still name a refused block sometimes, deliberately:
-                    // the engine takes the declaration back and asks again
-                    // (CR 509.1), and this seat is the only thing that
-                    // fuzzes that. Rolled rather than stumbled into, and rolled
-                    // over the attackers this blocker CANNOT block, so the
-                    // roll produces a refusal instead of usually landing on
-                    // a legal attacker anyway. A blocker with nothing legal
-                    // to block declines, rather than picking from the whole
-                    // attacker list, which is a guaranteed refusal every
-                    // single time — that fallback was the old behaviour and
-                    // most of the 11 accidental refusals in 40 games.
-                    let refused: Vec<mtg_engine::ids::ObjectId> = attackers.iter().copied()
-                        .filter(|a| !legal.contains(a))
-                        .collect();
-                    let pool = if !refused.is_empty() && rng.gen_bool(ILLEGAL_DECLARATION_CHANCE) {
-                        &refused
-                    } else if legal.is_empty() {
-                        continue;
-                    } else {
-                        &legal
-                    };
-                    assignments.push((blocker, pool[rng.gen_range(0..pool.len())]));
+                }
+
+                // Still name one refused block sometimes, deliberately: the
+                // engine takes the declaration back whole and asks again
+                // (CR 509.1), and this seat is the only thing that fuzzes
+                // that. Rolled once for the declaration, and not for each
+                // blocker: a roll each had hardly a declaration of forty
+                // Zombies facing a flier allowed, and the harness stopped
+                // the game.
+                if !refused.is_empty() && rng.gen_bool(ILLEGAL_DECLARATION_CHANCE) {
+                    let (blocker, attacker) = refused[rng.gen_range(0..refused.len())];
+                    assignments.retain(|&(b, _)| b != blocker);
+                    assignments.push((blocker, attacker));
                 }
 
                 // Fewer blockers on an attacker than it takes to block it
