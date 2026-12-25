@@ -3596,12 +3596,10 @@ fn every_slayer_of_the_wicked_must_target_one_and_may_destroy_it_as_the_ability_
 #[test]
 fn every_instant_and_sorcery_snapcaster_mage_gives_flashback_is_cast_for_its_mana_cost_and_exiled() {
     let reg = cards();
-    let spells = pool(&reg, |d| (d.card_types.contains(&CardType::Instant) || d.card_types.contains(&CardType::Sorcery))
-        && !d.cost.as_ref().unwrap().symbols.contains(&ManaSymbol::X));
+    let spells = pool(&reg, |d| d.card_types.contains(&CardType::Instant) || d.card_types.contains(&CardType::Sorcery));
     let never = std::cell::RefCell::new(std::collections::BTreeSet::new());
-    every("each instant and sorcery card of the pool without an X in its cost, in the graveyard of either player, given flashback \
-           by Snapcaster Mage and cast for exactly its mana cost; it resolves, or is countered by Counterspell or by Lost in the \
-           Mist", |e| {
+    every("each instant and sorcery card of the pool in the graveyard of either player, given flashback by Snapcaster Mage and cast \
+           for exactly its mana cost, an X in it being 2; it resolves, or is countered by Counterspell or by Lost in the Mist", |e| {
         let (who, card, countered) = (e.one(&[P0, P1]), e.one(&spells), e.one(&["no", "Counterspell", "Lost in the Mist"]));
         let mut g = Game::new(&reg, Step::PrecombatMain, who);
         for p in [P0, P1] {
@@ -3619,17 +3617,21 @@ fn every_instant_and_sorcery_snapcaster_mage_gives_flashback_is_cast_for_its_man
         g.resolve_top();
         if g.state.awaiting_action.is_some() { g.choose(obj(spell)); }
         g.resolve_top();
-        let empty = |g: &mut Game| for p in [P0, P1] { g.state.get_player_mut(p).mana_pool.mana.clear(); };
-        empty(&mut g);
-        add_mana_for(&mut g.state, &reg, &card.name, who);
+        let has_x = card.cost.as_ref().unwrap().symbols.contains(&ManaSymbol::X);
+        let only_its_cost = |g: &mut Game| {
+            for p in [P0, P1] { g.state.get_player_mut(p).mana_pool.mana.clear(); }
+            add_mana_for(&mut g.state, &reg, &card.name, who);
+            if has_x { g.mana(who, &[(ManaType::Colorless, 2)]); }
+        };
+        only_its_cost(&mut g);
         let offered = |g: &Game| g.casts(who, spell).into_iter().next();
         let mut cast = offered(&g);
         // What needs a spell to aim at has one.
         if cast.is_none() {
-            empty(&mut g);
+            for p in [P0, P1] { g.state.get_player_mut(p).mana_pool.mana.clear(); }
             g.cast_new(other(who), "Lightning Bolt", &[Target::Player(who)]);
             g.give_priority(who);
-            add_mana_for(&mut g.state, &reg, &card.name, who);
+            only_its_cost(&mut g);
             cast = offered(&g);
         }
         // And what needs an attacker one of its caster's own.
@@ -3637,8 +3639,7 @@ fn every_instant_and_sorcery_snapcaster_mage_gives_flashback_is_cast_for_its_man
             g.resolve_all();
             let attacker = g.cards_in(Zone::Battlefield, who)[0];
             g.attack(&[attacker]);
-            empty(&mut g);
-            add_mana_for(&mut g.state, &reg, &card.name, who);
+            only_its_cost(&mut g);
             cast = offered(&g);
         }
         let Some(cast) = cast else { never.borrow_mut().insert(card.name.clone()); return };
@@ -4085,6 +4086,41 @@ fn every_activated_ability_of_every_artifact_and_of_nothing_else_is_shut_off_by_
     println!("{} artifacts with activated abilities, {} other permanents with them", artifacts.len(), others.len());
     assert!(artifacts.len() > 10 && others.len() > 20, "{artifacts:?}\n{others:?}");
     assert!(["Sol Ring", "Butcher's Cleaver", "Cellar Door"].iter().all(|a| artifacts.contains(*a)));
+}
+
+/// "Stony Silence's ability affects only artifacts": the "{T}, Sacrifice
+/// Blazing Torch" of a creature that carries the Torch is the creature's
+/// ability, and is shut off exactly if the creature is an artifact.
+#[test]
+fn every_creature_that_is_no_artifact_may_throw_its_blazing_torch_beside_stony_silence() {
+    let reg = cards();
+    let creatures = pool(&reg, |d| d.card_types.contains(&CardType::Creature));
+    let shut_off = std::cell::RefCell::new(std::collections::BTreeSet::new());
+    every("each creature card of the pool with a Blazing Torch on it, under either player in their own main phase, beside a Stony \
+           Silence of either player or none", |e| {
+        let (who, card, silence) = (e.one(&[P0, P1]), e.one(&creatures), e.one(&[None, Some(P0), Some(P1)]));
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let it = g.put(&card.name, who);
+        g.state.add_counters(it, CounterType::PlusOnePlusOne, 1);
+        let torch = g.attach("Blazing Torch", who, it);
+        if let Some(p) = silence { g.put("Stony Silence", p); }
+        g.start();
+        g.rich(who);
+        let theirs = Target::Player(other(who));
+        let throw = g.legal().actions.into_iter().find(|a| matches!(a, Action::ActivateAbility { object_id, targets, source_card_id: Some(c), .. }
+            if *object_id == it && *c == reg.get_id_by_name("Blazing Torch").unwrap() && targets[..] == [theirs.clone()]));
+        assert!(silence.is_none() || g.activations(torch, 0).is_empty(), "the Torch's own ability is an artifact's");
+        if silence.is_some() && card.card_types.contains(&CardType::Artifact) {
+            assert_eq!(throw, None, "{}", card.name);
+            shut_off.borrow_mut().insert(card.name);
+            return;
+        }
+        g.act(who, &throw.unwrap_or_else(|| panic!("{} may not throw it\n{:?}", card.name, g.legal().actions)));
+        assert_eq!(g.zone(torch), Some(Zone::Graveyard));
+        g.resolve_top();
+        assert_eq!(g.life(other(who)), 18, "{}\n{}", card.name, g.log());
+    });
+    assert!(!shut_off.borrow().is_empty(), "no creature of the pool is an artifact");
 }
 
 /// The last of those rulings' words for the triggered abilities of artifacts.
