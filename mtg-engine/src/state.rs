@@ -862,11 +862,18 @@ impl GameState {
     /// `u64` that is serialised with the rest of the game. The specific
     /// generator is not important — being *in* the game state is.
     pub fn next_random(&mut self) -> u64 {
-        self.rng_state = self.rng_state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.rng_state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        let (next, number) = Self::random_after(self.rng_state);
+        self.rng_state = next;
+        number
+    }
+
+    /// The state after `state`, and the number it gives. Apart from the game,
+    /// so that a proof can hold any two of the 2^64 states side by side.
+    pub(crate) fn random_after(state: u64) -> (u64, u64) {
+        let next = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let z = (next ^ (next >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        let z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (next, z ^ (z >> 31))
     }
 
     /// A random number below `bound`. Panics if `bound` is 0.

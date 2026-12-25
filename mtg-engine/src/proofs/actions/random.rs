@@ -9,9 +9,9 @@
 //! The proofs here hold every action to that for every answer the random
 //! numbers can give, with `random_below` standing in as any number below
 //! its bound (its own proof shows it is one). That each answer is equally
-//! likely is proved of a coin's two
-//! (`a_coin_is_won_from_as_many_states_as_it_is_lost_from`), and of a choice
-//! among more it is the random numbers' own business, and not proved.
+//! likely is proved of a coin's two (`no_two_states_give_the_same_random_number`,
+//! `a_coin_is_won_on_the_odd_numbers_alone`), and of a choice among more it is
+//! the random numbers' own business, and not proved.
 
 use crate::events::GameEvent;
 use crate::ids::{ObjectId, PlayerId};
@@ -185,22 +185,35 @@ fn a_coin_flip_can_be_won_and_can_be_lost() {
 }
 
 #[kani::proof]
-#[kani::unwind(3)]
 #[kani::solver(cadical)]
-/// "Equal likelihood that either side lands face up" (CR 705.1). No two of
-/// the 2^64 states the random numbers can be in give the same number, so
-/// each of the 2^64 numbers comes of one state and no more; and a flip is
-/// won on the odd ones, which are half of them. So a coin is won from exactly
-/// as many states as it is lost from. For any two states.
-fn a_coin_is_won_from_as_many_states_as_it_is_lost_from() {
-    let mut state = new_game();
+/// No two of the 2^64 states the random numbers can be in give the same
+/// number, so each of the 2^64 numbers comes of one state and no more. For
+/// any two states.
+fn no_two_states_give_the_same_random_number() {
     let (one, another): (u64, u64) = (kani::any(), kani::any());
     kani::assume(one != another);
-    state.rng_state = one;
-    let number = state.next_random();
-    state.rng_state = another;
-    assert!(state.next_random() != number);
-    state.rng_state = one;
-    assert!(state.flip_coin() == (number % 2 == 1));
+    assert!(GameState::random_after(one).1 != GameState::random_after(another).1);
+}
+
+/// Stands in for `GameState::random_after`: the number is any number, that of
+/// a game whose state is `state`.
+#[allow(dead_code)] // named only by `kani::stub`
+fn any_number_after(state: u64) -> (u64, u64) {
+    (state, state)
+}
+
+#[kani::proof]
+#[kani::unwind(3)]
+#[kani::stub(crate::state::GameState::random_after, any_number_after)]
+/// "Equal likelihood that either side lands face up" (CR 705.1): a flip is
+/// won on the odd numbers and on no other, which are half of them, and each
+/// comes of one state (the proof above this one). So a coin is won from
+/// exactly as many states as it is lost from. For any number.
+fn a_coin_is_won_on_the_odd_numbers_alone() {
+    let mut state = new_game();
+    let number: u64 = kani::any();
+    state.rng_state = number;
+    let won = state.flip_coin();
+    assert!(won == (number % 2 == 1));
     std::mem::forget(state);
 }

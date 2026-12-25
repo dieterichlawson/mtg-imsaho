@@ -22,9 +22,9 @@ mtg-engine/src/state.rs: replace > with >= in GameState::change_life
 # RNG internals: the engine's contract is determinism (pinned by the replay
 # spot check in scripts/fuzz.sh), not any particular mixing function or
 # which side of a coin is "heads".
-mtg-engine/src/state.rs: replace ^ with & in GameState::next_random
-mtg-engine/src/state.rs: replace ^ with | in GameState::next_random
-mtg-engine/src/state.rs: replace >> with << in GameState::next_random
+mtg-engine/src/state.rs: replace ^ with & in GameState::random_after
+mtg-engine/src/state.rs: replace ^ with | in GameState::random_after
+mtg-engine/src/state.rs: replace >> with << in GameState::random_after
 mtg-engine/src/state.rs: replace default_rng_seed -> u64 with 0
 mtg-engine/src/state.rs: replace default_rng_seed -> u64 with 1
 mtg-engine/src/state.rs: replace == with != in GameState::flip_coin
