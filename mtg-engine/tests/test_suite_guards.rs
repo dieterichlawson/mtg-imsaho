@@ -1787,3 +1787,41 @@ fn an_abilitys_you_is_the_abilitys_controller() {
          source is whoever controls it now:\n  {}",
         offenders.join("\n  "));
 }
+
+/// The game log is written by the rules and never read by them.
+///
+/// The proofs of single functions leave the log and the texts made for it
+/// out (`proofs::cards::no_log` and its neighbours), on the ground that no
+/// rule reads it. The field has to be named to be read, so what names it is
+/// the whole of what can: where it is made, `GameState::log`, the view
+/// handed to the players, and the oracle that checks a game from outside;
+/// and no rule asks either of those two.
+#[test]
+fn no_rule_reads_the_game_log() {
+    const WRITES: [&str; 3] = [
+        "pub game_log: Vec<LogEntry>,",
+        "game_log: Vec::new(),",
+        "self.game_log.push(LogEntry { level, message: msg });",
+    ];
+    let (mut writes, mut offenders) = (BTreeSet::new(), Vec::new());
+    for (rel, text) in crate_sources() {
+        if rel == "view.rs" || rel.starts_with("invariants/") {
+            continue;
+        }
+        for (n, line) in text.lines().map(str::trim).enumerate() {
+            let reads = ["game_log", "GameView", "invariants::"].iter().any(|w| line.contains(w));
+            if line.starts_with("//") || !reads {
+                continue;
+            }
+            match WRITES.iter().find(|w| rel == "state.rs" && **w == line) {
+                Some(w) => { writes.insert(*w); }
+                None => offenders.push(format!("{rel}:{}: {line}", n + 1)),
+            }
+        }
+    }
+    assert_eq!(writes.len(), WRITES.len(), "the scan no longer finds where the log is written: {writes:?}");
+    assert!(offenders.is_empty(),
+        "the log is for people: a rule that read it would be one the proofs that \
+         leave it out say nothing of:\n  {}",
+        offenders.join("\n  "));
+}

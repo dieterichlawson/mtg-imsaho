@@ -19,7 +19,8 @@ test (`tests/FILE::NAME`) must match. `-` is nothing yet.
 
 The six functions outside the rules are not listed: `format!`, an object's
 name for the log, the names of several cards for it, the log, and the
-allocator's growing and freeing, which `proofs::cards` says why of each.
+allocator's growing and freeing, which `proofs::cards` says why of each
+(that no rule reads the log is held by `no_rule_reads_the_game_log`).
 
 The last two columns are written by hand, by whoever writes the proof, and
 kept when the file is written again. A stand-in counts as accounted for when
