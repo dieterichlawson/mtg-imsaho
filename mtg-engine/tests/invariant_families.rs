@@ -102,7 +102,7 @@ fn object_zone_and_identity_rules_are_checked() {
     let smith = named_permanent(&mut s, &reg, "Village Ironsmith", P0);
     s.move_object(smith, Zone::Graveyard, &reg);
     s.get_object_mut(smith).unwrap().is_transformed = true;
-    flags_core(&s, &reg, "is transformed in Graveyard (CR 712.8a)");
+    flags_core(&s, &reg, "is transformed in Graveyard (CR 712.6a)");
 
     let mut s = state.clone();
     s.move_object(bear, Zone::Graveyard, &reg);
@@ -1789,7 +1789,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     let bear = named_permanent(&mut prev, &reg, "Grizzly Bears", P0);
     let other = named_permanent(&mut prev, &reg, "Grizzly Bears", P1);
 
-    // CR 701.26a/701.21a: tapping and untapping are edges, each with its
+    // CR 701.26a/701.26b: tapping and untapping are edges, each with its
     // own event, about this permanent.
     let turned = |tapped_before: bool, tapped_after: bool, event: Option<GameEvent>| {
         let mut p = prev.clone();

@@ -414,7 +414,7 @@ contradict the CR.
   only multicoloured creature) and Vampire Interloper, which must be ABSENT from
   the list under 509.1b even though it is black facing a black attacker. All of
   that passed, as did 105.2c (a colourless attacker is blockable only by artifacts)
-  and multi-block plus the 509.2 order prompt. What broke is that no pane prints a
+  and multi-block. What broke is that no pane prints a
   permanent's colour, so the Howler's is unobtainable (#357). Unreachable and still
   open: granting intimidate AFTER blockers are declared (509.1h) — Gruesome
   Deformity is a sorcery-speed Aura and ISD has no flash grant — and any mid-combat
@@ -772,7 +772,7 @@ illegal or dubious resolutions do.
   deck that actually draws Dead Weight, and note a sorcery sweeper can never be
   cast while an until-EOT grant from the other seat is up
 - L37 [tried 2026-09-07 → #330, #332] abilities that function outside the
-  battlefield (CR 113.6, 113.6): flashback, Skaab Ruinator's graveyard cast,
+  battlefield (CR 113.6): flashback, Skaab Ruinator's graveyard cast,
   Burning Vengeance, Runic Repetition and Back from the Brink audited as one
   family. Write one-off self-mill decks — Armored Skaab and Dream Twist fill a
   graveyard in five turns where a 60 never will. Verify a flashback card is
@@ -897,10 +897,10 @@ illegal or dubious resolutions do.
   held: no trigger on the stack on six upkeeps where the condition was false; Morkrut
   Banshee entering with nothing dead produced no trigger and no phantom target prompt;
   Reaper sat through an end step with two legal targets and nothing dead; a spell cast
-  in response never stopped a werewolf trigger; and Moonmist cast in response to Gatstaf
-  Shepherd's OWN trigger flipped it forward and let the trigger flip it back (603.4 +
-  712.8, via `resolving_trigger_from_back_face`). Also confirmed each-upkeep scope and
-  603.3b ordering
+  in response never stopped a werewolf trigger. Moonmist cast in response to Gatstaf
+  Shepherd's OWN trigger flips it forward, and the trigger then does nothing: the
+  Shepherd has transformed since it went on the stack (701.27g, #987). Also confirmed
+  each-upkeep scope and 603.3b ordering
 - L43 [tried 2026-09-11 → no bug; every check held] the intervening "if" that is still
   true when the target has gone. Both cards were reached and both are CORRECT. Reaper
   from the Abyss: morbid on (Altar's Reap sacrificing your own creature, or any combat

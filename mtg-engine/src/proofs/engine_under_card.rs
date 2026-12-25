@@ -3454,7 +3454,7 @@ fn creepy_doll(_: ()) {
 /// cards and one other card in their graveyard, a creature having died
 /// this turn or not (`died`), the game's random numbers at `seed`: with
 /// one dead, exactly one of the two creature cards is in their hand and
-/// the other where it was (CR 701.9c), the `pick`th as that seed has it;
+/// the other where it was, the `pick`th as that seed has it;
 /// with none, nothing moves (603.4). The card that is no creature stays
 /// either way.
 ///
@@ -3698,7 +3698,7 @@ fn trepanation_blade((cards, land): (usize, Option<usize>)) {
 /// of that kind (`kind`'s, a card the registry prints as one) and one
 /// that is not in their graveyard, the game's random numbers at `seed`:
 /// exactly one of the two is in their hand, the `pick`th as that seed
-/// has it (CR 701.9c), and the other two cards are where they were.
+/// has it, and the other two cards are where they were.
 /// `woodland_sleuth` says why a seed and not the numbers left open.
 fn returns_one_at_random((card, kind, upkeep, seed, pick): (Box<dyn CardBehavior>, Box<dyn CardBehavior>, bool, u64, usize)) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(card);

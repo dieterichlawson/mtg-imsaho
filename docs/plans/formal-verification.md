@@ -2045,7 +2045,7 @@ for both players and boards as its doc comment states):
 | `untap`, `untap_for` (701.26b, 110.5) | proved, 60 s |
 | `discard_card`, `discard_card_for` (701.9a) | proved, 91 s |
 | `discard_cards`, N from a hand of 0 to 2 | proved, 70 to 159 s |
-| `attach` (701.3a, 701.3b, 701.3a) | proved, 82 s |
+| `attach` (701.3a, 701.3b) | proved, 82 s |
 | `add_counters`, `add_counters_quiet` (122.1) | proved, 86 s |
 | `remove_counters` | proved, 74 s |
 | `add_regeneration_shield` (701.19a) | proved, 51 s |

@@ -4026,13 +4026,11 @@ enum Twin {
 /// controller's pool the engine offers its ability at the Vampire and at
 /// itself, which has that name too, and at nothing else. Activated at
 /// the Vampire, it is tapped and the mana spent with the ability on the
-/// stack; resolved, the Vampire is in its owner's graveyard (destroyed:
-/// 701.8a in the rules of 2026-06-19, 701.8a in the numbering the rows
-/// above were written by) and
-/// nothing else has changed. The same activation is not made, and the
-/// game is as it was, named at the 4/2 of another name or with one mana
-/// of the two. As a copy of the 4/2, which has no haste, no ability of
-/// it is offered the turn it enters (302.6).
+/// stack; resolved, the Vampire is in its owner's graveyard (destroyed,
+/// 701.8a) and nothing else has changed. The same activation is not made,
+/// and the game is as it was, named at the 4/2 of another name or with
+/// one mana of the two. As a copy of the 4/2, which has no haste, no
+/// ability of it is offered the turn it enters (302.6).
 ///
 /// And the cast is refused with the whole game as it was for one mana
 /// less, in the other player's turn and in its caster's upkeep.

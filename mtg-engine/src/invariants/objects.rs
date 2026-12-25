@@ -82,11 +82,12 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
             }
         }
 
-        // CR 712.6a/712.9: a back face is up only on the battlefield, and only
-        // a card that has one can show it.
+        // CR 712.6a, 712.7: a back face is up only on the battlefield (no card
+        // here is cast "transformed", 712.6b), and only a card that has one
+        // can show it.
         if obj.is_transformed {
             if !on_bf {
-                v.push(format!("{tag} is transformed in {:?} (CR 712.8a)", obj.zone));
+                v.push(format!("{tag} is transformed in {:?} (CR 712.6a)", obj.zone));
             }
             if registry.get(obj.card_id).and_then(|b| b.back_face_data()).is_none() {
                 v.push(format!("{tag} is transformed but card {} has no back face (CR 712.7)", obj.card_id.0));

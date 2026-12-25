@@ -437,7 +437,7 @@ pub(crate) fn queue_damage_step(
     }
 }
 
-/// Whether `id` deals combat damage in this step (CR 510.4-510.4): in the
+/// Whether `id` deals combat damage in this step (CR 510.4): in the
 /// first-strike step, creatures with first or double strike; in the
 /// regular step, double strikers and every creature that dealt none in the
 /// first-strike step.

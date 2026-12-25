@@ -1756,14 +1756,14 @@ impl GameState {
 
     /// Put an object into its owner's library (CR 401.2).
     ///
-    /// A library is the one zone whose order the game tracks, and that order
-    /// lives in `PlayerState::library_order` beside the objects themselves.
+    /// A library's cards lie in an order, and that order lives in
+    /// `PlayerState::library_order` beside the objects themselves.
     /// `move_object` maintains the zone but not the order, so moving a card
     /// into `Zone::Library` by hand puts it in the zone at no position in it:
     /// never drawn, never milled, counted in no library size. Every effect
     /// that puts a card into a library goes through here and says where it
-    /// lands — CR 701.15a and 701.17a spell out "on top" and "on the bottom"
-    /// precisely because a library has an order and an effect must pick one.
+    /// lands, as the card's own words do: "on top", "on the bottom" or
+    /// "shuffle".
     ///
     /// A token put here is listed like anything else. It ceases to exist as a
     /// state-based action (CR 111.7 / 704.5d), not the moment it arrives, and
@@ -5711,9 +5711,8 @@ impl PlayerState {
 
 /// Where a card goes when an effect puts it into a library.
 ///
-/// A library has an order, so no effect can put a card into one without
-/// saying where: CR 701.15a ("put ... on top of") and CR 701.17a ("on the
-/// bottom of") are separate keyword actions for that reason. Shuffling in is
+/// A library has an order (CR 401.2), so an effect that puts a card into one
+/// says where: "on top of" or "on the bottom of". Shuffling in is
 /// [`LibraryPosition::Bottom`] followed by a shuffle, which is what the
 /// shuffle makes of any position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

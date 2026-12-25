@@ -447,7 +447,7 @@ enum Effect {
     /// (CR 514.2).
     CantBlockThisTurn { slot: usize },
     /// "Transform all Humans": each double-faced one; a single-faced one
-    /// does nothing (CR 701.27a, c).
+    /// does nothing (CR 701.27a, d).
     TransformAll { filter: Filter },
     /// "Prevent all combat damage that would be dealt this turn by creatures
     /// other than Werewolves and Wolves" (CR 615.1).
@@ -484,7 +484,7 @@ enum Effect {
     /// "Regenerate this creature": a shield (CR 701.19a).
     Regenerate { slot: usize },
     /// "Transform this creature": it turns to its other face, unless it has
-    /// transformed since the ability was put on the stack (CR 701.27a, f).
+    /// transformed since the ability was put on the stack (CR 701.27a, g).
     TransformThis { slot: usize },
     /// "Put a hatchling counter on this creature": one counter of a kind
     /// with no rules of its own, which its text counts (CR 122.1).
@@ -10636,7 +10636,7 @@ fn check_activated_on(card: &Printed, spec: &Spec, ability: &Activated, count: O
         // A double-faced source transformed in response, as by
         // Moonmist: the ability on the stack is the face's it was
         // activated from, and resolves as that face's text says on
-        // the permanent as it now is (CR 113.7a, 113.7a); a
+        // the permanent as it now is (CR 113.7a); a
         // transform of its own does nothing (701.27g).
         if world.permanents[&id].other_face.is_some() && !ability.sacrifice_self {
             let answered: Vec<World> = ways.iter().cloned()
@@ -10779,7 +10779,7 @@ fn every_readable_activated_ability_does_what_its_text_says() {
     // Each permanent the grammar reads, either face up, with mana for
     // anything and enough of what either face's abilities ask its
     // controller to control: it offers no activated ability its text does
-    // not print (CR 602.1, 712.6c-e). One that is an ability for each
+    // not print (CR 602.1, 712.6c-d). One that is an ability for each
     // card it may exile, numbered by that card (Back from the Brink), is
     // `every_copy_of_an_exiled_card_is_what_its_text_says`'s.
     let numbered_by_card = |s: &Spec| s.activated.iter().any(|a| a.pays_the_exiled_cards_cost);

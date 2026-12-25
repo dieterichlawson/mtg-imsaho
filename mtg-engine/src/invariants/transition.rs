@@ -370,7 +370,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
             continue;
         }
         let tag = format!("#{} ({})", b.id.0, b.name);
-        // CR 701.26a/701.21a: tap and untap are edges with events.
+        // CR 701.26a/701.26b: tap and untap are edges with events.
         if b.zone == Zone::Battlefield && a.tapped != b.tapped {
             let want = if b.tapped { "Tapped" } else { "Untapped" };
             let seen = events.iter().any(|e| match e {
