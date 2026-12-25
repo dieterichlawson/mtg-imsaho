@@ -327,8 +327,9 @@ pub(crate) fn legal_actions_while_awaiting(
                     .map(|&id| Action::ResolveChoice {
                         choice: ResolvedChoice::ChosenCard(id),
                     })
-                    // CR 701.23b: searching a hidden zone never forces a find,
-                    // so "take none of them" is always one of the answers.
+                    // CR 701.23b: a search for a card of a stated quality, which
+                    // every search of the pool is, may find none, so "take none
+                    // of them" is always one of the answers.
                     .chain(std::iter::once(Action::ResolveChoice {
                         choice: ResolvedChoice::ChosenTarget(None),
                     }))

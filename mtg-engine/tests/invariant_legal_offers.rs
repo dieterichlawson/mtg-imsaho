@@ -936,7 +936,8 @@ fn every_resolution_prompt_enumerates_to_its_own_options() {
         flags(&s, P0, &l, &reg, "(CR 608.2)");
     }
 
-    // CR 701.23b: a library search always offers taking none of them.
+    // CR 701.23b: a library search, each for a card of a stated quality in
+    // this pool, offers taking none of them.
     let mut s = state.clone();
     let library = stock_library(&mut s, &reg, P0, 2);
     for id in &library {

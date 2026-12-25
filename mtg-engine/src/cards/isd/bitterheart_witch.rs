@@ -100,10 +100,10 @@ impl CardBehavior for BitterheartWitch {
             return;
         }
 
-        // CR 701.23b: searching a hidden zone never forces you to find. Even
-        // with exactly one Curse in the library the player may decline it, so
-        // the choice is offered — and offered as optional — rather than taken
-        // for them.
+        // CR 701.23b: a search for a card of a stated quality may find none.
+        // Even with exactly one Curse in the library the player may decline
+        // it, so the choice is offered — and offered as optional — rather than
+        // taken for them.
         let curse_targets: Vec<crate::actions::Target> = crate::cards::helpers::one_of_each_card(state, curse_ids)
             .into_iter()
             .map(crate::actions::Target::Object)

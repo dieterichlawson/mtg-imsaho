@@ -438,8 +438,9 @@ fn bitterheart_witch_finds_curse_on_death() {
         &Action::ResolveChoice { choice: ResolvedChoice::YesNoDecision(true) },
         &reg,
     );
-    // ...then picks the Curse. CR 701.23b: searching never forces a find, so
-    // the choice is offered even with a single Curse in the library.
+    // ...then picks the Curse. CR 701.23b: a search for a card of a stated
+    // quality may find none, so the choice is offered even with a single
+    // Curse in the library.
     state = engine::submit_action(
         &state,
         &Action::ResolveChoice {

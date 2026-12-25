@@ -61,10 +61,10 @@ fn travelers_amulet_finds_basic_land() {
     );
 }
 
-/// The same rule through the shared search helper: a mandatory search of a
-/// hidden zone may still come back with nothing (CR 701.23b), and the library
-/// is shuffled either way (CR 701.23a). The helper used to take the only
-/// matching card for the player.
+/// The same rule through the shared search helper: a mandatory search for a
+/// card of a stated quality may still come back with nothing (CR 701.23b), and
+/// the library is shuffled either way, as the card says. The helper used to
+/// take the only matching card for the player.
 #[test]
 fn a_mandatory_library_search_may_still_find_nothing() {
     let reg = registry();

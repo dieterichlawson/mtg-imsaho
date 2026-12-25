@@ -940,10 +940,11 @@ pub fn joins_the_attack(state: &mut GameState, attacker: ObjectId, defender: Pla
 
 /// Answer a pending library-search prompt: take `found`, or fail to find.
 ///
-/// CR 701.23b lets a player searching a hidden zone come back with nothing
-/// even when a match is there, so every search stops and asks — including a
-/// mandatory one with exactly one candidate, which used to be taken for the
-/// player. Tests that drive a search have to answer it.
+/// CR 701.23b lets a player searching a hidden zone for a card of a stated
+/// quality, as every search of the pool does, come back with nothing even when
+/// a match is there, so every search stops and asks — including a mandatory
+/// one with exactly one candidate, which used to be taken for the player.
+/// Tests that drive a search have to answer it.
 pub fn answer_library_search(
     state: &GameState,
     registry: &CardRegistry,
