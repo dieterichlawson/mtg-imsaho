@@ -74,7 +74,7 @@ fn a_curse_detaches_from_its_player_on_leaving_the_battlefield() {
          re-attach it to that player with no targeting and no consent");
 }
 
-/// A token copy of a double-faced card is a transforming token (CR 707.8a),
+/// A token copy of a double-faced card is a double-faced token (CR 707.8a),
 /// so it transforms at upkeep exactly as the card does, and the log says so
 /// once for each (#1060; it used to refuse every token).
 #[test]
@@ -92,7 +92,7 @@ fn a_token_copy_of_a_werewolf_transforms_with_it() {
     assert!(state.get_object(waif).unwrap().is_transformed,
         "test precondition: the real card transforms under these conditions");
     assert!(state.get_object(token).unwrap().is_transformed,
-        "a token copy is a transforming token and flips too (CR 707.8a)");
+        "a token copy is a double-faced token and flips too (CR 707.8a)");
 
     // The announcement lives inside `apply_transform`, on the path that
     // actually flips, so each flip is reported once — no more, no fewer.

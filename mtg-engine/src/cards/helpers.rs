@@ -612,12 +612,12 @@ pub fn still_on_battlefield(state: &GameState, object_id: ObjectId) -> bool {
 /// caller that cannot tell them apart cannot say which happened, and neither
 /// can a reader of the log (issue #500).
 ///
-/// There is no refusal for a token. A token copy of a transforming
+/// There is no refusal for a token. A token copy of a double-faced
 /// permanent, or of a double-faced card off the battlefield, is a
-/// transforming token with both faces (CR 707.8a), and CR 701.27d refuses a
-/// transform only to a permanent that "isn't represented by a transforming
-/// token or a transforming double-faced card". The engine used to refuse
-/// every token, on the pre-Innistrad: Midnight Hunt rule (#1060).
+/// double-faced token with both faces (CR 707.8a), and CR 701.27d refuses a
+/// transform only to "a permanent that isn't represented by a double-faced
+/// token or a double-faced card". The engine used to refuse every token
+/// (#1060).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransformResult {
     /// The permanent flipped; it is now showing its other face.
@@ -675,9 +675,9 @@ pub fn transform_line(name: &str, result: TransformResult, new_name: &str) -> St
 ///
 /// The line belongs here, with the flip, and not in each card. Nineteen
 /// cards used to write their own around this call, which meant they
-/// announced a transform on the paths this function refuses one — a token
-/// copy of a double-faced card logged "Reckless Waif transforms into
-/// Merciless Predator" and then stayed a Waif. Several also hardcoded both
+/// announced a transform on the paths this function refuses one — a
+/// single-faced clone of a double-faced card logged "Reckless Waif transforms
+/// into Merciless Predator" and then stayed a Waif. Several also hardcoded both
 /// face names, and one ("Transforms into Stalking Vampire") named neither
 /// the permanent nor its controller. Removing those lines left the refusals
 /// with nothing at all, which is what this fixes.
@@ -719,7 +719,7 @@ pub fn transform_quietly(
     let card_id = match state.get_object(object_id) {
         // A token is not refused for being a token. A token copy carries the
         // copied card's `card_id` and face (`create_token_copy`), which is
-        // CR 707.8a's transforming token: both faces, each the copiable
+        // CR 707.8a's double-faced token: both faces, each the copiable
         // values of the same face of what it copied. Whether that is a
         // double-faced card is the printed-card test below, the same one an
         // Evil Twin answers — a token copy of an Evil Twin copying a

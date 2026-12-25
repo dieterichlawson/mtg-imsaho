@@ -1600,8 +1600,8 @@ fn back_from_the_brinks_token_of_a_dfc_enters_front_up_and_transforms() {
     assert_eq!(state.get_object(token).unwrap().name, "Villagers of Estwald",
         "a copy of the front face");
 
-    // CR 707.8a: a token copy of a transforming double-faced card not on the
-    // battlefield is a transforming token with both faces, front face up. The
+    // CR 707.8a: a token copy of a double-faced card not on the
+    // battlefield is a double-faced token with both faces, front face up. The
     // 2011 ruling "it won't be able to transform" predates the rule (#1060).
     let result = mtg_engine::cards::helpers::apply_transform(&mut state, token, &reg);
     assert!(result.transformed(), "the token transforms: {result:?}");

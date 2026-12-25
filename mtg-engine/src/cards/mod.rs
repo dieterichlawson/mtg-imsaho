@@ -136,7 +136,7 @@ pub struct CardData {
     pub additional_cost: Option<AdditionalCost>,
     /// CR 204: the colors a face has when its mana cost cannot say them.
     ///
-    /// A transforming double-faced card's back face has no mana cost, so its
+    /// A nonmodal double-faced card's back face has no mana cost, so its
     /// color comes from the dot printed beside its type line — Gatstaf Howler
     /// is green, Garruk, the Veil-Cursed is black and green. Deriving color
     /// from the cost alone left every transformed permanent colorless, which

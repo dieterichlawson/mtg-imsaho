@@ -454,10 +454,10 @@ fn a_copy_of_a_token_still_takes_the_tokens_printed_characteristics() {
         "copying a token does not make Evil Twin a token");
 }
 
-/// CR 707.8a: a token copy of a transforming permanent is a transforming
+/// CR 707.8a: a token copy of a double-faced permanent is a double-faced
 /// token with both faces, so Cackling Counterpart's copy of Bloodline Keeper
 /// is offered `{B}: Transform` and it works. Both halves used to refuse a
-/// token, on the pre-2021 rule that it has only the copied face (#1060).
+/// token (#1060).
 #[test]
 fn a_token_copy_of_bloodline_keeper_can_transform() {
     let reg = registry();

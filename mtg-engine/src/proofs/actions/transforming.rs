@@ -32,7 +32,7 @@ impl CardBehavior for TwoFaced {
 /// double-faced card is turned over, so its other face is up and named
 /// so, and it has transformed once more; and the answer says it did.
 /// A token is judged as a card is: a token copy of a double-faced card is
-/// a transforming token (CR 707.8a) and transforms. Anything else is left
+/// a double-faced token (CR 707.8a) and transforms. Anything else is left
 /// as it was, and the answer says why: a card not on the battlefield is no
 /// permanent (400.7); a permanent whose card has one face cannot transform
 /// (701.27d), nor can one that is a copy by way of a card with one (Evil

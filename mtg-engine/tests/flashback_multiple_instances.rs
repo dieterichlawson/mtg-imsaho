@@ -7,9 +7,10 @@
 //! the graveyard and only red mana available, Past in Flames' granted {B} cost
 //! was found unaffordable and the payable {5}{R} was never offered at all.
 //!
-//! Separately, CR 118.6 defines the granted cost as "equal to its mana
-//! cost", so a card with NO mana cost gains no usable flashback. Three places
-//! substituted a free cost instead, which made such a card castable for {0}.
+//! Separately, "the flashback cost is equal to its mana cost", say Snapcaster
+//! Mage and Past in Flames, so a card with NO mana cost gains no flashback
+//! that can be paid (CR 118.6). Three places substituted a free cost instead,
+//! which made such a card castable for {0}.
 
 mod common;
 use common::*;
@@ -91,7 +92,7 @@ fn an_unaffordable_granted_cost_does_not_hide_the_payable_printed_one() {
          must still be offered; got {costs:?}");
 }
 
-/// CR 118.6: no mana cost means no flashback cost — not a free one.
+/// CR 118.6: no mana cost means a cost that can't be paid — not a free one.
 #[test]
 fn a_card_with_no_mana_cost_gains_no_flashback() {
     let reg = registry();

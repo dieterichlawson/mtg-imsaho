@@ -89,7 +89,7 @@ impl CardBehavior for BloodlineKeeper {
         // Front face only: {B}: Transform (requires 5+ Vampires).
         //
         // Offered to a token copy too: Cackling Counterpart's copy of this
-        // card is a transforming token with both faces (CR 707.8a), so the
+        // card is a double-faced token with both faces (CR 707.8a), so the
         // ability means what it says (#1060). A single-faced Evil Twin
         // copying it is offered the ability and does nothing (CR 701.27d),
         // which `apply_transform` decides.

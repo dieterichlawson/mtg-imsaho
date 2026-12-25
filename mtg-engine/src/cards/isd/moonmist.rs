@@ -33,7 +33,7 @@ impl CardBehavior for Moonmist {
         // *can* is not this card's question: "(Only double-faced cards can be
         // transformed.)" is CR 701.27a, and `apply_transform` refuses a
         // single-faced permanent without being asked to. A token copy of a
-        // double-faced Human is a transforming token (CR 707.8a) and flips.
+        // double-faced Human is a double-faced token (CR 707.8a) and flips.
         let humans: Vec<ObjectId> = state.all_objects_in_zone(Zone::Battlefield).into_iter()
             .filter(|o| state.has_subtype(o.id, "Human", registry))
             .map(|o| o.id)

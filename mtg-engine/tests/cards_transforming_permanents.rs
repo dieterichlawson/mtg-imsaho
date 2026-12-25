@@ -1951,7 +1951,7 @@ fn refusal_lines(state: &GameState) -> Vec<String> {
 }
 
 /// CR 707.8a, and the arm that costs the player ten mana: a token copy of
-/// Ludevic's Test Subject is a transforming token, so the fifth activation
+/// Ludevic's Test Subject is a double-faced token, so the fifth activation
 /// takes the counters and transforms it into Ludevic's Abomination. It used
 /// to take the counters and refuse the transform on the pre-2021 rule that a
 /// token copy has only the copied face (#1060).
@@ -1969,7 +1969,7 @@ fn a_token_copy_of_a_double_faced_card_transforms() {
     }
 
     assert!(state.get_object(token).unwrap().is_transformed,
-        "a token copy of a double-faced card is a transforming token (CR 707.8a)");
+        "a token copy of a double-faced card is a double-faced token (CR 707.8a)");
     assert_eq!(state.name_of(token, &reg), "Ludevic's Abomination");
     assert_eq!(counters_of(&state, token, CounterType::Hatchling), 0,
         "the counters came off");
@@ -2041,9 +2041,9 @@ fn a_transformed_token_copy_has_only_its_back_faces_types() {
         "a Werewolf is no Human for Moonmist to transform");
 }
 
-/// CR 707.8a covers a token copy of a *transforming* permanent. A token copy
+/// CR 707.8a covers a token copy of a *double-faced* permanent. A token copy
 /// of an Evil Twin wearing a werewolf's face copies the Twin, whose card has
-/// one face, so it is no transforming token and refuses as the Twin does
+/// one face, so it is no double-faced token and refuses as the Twin does
 /// (CR 701.27d). The token half of #1060 must not reach past that.
 #[test]
 fn a_token_copy_of_a_single_faced_clone_does_not_transform() {

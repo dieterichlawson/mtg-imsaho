@@ -480,7 +480,7 @@ illegal or dubious resolutions do.
   Howlpack Alpha and Lord of Lineage, the Twin's same-name kill, a copy
   activating Bloodline Keeper's transform (does nothing, CR 701.27d), anthems
   across the copies all held. A token copy of a DFC never transformed, which
-  CR 707.8a says it should (#1060; fixed: it is a transforming token now)]
+  CR 707.8a says it should (#1060; fixed: it is a double-faced token now)]
   Next: legend-rule keep choices (Olivia Voldaren copied by an Evil Twin on
   the same side), and Back from the Brink on a werewolf card (enters front
   face up, then transforms like the card)

@@ -653,10 +653,10 @@ fn nothing_iterates_the_object_map_in_map_order() {
 /// is where the flip happens and where both names are known.
 ///
 /// Nineteen cards used to write it themselves around that call. They said it
-/// on the paths where `apply_transform` refuses to flip (a token copy of a
-/// double-faced card, CR 111.7), several hardcoded both face names so a rename
-/// would leave the log lying, and one said only "Transforms into Stalking
-/// Vampire" without naming the permanent at all.
+/// on the paths where `apply_transform` refuses to flip (a single-faced clone
+/// of a double-faced card, CR 701.27d), several hardcoded both face names so a
+/// rename would leave the log lying, and one said only "Transforms into
+/// Stalking Vampire" without naming the permanent at all.
 #[test]
 fn no_card_announces_its_own_transform() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cards");

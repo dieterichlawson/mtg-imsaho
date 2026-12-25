@@ -114,7 +114,7 @@ fn a_token_copy_of_a_transformed_permanent_shows_the_back_face() {
         "the copy has the back face's subtypes only, got {subtypes:?}");
     assert!(state.get_object(token).unwrap().is_transformed);
 
-    // CR 707.8a: it is a transforming token, back face up, so it transforms
+    // CR 707.8a: it is a double-faced token, back face up, so it transforms
     // back to the front face's copiable values (#1060) — and is then the
     // front face only: Ironfang's color indicator (red) and no more.
     assert!(mtg_engine::cards::helpers::apply_transform(&mut state, token, &reg).transformed());

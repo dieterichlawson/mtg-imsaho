@@ -1399,7 +1399,7 @@ fn a_token_copy_of_a_werewolf_still_triggers_at_upkeep() {
         "including the token's; the log announced {announced:#?}");
 
     // And both resolve the same way: the card flips back, and so does the
-    // token, a transforming token with both faces (CR 707.8a, #1060).
+    // token, a double-faced token with both faces (CR 707.8a, #1060).
     assert!(!state.get_object(shepherd).unwrap().is_transformed,
         "the double-faced card transforms back");
     assert!(!state.get_object(token).unwrap().is_transformed,
