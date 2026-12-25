@@ -5998,6 +5998,10 @@ fn army_of_the_damned(_: ()) {
     std::mem::forget((registry, state));
 }
 
+// What a permanent was is kept as it leaves the battlefield, its keywords
+// looked for one by one: fifteen of them.
+// loop bound: state::GameState::scan_keywords#0 16
+// loop bound: <std::slice::Iter<'_, types::Keyword> as std::iter::Iterator>::try_fold::* 16
 /// A harness for each row: the proof named, with what it is given. Every
 /// loop is unwound to 7, or to what a table says (`unwind(9)`) where its
 /// board holds more objects than that walks.
