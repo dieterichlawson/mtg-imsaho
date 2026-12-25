@@ -821,31 +821,34 @@ fn every_two_pairs_of_legends_are_asked_about_before_any_goes_and_go_at_once() {
 /// CR 101.4: "If multiple players would make choices and/or take actions at
 /// the same time, the active player (the player whose turn it is) makes any
 /// choices required, then the next player in turn order [...]. Then the
-/// actions happen simultaneously." Each player has two of a legend, put
-/// there by hand before anyone has had priority.
+/// actions happen simultaneously." Of three of one name the player "chooses
+/// one of them, and the rest are put into their owners' graveyards" (704.5j).
+/// They are put there by hand before anyone has had priority.
 #[test]
-fn every_pair_of_legends_of_each_player_is_asked_about_the_active_players_first() {
-    every("two of one legendary creature under each player, for each two of the pool's four, the same among them, in either \
-           player's turn, and each answer to each question", |e| {
+fn every_two_or_three_legends_of_each_player_are_asked_about_the_active_players_first() {
+    every("two or three of one legendary creature under each player, for each two of the pool's four, the same among them, in \
+           either player's turn, and each answer to each question", |e| {
         let active = player(e);
         let names = [e.one(&LEGENDS), e.one(&LEGENDS)];
+        let many = [2 + e.of(2), 2 + e.of(2)];
         let mut g = Game::new(Step::PrecombatMain, active);
-        let pairs = [P0, P1].map(|p| {
+        let of = [P0, P1].map(|p| {
             let name = names[at(p)];
-            [(); 2].map(|()| g.grown(name, p, u32::from(name.starts_with("Mikaeus"))))
+            (0..many[at(p)]).map(|_| g.grown(name, p, u32::from(name.starts_with("Mikaeus")))).collect::<Vec<_>>()
         });
         g.start();
         let before = g.table();
         let mut wanted = before.clone();
         let mut gone = Vec::new();
         for p in [active, other(active)] {
-            assert_eq!(g.legends_asked(), Some((p, pairs[at(p)].to_vec())), "{}", g.log());
+            assert_eq!(g.legends_asked(), Some((p, of[at(p)].clone())), "{}", g.log());
             nothing_yet(&g, &before);
-            let first = e.yes();
-            let [kept, not] = if first { pairs[at(p)] } else { [pairs[at(p)][1], pairs[at(p)][0]] };
+            let kept = e.one(&of[at(p)]);
             g.choose(p, obj(kept));
-            wanted.dies(not, p);
-            gone.push(not);
+            for &not in of[at(p)].iter().filter(|&&id| id != kept) {
+                wanted.dies(not, p);
+                gone.push(not);
+            }
         }
         gone.sort();
         assert_eq!(died_at_once(&g), gone, "{}", g.log());
