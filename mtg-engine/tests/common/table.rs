@@ -12,6 +12,7 @@ use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, LegalActions};
 use mtg_engine::state::{AwaitingAction, GameResult, ResolutionChoiceKind, StackEntry};
 use mtg_engine::types::*;
+use mtg_engine::view::{GameView, StackItemView};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -327,6 +328,43 @@ impl Table {
     }
 }
 
+impl Table {
+    /// The stack as both players are shown it, the top first.
+    pub fn rows(&self) -> Vec<StackItemView> {
+        let [one, two] = [P0, P1].map(|p| GameView::for_player(&self.state, p, reg()).stack);
+        assert_eq!(format!("{one:?}"), format!("{two:?}"), "a public zone (CR 400.2)");
+        one
+    }
+    /// What a Counterspell of `who`'s may be cast at now.
+    pub fn counterable(&self, who: PlayerId) -> BTreeSet<ObjectId> {
+        let mut look = self.clone();
+        let counter = look.hand("Counterspell", who);
+        look.give_priority(who);
+        look.rich();
+        look.legal().actions.iter().filter_map(|a| match a {
+            Action::CastSpell { object_id, targets, .. } if *object_id == counter => match targets[..] {
+                [Target::Object(spell)] => Some(spell),
+                _ => panic!("one spell: {targets:?}"),
+            },
+            _ => None,
+        }).collect()
+    }
+    /// `who` answers what is on top of the stack with a Think Twice, which
+    /// resolves: the stack is then as it was.
+    pub fn respond(&mut self, who: PlayerId) {
+        let stack = self.stack();
+        let twice = self.play(who, "Think Twice", &[]);
+        assert_eq!(self.stack(), [&stack[..], &[On::Spell(twice)]].concat(), "{}", self.log());
+        self.resolve_top();
+        assert_eq!(self.stack(), stack, "it waits still\n{}", self.log());
+    }
+}
+
+/// The spells among what is on the stack.
+pub fn spells(stack: &[On]) -> BTreeSet<ObjectId> {
+    stack.iter().filter_map(|on| if let On::Spell(id) = on { Some(*id) } else { None }).collect()
+}
+
 /// The boards that the games of a range begin alike with, each step of the
 /// way kept: [`every`](crate::every::every) plays the games that begin alike
 /// one after the other, so a game goes on from the last place at which it
@@ -364,8 +402,9 @@ pub struct Printed {
     pub subtypes: Vec<String>,
     /// A line for each ability, reminder text left out (CR 207.2a).
     pub lines: Vec<String>,
-    /// Its power, where that is a number.
+    /// Its power and toughness, where they are numbers.
     pub power: Option<i32>,
+    pub toughness: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -414,28 +453,82 @@ impl Printed {
     pub fn flashback(&self) -> Option<Cost> { self.lines.iter().find_map(|l| l.strip_prefix("Flashback ")).map(Cost::read) }
 }
 
+/// A card's text as its lines, a line for each ability, without the reminder
+/// text (CR 207.2a).
+pub fn lines_of(text: &str) -> Vec<String> {
+    let (mut lines, mut depth) = (String::new(), 0);
+    for ch in text.chars() {
+        match ch { '(' => depth += 1, ')' => depth -= 1, _ if depth == 0 => lines.push(ch), _ => {} }
+    }
+    lines.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+}
+
 /// Every card of the pool as its Oracle record prints its front face.
-pub fn printed() -> Vec<Printed> {
+pub fn printed() -> Vec<Printed> { records(|card| card) }
+
+/// The back face of every double-faced card of the pool, beside the name of
+/// its front.
+pub fn printed_backs() -> Vec<(String, Printed)> {
+    let double_faced = |card: &serde_json::Value| card["back_face"]["name"].is_string();
+    let fronts: Vec<String> = records(|card| if double_faced(card) { card } else { &card["back_face"] })
+        .into_iter().map(|c| c.name).collect();
+    fronts.into_iter().zip(records(|card| &card["back_face"])).collect()
+}
+
+/// The faces that `face` picks of the records of the pool's cards.
+fn records(face: impl Fn(&serde_json::Value) -> &serde_json::Value) -> Vec<Printed> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/oracle_cache.json");
     let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).expect("readable"))
         .expect("the oracle cache is JSON");
     let pool: BTreeSet<&str> = reg().all_names().into_iter().collect();
-    json["cards"].as_object().expect("a cards map").iter().filter(|(name, _)| pool.contains(name.as_str())).map(|(name, v)| {
+    json["cards"].as_object().expect("a cards map").iter().filter(|(name, _)| pool.contains(name.as_str()))
+        .map(|(_, card)| face(card)).filter(|v| v["name"].is_string()).map(|v| {
         let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
         let words = |t: &str| t.split_whitespace().map(str::to_string).collect::<Vec<_>>();
         let type_line = s("type_line");
         let (before, after) = type_line.split_once(" — ").unwrap_or((&type_line, ""));
-        let (mut lines, mut depth) = (String::new(), 0);
-        for ch in s("oracle_text").chars() {
-            match ch { '(' => depth += 1, ')' => depth -= 1, _ if depth == 0 => lines.push(ch), _ => {} }
-        }
         Printed {
-            name: name.clone(), cost: Some(s("mana_cost")).filter(|c| !c.is_empty()).map(|c| Cost::read(&c)),
+            name: s("name"), cost: Some(s("mana_cost")).filter(|c| !c.is_empty()).map(|c| Cost::read(&c)),
             types: words(before), subtypes: words(after),
-            lines: lines.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(),
+            lines: lines_of(&s("oracle_text")),
             power: s("power").parse().ok(),
+            toughness: s("toughness").parse().ok(),
         }
     }).collect()
+}
+
+/// What "target ..." means of a permanent, by the words of the pool's spells,
+/// whose it is to be (its caster's, or not), and whether it may be a player.
+pub type Aim = (&'static str, fn(&Printed) -> bool, Option<bool>, bool);
+/// The first of these found in the text of a spell is meant.
+const AIMS: &[Aim] = &[
+    // Damage goes to what 120.1a lets it go to. There are no battles here.
+    ("any target", |c| c.is("Creature") || c.is("Planeswalker"), None, true),
+    ("target player or planeswalker", |c| c.is("Planeswalker"), None, true),
+    ("target artifact or enchantment", |c| c.is("Artifact") || c.is("Enchantment"), None, false),
+    ("target artifact", |c| c.is("Artifact"), None, false),
+    ("target Spirit or enchantment", |c| c.subtypes.iter().any(|s| s == "Spirit") || c.is("Enchantment"), None, false),
+    ("target attacking creature", |_| false, None, false),
+    ("target nonblack creature", |c| c.is("Creature") && !c.cost.as_ref().is_some_and(|k| k.colored.contains_key(&ManaType::Black)), None, false),
+    ("target noncreature permanent", |c| !c.is("Creature"), None, false),
+    ("target non-Vampire, non-Werewolf, non-Zombie creature",
+        |c| c.is("Creature") && !c.subtypes.iter().any(|s| ["Vampire", "Werewolf", "Zombie"].contains(&&s[..])), None, false),
+    ("target creature with power 4 or greater", |c| c.is("Creature") && c.power.is_some_and(|p| p >= 4), None, false),
+    ("target creature you control", |c| c.is("Creature"), Some(true), false),
+    ("target creature", |c| c.is("Creature"), None, false),
+    ("target land", |c| c.is("Land"), None, false),
+    ("Enchant creature", |c| c.is("Creature"), None, false),
+];
+
+/// What a spell with one target that is a permanent, or a permanent or a
+/// player, and an Aura for a creature, may be cast at: `None` for one with
+/// other targets, with two or with none.
+pub fn aim_of(card: &Printed) -> Option<&'static Aim> {
+    let aura = card.subtypes.iter().any(|s| s == "Aura");
+    if !(card.is("Instant") || card.is("Sorcery") || aura) { return None; }
+    let text = if aura { card.lines[0].clone() } else { card.lines.iter().filter(|l| !l.starts_with("Flashback")).cloned().collect::<Vec<_>>().join(" ") };
+    let one = text.to_lowercase().matches("target ").count() <= 1 && !text.contains("p to two target") && !text.contains("target creature card");
+    AIMS.iter().find(|p| text.contains(p.0)).filter(|_| one)
 }
 
 impl Table {
@@ -461,4 +554,44 @@ impl Table {
     }
     /// Whatever is asked is answered so, until somebody has priority.
     pub fn answer_all(&mut self) { while self.state.awaiting_action.is_some() { self.answer_somehow(); } }
+}
+
+/// A board on which every card of the pool has what its text asks for:
+/// something of each kind and size to target on both sides, and creatures to
+/// sacrifice and cards to exile for a cost. No permanent there can make
+/// mana: the lands are tapped.
+pub fn board_for_any_card(step: Step, active: PlayerId) -> Table {
+    let mut t = Table::new(step, active);
+    for p in [P0, P1] { t.library("Kindercatch", p, 5); }
+    what_any_card_needs(&mut t);
+    t
+}
+
+pub fn what_any_card_needs(t: &mut Table) {
+    for p in [P0, P1] {
+        for name in ["Grizzly Bears", "Doomed Traveler", "Walking Corpse", "Vampire Interloper", "Chapel Geist", "Kindercatch", "Cobbled Wings", "Intangible Virtue"] {
+            t.put(name, p);
+        }
+        let land = t.put("Forest", p);
+        t.with(land, |l| l.tapped = true);
+        for name in ["Grizzly Bears", "Walking Corpse", "Walking Corpse", "Chapel Geist", "Dream Twist", "Divination"] { t.graveyard(name, p); }
+        let twist = t.hand("Dream Twist", p);
+        t.state.move_object(twist, Zone::Exile, reg());
+    }
+}
+
+/// On to the attack, if this card needs an attacking creature to target: one
+/// of the active player's attacks.
+pub fn to_the_attack(t: &mut Table, card: &Printed) {
+    if !card.lines.iter().any(|l| l.contains("target attacking creature")) { return; }
+    let active = t.state.active_player;
+    let bears = t.state.objects_in_id_order().iter().find(|o| o.name == "Grizzly Bears" && o.zone == Zone::Battlefield && o.controller == active).unwrap().id;
+    t.reach(Step::DeclareAttackers, &[bears], &[]);
+}
+
+/// This card in `who`'s graveyard: the one that is there, or one more. Two of
+/// the same with no target are one line of the menu.
+pub fn in_graveyard(t: &mut Table, name: &str, who: PlayerId) -> ObjectId {
+    let there = t.state.objects_in_id_order().iter().find(|o| o.name == name && o.zone == Zone::Graveyard && o.owner == who).map(|o| o.id);
+    there.unwrap_or_else(|| t.graveyard(name, who))
 }
