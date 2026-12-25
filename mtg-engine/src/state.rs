@@ -4666,7 +4666,7 @@ impl GameState {
                 types.push(*t);
             }
         }
-        // CR 205.1b: power and toughness belong to creatures, so an object
+        // CR 208.3: power and toughness belong to creatures, so an object
         // carrying a runtime P/T is one — that is what "becomes a 3/3" means.
         //
         // This lived in `is_creature` alone, as `|| o.power.is_some()`, which
@@ -4892,7 +4892,7 @@ impl GameState {
 
     /// Whether the object is a creature. Card types are the whole answer —
     /// `card_types_of` already counts a runtime power and toughness as
-    /// creature-ness (CR 205.1b), so this and `has_card_type(Creature)` cannot
+    /// creature-ness (CR 208.3), so this and `has_card_type(Creature)` cannot
     /// disagree.
     #[must_use]
     pub fn is_creature(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> bool {

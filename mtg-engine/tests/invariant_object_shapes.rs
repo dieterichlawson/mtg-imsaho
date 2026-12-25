@@ -79,7 +79,7 @@ fn an_objects_types_and_face_are_checked_in_every_zone() {
 
     // Nothing at all for a type.
     let mut s = state.clone();
-    // A runtime P/T would make it a creature (CR 205.1b), so it has none.
+    // A runtime P/T would make it a creature (CR 208.3), so it has none.
     let blank = s.create_object(CardId(0), P0, Zone::Battlefield, None, None);
     {
         let o = s.get_object_mut(blank).unwrap();
@@ -104,7 +104,7 @@ fn an_objects_types_and_face_are_checked_in_every_zone() {
         o.name = "Token".into();
         o.subtypes = vec![];
         o.card_types = vec![CardType::Instant];
-        // A runtime P/T would make it a creature (CR 205.1b), which is a
+        // A runtime P/T would make it a creature (CR 208.3), which is a
         // permanent type — the clause under test is about having none.
         o.power = None;
         o.toughness = None;

@@ -607,7 +607,7 @@ fn a_target_creature_that_stopped_being_a_creature_is_no_longer_legal() {
         let mut state = cast_onto_stack(&state, &reg, spell, vec![Target::Object(creature)]);
 
         // An anonymous object is a creature by virtue of carrying a P/T
-        // (CR 205.1b, and `card_types_of` says so); taking that away is the
+        // (CR 208.3, and `card_types_of` says so); taking that away is the
         // shortest honest way to make it stop being one.
         state.get_object_mut(creature).unwrap().power = None;
         state.get_object_mut(creature).unwrap().toughness = None;

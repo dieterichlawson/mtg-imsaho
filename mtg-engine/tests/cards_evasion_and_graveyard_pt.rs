@@ -163,7 +163,7 @@ fn geist_honored_monks_defining_ability_works_outside_the_battlefield() {
 /// are put into or removed from your graveyard."
 ///
 /// Every clause gets a step. The version this replaces added anonymous
-/// `CardId(9999)` objects with a P/T, which CR 205.1b makes creatures — so it
+/// `CardId(9999)` objects with a P/T, which CR 208.3 makes creatures — so it
 /// showed the count going up and nothing else. Counting *every* card in the
 /// graveyard rather than the creature cards passed the whole suite.
 #[test]
