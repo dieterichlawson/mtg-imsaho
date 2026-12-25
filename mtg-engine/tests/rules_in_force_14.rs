@@ -505,8 +505,8 @@ const STEPS: [Step; 10] = [Step::Upkeep, Step::Draw, Step::PrecombatMain, Step::
 #[test]
 fn every_turn_is_its_active_player_s_and_every_permanent_stays_as_it_is_until_they_untap() {
     let reg = cards();
-    every("an artifact, a creature, an enchantment, a land or a planeswalker of each player's, each of the two tapped or untapped \
-           in each step in which a player has priority of either player's turn, two whole turns played on; and in the second, the \
+    every("an artifact, a creature, their own or taken from the other, an enchantment, a land or a planeswalker of each player's, each \
+           of the two tapped or untapped in each step in which a player has priority of either player's turn, two whole turns played on; and in the second, the \
            active player's Fortress Crab attacks and is blocked, or not", |e| {
         let active = e.one(&[P0, P1]);
         let step = e.one(&STEPS);
@@ -514,7 +514,15 @@ fn every_turn_is_its_active_player_s_and_every_permanent_stays_as_it_is_until_th
         let tapped = [e.yes(), e.yes()];
         let fights = e.yes();
         let mut g = Game::new(&reg, Step::Upkeep, active);
-        let there = [P0, P1].map(|p| g.put(card, p));
+        let taken = card == "Grizzly Bears" && e.yes();
+        let there = [P0, P1].map(|p| g.put(card, if taken { other(p) } else { p }));
+        if taken {
+            // By an Olivia Voldaren of each, some turns ago.
+            for p in [P0, P1] {
+                let olivia = g.put("Olivia Voldaren", p);
+                g.state.gain_control_while_source_controlled(there[at(p)], olivia, &reg);
+            }
+        }
         let crabs = [P0, P1].map(|p| g.put("Fortress Crab", p));
         for p in [P0, P1] { g.library("Forest", p, 6); }
         g.start();
@@ -536,6 +544,7 @@ fn every_turn_is_its_active_player_s_and_every_permanent_stays_as_it_is_until_th
             let new_step = new_turn || g.state.step != now;
             if new_step && g.state.step == Step::Draw { hands[at(whose)] += 1; }
             (turn, now) = (g.state.turn_number, g.state.step);
+            assert_eq!(there.map(|t| g.state.get_object(t).unwrap().controller), [P0, P1]);
             assert_eq!(there.map(|t| g.tapped(t)), is_tapped, "{card} in {now:?} of p{}\n{}", whose.0, g.log());
             assert_eq!([P0, P1].map(|p| g.cards_in(Zone::Hand, p).len()), hands, "only the active player draws, one card a turn");
             let asked = g.state.player_to_act().expect("someone is");
