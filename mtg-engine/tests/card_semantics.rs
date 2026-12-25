@@ -11339,7 +11339,7 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
         || entered_attacking(&w).iter().any(|id| fast(&w.permanents[id]));
     let steps: &[Option<bool>] = if any_fast { &[Some(true), Some(false)] } else { &[None] };
     // What each token that entered attacking attacks: the defending player
-    // or a planeswalker they control, as its controller chooses (CR 508.4b).
+    // or a planeswalker they control, as its controller chooses (CR 508.4).
     let defenders: Vec<Target> = std::iter::once(Target::Player(P1))
         .chain(w.permanents.iter().filter(|(_, m)| m.controller == P1 && m.types.iter().any(|t| t == "planeswalker")).map(|(id, _)| Target::Object(*id)))
         .collect();

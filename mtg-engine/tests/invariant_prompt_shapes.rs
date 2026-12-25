@@ -574,7 +574,7 @@ fn the_legend_rule_prompt_is_the_duplicate_group() {
     quiet_about(&s, &reg, "(CR 704.5j)");
 }
 
-/// CR 608.2d/701.23a/508.4b: the things a prompt offers are things the
+/// CR 608.2d/701.23a/508.4: the things a prompt offers are things the
 /// effect could really act on — a battlefield creature or planeswalker for
 /// damage, a card in the searcher's own library for a search, and an
 /// opponent or their planeswalker for a token that entered attacking.
@@ -621,7 +621,7 @@ fn a_prompts_options_are_ones_its_effect_could_act_on() {
 
     let mut s = with_token.clone();
     s.awaiting_action = Some(attacks(&with_token, vec![Target::Player(P1), Target::Object(walker)]));
-    quiet_about(&s, &reg, "(CR 508.4b)");
+    quiet_about(&s, &reg, "(CR 508.4)");
     // Its own controller, or their own planeswalker, is not an option.
     let mut s = with_token.clone();
     s.awaiting_action = Some(attacks(&with_token, vec![Target::Player(P1), Target::Player(P0)]));
@@ -629,7 +629,7 @@ fn a_prompts_options_are_ones_its_effect_could_act_on() {
     let mut s = with_token.clone();
     let mine = named_permanent(&mut s, &reg, "Liliana of the Veil", P0);
     s.awaiting_action = Some(attacks(&with_token, vec![Target::Player(P1), Target::Object(mine)]));
-    flags(&s, &reg, "(CR 508.4b)");
+    flags(&s, &reg, "(CR 508.4)");
     // Nor is a creature the opponent controls: a token attacks a player or a
     // planeswalker, never a creature.
     let mut s = with_token.clone();

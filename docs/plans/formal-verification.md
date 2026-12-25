@@ -904,7 +904,7 @@ else.
   to its controller, a planeswalker left with none goes to the graveyard
   (704.5i), Garruk transforms at two or fewer (603.8), and a token that
   enters attacking attacks the player or the planeswalker, as its
-  controller chooses (508.4b). This found defect 30: Creepy Doll flipped
+  controller chooses (508.4). This found defect 30: Creepy Doll flipped
   its coin for, and could destroy, a Garruk it damaged.
 - **Two attackers**: every two of a probe of each keyword and each
   fighter whose combat text or statics act on combat (Rakish Heir,

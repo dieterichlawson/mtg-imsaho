@@ -779,7 +779,7 @@ fn the_any_target_helpers_enumerate_exactly_the_legal_set() {
 
 /// Mutation-motivated (#44 backlog, `token_attack_options`): a token
 /// created "tapped and attacking" may be sent at each opponent and each
-/// planeswalker an opponent controls (CR 508.4b) — and nothing else. The
+/// planeswalker an opponent controls (CR 508.4) — and nothing else. The
 /// negative assertions kill the `&& -> ||` survivor that let the
 /// controller's own planeswalker, or any opponent permanent, be attacked.
 #[test]

@@ -247,7 +247,7 @@ fn loyalty_of(state: &mtg_engine::state::GameState, id: mtg_engine::ids::ObjectI
 
 // ── Tokens created "tapped and attacking" choose their defender ──────
 //
-// CR 508.4b, and the matching rulings on both cards (Geist of Saint Traft
+// CR 508.4, and the matching rulings on both cards (Geist of Saint Traft
 // 2020-08-07, Kessig Cagebreakers 2011-09-22): "You choose which player or
 // planeswalker the token is attacking. It doesn't have to be attacking the
 // same player or planeswalker [the creature] is attacking." With a single

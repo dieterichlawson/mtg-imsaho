@@ -330,7 +330,7 @@ fn check_choice(state: &GameState, registry: &CardRegistry, player: crate::ids::
                         Target::Illegal => true,
                     };
                     if !ok {
-                        v.push(format!("token-attacks prompt offers {t:?} which is no opponent or opposing planeswalker (CR 508.4b)"));
+                        v.push(format!("token-attacks prompt offers {t:?} which is no opponent or opposing planeswalker (CR 508.4)"));
                     }
                 }
             }

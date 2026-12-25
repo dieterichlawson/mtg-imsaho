@@ -1344,7 +1344,7 @@ fn prompt_sources_and_option_zones_are_checked() {
     let mut s = state.clone();
     s.awaiting_action = Some(prompt(bear, vec![Target::Object(bear)], PendingEffect::TokenAttacks {
         token_id: bear, remaining: vec![], source_id: bear }));
-    flags_core(&s, &reg, "which is no opponent or opposing planeswalker (CR 508.4b)");
+    flags_core(&s, &reg, "which is no opponent or opposing planeswalker (CR 508.4)");
 
     let mut s = state.clone();
     s.awaiting_action = Some(AwaitingAction::ResolutionChoice { player: P0, source: bear,

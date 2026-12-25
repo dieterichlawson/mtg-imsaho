@@ -260,7 +260,7 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
             crate::triggers::process_pending_trigger_pushes(state, registry);
         }
         (chosen, PendingEffect::TokenAttacks { token_id, remaining, source_id }) => {
-            // CR 508.4b: send a token that entered the battlefield attacking
+            // CR 508.4: send a token that entered the battlefield attacking
             // at the player or planeswalker its controller chose.
             let token_name = state.obj_name(*token_id);
             match chosen {

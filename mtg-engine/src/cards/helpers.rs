@@ -344,7 +344,7 @@ pub fn present_optional_target_choice(
 }
 
 /// The players and planeswalkers a token created "tapped and attacking" may
-/// be sent at (CR 508.4b): each opponent of the token's controller still in
+/// be sent at (CR 508.4): each opponent of the token's controller still in
 /// the game, and each planeswalker such an opponent controls. This is not
 /// targeting — hexproof and protection say nothing about being attacked — so
 /// nothing here consults `can_be_targeted_by`.
