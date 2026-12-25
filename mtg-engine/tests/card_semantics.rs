@@ -3418,7 +3418,7 @@ struct Model {
     attacking: bool,
     attacks: Option<Target>,
     exile_at_end_of_combat: bool,
-    /// Regenerated in this combat, and so removed from it (CR 701.19c,
+    /// Regenerated in this combat, and so removed from it (CR 701.19a,
     /// 506.4): it deals and is dealt no more combat damage.
     out_of_combat: bool,
 }
@@ -4222,7 +4222,7 @@ impl World {
 
     /// Destroy `id` (CR 701.8): nothing if it is indestructible (702.12b);
     /// if it has a regeneration shield, the shield is used instead, and it
-    /// is tapped, its damage removed and it is out of combat (701.19c);
+    /// is tapped, its damage removed and it is out of combat (701.19a);
     /// otherwise it goes to its
     /// owner's graveyard, a death if it is a creature (700.4). Whether it
     /// was destroyed.
@@ -10722,7 +10722,7 @@ fn check_activated_on(card: &Printed, spec: &Spec, ability: &Activated, count: O
         }
         // A shield is for the next destruction this turn: each
         // creature with one is dealt lethal damage, and must
-        // regenerate (CR 701.19c, 704.5g).
+        // regenerate (CR 701.19a, 704.5g).
         // Where the ability went one way (what watches a death on the
         // board may make it several).
         if let (true, Ok([after]), [w]) = (ability.spec.effects.iter().any(|e| matches!(e, Effect::Regenerate { .. } | Effect::RegenerateAll { .. })), endings.as_deref(), &want[..]) {
@@ -11230,7 +11230,7 @@ fn combat_after_attacking(mut w: World, attacks: &[Attack], tokens_made: bool) -
     // Blockers are declared once an attack trigger has resolved (CR 508.2,
     // 509.1): a creature it destroyed (Grimgrin's, at the one creature the
     // defending player has) is not there to block, one that regenerated
-    // from it is tapped and may not (701.19c, 509.1a), and the attacker
+    // from it is tapped and may not (701.19a, 509.1a), and the attacker
     // either was to block is unblocked. An attacker gone by then is out
     // of the combat with it (506.4): Grimgrin's trigger destroys a
     // Pitchburn Devils, whose 3 damage kills the Elder of Laurels
@@ -13497,7 +13497,7 @@ fn every_player_hexproof_is_what_its_text_says() {
 /// caster's Grizzly Bears with the Aura attached: offered on the Bears as
 /// the Aura's (CR 113.2c, 604.1) at exactly the targets its text allows,
 /// and resolving as its text says, "this creature" being the Bears; a
-/// regeneration shield then stopping lethal damage (701.19c); and, with
+/// regeneration shield then stopping lethal damage (701.19a); and, with
 /// the Aura gone, offered no longer.
 #[test]
 fn every_granted_ability_does_what_its_text_says() {

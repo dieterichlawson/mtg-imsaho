@@ -857,7 +857,7 @@ else.
   union must be every way the text allows (701.9b). A shuffled library's
   order is not compared.
 - **Regeneration**: a shield, then lethal damage and, separately, an
-  effect that destroys, each of which it must stop (701.19c).
+  effect that destroys, each of which it must stop (701.19a).
 - **Combat**: every creature whose text is keywords, combat text and
   statics attacks, unblocked, with the defender declining to block, and
   against each of the others as a lone blocker, under a reference model of

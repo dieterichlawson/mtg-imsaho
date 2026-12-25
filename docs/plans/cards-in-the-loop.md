@@ -404,7 +404,7 @@ The gaps, in each of which the engine was right:
   combat resolved its own triggers and no dies trigger or watcher of
   deaths, as no hand-made combat had one (Doomed Traveler blocked by a
   Wolf, Falkenrath Noble blocking; combat, two pieces);
-- a creature that regenerates is removed from combat (CR 701.19c): a
+- a creature that regenerates is removed from combat (CR 701.19a): a
   first striker's blocker that regenerates in the first-strike step
   deals no damage in the second (Abattoir Ghoul blocked by a shielded
   Falkenrath Noble; combat, two worn pieces);
@@ -473,7 +473,7 @@ The gaps, in each of which the engine was right:
   Olivia (activated abilities, one piece);
 - blockers are declared once an attack trigger has resolved (CR 508.2,
   509.1): the one creature Grimgrin's trigger destroys blocks nothing,
-  and one that regenerated from it is tapped and may not (701.19c). The
+  and one that regenerated from it is tapped and may not (701.19a). The
   reference's combat kept the block it was handed (combat, two pieces);
 - a legend cast beside one of its name and alike (a second Grimoire of
   the Dead) leaves a choice with one outcome, which the engine asks all
