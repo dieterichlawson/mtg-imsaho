@@ -9,6 +9,11 @@
                                              tests that reach it until one fails
     scripts/mutants.py constants DIR [K/N]   the changes of constants, each
                                              built by itself
+    scripts/mutants.py games DIR             play random games of the engine
+                                             with no change on
+    scripts/mutants.py seen DIR [K/N]        for each change no test failed
+                                             for, a random game that sees it
+    scripts/mutants.py show DIR ID           what that game shows otherwise
     scripts/mutants.py count DIR             what became of them
     scripts/mutants.py left DIR              those no test failed for
     scripts/mutants.py record DIR            write scripts/kani/mutants.tsv
@@ -23,6 +28,14 @@ is begun, so that what a machine with an end to its time has found is kept.
 `.github/workflows/weekly-mutants.yml`, run by hand with `what: changes`,
 shares the whole over 20 machines, DIR being the same path on each (the tests
 have it written into them).
+
+`games` and `seen` are to help with what is left, and nothing of theirs is
+recorded: a change no test failed for is turned on in up to `MUTANTS_GAMES`
+whole random games that reach it (`mtg-player/tests/random_games.rs`; 40
+unless it says), and the first in which a player is shown or asked something
+else, or an invariant is broken, is kept in `seen.tsv`. Such a change can be
+seen by a player, and a test that says what is right is owed. That no random
+game saw one says nothing.
 
 `scripts/kani/mutants.tsv` is the record: of which sources it is, how many
 changes were made and how many a test failed for, and a line for each of the
@@ -183,9 +196,9 @@ def build(d):
     print(", ".join(f"{n} {s}" for s, n in states.most_common()))
 
 
-def tests(d):
+def tests(d, *which):
     """The tests built of the changed engine: {binary's name: its path}."""
-    run = subprocess.run(["cargo", "test", "--release", "-p", "mtg-engine", "--no-run", "--message-format=json"],
+    run = subprocess.run(["cargo", "test", "--release", *(which or ("-p", "mtg-engine")), "--no-run", "--message-format=json"],
                          cwd=d / "tree", env=dict(ENV, CARGO_TARGET_DIR=str(d / "target")), stdout=subprocess.PIPE, text=True)
     messages = [json.loads(line) for line in run.stdout.splitlines()]
     if run.returncode:
@@ -337,6 +350,120 @@ def constants(d, shard):
         print(line, f"{time.time() - began:.0f} s", flush=True)
 
 
+def random_game(d, binary, game, trace, **env):
+    """That random game: (whether it ended as it should, what it printed, a
+    number for each decision, made of all that was shown and asked)."""
+    code, out = play(d, binary, ["one_game", "--nocapture"], dict(env, RANDOM_GAME=game, RANDOM_GAME_TRACE=str(trace)), 120)
+    told = trace.read_text().split() if trace.exists() else []
+    trace.unlink(missing_ok=True)
+    return code, out, told
+
+
+def games(d):
+    """`games.tsv`: each random game with no change on, the seconds it takes,
+    the changes it reaches and its decisions: every two of the coverage decks,
+    and of the doubles decks, under `MUTANTS_SEEDS` seeds (4 unless it says)."""
+    binary = tests(d, "-p", "mtg-player", "--test", "random_games")["random_games"]
+    (d / "random_games.txt").write_text(binary + "\n")
+    decks = sorted(f"coverage/{f.name}" for f in (d / "tree/decks/coverage").glob("*.txt"))
+    doubles = sorted(f"fuzz/{f.name}" for f in (d / "tree/decks/fuzz").glob("*.txt"))
+    pairs = [(a, b) for some in (decks, doubles) for i, a in enumerate(some) for b in some[i:]]
+    todo = [f"{a} {b} {seed}" for seed in range(1, 1 + int(os.environ.get("MUTANTS_SEEDS", "4"))) for a, b in pairs]
+    (d / "traces").mkdir(exist_ok=True)
+
+    def one(job):
+        i, game = job
+        reached, began = d / f"traces/reach-{i}", time.time()
+        code, out, told = random_game(d, binary, game, d / f"traces/game-{i}", MTG_MUTANT_TRACE=str(reached))
+        took = time.time() - began
+        ids = reached.read_text().split() if reached.exists() else []
+        reached.unlink(missing_ok=True)
+        if code != 0:
+            sys.exit(f"{game}: with no change on\n{out[-2000:]}")
+        if random_game(d, binary, game, d / f"traces/game-{i}")[2] != told:
+            sys.exit(f"{game}: played twice, it is not the same game")
+        return f"{game}\t{took:.2f}\t{' '.join(ids)}\t{' '.join(told)}\n"
+
+    with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
+        lines = list(pool.map(one, enumerate(todo)))
+    (d / "games.tsv").write_text("".join(lines))
+    print(f"{len(lines)} games, {sum(len(l.split(chr(9))[3].split()) for l in lines)} decisions, "
+          f"{len({i for l in lines for i in l.split(chr(9))[2].split()})} changes reached")
+
+
+def seen(d, shard):
+    k, n = map(int, shard.split("/"))
+    binary = (d / "random_games.txt").read_text().strip()
+    of, plain = collections.defaultdict(list), {}
+    for line in (d / "games.tsv").read_text().splitlines():
+        game, took, ids, told = line.split("\t")
+        plain[game] = told.split()
+        for i in ids.split():
+            of[int(i)].append((float(took), game))
+    file = d / "seen.tsv"
+    done = {int(line.split("\t")[0]) for line in file.read_text().splitlines()} if file.exists() else set()
+    left = {i for i, (what, _, _) in results(d).items() if what in ("survived", "not reached")}
+    todo = [r["id"] for r in table(d) if r["state"] == "built" and r["id"] in left - done and r["id"] % n == k]
+    most = int(os.environ.get("MUTANTS_GAMES", "40"))
+    (d / "traces").mkdir(exist_ok=True)
+
+    def one(i):
+        if time.time() > UNTIL:
+            return ""
+        reached = [game for _, game in sorted(of[i])][:most]
+        for tried, game in enumerate(reached, 1):
+            code, out, told = random_game(d, binary, game, d / f"traces/seen-{i}", MTG_MUTANT=str(i))
+            other = next((at for at, (a, b) in enumerate(zip(plain[game], told), 1) if a != b), None)
+            if code != 0:
+                says = re.search(r"(?m)panicked at .*\n(.*)", out)
+                how = "no end" if code is None else "broken"
+                return f"{i}\t{how}\t{game}\t{other or len(told)}\t{tried}\t{says.group(1)[:300] if says else ''}\n"
+            if other or len(told) != len(plain[game]):
+                return f"{i}\tother\t{game}\t{other or min(len(told), len(plain[game]))}\t{tried}\t\n"
+        return f"{i}\t{'same' if reached else 'not reached'}\t\t\t{len(reached)}\t\n"
+
+    print(f"{len(todo)} changes to play, {len(done)} done", flush=True)
+    with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool, file.open("a") as f:
+        for line in pool.map(one, todo):
+            f.write(line)
+            f.flush()
+    print(collections.Counter(line.split("\t")[1] for line in file.read_text().splitlines()))
+
+
+def show(d, change):
+    """What a player is shown or asked otherwise with that change on, at the
+    first decision of the game `seen` found."""
+    row = next(line.split("\t") for line in (d / "seen.tsv").read_text().splitlines() if line.split("\t")[0] == change)
+    print("\t".join(row))
+    if not row[2]:
+        return
+    binary, both = (d / "random_games.txt").read_text().strip(), []
+    for env in ({}, {"MTG_MUTANT": change}):
+        out = random_game(d, binary, row[2], d / f"traces/show-{change}", RANDOM_GAME_SHOW=row[3], **env)[1]
+        both.append(next((json.loads(line.split("decision: ", 1)[1]) for line in out.splitlines() if "decision: {" in line), None))
+    if None in both:
+        return print("one of the two games does not come to that decision")
+
+    def differ(a, b, at):
+        if isinstance(a, dict) and isinstance(b, dict):
+            for key in sorted(a.keys() | b.keys()):
+                yield from differ(a.get(key), b.get(key), f"{at}.{key}")
+        elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+            for i, (x, y) in enumerate(zip(a, b)):
+                yield from differ(x, y, f"{at}[{i}]")
+        elif isinstance(a, list) and isinstance(b, list):
+            for x in [x for x in a if x not in b]:
+                yield f"{at} has no more {json.dumps(x)[:400]}"
+            for y in [y for y in b if y not in a]:
+                yield f"{at} has now {json.dumps(y)[:400]}"
+        elif a != b:
+            yield f"{at}: {json.dumps(a)[:400]}  =>  {json.dumps(b)[:400]}"
+
+    print("the log before it: " + " / ".join(both[0]["log"][-6:]))
+    for line in list(differ(*both, ""))[:25]:
+        print(line)
+
+
 def results(d):
     """What became of each change tried: {id: (what, how, by which test)}."""
     found = {}
@@ -421,13 +548,15 @@ def main():
     args = sys.argv[1:]
     if args == ["--count"]:
         return print("made %d, caught %d, listed with a reason %d, of the sources as they stand: %s" % numbers())
-    if len(args) < 2 or args[0] not in ("build", "reach", "run", "constants", "count", "left", "record"):
+    if len(args) < 2 + (args[:1] == ["show"]) or args[0] not in ("build", "reach", "run", "constants", "games", "seen", "show", "count", "left", "record"):
         sys.exit(__doc__)
     d = pathlib.Path(args[1]).resolve()
-    if args[0] in ("run", "constants"):
-        {"run": run, "constants": constants}[args[0]](d, args[2] if len(args) > 2 else "0/1")
+    if args[0] in ("run", "constants", "seen"):
+        {"run": run, "constants": constants, "seen": seen}[args[0]](d, args[2] if len(args) > 2 else "0/1")
+    elif args[0] == "show":
+        show(d, args[2])
     else:
-        {"build": build, "reach": reach, "count": count, "left": left, "record": record}[args[0]](d)
+        {"build": build, "reach": reach, "games": games, "count": count, "left": left, "record": record}[args[0]](d)
 
 
 if __name__ == "__main__":
