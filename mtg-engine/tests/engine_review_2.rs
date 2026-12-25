@@ -7,12 +7,12 @@ mod every;
 
 use common::*;
 use every::every;
-use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice};
+use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, LegalActions};
 use mtg_engine::ids::{ObjectId, PlayerId};
 use mtg_engine::state::{AwaitingAction, GameState, ResolutionChoiceKind};
-use mtg_engine::types::Step;
+use mtg_engine::types::{Step, Zone};
 
 /// A game played one decision at a time through the engine's loop.
 struct Game {
@@ -44,6 +44,9 @@ impl Game {
         let id = self.put(name, who);
         self.state.attach(id, on);
         id
+    }
+    fn hand(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        spell_in_hand(&mut self.state, &self.reg, name, who)
     }
     /// The board is as the game finds it: nothing that placing it did is an
     /// event of the game.
@@ -78,6 +81,33 @@ impl Game {
         let who = self.holder();
         self.act(who, &Action::PassPriority);
     }
+    /// Both players pass, and the top of the stack resolves.
+    fn resolve_top(&mut self) {
+        let height = self.state.stack.len();
+        assert!(height > 0, "nothing to resolve\n{}", self.log());
+        self.pass();
+        self.pass();
+    }
+    fn cast(&mut self, who: PlayerId, spell: ObjectId, at: ObjectId) {
+        if self.holder() != who {
+            self.pass();
+        }
+        let cast = self.legal().actions.into_iter()
+            .find(|a| matches!(a, Action::CastSpell { object_id, targets, .. }
+                if *object_id == spell && targets.as_slice() == [Target::Object(at)]))
+            .unwrap_or_else(|| panic!("the spell is not offered: {:?}", self.legal().actions));
+        self.act(who, &cast);
+    }
+    fn activate(&mut self, who: PlayerId, source: ObjectId, at: &[Target]) {
+        if self.holder() != who {
+            self.pass();
+        }
+        let activate = self.legal().actions.into_iter()
+            .find(|a| matches!(a, Action::ActivateAbility { object_id, targets, .. }
+                if *object_id == source && targets.as_slice() == at))
+            .unwrap_or_else(|| panic!("the ability is not offered: {:?}", self.legal().actions));
+        self.act(who, &activate);
+    }
     /// On to `step`, nobody doing anything on the way.
     fn advance_to(&mut self, step: Step) {
         while self.state.step != step {
@@ -102,6 +132,12 @@ impl Game {
         self.advance_to(Step::DeclareBlockers);
         let defender = self.state.opponent(self.state.active_player);
         self.act(defender, &Action::DeclareBlockers { assignments: vec![] });
+    }
+    fn zone(&self, id: ObjectId) -> Zone {
+        self.state.get_object(id).expect("a card").zone
+    }
+    fn tapped(&self, id: ObjectId) -> bool {
+        self.state.get_object(id).expect("a card").tapped
     }
     fn life(&self, who: PlayerId) -> i32 {
         self.state.get_player(who).life
@@ -172,4 +208,55 @@ fn nothing_is_milled_until_every_choice_about_the_combat_damage_is_made() {
         assert!(g.state.pending_damage.is_empty());
     });
     assert_eq!(games, 16);
+}
+
+// ---------------------------------------------------------------------------
+// CR 400.7: "An object that moves from one zone to another becomes a new
+// object with no memory of, or relation to, its previous existence."
+// 704.5m, 704.5n: an Aura attached to nothing goes to its owner's graveyard,
+// an Equipment stays, unattached.
+// ---------------------------------------------------------------------------
+
+/// Mirror-Mad Phantasm leaves and comes back while its own ability
+/// resolves, before anything looks at what was attached to it. What comes
+/// back is another object, which nothing is attached to: Claustrophobia
+/// goes to the graveyard, a Silver-Inlaid Dagger stays, on nothing, and the
+/// Phantasm is untapped, also once Claustrophobia's own ability resolves.
+/// It used to come back wearing both.
+#[test]
+fn what_was_attached_to_a_phantasm_is_not_attached_to_the_one_that_comes_back() {
+    let games = every("either player's Phantasm, either player's Dagger, and the Phantasm's ability with Claustrophobia's own on the stack or after it", |e| {
+        let us = e.one(&[P0, P1]);
+        let (bearer, in_response) = (e.one(&[P0, P1]), e.yes());
+        let mut g = Game::new(P0);
+        let them = g.state.opponent(us);
+        let phantasm = g.put("Mirror-Mad Phantasm", us);
+        let dagger = g.equip("Silver-Inlaid Dagger", bearer, phantasm);
+        let aura = g.hand("Claustrophobia", them);
+        // Claustrophobia is cast in its controller's main phase.
+        g.state.active_player = them;
+        g.state.priority_player = Some(them);
+        g.start();
+        g.cast(them, aura, phantasm);
+        g.resolve_top();
+        assert_eq!(g.state.get_object(aura).unwrap().attached_to, Some(phantasm), "{}", g.log());
+        assert_eq!(g.state.stack.len(), 1, "Claustrophobia's own ability");
+        if !in_response {
+            g.resolve_top();
+            assert!(g.tapped(phantasm), "{}", g.log());
+        }
+        g.activate(us, phantasm, &[]);
+        g.resolve_top();
+
+        assert_eq!(g.zone(phantasm), Zone::Battlefield, "{}", g.log());
+        assert_eq!(g.zone(aura), Zone::Graveyard, "attached to nothing\n{}", g.log());
+        assert_eq!(g.zone(dagger), Zone::Battlefield);
+        assert_eq!(g.state.get_object(dagger).unwrap().attached_to, None, "{}", g.log());
+        assert_eq!(g.state.effective_power(phantasm, &g.reg), Some(5));
+        while !g.state.stack.is_empty() {
+            g.resolve_top();
+        }
+        assert!(!g.tapped(phantasm), "a new creature, which nothing enchanted\n{}", g.log());
+    });
+    assert_eq!(games, 8);
 }

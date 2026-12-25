@@ -2124,11 +2124,30 @@ impl GameState {
         // leaves the battlefield, the power and toughness of each Ooze token
         // it created will become 0", and the Grime recast later, whose
         // counters are other Oozes', does not make them larger again.
+        //
+        // Nor is it what was attached to its earlier self: a Mirror-Mad
+        // Phantasm shuffled into the library and put back from there within
+        // one resolution has none of the Auras and Equipment it had. The
+        // Equipment comes off here; an Aura attached to nothing is put into
+        // its owner's graveyard as state-based actions are next checked
+        // (704.5m), and its going says so. They used to stay where they
+        // were, the host's id being the same.
         if is_entering {
+            let mut left_behind = Vec::new();
             for other in self.objects.values_mut() {
+                if other.attached_to == Some(id) {
+                    left_behind.push(other.id);
+                }
                 other.damaged_by.retain(|&source| source != id);
                 if other.card_state.get(crate::cards::PT_DEFINED_BY) == Some(&id) {
                     other.card_state.remove(crate::cards::PT_DEFINED_BY);
+                }
+            }
+            for attachment in left_behind {
+                if self.is_equipment(attachment, registry) {
+                    self.unattach(attachment);
+                } else if let Some(aura) = self.get_object_mut(attachment) {
+                    aura.attached_to = None;
                 }
             }
         }
