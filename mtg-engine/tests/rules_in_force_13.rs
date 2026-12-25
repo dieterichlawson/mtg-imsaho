@@ -89,6 +89,10 @@ impl<'a> Game<'a> {
         self.pass();
         if self.state.awaiting_action.is_none() { self.pass(); }
     }
+    /// What is above `spell` on the stack resolves, and then `spell`.
+    fn resolve(&mut self, spell: ObjectId) {
+        while self.state.stack.iter().any(|s| matches!(s, StackEntry::Spell(id) if *id == spell)) { self.resolve_top(); }
+    }
     /// Everything on the stack resolves, no question on the way.
     fn resolve_all(&mut self) { while !self.state.stack.is_empty() { self.resolve_top(); } }
 
@@ -1226,5 +1230,147 @@ fn what_an_effect_made_a_vampire_or_took_is_what_a_lord_of_lineage_finds_it() {
             for &c in &court { assert_eq!(g.pt(c), (6, 5)); }
             if !there { return; }
         }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// CR 607.1c: "An ability printed on an object that fulfills both criteria
+// described in rule 607.1 is linked to itself."
+// ---------------------------------------------------------------------------
+
+/// Back from the Brink: "Exile a creature card from your graveyard and pay its
+/// mana cost: Create a token that's a copy of that card": of the card exiled
+/// for this activation, whatever either Brink exiled before.
+#[test]
+fn each_back_from_the_brink_makes_a_copy_of_the_card_exiled_for_it() {
+    let reg = registry();
+    every("two Backs from the Brink of either player's, used three times between them in one turn or in three, each time on any of the \
+           creature cards still in that player's graveyard: a Grizzly Bears, a Walking Corpse and a Chapel Geist", |e| {
+        let (who, turns) = (e.one(&BOTH), e.yes());
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let brinks = [g.put("Back from the Brink", who), g.put("Back from the Brink", who)];
+        let mut cards: Vec<(ObjectId, &str)> = ["Grizzly Bears", "Walking Corpse", "Chapel Geist"].into_iter().map(|n| (g.graveyard(n, who), n)).collect();
+        for p in BOTH { g.library("Forest", p, 8); }
+        g.start();
+        let mut made: Vec<&str> = vec![];
+        while !cards.is_empty() {
+            let (brink, (card, name)) = (brinks[e.of(2)], cards.remove(e.of(cards.len())));
+            g.fund(who, 3);
+            let index = usize::try_from(card.0).unwrap();
+            g.activate(who, brink, index, &[]);
+            assert_eq!((g.zone(card), g.state.stack.len()), (Some(Zone::Exile), 1), "{}", g.log());
+            g.resolve_top();
+            made.push(name);
+            let mut tokens: Vec<String> = g.state.objects_in_zone(Zone::Battlefield, who).iter().filter(|o| o.is_token).map(|o| g.state.name_of(o.id, &reg)).collect();
+            tokens.sort();
+            let mut expected = made.clone();
+            expected.sort_unstable();
+            assert_eq!(tokens, expected, "{}", g.log());
+            if turns && !cards.is_empty() { g.next_main(); g.next_main(); }
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// CR 616.2: "A replacement or prevention effect can become applicable to an
+// event as the result of another replacement or prevention effect that
+// modifies the event."
+// CR 614.12: "check the characteristics of the permanent as it would exist on
+// the battlefield, taking into account replacement effects that have already
+// modified how it enters the battlefield".
+// ---------------------------------------------------------------------------
+
+/// What enters as a copy of a creature enters by the creature's own words and
+/// by what applies to such a creature: tapped, with the counters it says, and
+/// a Human with one more for each Dearly Departed in its controller's
+/// graveyard, as the card itself does.
+#[test]
+fn what_enters_as_a_copy_enters_by_the_replacements_that_apply_to_what_it_copies() {
+    let reg = registry();
+    let creatures: Vec<String> = reg.all_names().into_iter().map(str::to_string).filter(|n| {
+        let d = reg.card_data(reg.get_id_by_name(n).unwrap()).unwrap();
+        d.card_types.contains(&CardType::Creature) && d.cost.is_some() && !matches!(n.as_str(), "Evil Twin" | "Essence of the Wild")
+    }).collect();
+    assert!(creatures.len() > 100, "{creatures:?}");
+    every("each creature card of the pool but Evil Twin and Essence of the Wild, cast by either player (but Mikaeus, the Lunarch, who \
+           asks for his X), or entering under them as an Evil Twin that copies the other player's, as a token of Back from the Brink, or \
+           as a token copy by Cackling Counterpart of their own; none to two Dearly Departeds in that player's graveyard; a creature \
+           dead this turn or not where the card asks for it", |e| {
+        let name = creatures[e.of(creatures.len())].as_str();
+        let who = e.one(&BOTH);
+        let how = e.one(&["the card", "an Evil Twin", "a token of the card", "a token of the creature"]);
+        let departed = e.of(3);
+        let morbid = matches!(name, "Festerhide Boar" | "Somberwald Spider") && e.yes();
+        let data = reg.card_data(reg.get_id_by_name(name).unwrap()).unwrap();
+        let has_x = data.cost.as_ref().unwrap().symbols.contains(&ManaSymbol::X);
+        if how == "the card" && has_x { return; } // Mikaeus, asked for his X
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        for _ in 0..departed { g.graveyard("Dearly Departed", who); }
+        if how == "the card" { for _ in 0..3 { g.graveyard("Grizzly Bears", who); } } // a Skaab's additional cost
+        for p in BOTH { g.put("Glorious Anthem", p); g.library("Forest", p, 8); } // a creature that prints 0/0 lives
+        let lamb = g.put("Grizzly Bears", other(who));
+        let original = match how {
+            "an Evil Twin" => Some(g.put(name, other(who))),
+            "a token of the creature" => Some(g.put(name, who)),
+            _ => None,
+        };
+        let brink = g.put("Back from the Brink", who);
+        // A Dearly Departed there already is as good a card of that name.
+        let buried = (how == "a token of the card").then(|| if name == "Dearly Departed" && departed > 0 {
+            g.state.objects_in_zone(Zone::Graveyard, who)[0].id
+        } else { g.graveyard(name, who) });
+        g.start();
+        if morbid {
+            let id = g.hand("Victim of Night", who);
+            g.fund(who, 2);
+            g.cast(who, id, &[obj(lamb)]);
+            g.resolve_top();
+        }
+        g.fund(who, 12);
+        let before = g.state.objects_in_id_order().iter().map(|o| o.id).max().unwrap();
+        let token = |g: &Game| g.state.objects_in_id_order().iter().find(|o| o.id > before && o.is_token).map(|o| o.id);
+        let entered = match how {
+            "the card" => {
+                let id = g.hand(name, who);
+                g.cast(who, id, &[]);
+                if let Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseExileFromGraveyard { options, min, .. }, .. }) = &g.state.awaiting_action {
+                    g.answer(ResolvedChoice::ChosenExileSet(options[..*min].to_vec()));
+                }
+                g.resolve(id);
+                id
+            }
+            "an Evil Twin" => {
+                let id = g.hand("Evil Twin", who);
+                g.cast(who, id, &[]);
+                g.resolve(id);
+                g.choose(obj(original.unwrap()));
+                id
+            }
+            "a token of the card" => {
+                g.activate(who, brink, usize::try_from(buried.unwrap().0).unwrap(), &[]);
+                g.resolve_top();
+                token(&g).expect("a token")
+            }
+            _ => {
+                let id = g.hand("Cackling Counterpart", who);
+                let before_cast = id;
+                g.cast(who, id, &[obj(original.unwrap())]);
+                g.resolve(id);
+                g.state.objects_in_id_order().iter().find(|o| o.id > before_cast && o.is_token)
+                    .unwrap_or_else(|| panic!("no token of {name}\n{}", g.log())).id
+            }
+        };
+        let is = |s: &str| data.subtypes.iter().any(|x| x == s);
+        let own = match name {
+            "Festerhide Boar" | "Somberwald Spider" if morbid => 2,
+            // Each other Zombie its controller has: the Horde it is a copy of.
+            "Unbreathing Horde" => u32::from(how == "a token of the creature"),
+            _ => 0,
+        };
+        let counters = own + if is("Human") { u32::try_from(departed).unwrap() } else { 0 };
+        assert_eq!(g.zone(entered), Some(Zone::Battlefield), "{name}, {how}\n{}", g.log());
+        assert_eq!(g.state.name_of(entered, &reg), name);
+        assert_eq!((counters_of(&g.state, entered, CounterType::PlusOnePlusOne), g.state.get_object(entered).unwrap().tapped),
+            (counters, matches!(name, "Diregraf Ghoul" | "Grimgrin, Corpse-Born")), "{name}, {how}, {departed} Dearly Departeds\n{}", g.log());
     });
 }
