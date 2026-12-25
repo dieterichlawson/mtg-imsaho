@@ -1,9 +1,10 @@
 //! Games a reading of the engine's changes of December 2026 thought it would
 //! play wrongly, each played through the engine's own game loop, every
-//! action one the engine offers. All of them are about CR 400.7, "An object
+//! action one the engine offers. The first are about CR 400.7, "An object
 //! that moves from one zone to another becomes a new object with no memory
 //! of, or relation to, its previous existence": which object an ability on
 //! the stack means once something has left the battlefield, and come back.
+//! The last are about what a copy is, and what it is called (707.2, 707.3).
 mod common;
 
 use common::*;
