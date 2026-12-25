@@ -225,9 +225,6 @@ state::GameState::put_into_library	cards::record_to_library	cards/mod.rs	-	-
 state::GameState::random_after	any_number_after	actions/random.rs	-	-
 state::GameState::random_below	any_below	actions/random.rs	-	-
 state::GameState::remove_counters	cards::record_remove_counters	cards/mod.rs	-	-
-state::GameState::resolving_source_name	cards::no_name	actions/damage.rs	-	-
-state::GameState::resolving_source_name	cards::no_name	engine_under_card.rs	-	-
-state::GameState::resolving_source_name	cards::no_name	through_the_stack.rs	-	-
 state::GameState::set_base_pt	cards::record_set_pt	cards/mod.rs	-	-
 state::GameState::tap	cards::record_tap	cards/mod.rs	-	-
 state::GameState::tap_for	cards::record_tap_for	cards/mod.rs	-	-

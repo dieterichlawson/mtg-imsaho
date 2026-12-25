@@ -17,10 +17,11 @@ as the ledger of the rules names its own (`scripts/kani-rules.py`): a
 regular expression that a whole name of a harness (`proofs::...`) or of a
 test (`tests/FILE::NAME`) must match. `-` is nothing yet.
 
-The six functions outside the rules are not listed: `format!`, an object's
-name for the log, the names of several cards for it, the log, and the
-allocator's growing and freeing, which `proofs::cards` says why of each
-(that no rule reads the log is held by `no_rule_reads_the_game_log`).
+The seven functions outside the rules are not listed: `format!`, an object's
+name for the log, that of the source of what resolves (the log and the
+heading of a question have it, and nothing else), the names of several cards,
+the log, and the allocator's growing and freeing, which `proofs::cards` says
+why of each (that no rule reads the log is held by `no_rule_reads_the_game_log`).
 
 The last two columns are written by hand, by whoever writes the proof, and
 kept when the file is written again. A stand-in counts as accounted for when
@@ -41,7 +42,7 @@ LEDGER = f'{ROOT}/scripts/kani/standins.tsv'
 PROOFS = f'{ROOT}/mtg-engine/src/proofs'
 HEAD = ('# Written by scripts/kani-standins.py from the proofs\' source; the last two columns are kept.\n'
         '# function\tstand-in\tproofs in\ttakes for granted\tshown by\n')
-OUTSIDE = ('fmt::format', 'obj_name', 'engine::card_list', 'GameState::log', 'grow_impl', 'deallocate')
+OUTSIDE = ('fmt::format', 'obj_name', 'resolving_source_name', 'engine::card_list', 'GameState::log', 'grow_impl', 'deallocate')
 
 
 def load(name):
