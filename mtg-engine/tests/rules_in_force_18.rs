@@ -1678,7 +1678,7 @@ fn every_attachment_on_what_it_may_not_be_on_comes_off_and_no_other() {
         let host = e.one(&[Host::Creature, Host::ProtectedFrom(CardType::Enchantment), Host::ProtectedFrom(CardType::Artifact),
             Host::ProtectedFromNonHumans, Host::Land, Host::Artifact, Host::CardInGraveyard, Host::Nothing, Host::Player(P0), Host::Player(P1)]);
         let ward = if matches!(host, Host::Player(_)) { e.one(&[None, Some(P0), Some(P1)]) } else { None };
-        // Whose the creature is, no matter to what is on it (301.5d, 303.4e).
+        // Whose creature it is does not matter to what is on it (301.5d, 303.4e).
         let on_creature = matches!(host, Host::Creature | Host::ProtectedFrom(_) | Host::ProtectedFromNonHumans);
         let whose = if on_creature { player(e) } else { who };
         let (active, beside, dying) = (player(e), e.yes(), e.yes());
