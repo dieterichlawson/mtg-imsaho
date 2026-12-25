@@ -618,15 +618,21 @@ fn every_spirit_card_an_angel_of_flight_alabaster_returns_was_there_as_the_upkee
 /// the rest.") is the effect of the pool that destroys them at once.
 #[test]
 fn every_human_destroyed_with_an_angelic_overseer_saved_it() {
-    every("Angelic Overseer under each player, Divine Reckoning cast by each, none to three Humans beside it, another creature or none, a Human of the other player's or none, and each creature its controller may keep", |e| {
+    every("Angelic Overseer under each player, Divine Reckoning cast by each, none to three Humans beside it, none to all of them there before it, another creature or none, a Human of the other player's or none, and each creature its controller may keep", |e| {
         let who = player(e);
         let them = other(who);
         let caster = player(e);
         let humans = e.of(4);
         let mut g = Game::new(Step::PrecombatMain, caster);
+        // Whichever is looked at first of those that go, the Humans or their
+        // Overseer, she had indestructible as they did.
+        let earlier = if humans > 0 { e.of(humans + 1) } else { 0 };
+        let mut mine: Vec<ObjectId> = (0..earlier).map(|_| g.put("Hamlet Captain", who)).collect();
         let overseer = g.put("Angelic Overseer", who);
-        let mut mine = vec![overseer];
-        for _ in 0..humans { mine.push(g.put("Hamlet Captain", who)); }
+        mine.push(overseer);
+        for _ in earlier..humans { mine.push(g.put("Hamlet Captain", who)); }
+        let listed: Vec<ObjectId> = g.state.objects_in_id_order().iter().filter(|o| o.zone == Zone::Battlefield).map(|o| o.id).collect();
+        assert_eq!(listed, mine, "the board lists them as they were made");
         if e.yes() { mine.push(g.put("Grizzly Bears", who)); }
         if e.yes() { g.put("Hamlet Captain", them); }
         let kept = e.one(&mine);

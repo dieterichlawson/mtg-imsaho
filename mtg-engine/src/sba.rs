@@ -92,9 +92,9 @@ pub(crate) enum Pass {
     Settled,
     /// Something was done, and the board is checked again (704.3).
     Acted,
-    /// A state-triggered ability triggered or a player is asked which
-    /// legend to keep: the pass stops there, for the trigger to go on the
-    /// stack or the player to answer.
+    /// A player is asked which legend to keep, and the pass is taken once
+    /// they have answered; or the game has ended (104.1), and nothing
+    /// more is done in it.
     Stopped,
 }
 
@@ -106,28 +106,30 @@ pub(crate) fn one_pass(state: &mut GameState, registry: &CardRegistry) -> Pass {
     // check moves there ceases to exist in the next (704.3), after the
     // abilities that its going triggered have been noted (111.7).
     let mut took_action = remove_tokens_elsewhere(state);
-    let lost = players_lose(state);
-    took_action |= lost;
+    took_action |= players_lose(state);
     // The legend rule's choice is asked before anything of this check is
     // done, since the rest of the check happens with it (704.3): asked after
     // the creatures had gone, a player with two legends of one name, one of
     // them without toughness, was never asked, and kept the other. Not of a
-    // game that has just been lost.
-    if !lost && apply_legend_rule(state, registry) {
+    // game that this check ends (104.2a).
+    if !state.is_decided() && apply_legend_rule(state, registry) {
         return Pass::Stopped;
     }
+    // Before anything of this check leaves the battlefield. It is no
+    // state-based action (603.8), so by itself it repeats no check.
+    raise_state_triggers(state, registry);
     let (zero_toughness_ids, destroyed_ids) = creature_fates(state, registry);
     let legends = legends_not_kept(state, registry);
     took_action |= remove_creatures(state, zero_toughness_ids, destroyed_ids, legends, registry);
     forget_deathtouch(state);
     took_action |= remove_illegal_attachments(state, registry);
     took_action |= annihilate_counters(state);
-    if raise_state_trigger(state, registry) {
+    took_action |= remove_planeswalkers_without_loyalty(state, registry);
+    // Last, so that the board a game ends on is the one the whole check
+    // leaves (704.3), and nothing is done after (104.1).
+    if state.end_game_if_decided() {
         return Pass::Stopped;
     }
-    took_action |= remove_planeswalkers_without_loyalty(state, registry);
-    // Check for game end: only one (or zero) players alive.
-    took_action |= state.end_game_if_decided();
     if took_action { Pass::Acted } else { Pass::Settled }
 }
 
@@ -234,37 +236,37 @@ pub(crate) fn annihilate_counters(state: &mut GameState) -> bool {
     took_action
 }
 
-/// State-triggered abilities (CR 603.8): noticed as the state-based
-/// actions are checked, before a planeswalker with no loyalty is buried,
-/// so that Garruk Relentless, dealt his last counter, has triggered before
-/// he leaves. That does not save him: the check is repeated (CR 704.3), he
-/// is put into the graveyard (704.5i) before the trigger is put on the
-/// stack, and as it resolves there is no Garruk to transform.
-/// Whether one triggered; this pass stops there.
-pub(crate) fn raise_state_trigger(state: &mut GameState, registry: &CardRegistry) -> bool {
+/// State-triggered abilities (CR 603.8), which "trigger as soon as the game
+/// state matches the condition": every permanent's whose condition holds and
+/// whose last one has left the stack, in the board's order. They wait in
+/// `pending_triggers` like any that has triggered.
+///
+/// A check asks before it removes anything, so that Garruk Relentless, dealt
+/// his last counter, has triggered as he leaves for having no loyalty
+/// (704.5i), or as the legend not kept (704.5j). That does not save him: he
+/// is put into the graveyard before the ability is put on the stack (704.3),
+/// and as it resolves there is no Garruk to transform.
+pub(crate) fn raise_state_triggers(state: &mut GameState, registry: &CardRegistry) {
     let candidates: Vec<(ObjectId, crate::ids::CardId, crate::ids::PlayerId)> = state.objects_in_id_order().into_iter()
         .filter(|o| o.zone == Zone::Battlefield && !o.state_trigger_on_stack)
         .map(|o| (o.id, o.card_id, o.controller))
         .collect();
-    let mut triggered = None;
     for (id, card_id, controller) in candidates {
         let Some(behavior) = registry.get(card_id) else { continue };
-        if behavior.state_trigger_condition(state, id, registry) {
-            triggered = Some((id, card_id, controller, behavior.state_trigger_description()));
-            break;
+        if !behavior.state_trigger_condition(state, id, registry) {
+            continue;
         }
+        let description = behavior.state_trigger_description();
+        if let Some(obj) = state.get_object_mut(id) {
+            obj.state_trigger_on_stack = true;
+        }
+        state.log(LogLevel::Event,
+            format!("{}'s state-triggered ability triggers", state.obj_name(id)));
+        state.pending_triggers.push(crate::triggers::PendingTrigger::new(
+            crate::triggers::TriggerSource::new(id, card_id, controller, description),
+            crate::triggers::TriggerEvent::StateTriggered,
+        ));
     }
-    let Some((id, card_id, controller, description)) = triggered else { return false };
-    if let Some(obj) = state.get_object_mut(id) {
-        obj.state_trigger_on_stack = true;
-    }
-    state.log(LogLevel::Event,
-        format!("{}'s state-triggered ability triggers", state.obj_name(id)));
-    state.pending_triggers.push(crate::triggers::PendingTrigger::new(
-        crate::triggers::TriggerSource::new(id, card_id, controller, description),
-        crate::triggers::TriggerEvent::StateTriggered,
-    ));
-    true
 }
 
 /// Rule 704.5i: A planeswalker with 0 or less loyalty goes to its owner's

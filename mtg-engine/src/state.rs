@@ -3917,14 +3917,20 @@ impl GameState {
         if self.result.is_some() {
             return false;
         }
-        let alive: Vec<PlayerId> = self.players.iter().filter(|p| !p.lost).map(|p| p.id).collect();
-        let result = match alive.as_slice() {
-            [winner] => GameResult::Winner(*winner),
-            [] => GameResult::Draw,
-            _ => return false,
-        };
-        self.end_game(result);
+        if !self.is_decided() {
+            return false;
+        }
+        let winner = self.players.iter().find(|p| !p.lost).map(|p| p.id);
+        self.end_game(winner.map_or(GameResult::Draw, GameResult::Winner));
         true
+    }
+
+    /// Whether at most one player is left in the game, so that it is won or
+    /// drawn (CR 104.2a, 104.4a): over, or about to be ended by the check
+    /// that found the last of the losses.
+    #[must_use]
+    pub fn is_decided(&self) -> bool {
+        self.players.iter().filter(|p| !p.lost).count() <= 1
     }
 
     /// Put the game back the way it was when it ended, discarding anything
