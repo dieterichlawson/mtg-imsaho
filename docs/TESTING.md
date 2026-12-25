@@ -73,13 +73,8 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | the official rulings of the cards from Gutter Grime to the end of the ledger (`scripts/kani/rulings.tsv`), each played over the range it speaks of | `rulings_second_half.rs` |
 | the official rulings of the cards from Abattoir Ghoul to Grizzled Outcasts that stand on one card, each over the range it speaks of (`scripts/kani/rulings.tsv` names the tests beside the rulings) | `rulings_first_half.rs` |
 | ranges of the rules of objects and abilities: cards and tokens, what an ability refers to, activation restrictions, zone-change triggers, conceding (CR 108-604) | `rules_in_force_9.rs` |
-| ranges of rules the engine once departed from: conceding at any time, may and "if you do", the cleanup step's priority, the order of one ability's triggers, a delayed ability of several tokens, illegal actions reversed (CR 104.3a, 118.12, 121.3, 514.3a, 603.3b, 603.7b-c, 734.1-2) | `rules_in_force_7.rs` |
 | every combination of a stated range of the rules of activating, revealing, searching and shuffling, of haste, lifelink and protection, of double-faced cards, of loops and of actions undone | `rules_in_force_8.rs` |
 | copies and linked abilities: each creature copied in each way the cards have, and a copy beside the card it copies through every ability | `rules_in_force_10.rs` |
-| every combination of a range, counted: the enumerator range tests play by (`common/every.rs`) | `every_combination.rs` |
-| every combination of a stated range of the rules of activating, revealing, searching and shuffling, of haste, lifelink and protection, of double-faced cards, of loops and of actions undone | `rules_in_force_8.rs` |
-| games of rules on keywords, copies, double-faced cards and loops that nothing else plays | `rules_in_force_6.rs` |
-| every combination of a range, counted: the enumerator range tests play by (`every.rs`, in `common`) | `every_combination.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 614.12b) | `enters_as_copy.rs` |
 | transform / DFCs (CR 712) | `transform_dfc.rs`, `dfc_zone_cleanup.rs`, `transformed_display.rs`, `werewolf_cards.rs`, `werewolf_subtype_after_transform.rs` |
