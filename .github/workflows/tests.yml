@@ -18,6 +18,12 @@
 # against every push. The hard bound on the request shape is in the
 # tests (mtg-player/tests/llm_request_shape.rs, llm_conversation.rs);
 # this step is the number beside it.
+#
+# Run by hand with `record`, it does none of that, and plays every row of
+# proofs::through_the_stack and every test of mtg-engine/tests in both
+# builds, for the record the verification scoreboard counts
+# (scripts/native-rows.py --record): the artifact `native` is
+# scripts/kani/native.txt for the commit it ran on, to be committed there.
 name: tests
 
 on:
@@ -25,12 +31,42 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      record:
+        description: "Only play every row and engine test in both builds, and give back scripts/kani/native.txt."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  record:
+    if: inputs.record
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.0"
+
+      # A clean build: what is recorded is of this commit and nothing kept.
+      - name: Every row and engine test, dev and release
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: python3 scripts/native-rows.py --record
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native
+          path: scripts/kani/native.txt
+
   workspace:
+    if: ${{ !inputs.record }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -63,6 +99,7 @@ jobs:
         run: cargo test --workspace --no-fail-fast
 
   llm-prompt-shape:
+    if: ${{ !inputs.record }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
