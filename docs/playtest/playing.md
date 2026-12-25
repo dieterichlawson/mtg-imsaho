@@ -159,7 +159,7 @@ contradict the CR.
   walker (702.19b) included] planeswalkers as a combat target: attack a walker, defend it, and
   kill it. Verify the attack target is chosen per attacker at declare
   attackers and the CLI offers it per attacker (CR 508.1b), that combat
-  damage removes that many loyalty counters (CR 306.7, 120.3c) and stays
+  damage removes that many loyalty counters (CR 306.8, 120.3c) and stays
   removed rather than clearing at cleanup, that 0 loyalty sends it to its
   owner's graveyard at the next SBA check (CR 704.5i), that a trampler's
   excess over its blockers goes to the walker and none of it, however much
@@ -1398,7 +1398,8 @@ illegal or dubious resolutions do.
   and check the plan's lands are untapped again or their mana floats and
   empties at the step's end (CR 500.5), and that no "activated" line is logged.
   Where there is none, check the log shows the costs in the order they were paid
-  (any order is legal, CR 601.2h). #290 fixed this for X abilities only
+  (CR 601.2h: any order, but random costs and those that move cards out of the
+  library come last). #290 fixed this for X abilities only
 - L61 [tried 2026-10-20 → #866: the planners' *inputs* differ, not only their
   keys — `plan_autotap_for_cost` (Screeching Bat) passed a literal `false` for
   Stony Silence where every other `gather_mana_sources` caller asks, so the

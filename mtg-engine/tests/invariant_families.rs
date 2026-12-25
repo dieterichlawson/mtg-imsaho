@@ -1842,7 +1842,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     assert_eq!(bystander, 0, "test setup: the other creature took nothing");
     clean_transition(&prev, None, &s, &reg);
 
-    // CR 306.7: a planeswalker takes damage as loyalty, so the marked-damage
+    // CR 306.8: a planeswalker takes damage as loyalty, so the marked-damage
     // ledger is not about it.
     let mut walkers = prev.clone();
     let walker = named_permanent(&mut walkers, &reg, "Liliana of the Veil", P0);
@@ -4336,7 +4336,8 @@ fn the_step_walk_is_announced_step_by_step() {
     s.active_player = P1;
     flags_transition(&prev, None, &s, &reg, "TurnStarted event(s) for a turn counter that moved by 1");
 
-    // CR 500.1: the turn passes to the other player, and only at cleanup.
+    // CR 500.1: the next turn starts after this one's ending phase, not in
+    // its main phase.
     let mut s = next(&prev);
     s.turn_number = 4;
     s.active_player = P1;
