@@ -730,7 +730,7 @@ card_proof! {
     /// Kessig Wolf Run's ability: {X}{R}{G} and {T}, targeting a creature
     /// (which, as the card says, must be on the battlefield); resolving,
     /// its target gets +X/+0 and trample until end of turn, X the value
-    /// it was activated with (CR 107.3m); its target gone, nothing.
+    /// it was activated with (CR 107.3a); its target gone, nothing.
     /// Nothing else. Over X from 0 to 3.
     fn kessig_wolf_run_pumps_its_target() {
         let mut symbols = Vec::with_capacity(3);
