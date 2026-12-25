@@ -762,7 +762,7 @@ fn traitorous_blood_leaves_the_equipment_with_its_owner() {
 
     let victim = ready_creature(&mut state, P1, 2, 2);
     // Equipped on P1's own turn, before this one — equip is sorcery-speed
-    // (CR 702.6b), so it cannot be driven through the engine during P0's main
+    // (CR 702.6a), so it cannot be driven through the engine during P0's main
     // phase. The attachment is the setup, not the claim.
     let cleaver = named_permanent(&mut state, &reg, "Butcher's Cleaver", P1);
     state.get_object_mut(cleaver).unwrap().attached_to = Some(victim);

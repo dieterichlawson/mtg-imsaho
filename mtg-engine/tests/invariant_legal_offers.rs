@@ -400,7 +400,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
     l.actions.insert(1, targeted);
     flags(&state, P0, &l, &reg, "carries targets for an untargeted ability");
 
-    // Equip is sorcery-speed only (CR 702.6b): offered in a main phase with
+    // Equip is sorcery-speed only (CR 702.6a): offered in a main phase with
     // an empty stack, and nowhere else.
     let (mut state, reg) = base();
     let bear = named_permanent(&mut state, &reg, "Grizzly Bears", P0);

@@ -29,7 +29,7 @@ pub fn resolve_aura(state: &mut GameState, aura_id: ObjectId, targets: &[Target]
 
 /// Resolve an equip ability: attach the Equipment to the target creature.
 ///
-/// CR 702.6b: "Equip [cost] means '[cost]: Attach this permanent to target
+/// CR 702.6a: "'Equip [cost]' means '[Cost]: Attach this permanent to target
 /// creature you control. Activate only as a sorcery.'" That is the whole of
 /// it, and it was written out eleven times — once per Equipment in the set,
 /// four identical lines each, with no shared place for the two rules that are
@@ -76,7 +76,7 @@ pub fn resolve_equip(
 }
 
 /// Whether `target` is something an equip ability could attach to: a creature
-/// on the battlefield that the equipping player controls (CR 702.6b).
+/// on the battlefield that the equipping player controls (CR 702.6a).
 ///
 /// Ten Equipment cards carried this as a byte-identical `is_valid_target`.
 #[must_use]

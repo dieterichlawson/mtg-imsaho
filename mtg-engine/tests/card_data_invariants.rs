@@ -1023,7 +1023,7 @@ fn no_card_reads_its_controller_off_its_own_source_while_resolving() {
         offenders.len(), offenders.join("\n  "));
 }
 
-/// Equip is one rules action (CR 702.6b) and it was written out eleven times,
+/// Equip is one rules action (CR 702.6a) and it was written out eleven times,
 /// once per Equipment in the set: four identical lines to set `attached_to`,
 /// and above them a byte-identical `is_valid_target` in ten of them.
 ///
@@ -1073,7 +1073,7 @@ fn no_equipment_attaches_itself_by_hand() {
     }
     assert!(offenders.is_empty(),
         "{} card(s) attach a permanent to a creature by hand:\n  {}\n\n\
-         Use `helpers::resolve_equip` (CR 702.6b) or `helpers::resolve_aura`, \
+         Use `helpers::resolve_equip` (CR 702.6a) or `helpers::resolve_aura`, \
          which check the target is still legal where the attachment happens.",
         offenders.len(), offenders.join("\n  "));
 }
