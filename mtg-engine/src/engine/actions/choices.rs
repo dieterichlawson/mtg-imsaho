@@ -99,7 +99,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                             behavior.on_declined_choice(&mut *state, choice_source, registry);
                         }
                         // "You may have this enter as a copy" declined (CR
-                        // 614.12b): record the answer and let the permanent
+                        // 614.12a): record the answer and let the permanent
                         // finish entering as its printed self. For Evil Twin
                         // that is a 0/0, and state-based actions will have it.
                         //
@@ -600,7 +600,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                                 &mut *state, pending.activator, pending.source_id,
                                 pending.ability_index, cost, registry);
                         }
-                        // CR 117.3b: every player gets priority again before
+                        // CR 117.4: every player gets priority again before
                         // the ability resolves.
                         state.consecutive_passes = 0;
                         super::abilities::put_ability_on_stack(

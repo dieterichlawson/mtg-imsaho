@@ -1069,7 +1069,7 @@ directly on a permanent.
 The seventh survivor, `replace && with || in move_object_inner`, is in the
 backlog rather than killed or accepted. The function is 383 lines with
 eighteen `&&` in it and the normalized name strips line:col, so the name does
-not say which. Five sites are eliminated by hand (the three in the CR 614.12b
+not say which. Five sites are eliminated by hand (the three in the CR 614.12a
 entry-choice gate, `leaving`, and `is_creature` — one of them hangs
 `state_based_actions` outright, and `is_creature` produces the splendid
 "Claustrophobia (#2) died"). Thirteen remain, listed in the backlog with a
@@ -1119,7 +1119,7 @@ per mutant — the scope `cargo mutants -p mtg-engine -- -p mtg-engine` runs.
 applying the same edits by hand.
 
 **18 sites: 14 caught, 4 alive.** Three of the fourteen are caught by hanging
-the suite outright rather than by failing it (the CR 614.12b entry-choice
+the suite outright rather than by failing it (the CR 614.12a entry-choice
 gate, which defers every ordinary ETB); cargo-mutants reports that as a
 timeout, and so does the sweep. The earlier write-up's five hand-checked
 sites are among the fourteen.

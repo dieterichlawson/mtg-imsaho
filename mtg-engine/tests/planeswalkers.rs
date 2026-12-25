@@ -189,7 +189,7 @@ fn loyalty_ability_adjusts_counters() {
 
 }
 
-/// CR 118.3/606.5: a minus ability is offered exactly when its cost can be
+/// CR 118.3/606.6: a minus ability is offered exactly when its cost can be
 /// paid — including when it costs every counter the planeswalker has.
 ///
 /// The offer gate is one condition ("is it a minus, and is it bigger than

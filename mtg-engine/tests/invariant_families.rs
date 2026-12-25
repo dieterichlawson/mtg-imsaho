@@ -4671,7 +4671,7 @@ fn a_cast_and_an_activation_each_spend_their_whole_cost() {
     flags_transition(&prev, Some(&activate), &s, &reg, "(CR 602.2b)");
 }
 
-/// CR 605.3/606.5: a mana ability changes nothing but the pool, and a
+/// CR 605.3b/602.2a: a mana ability changes nothing but the pool, and a
 /// loyalty ability goes on the stack.
 #[test]
 fn a_mana_ability_changes_only_the_pool_and_a_loyalty_ability_uses_the_stack() {

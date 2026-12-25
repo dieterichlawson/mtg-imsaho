@@ -206,7 +206,7 @@ pub enum Act {
     /// the recorder said.
     Pay(PlayerId, crate::types::ManaCost, bool),
     /// `GameState::create_token_copy`: a token that is a copy of that
-    /// permanent, under that player's control (CR 111.10, 707.2).
+    /// permanent, under that player's control (CR 707.2).
     TokenCopy(ObjectId, PlayerId),
     /// `GameState::create_token_with_defined_pt`: a token whose power and
     /// toughness `defined_by`'s ability defines (CR 604.3), under

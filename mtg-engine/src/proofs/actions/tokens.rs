@@ -146,7 +146,7 @@ impl crate::cards::CardBehavior for Bear {
     }
 }
 
-/// "Create a token that's a copy of target creature" (CR 707.2, 111.10):
+/// "Create a token that's a copy of target creature" (CR 707.2):
 /// the token has the copied permanent's copiable values, what is printed
 /// on it, and nothing an effect gave it, its counters or its status: a
 /// Bear card that an effect has made a black Vampire, and that is tapped,

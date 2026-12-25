@@ -119,7 +119,7 @@ impl CardBehavior for Walker {
     }
 }
 
-/// A planeswalker's loyalty ability activated at a creature (CR 606.3-5):
+/// A planeswalker's loyalty ability activated at a creature (CR 606.3-4, 606.6):
 /// with the targets it names legal, its cost is the loyalty it changes by
 /// (counters put on for a plus, taken off for a minus, none for a zero),
 /// the planeswalker is marked as having activated one this turn, and the
