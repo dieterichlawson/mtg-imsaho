@@ -189,8 +189,8 @@ fn moorland_haunt_creates_spirit_token() {
 
     state = resolve_activated(engine::submit_action(&state, activate.unwrap(), &reg), &reg);
 
-    // Check a Spirit token was created (Moorland Haunt creates a token named
-    // "Spirit" — CR 111.4 derives the name from the subtype).
+    // Check a Spirit token was created (its name is its subtype and the word
+    // "Token", CR 111.4).
     assert_eq!(count_tokens_named(&state, "Spirit Token"), 1, "Should create one Spirit token");
     let spirit = find_token_named(&state, "Spirit Token").unwrap();
     let obj = state.get_object(spirit).unwrap();

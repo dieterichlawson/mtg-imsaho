@@ -163,7 +163,7 @@ fn parallel_lives_doubles_only_its_controllers_tokens() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
     // Created with a subtype, the way every card in the set does, so the name
-    // is derived per CR 111.4 — the subtype alone, "Spirit".
+    // is derived per CR 111.4: the subtype and "Token", "Spirit Token".
     let make = |state: &mut mtg_engine::state::GameState, subtype: &str, p: PlayerId| {
         state.create_token_with_subtypes(
             "", p, 1, 1, vec![Color::White], vec![CardType::Creature], vec![],

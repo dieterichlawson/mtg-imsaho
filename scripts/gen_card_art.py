@@ -89,7 +89,7 @@ def registry_faces() -> list[str]:
 
 
 # Tokens the set's cards create, as (name, colour letter, description).
-# CR 111.4: a token's name is its subtype when the effect names none.
+# The first is the token's subtype; its name is that and "Token" (CR 111.4).
 TOKENS = [
     ("Spirit", "W", "a small translucent ghost with tattered white robes, glowing softly"),
     ("Zombie", "B", "a shambling rotting corpse with grasping hands"),

@@ -2614,10 +2614,11 @@ impl CliPlayer {
     /// screen you type a number into to reach a detail page, had neither of
     /// them (issues #556, #557).
     ///
-    /// CR 111.4 leaves the word "Token" out of a token's name, so the pane
-    /// says it here instead; otherwise a Spirit token and a card named
-    /// Spirit render identically and the CARDS pane, which excludes tokens,
-    /// is the only thing that tells them apart (issues #331, #334).
+    /// A name does not say what is a token: a token copy of a card has the
+    /// card's name, and a card that copies a token has the token's (CR
+    /// 707.2, 111.4). So the pane says it here; otherwise the CARDS pane,
+    /// which excludes tokens, is the only thing that tells them apart
+    /// (issues #331, #334).
     ///
     /// CR 707.2: a copy is a different permanent from what it copied, and
     /// the difference decides play — an Evil Twin clone has an ability the
@@ -3148,11 +3149,10 @@ impl CliPlayer {
         } else {
             ""
         };
-        // CR 111.4 leaves the word "Token" out of a token's name, so
-        // the pane says it here instead — otherwise a Spirit token and
-        // a card named Spirit render identically, and the CARDS pane
-        // (which excludes tokens) is the only thing that tells them
-        // apart (issues #331, #334).
+        // A name does not say what is a token: a token copy of a card
+        // has the card's name (CR 707.2). So the pane says it here;
+        // otherwise the CARDS pane (which excludes tokens) is the only
+        // thing that tells them apart (issues #331, #334).
         // A live regeneration shield (CR 701.19a) is public information and
         // it decides whether removal is worth casting and whether a block
         // trades. The row carried every other mark and not this one, so the

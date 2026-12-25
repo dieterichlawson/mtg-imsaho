@@ -98,7 +98,7 @@ fn army_of_the_damned_creates_13_tapped_zombies() {
     // Count tokens on battlefield.
     assert_eq!(count_tokens_named_by(&state, "Zombie Token", P0), 13, "Should have 13 Zombie tokens");
 
-    // The name is "Zombie" — CR 111.4 derives it from the subtypes. A loop
+    // The name is "Zombie Token" (CR 111.4). A loop
     // filtering on any other string runs over nothing: every assertion in it
     // is vacuous, including the one about the thirteen Zombies being tapped,
     // which is the only interesting word in the card's text.

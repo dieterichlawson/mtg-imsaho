@@ -3693,8 +3693,8 @@ impl LlmPlayer {
             let kw_str = if words.is_empty() { String::new() } else { format!(" {}", words.join(", ")) };
 
             let mut flag_parts: Vec<String> = Vec::new();
-            // A token's name is its subtypes alone (CR 111.4), so the board
-            // says "token" here rather than in the name (issues #331, #334).
+            // A name does not say what is a token: a token copy of a card has
+            // the card's name (CR 707.2). The board says it (#331, #334).
             if c.is_token { flag_parts.push("token".into()); }
             // CR 707.2: a copy is a different permanent from what it copied
             // — an Evil Twin clone can never transform (CR 701.27d) whatever

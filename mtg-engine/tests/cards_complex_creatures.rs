@@ -245,8 +245,8 @@ fn kessig_cagebreakers_creates_wolf_tokens_on_attack() {
     behavior.on_attacks(&mut state, cage, AttackInfo::new(cage, P1), &[], &reg);
 
     // Should have 3 Wolf tokens on the battlefield. CR 111.4 names a token
-    // after its subtypes, so these are named "Wolf" — a filter on any other
-    // string matches nothing and asserts nothing.
+    // after its subtypes and the word "Token", so these are "Wolf Token" — a
+    // filter on any other string matches nothing and asserts nothing.
     assert_eq!(count_tokens_named(&state, "Wolf Token"), 3, "Should have created 3 Wolf tokens");
 
     let wolves: Vec<ObjectId> = state.objects.values()
@@ -3424,9 +3424,9 @@ fn every_ooze_is_sized_by_the_current_slime_count() {
             "and one Ooze per death");
 
         // Every Ooze, including the ones made earlier, is the current size.
-        // CR 111.4 names a token after its subtypes, so these are named
-        // "Ooze" — a filter on any other string matches nothing and
-        // asserts nothing.
+        // CR 111.4 names a token after its subtypes and the word "Token",
+        // so these are "Ooze Token" — a filter on any other string matches
+        // nothing and asserts nothing.
         let oozes: Vec<_> = state.objects.values()
             .filter(|o| o.is_token && o.zone == Zone::Battlefield && o.name == "Ooze Token")
             .map(|o| o.id)

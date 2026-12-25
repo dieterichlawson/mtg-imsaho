@@ -249,7 +249,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         // Against the token's PRINTED subtypes, not its current ones. The same
         // rule ends "once a token is on the battlefield, changing its name
         // doesn't change its subtype(s), and vice versa": a Zombie token that
-        // Olivia Voldaren has made a Vampire is still named "Zombie", and
+        // Olivia Voldaren has made a Vampire is still a "Zombie Token", and
         // reading `obj.subtypes` — printed plus granted — called that a
         // violation on every seed where Olivia pointed at a token.
         if obj.is_token && obj.card_id == CardId(0) {

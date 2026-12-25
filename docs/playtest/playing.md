@@ -306,8 +306,8 @@ contradict the CR.
   controller controls" clause, and the engine's cross-controller exile is
   correct. Every CR claim above held; the defects are the log (#329: only Kessig
   Cagebreakers and Spider Spawning got #92's fix, so Army of the Damned still
-  says "13" when 26 enter) plus token names carrying a " Token" suffix CR 111.4
-  does not give them (#331). Unreached: Kessig Cagebreakers' tapped-and-attacking
+  says "13" when 26 enter). A token's name does end in "Token" (CR 111.4: "its
+  subtype(s) plus the word 'Token'"). Unreached: Kessig Cagebreakers' tapped-and-attacking
   Wolves under a doubler, Endless Ranks of the Dead's upkeep count, Elder of
   Laurels, and a second Parallel Lives for the 4x case — stack those higher
 - C36 [tried 2026-09-07; no engine bug found] the +1/+1 counter as an
