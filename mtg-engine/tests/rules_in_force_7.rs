@@ -1655,6 +1655,79 @@ fn every_answer_a_question_does_not_have_leaves_it_asked() {
     println!("{} of them no answer", wrong.get());
 }
 
+/// CR 734.1 where a player is to name cards of their hand: to discard down to
+/// seven (514.1), and to put on the bottom of their library after a mulligan
+/// (103.5). As many as they are told to, each a card of their hand and none
+/// twice, are discarded or put there, in the order named; any other list moves
+/// nothing, and the same is asked again.
+#[test]
+fn every_list_of_cards_that_is_not_the_cards_asked_for_moves_none_and_is_asked_again() {
+    let reg = cards();
+    let after_mulligans = |who: PlayerId, n: usize| {
+        let deck = || Decklist { entries: vec![("Forest".to_string(), 40)] };
+        let state = engine::setup_game(&GameConfig {
+            player_names: vec!["P0".into(), "P1".into()], decklists: vec![deck(), deck()],
+            starting_life: 20, starting_player: Some(P0), rng_seed: Some(7),
+        }, &reg);
+        let mut g = Game { state, reg: reg.clone() };
+        loop {
+            match g.state.awaiting_action.clone() {
+                Some(AwaitingAction::MulliganDecision { player }) =>
+                    g.act(player, &if player == who { Action::MulliganMull } else { Action::MulliganKeep }),
+                Some(AwaitingAction::BottomAfterMulligan { player, count }) => {
+                    assert_eq!(player, who);
+                    if count == n { return g; }
+                    let cards = g.held(who)[..count].to_vec();
+                    g.act(who, &Action::BottomCards { cards });
+                }
+                other => panic!("before the game: {other:?}"),
+            }
+        }
+    };
+    let over_seven = |who: PlayerId, n: usize| {
+        let mut g = Game::new(&reg, Step::EndStep, who);
+        for _ in 0..7 + n { g.hand("Forest", who); }
+        g.hand("Forest", other(who));
+        for p in [P0, P1] { g.library("Forest", p, 5); }
+        g.start();
+        g.until("the discard", |g| matches!(g.state.awaiting_action, Some(AwaitingAction::DiscardToHandSize { .. })));
+        g
+    };
+    let at = [P0, P1].map(|who| [1, 2].map(|n| [over_seven(who, n), after_mulligans(who, n)]));
+    every("one or two cards to discard to hand size, and to put on the bottom after a mulligan, for either player; each \
+           list, from none to one card more than that, of three cards of the hand, one of the other player's hand and \
+           one of the player's library", |e| {
+        let (who, n, mulligan) = (e.one(&[P0, P1]), e.number(1..=2) as usize, e.yes());
+        let mut g = at[usize::from(who.0)][n - 1][usize::from(mulligan)].clone();
+        let held = g.held(who);
+        let library = g.state.get_player(who).library_order.clone();
+        let of = [held[0], held[1], held[2], g.held(other(who))[0], library[0]];
+        let cards: Vec<ObjectId> = (0..e.of(n + 2)).map(|_| e.one(&of)).collect();
+        let right = cards.len() == n && cards.iter().enumerate().all(|(i, c)| held.contains(c) && !cards[..i].contains(c));
+        let before = whole(&g.state);
+        let action = if mulligan { Action::BottomCards { cards: cards.clone() } } else { Action::DiscardCards { cards: cards.clone() } };
+        let mut asked = Vec::new();
+        engine::resume_game_loop(&mut g.state, &g.reg, |s, p, _| {
+            asked.push(p);
+            if asked.len() == 1 { return action.clone(); }
+            if !right { unchanged(&whole(s), &before, &format_args!("{action:?}")); }
+            Action::AbandonGame
+        });
+        assert_eq!(asked[0], who);
+        if !right {
+            assert_eq!(asked, [who, who], "{action:?}");
+            return;
+        }
+        assert!(cards.iter().all(|c| !g.held(who).contains(c)) && g.held(who).len() == held.len() - n, "{action:?}\n{}", g.log());
+        let player = g.state.get_player(who);
+        if mulligan {
+            assert_eq!(player.library_order, [library, cards].concat(), "{}", g.log());
+        } else {
+            assert_eq!(player.graveyard_order, cards, "{}", g.log());
+        }
+    });
+}
+
 /// Whether `action` is one of this moment: a row of what is offered, or a
 /// declaration of who can attack or block here, all of those who must among
 /// them and none against menace alone.
