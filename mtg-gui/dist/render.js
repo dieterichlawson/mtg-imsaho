@@ -404,7 +404,7 @@ export function permBadges(p, state) {
 }
 /**
  * A stack chip's board key. A spell is an object, `o<id>`, and can be a
- * target. An ability has no characteristics (CR 113.1: no card types) and
+ * target. An ability has no characteristics (CR 405.4: no card types) and
  * the view gives it its source's id, so keyed `o<id>` its chip was the
  * source permanent to every click: at a target pick it lit as an option and
  * a click on it targeted the creature, and in the menu it opened the
@@ -1220,7 +1220,7 @@ export function inspectorFacts(state, e) {
     if (e.zone === "battlefield" && o.owner !== undefined && o.controller !== undefined && o.owner !== o.controller) {
         out.push(`Owner: ${playerLabel(state, o.owner)}`);
     }
-    // Colour (CR 105.2) is what intimidate reads (CR 702.13a), and a
+    // Colour (CR 105.2) is what intimidate reads (CR 702.13b), and a
     // transformed face has no mana cost, so without this line it is
     // obtainable from nothing on screen. "Colorless" is the whole answer for
     // Galvanic Juggernaut (CR 105.2c), so it is said out loud (issue #525,
@@ -1234,7 +1234,7 @@ export function inspectorFacts(state, e) {
             if (n)
                 out.push(counterFact(k, n));
     // The count, not just a badge. A shield is spent one per destruction
-    // (CR 701.15a), so six of them and one of them are different boards —
+    // (CR 701.19a), so six of them and one of them are different boards —
     // and the board's `R` badge carries no number and is 8th of the badges
     // `drawPerm` slices to three, so it is often not on screen at all
     // (issue #525, #468 on the fourth surface).
