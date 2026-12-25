@@ -95,7 +95,7 @@ jobs:
           MUTANTS_WORKERS=4 MUTANTS_MINUTES=300 python3 scripts/mutants.py run /tmp/changes ${{ matrix.shard }}/20
 
       - name: Build each change no switch can stand for, share ${{ matrix.shard }} of 20
-        run: MUTANTS_MINUTES=20 python3 scripts/mutants.py constants /tmp/changes ${{ matrix.shard }}/20
+        run: MUTANTS_MINUTES=50 python3 scripts/mutants.py constants /tmp/changes ${{ matrix.shard }}/20
 
       - name: Keep what was tried, whatever stopped it
         if: always()
