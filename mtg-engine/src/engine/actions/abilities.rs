@@ -509,7 +509,7 @@ pub(crate) fn activate_loyalty_ability(state: &mut GameState, object_id: ObjectI
                 let change = ab.loyalty_change;
                 // Both directions through the counter helpers, so the loyalty
                 // change is in the log with the resulting total (issue #326).
-                // This is the ability's cost (CR 606.3), not damage: damage
+                // This is the ability's cost (CR 606.4), not damage: damage
                 // removes loyalty only through `deal_damage` (CR 120.3c).
                 if change > 0 {
                     state.add_counters(object_id, CounterType::Loyalty, u32::try_from(change).unwrap_or(0));
