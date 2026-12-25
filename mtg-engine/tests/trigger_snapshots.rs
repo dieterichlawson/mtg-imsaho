@@ -166,7 +166,7 @@ fn every_werewolf_uses_the_same_transform_condition() {
 // mana cost: Create a token that's a copy of that card."
 // ---------------------------------------------------------------------------
 
-/// CR 107.3e: X is 0 in a mana cost paid other than by casting the spell, and
+/// CR 107.3h: X is 0 in a mana cost paid other than by casting the spell, and
 /// there is no announcement. The ability's cost carried the raw {X}, so the
 /// engine put the player through the X-funding prompt for a value that can
 /// only be zero.

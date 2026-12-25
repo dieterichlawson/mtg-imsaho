@@ -421,7 +421,7 @@ fn leaving_the_battlefield_resets_runtime_grants_but_not_a_tokens_print() {
     let obj = state.get_object(bear).unwrap();
     assert!(obj.subtypes.is_empty(), "a granted subtype does not follow a card to the graveyard");
     assert!(obj.colors.is_empty(), "nor a granted color");
-    assert_eq!(obj.x_value, None, "X was chosen for one cast (CR 107.3b)");
+    assert_eq!(obj.x_value, None, "X was chosen for one cast (CR 107.3a)");
 
     let token = *state.create_token_with_subtypes(
         "Wolf", P0, 2, 2, vec![Color::Green], vec![CardType::Creature],

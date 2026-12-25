@@ -127,7 +127,7 @@ impl ManaCost {
     /// This cost with X taken as zero.
     ///
     /// Two uses. When a cost containing {X} is being paid other than by
-    /// casting the spell, X is 0 and there is no announcement (CR 107.3e) —
+    /// casting the spell, X is 0 and there is no announcement (CR 107.3h) —
     /// Back from the Brink's "pay its mana cost" is the case here. And when
     /// the engine checks affordability *before* asking the player for a value
     /// of X, this is the part it can test.

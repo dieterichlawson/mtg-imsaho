@@ -84,7 +84,7 @@ fn x_is_what_is_left_after_the_printed_cost_is_paid() {
     }
 }
 
-/// CR 107.3b: a permanent that was not cast has X = 0, and CR 400.7 makes a
+/// CR 107.3m: a permanent that was not cast has X = 0, and CR 400.7 makes a
 /// permanent that leaves and comes back a new object — one that was never cast
 /// at all. So a Mikaeus cast for X=3, killed, and reanimated arrives with no
 /// counters, as a 0/0, and dies to state-based action.
@@ -108,7 +108,7 @@ fn a_reanimated_x_creature_does_not_remember_the_x_it_was_cast_for() {
     // ...and something puts it back.
     state.move_object(mikaeus, Zone::Battlefield, &reg);
     assert_eq!(state.get_counter_count(mikaeus, CounterType::PlusOnePlusOne), 0,
-        "X is 0 for a permanent that was not cast (CR 107.3b)");
+        "X is 0 for a permanent that was not cast (CR 107.3m)");
     assert_eq!(
         (state.effective_power(mikaeus, &reg), state.effective_toughness(mikaeus, &reg)),
         (Some(0), Some(0)),
@@ -121,7 +121,7 @@ fn a_reanimated_x_creature_does_not_remember_the_x_it_was_cast_for() {
 
 /// The X a spell was cast for is the X its effect uses. Devil's Play deals
 /// that much damage; Mikaeus arrives with that many +1/+1 counters
-/// (CR 107.3e — X in a resolving spell's text is the value chosen for it).
+/// (CR 107.3a, 107.3m).
 #[test]
 fn the_announced_x_is_the_x_the_spell_resolves_with() {
     let reg = registry();
