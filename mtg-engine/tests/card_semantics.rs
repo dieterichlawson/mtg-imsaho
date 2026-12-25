@@ -1241,7 +1241,7 @@ enum Static {
     /// 613.1f).
     AsLongAsItHas { keyword: Keyword, has: Vec<Keyword> },
     /// "If this creature would be dealt damage, prevent that damage and
-    /// remove a +1/+1 counter from it" (CR 615.1, 614.1a): any damage at
+    /// remove a +1/+1 counter from it" (CR 615.1a, 615.5): any damage at
     /// all, a counter for each time, none removed when it has none.
     DamageRemovesACounterInstead,
     /// "Creatures you control enter as a copy of this creature" (CR 614.1d,

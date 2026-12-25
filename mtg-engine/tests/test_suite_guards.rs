@@ -550,12 +550,12 @@ fn crate_sources() -> Vec<(String, String)> {
 /// hand-rolled copy of this logic has historically missed at least one check" —
 /// and nothing enforced it. Eleven tests in `inline_damage.rs` each named one
 /// card that had missed one: Balefire Dragon skipped protection, Blasphemous
-/// Act skipped Unbreathing Horde's replacement, Devil's Play wrote
+/// Act skipped Unbreathing Horde's prevention, Devil's Play wrote
 /// `damage_marked` on a planeswalker instead of removing loyalty.
 ///
 /// A card that writes the field itself gets none of `deal_damage`'s work:
 /// combat-damage prevention, protection (CR 702.16e), prevent-and-remove-a-
-/// counter (CR 614.1a), damage multipliers, planeswalker loyalty (CR 120.3c),
+/// counter (CR 615.5), damage multipliers, planeswalker loyalty (CR 120.3c),
 /// deathtouch, `damaged_by` tracking, lifelink, or the damage event. Setting it
 /// to zero is a different act — clearing marked damage at cleanup, on
 /// destruction, on a zone change — and stays allowed.

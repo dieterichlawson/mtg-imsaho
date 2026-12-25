@@ -5744,7 +5744,7 @@ fn unbreathing_horde_enters(_: ()) {
 /// Unbreathing Horde ("If this creature would be dealt damage, prevent
 /// that damage and remove a +1/+1 counter from it.") on the battlefield
 /// with two +1/+1 counters, dealt 3 damage by the engine's own: no
-/// damage is marked on it, and it has one counter (CR 615.1, 614.1a).
+/// damage is marked on it, and it has one counter (CR 615.1a, 615.5).
 fn unbreathing_horde_prevents(_: ()) {
     use crate::damage::DamageKind;
     use crate::events::DamageTarget;
