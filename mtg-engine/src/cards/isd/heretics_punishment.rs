@@ -51,7 +51,7 @@ impl CardBehavior for HereticsPunishment {
     /// This lives here rather than inside `resolve_activated_ability` because
     /// here is where the engine asks: `stack.rs`'s ability arm calls
     /// `is_valid_target` for each target, substitutes `Target::Illegal`, and
-    /// counters the ability outright when every target is illegal — which is
+    /// takes the ability off the stack when every target is illegal — which is
     /// this card's ruling in as many words: "the entire ability won't resolve.
     /// No cards will be put into your graveyard, and no damage will be dealt."
     ///

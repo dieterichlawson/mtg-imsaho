@@ -607,7 +607,7 @@ illegal or dubious resolutions do.
 - L21 illegal targets on resolution (CR 608.2b, 603.3d, 601.2c): make a
   target illegal after the spell or trigger is on the stack (kill,
   bounce, exile, hexproof, protection, type or controller change).
-  Verify all-targets-illegal is countered on resolution with no partial
+  Verify all-targets-illegal does not resolve and has no partial
   effects, some-targets-legal still does as much as it can, targets are
   locked in at announcement, legality is re-checked on resolution, and
   a fizzle is reported differently from a normal resolution

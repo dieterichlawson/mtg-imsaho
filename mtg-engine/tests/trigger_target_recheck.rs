@@ -1,6 +1,5 @@
 //! CR 608.2b: when a triggered ability tries to resolve, its targets are
-//! re-checked. If they have all become illegal, the ability is countered by
-//! the game rules.
+//! re-checked. If they have all become illegal, the ability doesn't resolve.
 //!
 //! The re-check ran only the generic half — zone, hexproof, target filter —
 //! and skipped `is_valid_target`, the card's own restriction on what it may
@@ -43,7 +42,7 @@ fn a_trigger_fizzles_when_its_target_stops_satisfying_the_cards_restriction() {
 
     assert_eq!(state.get_object(not_a_spirit).unwrap().zone, Zone::Graveyard,
         "the only target does not satisfy 'target Spirit card', so the ability \
-         is countered on resolution rather than returning it (CR 608.2b)");
+         does not resolve rather than returning it (CR 608.2b)");
 }
 
 /// The happy path still works: a legal target is still returned.
@@ -125,7 +124,7 @@ fn an_attack_this_turn_keeps_the_brute_transformed() {
 /// Everything about the game that a resolving trigger could change, for the
 /// two objects involved.
 ///
-/// A countered trigger must leave all of it alone. Each of the cases below
+/// A trigger that does not resolve must leave all of it alone. Each case below
 /// used to assert only the one thing its own card does — Grimgrin's counter,
 /// Morkrut Banshee's -4/-4, Snapcaster's flashback grant — so a trigger that
 /// fizzled its main effect and still did something else would have passed.
@@ -224,7 +223,7 @@ fn a_trigger_whose_target_became_illegal_changes_nothing() {
         mtg_engine::triggers::resolve_next_trigger(&mut state, &reg);
 
         assert_eq!(footprint(&state, &reg, source, target), before,
-            "{name}: {why} — the ability is countered by game rules, so nothing \
+            "{name}: {why} — the ability does not resolve, so nothing \
              about either permanent may change (CR 608.2b)");
     }
 }
@@ -232,7 +231,7 @@ fn a_trigger_whose_target_became_illegal_changes_nothing() {
 /// Reaper from the Abyss's "destroy target non-Demon creature" is a Demon's
 /// ability. Spare from Evil cast in response gives the target protection from
 /// non-Human creatures, so the ability may no longer target it (CR 702.16b)
-/// and is countered on resolution (CR 608.2b). Both arms, the Reaper's
+/// and does not resolve (CR 608.2b). Both arms, the Reaper's
 /// destroying the creature without Spare from Evil being what shows the
 /// trigger would otherwise have done something.
 ///

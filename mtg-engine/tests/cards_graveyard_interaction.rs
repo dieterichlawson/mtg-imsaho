@@ -865,7 +865,7 @@ fn mode_two_returns_both_zombies_it_named() {
 }
 
 /// CR 608.2b: mode 2 names two targets, so one of them leaving the graveyard
-/// in response does not stop the other coming back. The spell is countered
+/// in response does not stop the other coming back. The spell fails to resolve
 /// only if *both* are gone.
 ///
 /// This is what the zone guard in the card's `on_resolve` loop is for — with
@@ -890,7 +890,7 @@ fn mode_two_returns_the_zombie_that_is_still_there() {
     assert_eq!(state.get_object(a).unwrap().zone, Zone::Exile,
         "and the one that left is not dragged out of exile");
 
-    // Both leave: countered by game rules, so neither moves.
+    // Both leave: it does not resolve, so neither moves.
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let a = named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P0);
     let b = named_card_in_graveyard(&mut state, &reg, "Diregraf Ghoul", P0);
@@ -902,7 +902,7 @@ fn mode_two_returns_the_zombie_that_is_still_there() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert_eq!(state.get_object(chant).unwrap().zone, Zone::Graveyard,
-        "no legal target left, so the spell is countered by game rules");
+        "no legal target left, so the spell does not resolve");
     assert_eq!(state.get_object(a).unwrap().zone, Zone::Exile);
     assert_eq!(state.get_object(b).unwrap().zone, Zone::Exile);
 }

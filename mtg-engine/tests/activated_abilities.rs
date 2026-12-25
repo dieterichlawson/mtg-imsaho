@@ -297,10 +297,10 @@ fn avacynian_priests_target_that_becomes_a_human_is_no_longer_legal() {
 
     assert!(!state.get_object(villager).unwrap().tapped,
         "'target non-Human creature' stopped being true of it, so the ability \
-         is countered by game rules and it is not tapped");
+         does not resolve and it is not tapped");
     assert!(state.get_object(priest).unwrap().tapped,
         "the Priest still paid its {{T}} — costs are not refunded when an \
-         ability is countered");
+         ability does not resolve");
 }
 
 

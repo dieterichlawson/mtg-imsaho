@@ -101,8 +101,8 @@ fn fiend_hunter_target_locked_at_trigger_creation() {
     assert_eq!(state.get_object(latecomer).unwrap().zone, Zone::Battlefield);
 }
 
-/// If the locked target is gone at resolution, the trigger is countered by
-/// game rules (CR 608.2b) and Fiend Hunter exiles nothing.
+/// If the locked target is gone at resolution, the trigger doesn't resolve
+/// (CR 608.2b) and Fiend Hunter exiles nothing.
 #[test]
 fn fiend_hunter_trigger_fizzles_when_locked_target_dies() {
     let reg = registry();

@@ -1268,7 +1268,7 @@ fn kessig_wolf_run_can_pump_an_opponents_creature() {
 }
 
 /// CR 608.2b: a target that has left the battlefield is illegal, and the
-/// ability is countered by game rules — no pump, no trample.
+/// ability does not resolve — no pump, no trample.
 #[test]
 fn kessig_wolf_run_does_nothing_when_its_target_is_gone() {
     let reg = registry();
@@ -1298,7 +1298,7 @@ fn kessig_wolf_run_does_nothing_when_its_target_is_gone() {
         mtg_engine::state::TemporaryEffect::ModifyPT { target, .. }
         | mtg_engine::state::TemporaryEffect::GrantKeyword { target, .. }
         if *target == creature)),
-        "the ability is countered, so neither the pump nor the trample is \
+        "the ability does not resolve, so neither the pump nor the trample is \
          applied to a creature that is no longer there");
 }
 

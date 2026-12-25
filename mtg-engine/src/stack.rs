@@ -466,7 +466,7 @@ pub(crate) fn resolve_spell_as(
         }
     }
     // CR 608.2b: Check target legality. If the spell has targets and ALL
-    // are illegal, it's countered by game rules (fizzled).
+    // are illegal, it doesn't resolve (it fizzles).
     // This now checks hexproof at resolution time (not just at cast time).
     // Read and not dropped in a proof (`cards::transient`).
     let target_req: &crate::cards::TargetRequirement = &crate::cards::transient(registry.get(card_id)

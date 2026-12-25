@@ -30,7 +30,7 @@ impl CardBehavior for PreyUpon {
     fn on_resolve(&self, state: &mut GameState, _object_id: ObjectId, targets: &[Target], registry: &CardRegistry) {
         // Ruling: "If either target is an illegal target as Prey Upon
         // resolves, no creature will deal or be dealt damage." Two targets, so
-        // one of them going illegal does not counter the spell (CR 608.2b) —
+        // one of them going illegal does not stop the spell (CR 608.2b) —
         // it resolves and the fight does not happen.
         //
         // Both halves of that are `combat::fight`'s: an illegal target arrives

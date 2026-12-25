@@ -1004,7 +1004,7 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
     state.resolving_ability = Some(crate::state::StackEntry::Trigger(trigger.clone()));
 
     // CR 608.2b: re-check target legality before resolving. If the trigger
-    // has targets and ALL are now illegal, the ability is countered by game rules.
+    // has targets and ALL are now illegal, the ability doesn't resolve.
     if !trigger.source.chosen_targets.is_empty() {
         let card_id = trigger.source.card_id;
         let controller = trigger.source.controller;

@@ -718,10 +718,10 @@ fn the_resolution_recheck_uses_the_same_player_targeting_rule() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert_eq!(state.get_player(P1).life, their_life,
-        "the only target is illegal on resolution, so the spell is countered \
-         by game rules (CR 608.2b) and no life is lost");
+        "the only target is illegal on resolution, so the spell does not \
+         resolve (CR 608.2b) and no life is lost");
     assert_eq!(state.get_object(bump).unwrap().zone, Zone::Graveyard,
-        "a countered spell still goes to the graveyard");
+        "a spell that does not resolve still goes to the graveyard");
 }
 
 

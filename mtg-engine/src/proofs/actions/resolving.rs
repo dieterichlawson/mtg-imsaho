@@ -228,7 +228,7 @@ fn a_spell_on_top(n: usize) {
 /// targets and its controller (read off it as [`a_spell_on_top`] shows):
 /// with targets, none still legal (none still the object it was as it was
 /// cast, meeting its requirement, able to be targeted by it and meeting
-/// the card's), it is countered by the rules, its effect not happening,
+/// the card's), it does not resolve, its effect not happening,
 /// and leaves the stack; otherwise it resolves, its card's resolution
 /// handed each target as it was chosen or, where it is no longer legal in
 /// any of those ways, as illegal, its other targets kept in place, and it

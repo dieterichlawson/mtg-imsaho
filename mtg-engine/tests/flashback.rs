@@ -397,7 +397,7 @@ fn travel_preparations_adds_counter() {
 /// an illegal target by the time Travel Preparations resolves, you'll still
 /// put a +1/+1 counter on the other creature."
 ///
-/// CR 608.2b: only a spell whose targets are *all* illegal is countered, and
+/// CR 608.2b: only a spell whose targets are *all* illegal fails to resolve, and
 /// the instruction skips the ones that are.
 #[test]
 fn travel_preparations_counters_the_creature_that_is_still_there() {
@@ -753,8 +753,8 @@ fn a_spell_cast_from_a_graveyard_is_not_offered_as_its_own_target() {
 /// illegal target by the time Feeling of Dread resolves, the other creature
 /// will still be tapped."
 ///
-/// CR 608.2b: a spell is countered only when *every* target is illegal, and
-/// the instructions skip the ones that are. One creature leaves in response,
+/// CR 608.2b: a spell fails to resolve only when *every* target is illegal,
+/// and the instructions skip the ones that are. One creature leaves in response,
 /// the other taps.
 #[test]
 fn feeling_of_dread_taps_the_target_that_is_still_there() {
