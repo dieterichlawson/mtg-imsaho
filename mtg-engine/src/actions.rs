@@ -95,11 +95,13 @@ pub enum Action {
     MulliganKeep,
 
     /// London mulligan: shuffle hand back and draw seven again.
-    /// Only legal if the player has taken fewer than the cap (3) mulligans.
+    /// Offered until the seventh, which leads to an opening hand of no cards
+    /// (CR 103.5).
     MulliganMull,
 
     /// Put the chosen cards from hand on the bottom of the library in
-    /// the order given (first element becomes the bottom-most card).
+    /// the order given: each goes under the one before, so the last named is
+    /// the bottom-most card.
     /// Used after London mulligans are resolved: the player must bottom
     /// one card per mulligan taken.
     BottomCards { cards: Vec<ObjectId> },
