@@ -544,3 +544,101 @@ fn every_check_that_leaves_one_player_or_none_asks_about_no_legends() {
         g.settled();
     });
 }
+
+// ----------------------------- 514.3a, 704.5j: a legend question at cleanup
+
+/// CR 514.3a: in the cleanup step, after "until end of turn" effects have
+/// ended (514.2), "the game checks to see if any state-based actions would be
+/// performed and/or any triggered abilities are waiting to be put onto the
+/// stack [...]. If so, those state-based actions are performed, then those
+/// triggered abilities are put on the stack, then the active player gets
+/// priority. [...] Once the stack is empty and all players pass in
+/// succession, another cleanup step begins." The state-based action may be
+/// one that asks (704.5j), and of the player whose turn it is not.
+///
+/// The first player's Fiend Hunter has exiled a legend of the second's, who
+/// then gets another. The first takes that one with Traitorous Blood, and the
+/// Hunter is shot: the exiled one is back, and in the cleanup step the other.
+#[test]
+fn every_legend_home_in_the_cleanup_step_is_chosen_between_in_that_step() {
+    every("a legendary creature that a Traitorous Blood of either player's may be aimed at (Grimgrin, Olivia, or Mikaeus) taken \
+           for a turn in which another of its name comes back to its owner, a Fiend Hunter having been destroyed by either \
+           player's Lightning Bolt, or in which there is no other; the turn's player holding seven or eight cards as it ends; \
+           a Falkenrath Noble of either player's or none; and each of the two kept", |e| {
+        let first = player(e);
+        let second = other(first);
+        let name = e.one(&["Grimgrin, Corpse-Born", "Olivia Voldaren", "Mikaeus, the Lunarch"]);
+        let bolter = e.one(&[None, Some(first), Some(second)]);
+        let hand = e.one(&[7, 8]);
+        let nobles = e.one(&[None, Some(first), Some(second)]);
+
+        let mut g = Game::new(Step::PrecombatMain, first);
+        // A Mikaeus back from exile has no counter.
+        if name.starts_with("Mikaeus") { g.put("Glorious Anthem", second); }
+        for p in [P0, P1] { g.library("Forest", p, 3); }
+        for _ in 0..hand { g.hand("Forest", first); }
+        let exiled = bolter.map(|_| g.put(name, second));
+        g.start();
+        let hunter = exiled.map(|it| {
+            let hunter = g.hand("Fiend Hunter", first);
+            g.cast_for(first, hunter, &[], 0);
+            while g.zone(it) != Some(Zone::Exile) {
+                if g.asked() { g.choose(first, obj(it)); } else { g.resolve_top(); }
+            }
+            hunter
+        });
+        let taken = g.put(name, second);
+        if name.starts_with("Mikaeus") { g.state.add_counters(taken, CounterType::PlusOnePlusOne, 2); }
+        let blood = g.hand("Traitorous Blood", first);
+        g.cast_for(first, blood, &[obj(taken)], 0);
+        g.resolve_top();
+        if let (Some(bolter), Some(hunter)) = (bolter, hunter) {
+            let bolt = g.hand("Lightning Bolt", bolter);
+            g.cast_for(bolter, bolt, &[obj(hunter)], 0);
+            g.resolve_all();
+            assert_eq!(g.zone(hunter), Some(Zone::Graveyard));
+        }
+        let noble = nobles.map(|p| g.put("Falkenrath Noble", p));
+        assert_eq!((g.controller(taken), exiled.map(|it| g.controller(it))), (first, exiled.map(|_| second)), "{}", g.log());
+
+        let turn = g.state.turn_number;
+        while g.state.step != Step::Cleanup && g.state.turn_number == turn { g.idle(); }
+        if hand == 8 {
+            assert!(matches!(g.state.awaiting_action, Some(AwaitingAction::DiscardToHandSize { player, discard_count: 1 }) if player == first),
+                "{:?}", g.state.awaiting_action);
+            assert_eq!((g.state.turn_number, g.controller(taken)), (turn, first), "no effect has ended yet (514.1)");
+            let card = g.state.objects_in_zone(Zone::Hand, first)[0].id;
+            g.act(first, &Action::DiscardCards { cards: vec![card] });
+        }
+        assert_eq!(g.controller(taken), second, "{}", g.log());
+        if let Some(back) = exiled {
+            assert_eq!((g.state.turn_number, g.state.step), (turn, Step::Cleanup));
+            assert_eq!(g.legends_asked(), Some((second, vec![back, taken])), "{}", g.log());
+            let mut wanted = g.table();
+            assert!(g.here(back) && g.here(taken) && g.state.stack.is_empty());
+            let (kept, not) = if e.yes() { (back, taken) } else { (taken, back) };
+            g.choose(second, obj(kept));
+            g.stacked(&Target::Player(first));
+            wanted.dies(not, second);
+            same(g.table(), wanted.clone(), &g.log());
+            assert_eq!((g.state.turn_number, g.state.step, g.holder()), (turn, Step::Cleanup, first), "{}", g.log());
+            assert_eq!(g.state.stack.len(), usize::from(noble.is_some()), "{}", g.log());
+            if let (Some(noble), Some(p)) = (noble, nobles) {
+                assert_eq!(g.triggers_of(noble), 1);
+                g.resolve_top();
+                wanted.life[at(first)] -= 1;
+                wanted.life[at(p)] += 1;
+                same(g.table(), wanted.clone(), &g.log());
+                assert_eq!((g.state.turn_number, g.state.step, g.holder()), (turn, Step::Cleanup, first));
+            }
+            g.pass();
+            assert_eq!((g.state.turn_number, g.state.step, g.holder()), (turn, Step::Cleanup, second));
+            g.pass();
+            let steps: Vec<Step> = g.state.events.iter().filter_map(|e| match e { GameEvent::StepStarted { step } => Some(*step), _ => None }).collect();
+            assert_eq!(steps[..2], [Step::Cleanup, Step::Untap], "another cleanup step begins, and ends with nobody having had priority");
+        }
+        assert!(!g.asked() && g.state.stack.is_empty(), "{:?}\n{}", g.state.awaiting_action, g.log());
+        assert_eq!((g.state.turn_number, g.state.active_player, g.state.step), (turn + 1, second, Step::Upkeep), "{}", g.log());
+        g.settled();
+    });
+}
