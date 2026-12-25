@@ -1,5 +1,5 @@
 //! Activated abilities on creatures: what activating one does, and the
-//! restrictions on activating it again (CR 602.2a).
+//! restrictions on activating it again (CR 602.5).
 //!
 //! Cards covered (6), so this is greppable by name as well as by rule:
 //!
@@ -60,7 +60,7 @@ fn a_pump_ability_changes_the_creature_it_is_activated_on() {
     }
 }
 
-/// Lantern Spirit's "{U}: Return Lantern Spirit to its owner's hand" — the
+/// Lantern Spirit's "{U}: Return this creature to its owner's hand" — the
 /// ability moves the permanent that has it, so it is gone by the time the
 /// activation finishes.
 #[test]
@@ -75,9 +75,9 @@ fn lantern_spirit_returns_itself_to_hand() {
     assert_eq!(state.get_object(spirit).unwrap().zone, Zone::Hand);
 }
 
-/// Manor Skeleton's "{1}{B}: Regenerate Manor Skeleton" — the shield is placed
-/// on activation and spent by the next lethal state-based check (CR 701.15),
-/// clearing the damage rather than the creature.
+/// Manor Skeleton's "{1}{B}: Regenerate this creature" — the shield is there
+/// once the ability has resolved and spent by the next lethal state-based
+/// check (CR 701.19a), clearing the damage rather than the creature.
 #[test]
 fn manor_skeleton_regenerates_out_of_lethal_damage() {
     let reg = registry();
@@ -87,7 +87,7 @@ fn manor_skeleton_regenerates_out_of_lethal_damage() {
     add_mana(&mut state, P0, &[(ManaType::Colorless, 1), (ManaType::Black, 1)]);
     state = activate_only_offered_ability(&state, &reg);
     assert_eq!(state.get_object(skeleton).unwrap().regeneration_shields, 1,
-        "activating places a regeneration shield");
+        "the ability resolving makes a regeneration shield");
 
     state.get_object_mut(skeleton).unwrap().damage_marked = 1; // lethal for a 1/1
     check_state_based_actions(&mut state, &reg);
@@ -149,7 +149,7 @@ fn a_pump_ability_wears_off_at_end_of_turn() {
 }
 
 // ══════════════════════════════════════════════════════════════════
-// When it can be activated again (CR 602.2a)
+// When it can be activated again (CR 602.5)
 // ══════════════════════════════════════════════════════════════════
 
 /// Feral Ridgewolf's ability has no restriction, so paying twice pumps twice.
@@ -230,7 +230,7 @@ fn a_pump_ability_with_no_speed_restriction_is_offered_during_combat() {
 }
 
 /// "{1}, {T}: Tap target non-Human creature." The tap symbol in the cost is its
-/// own restriction — a tapped permanent cannot pay it again (CR 602.2a) — and
+/// own restriction — a tapped permanent cannot pay it again (CR 118.3) — and
 /// the target restriction is checked when the ability is offered (CR 601.2c).
 #[test]
 fn avacynian_priest_taps_a_non_human_and_then_cannot_be_paid_again() {
@@ -297,10 +297,10 @@ fn avacynian_priests_target_that_becomes_a_human_is_no_longer_legal() {
 
     assert!(!state.get_object(villager).unwrap().tapped,
         "'target non-Human creature' stopped being true of it, so the ability \
-         is countered by game rules and it is not tapped");
+         does not resolve and it is not tapped");
     assert!(state.get_object(priest).unwrap().tapped,
         "the Priest still paid its {{T}} — costs are not refunded when an \
-         ability is countered");
+         ability does not resolve");
 }
 
 
@@ -332,7 +332,7 @@ fn lantern_spirit_returns_nothing_if_it_is_already_dead() {
          permanent that is no longer on the battlefield");
 }
 
-/// "to its **owner's** hand". Hands are keyed by owner (CR 108.4), so a Spirit
+/// "to its **owner's** hand". Hands are keyed by owner (CR 400.3), so a Spirit
 /// its opponent has taken control of goes home rather than to the thief.
 #[test]
 fn lantern_spirit_returns_to_its_owners_hand_not_the_thiefs() {

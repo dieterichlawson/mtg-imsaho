@@ -343,7 +343,7 @@ enum Effect {
     /// "Put a +1/+1 counter on each of <slot>" (CR 122.1a).
     PlusCounters { slot: usize, n: u32 },
     /// "<slot a> fights <slot b>": each deals damage equal to its power to
-    /// the other (CR 701.12a).
+    /// the other (CR 701.14a).
     Fight { a: usize, b: usize },
     /// "Destroy all <filter>".
     DestroyAll { filter: Filter },
@@ -365,7 +365,7 @@ enum Effect {
     ProtectionFromNonUntilEndOfTurn { filter: Filter, subtype: String },
     /// "Target player shuffles up to three target cards from their
     /// graveyard into their library": the cards still there go to that
-    /// library, and the player shuffles it, cards or none (CR 701.20a).
+    /// library, and the player shuffles it, cards or none (CR 701.24c).
     ShuffleIntoLibrary { player: usize },
     /// "Target instant or sorcery card in your graveyard gains flashback
     /// until end of turn. The flashback cost is equal to its mana cost"
@@ -386,7 +386,7 @@ enum Effect {
     /// player does, they reveal cards from the top of that library until a
     /// card named ~ is revealed. The player puts that card onto the
     /// battlefield and all other cards revealed this way into their
-    /// graveyard" (CR 701.20a, 701.16a, 400.7): where the shuffle puts it
+    /// graveyard" (CR 701.24a, 701.20a, 400.7): where the shuffle puts it
     /// is random, so `every_shuffle_and_reveal_is_what_its_text_says`
     /// plays every place it can land.
     ShuffleIntoLibraryRevealUntilNamed,
@@ -404,7 +404,7 @@ enum Effect {
     /// control": the card the source's other ability exiled (CR 607.2a,
     /// 610.3), a new object.
     ReturnTheExiledCard,
-    /// "Destroy all Curses attached to you" (CR 701.8c): at once, each
+    /// "Destroy all Curses attached to you" (CR 608.2f): at once, each
     /// Curse attached to its controller, whoever controls the Curse.
     DestroyCursesAttachedToYou,
     /// "Sacrifice a creature": one its controller chooses among the
@@ -438,7 +438,7 @@ enum Effect {
     /// "~ deals X damage to <slot>" (CR 107.3).
     DamageX { slot: usize },
     /// "Discard a card": one its controller chooses from their hand, as
-    /// it is then (CR 701.8a).
+    /// it is then (CR 701.9b).
     Discard { n: usize },
     /// "If a creature card is discarded this way, <effects>": the rest, on
     /// the same slots, when the card discarded is one.
@@ -447,7 +447,7 @@ enum Effect {
     /// (CR 514.2).
     CantBlockThisTurn { slot: usize },
     /// "Transform all Humans": each double-faced one; a single-faced one
-    /// does nothing (CR 701.28a, c).
+    /// does nothing (CR 701.27a, d).
     TransformAll { filter: Filter },
     /// "Prevent all combat damage that would be dealt this turn by creatures
     /// other than Werewolves and Wolves" (CR 615.1).
@@ -484,7 +484,7 @@ enum Effect {
     /// "Regenerate this creature": a shield (CR 701.19a).
     Regenerate { slot: usize },
     /// "Transform this creature": it turns to its other face, unless it has
-    /// transformed since the ability was put on the stack (CR 701.28a, f).
+    /// transformed since the ability was put on the stack (CR 701.27a, g).
     TransformThis { slot: usize },
     /// "Put a hatchling counter on this creature": one counter of a kind
     /// with no rules of its own, which its text counts (CR 122.1).
@@ -495,7 +495,7 @@ enum Effect {
     /// `TransformThis`'s.
     AtCountersRemoveAllAndTransform { slot: usize, kind: String, n: u32 },
     /// "Gain control of target creature until end of turn" or "for as long
-    /// as you control ~" (CR 613.2, 611.2b).
+    /// as you control ~" (CR 613.1b, 611.2b).
     GainControl { slot: usize, until_end_of_turn: bool },
     /// "That creature becomes a Vampire in addition to its other types"
     /// (CR 205.1b): for good.
@@ -525,7 +525,7 @@ enum Effect {
     BottomCardToGraveyard { slot: usize },
     TokenIfCreatureCard(Box<Effect>),
     /// "Exchange your life total with this creature's toughness" (CR
-    /// 701.10, 613.4b).
+    /// 701.12g, 613.4b).
     ExchangeLifeWithToughness { slot: usize },
     /// "discard N cards at random" (CR 701.9b): the cards in
     /// `World::discarded`.
@@ -537,16 +537,16 @@ enum Effect {
     /// your hand, then shuffle", or for "its controller", the controller of
     /// the permanent in `of` as it was, onto the battlefield; with
     /// `morbid_battlefield`, "you may put that card onto the battlefield
-    /// instead ... if a creature died this turn" (CR 701.19).
+    /// instead ... if a creature died this turn" (CR 701.23).
     SearchForBasicLand { of: Option<usize>, to_battlefield: bool, morbid_battlefield: bool },
     /// "Search your library for a Curse card, put it onto the battlefield
-    /// attached to target player, then shuffle" (CR 701.19b, 303.4f): any
+    /// attached to target player, then shuffle" (CR 701.23b, 303.4): any
     /// Curse card there, by name, or none, a search for a card of a stated
     /// quality being free to fail; it enters attached to that player, and
     /// the library is shuffled either way.
     SearchForCurseAttachedTo { player: usize },
     /// A dies trigger's "exile it": the card the creature became, from its
-    /// owner's graveyard (CR 400.7, 608.2h).
+    /// owner's graveyard (CR 400.7, 400.7e).
     ExileItFromGraveyard,
     /// "<player slot> sacrifices a creature of their choice" (CR 701.21a):
     /// the creature in `World::chosen`.
@@ -582,7 +582,7 @@ enum Effect {
     /// "If you do, search your library for a creature card, reveal it, put
     /// it into your hand, then shuffle", after "Sacrifice a creature": only
     /// if a creature was sacrificed, and a search for a card of a stated
-    /// quality may find nothing (701.19b).
+    /// quality may find nothing (701.23b).
     IfSacrificedSearchForCreatureCard,
     /// "<creatures> gain K and get +X/+X until end of turn, where X is the
     /// number of creature cards in your graveyard": X counted once, as it
@@ -604,14 +604,14 @@ struct Spec {
     cheaper_per_creature: bool,
     /// "Creature spells you cast cost {N} less to cast": N, taken from the
     /// generic part of its controller's creature spells' costs while it
-    /// is on the battlefield (CR 601.2f, 118.7d).
+    /// is on the battlefield (CR 601.2f, 118.7a).
     creature_spells_cost_less: Option<u32>,
     /// "You may pay {0} rather than pay the mana cost for Zombie creature
     /// spells you cast": the subtype whose creature spells its controller
     /// may cast for nothing instead (CR 118.9, 601.2b).
     zero_instead_for: Option<String>,
     /// "As this enchantment enters, choose a nonland card name. Spells with
-    /// the chosen name can't be cast" (CR 614.12, 201.3, 101.2): a name its
+    /// the chosen name can't be cast" (CR 614.12, 201.4a, 101.2): a name its
     /// controller chooses among every nonland card's, and no spell of that
     /// name cast by anyone while it is there. Checked on its own, as its
     /// question has a few hundred answers.
@@ -621,7 +621,7 @@ struct Spec {
     /// word has no rules meaning; the condition is the text after it).
     morbid: Option<(usize, u32)>,
     /// A creature spell whose text is only keywords: it resolves into a
-    /// permanent with its printed characteristics (CR 608.3).
+    /// permanent with its printed characteristics (CR 608.3a).
     permanent: bool,
     /// "Flash" (CR 702.8): castable whenever its controller has priority.
     flash: bool,
@@ -636,7 +636,7 @@ struct Spec {
     /// until end of turn. The flashback cost is equal to its mana cost"
     /// (CR 702.34a, 611.2c): the cards there as it resolves, and only those.
     grants_flashback_to_your_graveyard: bool,
-    /// "This creature enters tapped" (CR 614.1c).
+    /// "This creature enters tapped" (CR 614.1d).
     enters_tapped: bool,
     /// "Morbid — This creature enters with N +1/+1 counters on it if a
     /// creature died this turn" (CR 614.1c).
@@ -692,7 +692,7 @@ struct Spec {
     /// the game (704.5b) wins it for its controller.
     wins_drawing_from_empty_library: bool,
     /// "As long as this creature is in your graveyard, each Human creature you
-    /// control enters with an additional +1/+1 counter on it" (CR 614.1c,
+    /// control enters with an additional +1/+1 counter on it" (CR 614.1d,
     /// 614.12): the subtype, while the card is in its owner's graveyard.
     from_the_graveyard_enters_with_a_counter: Option<String>,
     /// "This creature enters with a +1/+1 counter on it for each other
@@ -703,11 +703,11 @@ struct Spec {
     /// 107.3a): the X its spell was cast with.
     enters_with_x_counters: bool,
     /// "You may have this creature enter as a copy of any creature on the
-    /// battlefield, except it has ..." (CR 614.12b, 707.9): a choice, not a
+    /// battlefield, except it has ..." (CR 614.12a, 707.9): a choice, not a
     /// target, among the creatures there before it, or none and itself.
     /// What the exception gives the copy is not observed here.
     may_enter_as_a_copy: bool,
-    /// "You may cast this card from your graveyard" (CR 601.3a): for its
+    /// "You may cast this card from your graveyard" (CR 601.3): for its
     /// printed cost and timing, from its owner's graveyard.
     castable_from_graveyard: bool,
     /// What it says about attacking, blocking and combat damage.
@@ -715,7 +715,7 @@ struct Spec {
     /// A werewolf: "At the beginning of each upkeep, if no spells were cast
     /// last turn, transform this creature", and on its back face, whose
     /// text is read too, "... if a player cast two or more spells last
-    /// turn, transform this creature" (CR 603.4, 701.28, 712).
+    /// turn, transform this creature" (CR 603.4, 701.27, 712).
     werewolf: bool,
 }
 
@@ -779,7 +779,7 @@ impl ManaAbility {
 /// damage to a player does.
 #[derive(Debug, Clone, PartialEq, Default)]
 struct CombatText {
-    /// "This creature can't block." (CR 509.1a)
+    /// "This creature can't block." (CR 509.1b)
     cant_block: bool,
     /// "Whenever this creature deals combat damage to a creature, flip a
     /// coin. If you win the flip, destroy that creature." (CR 705, 701.8):
@@ -820,7 +820,7 @@ struct CombatText {
     /// token at end of combat.]" (CR 508.4).
     on_attack_tokens: Option<AttackTokens>,
     /// "Whenever this creature blocks or becomes blocked by a creature,
-    /// this creature deals N damage to that creature." (CR 509.4)
+    /// this creature deals N damage to that creature." (CR 509.3b, 509.3d)
     block_damage: Option<u32>,
     /// "Whenever this creature attacks or blocks, other Humans you control
     /// get +1/+1 until end of turn." (CR 508.3a, 509.3a)
@@ -1241,10 +1241,10 @@ enum Static {
     /// 613.1f).
     AsLongAsItHas { keyword: Keyword, has: Vec<Keyword> },
     /// "If this creature would be dealt damage, prevent that damage and
-    /// remove a +1/+1 counter from it" (CR 615.1, 614.1a): any damage at
+    /// remove a +1/+1 counter from it" (CR 615.1a, 615.5): any damage at
     /// all, a counter for each time, none removed when it has none.
     DamageRemovesACounterInstead,
-    /// "Creatures you control enter as a copy of this creature" (CR 614.1c,
+    /// "Creatures you control enter as a copy of this creature" (CR 614.1d,
     /// 707.2): each creature entering under its controller enters as a
     /// copy of it, its name and all.
     CreaturesYouControlEnterAsACopy,
@@ -1261,7 +1261,7 @@ enum Static {
     /// token" (CR 603.2, 406): for each such card, milled anyhow.
     OpponentsMilledCreaturesBecomeZombies,
     /// "You have hexproof": its controller can't be the target of spells
-    /// or abilities their opponents control (CR 702.11d).
+    /// or abilities their opponents control (CR 702.11c).
     YouHaveHexproof,
     /// "If an effect would create one or more tokens under your control, it
     /// creates twice that many of those tokens instead" (CR 614.1a): each
@@ -1379,7 +1379,7 @@ struct Trigger {
 #[derive(Debug, Clone)]
 enum Native {
     /// "Whenever this creature deals combat damage to a player, ...": the
-    /// attacker, as it was when it dealt the damage (CR 603.10a), and how
+    /// attacker, as it was when it dealt the damage (CR 608.2h), and how
     /// much it dealt.
     DamagedPlayer { attacker: ObjectId, as_it_was: Box<Model>, dealt: u32 },
     /// "... put a +1/+1 counter on it": on the creature that dealt the
@@ -1476,7 +1476,7 @@ fn read_upkeep(line: &str) -> Option<Upkeep> {
 }
 
 /// "At the beginning of <your|each> end step, [if <condition>,] <effect>"
-/// (CR 513.1a, 603.2): an intervening "if" (603.4) that a creature died
+/// (CR 603.2b): an intervening "if" (603.4) that a creature died
 /// this turn, which "Morbid — " heads, or that this creature didn't
 /// attack.
 #[derive(Debug, Clone, PartialEq)]
@@ -2078,7 +2078,7 @@ impl Spec {
             self.effects.push(Effect::PlusCountersEach { filter: filter(f)? });
             return Some(());
         }
-        // CR 701.12a: "Target creature you control fights target creature
+        // CR 701.14a: "Target creature you control fights target creature
         // you don't control", "This creature fights target creature".
         if let Some((a, b)) = s.split_once(" fights ") {
             let a = if a == "This creature" {
@@ -2589,7 +2589,7 @@ fn read(card: &Printed) -> Result<Spec, String> {
 fn read_creature(card: &Printed) -> Result<Spec, String> {
     let mut text = without_reminders(&card.oracle_text).replace(&card.name, "~");
     // A legendary creature names itself by the name before its comma
-    // ("Mikaeus enters with ..."): this creature (CR 201.5).
+    // ("Mikaeus enters with ..."): this creature (CR 201.5c).
     if let Some((short, _)) = card.name.split_once(", ") {
         text = text.lines()
             .map(|l| {
@@ -3345,7 +3345,7 @@ struct Model {
     /// What an Aura enchants (CR 303.4).
     attached: Option<Target>,
     /// A werewolf's face that is not showing, and whether the back face is
-    /// the one showing (CR 712.8).
+    /// the one showing (CR 712.6).
     other_face: Option<Box<Model>>,
     transformed: bool,
     /// Dealt damage by a source with deathtouch (CR 702.2b).
@@ -3418,7 +3418,7 @@ struct Model {
     attacking: bool,
     attacks: Option<Target>,
     exile_at_end_of_combat: bool,
-    /// Regenerated in this combat, and so removed from it (CR 701.19c,
+    /// Regenerated in this combat, and so removed from it (CR 701.19a,
     /// 506.4): it deals and is dealt no more combat damage.
     out_of_combat: bool,
 }
@@ -3483,7 +3483,7 @@ impl Model {
     }
 
     /// The back face of `p`, if it has one the grammar reads: its printed
-    /// characteristics, its colour indicator's colours (CR 204.1, 712.8e),
+    /// characteristics, its colour indicator's colours (CR 204.1, 712.6d),
     /// and its text.
     fn back_face(p: &Printed, owner: PlayerId) -> Option<Box<Model>> {
         let back = p.back.as_ref()?;
@@ -3494,7 +3494,7 @@ impl Model {
     /// Turn to the other face: its characteristics, this object's state.
     fn transform(&mut self) {
         let Some(mut other) = self.other_face.take() else { return };
-        // Its counters stay on it (CR 712.9, 122.1): taken off the face's
+        // Its counters stay on it (CR 712.15, 122.1): taken off the face's
         // printed power and toughness, which `power` and `toughness` count
         // them in, and put on the other's.
         let net = i32::try_from(self.counters.0).expect("a few") - i32::try_from(self.counters.1).expect("a few");
@@ -3621,10 +3621,10 @@ struct World {
     picked: Option<String>,
     revealed: bool,
     /// The card a search finds, by name, and whether it goes onto the
-    /// battlefield; none when the searcher finds nothing (CR 701.19b).
+    /// battlefield; none when the searcher finds nothing (CR 701.23b).
     found: Option<(String, bool)>,
     /// Each player whose library has been shuffled, whose order is then
-    /// not compared (CR 701.20a).
+    /// not compared (CR 701.24a).
     shuffled: [bool; 2],
     /// The value of X for the spell or ability resolving: the one its
     /// controller announced (CR 107.3a, 601.2b), or the number of cards
@@ -3632,7 +3632,7 @@ struct World {
     x: u32,
     /// Whether each double-faced permanent was transformed when the
     /// triggers resolving were put on the stack, which a transform of its
-    /// own asks (CR 701.28f); empty for an ability resolving as it was
+    /// own asks (CR 701.27g); empty for an ability resolving as it was
     /// activated, nothing between.
     faces_put: BTreeMap<ObjectId, bool>,
     /// "Prevent all combat damage that would be dealt this turn by creatures
@@ -3683,9 +3683,9 @@ struct World {
     deaths: u32,
     /// What entered as what is resolving resolved and may enter as a copy
     /// of a creature (Evil Twin returned): its choice, made as it enters
-    /// (CR 614.12b), [`settle_triggers`] makes every way.
+    /// (CR 614.12a), [`settle_triggers`] makes every way.
     choosing_copy: Vec<ObjectId>,
-    /// A choice made at random went into this world (CR 701.9c): the
+    /// A choice made at random went into this world: the
     /// engine's game is then played from several seeds to reach each.
     randomized: bool,
     /// Whose turn it is, whose triggers go on the stack first (CR 101.4).
@@ -3744,7 +3744,7 @@ struct PermanentSeen {
     attached_to: Option<String>,
     regeneration_shields: u32,
     /// A creature that may block at all, and one that must attack if able,
-    /// as a declaration would find it (CR 509.1a, 508.1d).
+    /// as a declaration would find it (CR 509.1a-b, 508.1d).
     may_block: bool,
     must_attack: bool,
     /// A creature whose combat damage to its controller's opponent would be
@@ -3804,7 +3804,7 @@ impl World {
     }
 
     /// This world as triggers are put on the stack from it, each
-    /// double-faced permanent's face recorded (CR 701.28f).
+    /// double-faced permanent's face recorded (CR 701.27g).
     /// Card `m`'s power where it lies in its owner's graveyard: printed, or
     /// as its characteristic-defining ability counts it there (CR 604.3).
     fn power_in_graveyard(&self, m: &Model) -> Option<i32> {
@@ -3858,7 +3858,7 @@ impl World {
     /// A creature entering under `m`'s controller as it would: a copy of
     /// the permanent of theirs that has their creatures enter as a copy of
     /// it (Essence of the Wild), named as it is unless a token, and tapped
-    /// and attacking as `m` enters; or itself (CR 614.1c, 707.2).
+    /// and attacking as `m` enters; or itself (CR 614.1d, 707.2).
     fn entering(&self, m: Model) -> Model {
         if !m.is_creature() {
             return m;
@@ -4004,7 +4004,7 @@ impl World {
         }
         m.held_while = None;
         // Off the battlefield a double-faced card has only its front face
-        // (CR 712.8a).
+        // (CR 712.6a).
         if m.transformed {
             m.transform();
         }
@@ -4222,7 +4222,7 @@ impl World {
 
     /// Destroy `id` (CR 701.8): nothing if it is indestructible (702.12b);
     /// if it has a regeneration shield, the shield is used instead, and it
-    /// is tapped, its damage removed and it is out of combat (701.19c);
+    /// is tapped, its damage removed and it is out of combat (701.19a);
     /// otherwise it goes to its
     /// owner's graveyard, a death if it is a creature (700.4). Whether it
     /// was destroyed.
@@ -4281,7 +4281,7 @@ impl World {
     /// time.
     fn state_based_actions(&mut self) {
         // Not while a permanent that has entered has yet to choose what it
-        // enters as (CR 614.12b): it is not yet what it will be, and
+        // enters as (CR 614.12a): it is not yet what it will be, and
         // [`settle_triggers`] checks them once it is.
         if !self.choosing_copy.is_empty() {
             return;
@@ -4817,7 +4817,7 @@ fn observe(state: &GameState, registry: &CardRegistry) -> Observed {
             let mut subtypes = state.subtypes_of(o.id, registry);
             subtypes.sort();
             PermanentSeen {
-                // The active face's name (CR 712.8).
+                // The active face's name (CR 712.6).
                 name: if o.is_token { None } else { Some(state.name_of(o.id, registry)) },
                 controller: o.controller.0,
                 power: if creature { state.effective_power(o.id, registry) } else { None },
@@ -4914,7 +4914,7 @@ fn differences(engine: &Observed, text: &Observed) -> String {
 /// permanent on the board has hexproof, shroud or protection, so "can be
 /// targeted" is "matches the words" (CR 115.1, 702.11, 702.16); a player
 /// is not a target of their opponent's while a permanent they control
-/// gives them hexproof (702.11d).
+/// gives them hexproof (702.11c).
 fn candidates(slot: &Slot, world: &World, caster: PlayerId) -> Vec<Target> {
     let hexproof = |p: PlayerId| p != caster
         && world.permanents.values().any(|m| m.controller == p && m.statics.contains(&Static::YouHaveHexproof));
@@ -5326,8 +5326,8 @@ fn apply(spec: &Spec, world: &World, targets: &[Target], caster: PlayerId) -> Wo
                 // Each deals damage equal to its power to the other, at
                 // once; a creature with lifelink gains its controller that
                 // much, and one with deathtouch makes it lethal (CR
-                // 701.12a, 702.15b, 702.2b). One that is gone and neither
-                // fights (701.12b).
+                // 701.14a, 702.15b, 702.2b). One that is gone and neither
+                // fights (701.14b).
                 let (Some(ia), Some(ib)) = (object(*a), object(*b)) else { continue };
                 let (Some(ma), Some(mb)) = (w.permanents.get(&ia).cloned(), w.permanents.get(&ib).cloned()) else { continue };
                 let (pa, pb) = (w.pt_of(&ma).0, w.pt_of(&mb).0);
@@ -5432,7 +5432,7 @@ fn apply(spec: &Spec, world: &World, targets: &[Target], caster: PlayerId) -> Wo
                 }
             }
             Effect::DestroyAll { filter } => {
-                // At once (CR 701.8c): what is destroyed is decided on the
+                // At once (CR 608.2f): what is destroyed is decided on the
                 // board as it stood.
                 let doomed: Vec<ObjectId> = w.permanents.iter()
                     .filter(|(_, m)| m.matches(filter, caster))
@@ -6076,7 +6076,7 @@ enum Payment {
 /// 601.2h): any creature they control, or any set of the right number of
 /// creature cards in their graveyard. One empty payment when there is no
 /// additional cost; none at all when it cannot be paid, and then the spell
-/// cannot be cast (601.2h, 601.3).
+/// cannot be cast (601.2h, 601.2).
 fn payments(spec: &Spec, world: &World, caster: PlayerId) -> Vec<Option<Payment>> {
     match spec.additional {
         None => vec![None],
@@ -6145,7 +6145,7 @@ fn pay(world: &World, payment: &Option<Payment>) -> World {
 /// Every way `spec`'s random effects can go on `world`, each as the world
 /// to resolve it on: which cards the discard takes (the hand as the draws
 /// before it leave it, told apart by name), and which cards come back from
-/// the graveyard (CR 701.9b: "at random" is every one of them equally
+/// the graveyard ("at random" is every one of them equally
 /// likely). The world unchanged when it has none.
 fn random_choices(spec: &Spec, world: &World, caster: PlayerId) -> Vec<World> {
     let c = caster.0 as usize;
@@ -6218,7 +6218,7 @@ fn basic_land(name: &str, owner: PlayerId) -> Model {
 
 /// Every way `spec`'s searches can go on `world`: each basic land card in
 /// the searcher's library, told apart by name, or nothing, a search for a
-/// card of a stated quality being free to fail (CR 701.19b); to the
+/// card of a stated quality being free to fail (CR 701.23b); to the
 /// battlefield as well when morbid allows it.
 fn search_choices(spec: &Spec, world: &World, targets: &[Target], caster: PlayerId) -> Vec<World> {
     let mut ways = vec![world.clone()];
@@ -6233,7 +6233,7 @@ fn search_choices(spec: &Spec, world: &World, targets: &[Target], caster: Player
             .map(|found| World { found, ..world.clone() })
             .collect();
     }
-    // A search for a creature card, by name, or none found (CR 701.19b).
+    // A search for a creature card, by name, or none found (CR 701.23b).
     if spec.effects.contains(&Effect::IfSacrificedSearchForCreatureCard) {
         let mut creatures: Vec<String> = world.library[caster.0 as usize].iter()
             .filter(|n| cached_oracle().get(*n).is_some_and(|c| c.has_type("Creature")))
@@ -6285,7 +6285,7 @@ fn tops(cards: &[String], k: usize) -> Vec<Vec<String>> {
 
 /// Every way the top of a shuffled library can lie for what `spec` takes
 /// from it as it resolves. A library that has been shuffled is in an order
-/// nobody knows (CR 701.20a), so the card a mill or a draw takes from it
+/// nobody knows (CR 701.24a), so the card a mill or a draw takes from it
 /// afterwards is any card of it: a Selhoff Occultist's trigger milling a
 /// library a Memory's Journey has just shuffled, set off by the Boneyard
 /// Wurm that died of losing its last creature card to that library (found
@@ -6345,7 +6345,7 @@ fn resolution_ways(spec: &Spec, world: &World, targets: &[Target], caster: Playe
     }
     // A creature card returned with the rest that may enter as a copy
     // (Evil Twin): as itself, or as a copy of a creature already on the
-    // battlefield, never one entering with it (CR 614.12b, 707.9; its
+    // battlefield, never one entering with it (CR 614.12a, 707.5; its
     // ruling), its choice held in `chosen`.
     if spec.effects.contains(&Effect::ReturnAllCreatureCardsAsBlackZombies) {
         let clones = |w: &World| w.yard.values()
@@ -6655,7 +6655,7 @@ fn resolve(spec: &Spec, world: &World, targets: &[Target], caster: PlayerId, car
     let mut w = apply(spec, world, targets, caster);
     if spec.permanent {
         // An enchantment: it enters, an Aura attached to what its spell
-        // targeted (CR 303.4f), and its static abilities apply from then on.
+        // targeted (CR 608.3c), and its static abilities apply from then on.
         let attached = spec.enchants.then(|| targets[0].clone());
         w.permanents.insert(id, Model { attached, statics: spec.statics.clone(), ..Model::printed(card, caster) });
         // Its enters trigger, on the board it entered (CR 603.6a); one with
@@ -6685,7 +6685,7 @@ fn resolve(spec: &Spec, world: &World, targets: &[Target], caster: PlayerId, car
 }
 
 /// Every way the creature spell `card`, read as `spec`, can end once cast:
-/// it becomes a permanent with its printed characteristics (CR 608.3),
+/// it becomes a permanent with its printed characteristics (CR 608.3a),
 /// tapped or with counters as its text says, and its enters trigger, if
 /// any, goes on the stack with each set of targets it allows and resolves,
 /// each way its controller may choose. No legal target and the trigger is
@@ -6721,7 +6721,7 @@ fn entering_outcomes(spec: &Spec, world: &World, caster: PlayerId, mut m: Model,
         return vec![w];
     }
     // A copy of a creature there before it, or of none: its choice as it
-    // enters (CR 614.12b), never itself.
+    // enters (CR 614.12a), never itself.
     if spec.may_enter_as_a_copy {
         let mut ways = Vec::new();
         let named = m.name.is_some();
@@ -6756,7 +6756,7 @@ fn entering_outcomes(spec: &Spec, world: &World, caster: PlayerId, mut m: Model,
 }
 
 /// The counters `m`, a creature read as `spec`, enters with under `caster`
-/// (CR 614.1c, 122.6): its own text's, and a Dearly Departed's in its
+/// (CR 614.1c-d, 122.6): its own text's, and a Dearly Departed's in its
 /// caster's graveyard.
 fn entry_counters(spec: &Spec, world: &World, caster: PlayerId, m: &mut Model) {
     if let (Some(n), true) = (spec.enters_with_counters_if_morbid, world.a_creature_died) {
@@ -6814,7 +6814,7 @@ fn read_permanent(card: &Printed) -> Option<Spec> {
 /// `controller` other than by being cast: a new object (CR 400.7), as its
 /// text reads, tapped if its text has it enter tapped, with the counters
 /// it enters with, and as a copy of a permanent that has its controller's
-/// creatures enter as one (614.1c). Not yet on the battlefield.
+/// creatures enter as one (614.1c-d). Not yet on the battlefield.
 fn arriving(world: &World, name: &str, owner: PlayerId, controller: PlayerId) -> Model {
     let printed = &cached_oracle()[name];
     let mut m = match read_permanent(printed) {
@@ -6882,7 +6882,7 @@ fn settle_triggers_choosing(mut w: World, may: Option<bool>) -> Vec<World> {
             })
             .collect();
     }
-    // First what entered and chooses what to enter as (CR 614.12b): as
+    // First what entered and chooses what to enter as (CR 614.12a): as
     // itself, or as a copy of a creature already on the battlefield, each
     // way, and each then as the rest of this goes.
     if let Some(id) = w.choosing_copy.pop() {
@@ -6915,7 +6915,7 @@ fn settle_triggers_choosing(mut w: World, may: Option<bool>) -> Vec<World> {
     let left = std::mem::take(&mut w.left);
     let mut triggers: Vec<(Option<ObjectId>, PlayerId, Trigger)> = Vec::new();
     // What a permanent's own text is, its front face's unless it is turned
-    // over (CR 712.8e), read from its card.
+    // over (CR 712.6d), read from its card.
     let text = |m: &Model| -> Option<Spec> {
         if m.transformed {
             return None;
@@ -7104,7 +7104,7 @@ fn native_outcomes(native: &Native, w: &World) -> Vec<World> {
     match native {
         Native::DamagedPlayer { attacker, as_it_was, dealt } => {
             // The cards a "draw a card" of it takes are any of a library
-            // shuffled before it (CR 701.20a): a Bitterheart Witch that
+            // shuffled before it (CR 701.24a): a Bitterheart Witch that
             // died in the same damage step, her search resolved above a
             // Sturmgeist's draw.
             let draws: usize = as_it_was.combat.on_damage_to_player.iter()
@@ -7133,7 +7133,7 @@ fn native_outcomes(native: &Native, w: &World) -> Vec<World> {
             vec![after]
         }
         Native::Draw(p) => {
-            // Any card of a library shuffled before it (CR 701.20a).
+            // Any card of a library shuffled before it (CR 701.24a).
             let p = p.0 as usize;
             let tops = if after.shuffled[p] && after.library[p].len() > 1 { tops(&after.library[p], 1) } else { vec![after.library[p].clone()] };
             let random = tops.len() > 1;
@@ -7189,7 +7189,7 @@ fn native_outcomes(native: &Native, w: &World) -> Vec<World> {
 /// the stack resolves first (405.5, 608.1). A Fiend Hunter that dies with
 /// its enters ability still on the stack returns nothing as it leaves, and
 /// then exiles its target for good (its ruling of 2018-12-07). The faces
-/// noted for what is still on the stack are kept (701.28f).
+/// noted for what is still on the stack are kept (701.27g).
 fn settle_above(mut w: World) -> Vec<World> {
     let faces = std::mem::take(&mut w.faces_put);
     settle_triggers(w).into_iter().map(|mut w| { w.faces_put.clone_from(&faces); w }).collect()
@@ -7217,7 +7217,7 @@ fn model_of(spec: &Spec, card: &Printed, controller: PlayerId) -> Model {
 /// says this is its upkeep, resolves each way it can (503.1a, 603.3); and
 /// the active player draws (504.1). The cleanup also ends "until end of
 /// turn" effects and regeneration shields, and mana empties between steps
-/// (514.2, 500.4).
+/// (514.2, 500.5).
 fn next_turn_outcomes(spec: &Spec, world: &World, id: ObjectId, active: PlayerId) -> Vec<World> {
     let mut w = world.clone();
     w.active = active;
@@ -7241,7 +7241,7 @@ fn next_turn_outcomes(spec: &Spec, world: &World, id: ObjectId, active: PlayerId
             m.tapped = false;
         }
     }
-    // Mana empties as each step ends (CR 500.4).
+    // Mana empties as each step ends (CR 500.5).
     w.pool = [BTreeMap::new(), BTreeMap::new()];
     w.prevent_combat_damage_except.clear();
     w.damaged_by_life_gainers.clear();
@@ -7274,8 +7274,8 @@ fn next_turn_outcomes(spec: &Spec, world: &World, id: ObjectId, active: PlayerId
 /// Every way the end step of `active`'s turn can go on `world`, where `id`
 /// is the permanent read as `spec`, which `attacked` this turn or did not:
 /// its end-step trigger, if its text says this is its end step and its
-/// intervening "if" holds, resolves each way it can (CR 513.1a, 603.4).
-/// Mana empties as the main phase ends (500.4).
+/// intervening "if" holds, resolves each way it can (CR 603.2b, 603.4).
+/// Mana empties as the main phase ends (500.5).
 fn end_step_outcomes(spec: &Spec, world: &World, id: ObjectId, active: PlayerId, attacked: bool) -> Vec<World> {
     let mut w = world.clone();
     w.active = active;
@@ -7599,7 +7599,7 @@ enum Answer {
     Order(Vec<usize>),
     /// The value of X, paid from floating colorless mana.
     X(u32),
-    /// The card a search finds, or none (CR 701.19b).
+    /// The card a search finds, or none (CR 701.23b).
     Found(Option<ObjectId>),
     /// A card chosen from a hand, as a discard is.
     Card(ObjectId),
@@ -8370,7 +8370,7 @@ fn disagreement(want: &[World], got: &Result<Vec<GameState>, String>, registry: 
         Ok(endings) => endings,
         Err(why) => return Some(why.clone()),
     };
-    // A shuffled library's order is not the text's to say (CR 701.20a).
+    // A shuffled library's order is not the text's to say (CR 701.24a).
     let shuffled: Vec<usize> = (0..2).filter(|p| want.iter().any(|w| w.shuffled[*p])).collect();
     let unordered = |mut o: Observed| {
         for p in &shuffled {
@@ -8605,7 +8605,7 @@ fn check_cast_on(card: &Printed, spec: &Spec, which: &str, (mut state, mut world
                         // A library that what the cost set off has shuffled
                         // (a Bitterheart Witch sacrificed, her search made)
                         // is in no order anyone knows as the spell takes
-                        // from it (CR 701.20a).
+                        // from it (CR 701.24a).
                         tops_of_shuffled_libraries(spec, paid).iter()
                             .flat_map(|top| settle_triggers(resolve(spec, top, &targets, P0, card, spell)))
                             .collect()
@@ -8644,7 +8644,7 @@ fn check_cast_on(card: &Printed, spec: &Spec, which: &str, (mut state, mut world
         // A spell that asks something as it resolves (at random, of
         // another player, of a search): every way it can go, against
         // every way the engine goes, from 32 seeds when it is random
-        // (CR 608.2d, 701.19).
+        // (CR 608.2d, 701.23).
         if !spec.permanent && asks_as_it_resolves(spec) {
             for targets in expected_sets {
                 *casts += 1;
@@ -9313,7 +9313,7 @@ fn check_casts_on(small: &Small, on: &[Piece], which: &str, failures: &mut Vec<S
 /// or dead of a Burning Vengeance that a Think Twice cast by flashback
 /// set off, she searches her controller's library and shuffles it before
 /// the spell resolves, and the cards it draws are then any of that
-/// library (CR 701.20a). Her search kept her off every board until the
+/// library (CR 701.24a). Her search kept her off every board until the
 /// reference played that.
 #[test]
 fn casts_agree_where_a_death_shuffles_the_library_before_the_spell_draws_from_it() {
@@ -9431,7 +9431,7 @@ fn check_flashback_spells_on(small: &Small, on: &[Piece], which: &str, failures:
 /// player's Boneyard Wurm and the one creature card in that player's
 /// graveyard: Memory's Journey shuffles the card into their library, the
 /// Wurm dies a 0/0, and the Occultist's trigger mills a library whose top
-/// card is then any card of it (CR 701.20a).
+/// card is then any card of it (CR 701.24a).
 #[test]
 fn flashback_agrees_on_the_three_piece_board_that_once_did_not() {
     let boards = [vec![Named::Permanent("Selhoff Occultist", P0), Named::Permanent("Boneyard Wurm", P1), Named::Yard("Reckless Waif", P1)]];
@@ -9713,7 +9713,7 @@ fn check_loyalty_on(card: &Printed, back: bool, walker: &Walker, k: usize, loyal
         let at = format!("{name} at {targets:?}");
         // Over seeds where what it set off reads a library it shuffled
         // (Garruk's search, then a Selhoff Occultist's mill for the
-        // creature sacrificed): any card of it is on top (CR 701.20a).
+        // creature sacrificed): any card of it is on top (CR 701.24a).
         let (endings, asked) = questions_asked(|| if want.iter().any(|w| w.randomized) {
             over_seeds(&state, &registry, distinct(&want), |s| every_ending_from(s, &registry, None, Some(act.clone())))
         } else {
@@ -9904,7 +9904,7 @@ enum Named<'a> {
 /// Grizzly Bears: beside a Selhoff Occultist, whose trigger mills a card
 /// of the library the search shuffled, and beside a Murder of Crows,
 /// whose trigger draws one and then discards a card of the hand that
-/// draw leaves. Either is any card of that library (CR 701.20a), which
+/// draw leaves. Either is any card of that library (CR 701.24a), which
 /// the reference did not play, so that such an ability was kept off a
 /// board with a death trigger; and the Crows' board is the one on which
 /// the card on top was first chosen after the card discarded, a discard
@@ -9954,7 +9954,7 @@ fn on_named_boards(boards: &[Vec<Named>], check: &dyn Fn(&Small, &[Piece], &str,
 /// One werewolf placed on one board under P0, and two of its upkeeps
 /// begun: after a turn in which no spells were cast it transforms to its
 /// back face, keeping what has happened to it, and after one in which a
-/// player cast two it transforms back (CR 603.4, 712.8); `which` names
+/// player cast two it transforms back (CR 603.4, 712.15); `which` names
 /// the board in what is reported.
 fn check_werewolf_on(card: &Printed, which: &str, (mut state, mut world): (GameState, World), registry: &CardRegistry, failures: &mut Vec<String>) {
     let id = named_permanent(&mut state, &registry, &card.name, P0);
@@ -10163,7 +10163,7 @@ fn check_cast_watcher_on(card: &Printed, spec: &Spec, (cast, borrowed): (CastBes
             // set off with it: a library a death it caused has shuffled (a
             // Bitterheart Witch dead of Burning Vengeance, her search
             // made) is in no order anyone knows as the spell draws from
-            // it (CR 701.20a).
+            // it (CR 701.24a).
             let want: Vec<World> = triggered(&world, names(twice, flashback)).into_iter()
                 .flat_map(|w| tops_of_shuffled_libraries(&twice_spec, w))
                 .map(|w| {
@@ -10372,7 +10372,7 @@ fn every_combat_ends_as_the_rules_say_on_every_small_board() {
 /// a library is shuffled under a draw: a Bitterheart Witch dies blocked
 /// as a Sturmgeist beside her deals its damage, and with her search
 /// resolved first the card the Sturmgeist's trigger draws is any of the
-/// library (CR 701.20a). The next is an attacker gone before blockers are
+/// library (CR 701.24a). The next is an attacker gone before blockers are
 /// declared: Grimgrin's trigger destroys a Pitchburn Devils, whose 3
 /// damage kills the Elder of Laurels attacking beside him, and the Elder
 /// is out of the combat (506.4), which the reference gave up on; and
@@ -10636,8 +10636,8 @@ fn check_activated_on(card: &Printed, spec: &Spec, ability: &Activated, count: O
         // A double-faced source transformed in response, as by
         // Moonmist: the ability on the stack is the face's it was
         // activated from, and resolves as that face's text says on
-        // the permanent as it now is (CR 113.7a, 112.7a); a
-        // transform of its own does nothing (701.28f).
+        // the permanent as it now is (CR 113.7a); a
+        // transform of its own does nothing (701.27g).
         if world.permanents[&id].other_face.is_some() && !ability.sacrifice_self {
             let answered: Vec<World> = ways.iter().cloned()
                 .flat_map(|mut w| {
@@ -10722,7 +10722,7 @@ fn check_activated_on(card: &Printed, spec: &Spec, ability: &Activated, count: O
         }
         // A shield is for the next destruction this turn: each
         // creature with one is dealt lethal damage, and must
-        // regenerate (CR 701.19c, 704.5g).
+        // regenerate (CR 701.19a, 704.5g).
         // Where the ability went one way (what watches a death on the
         // board may make it several).
         if let (true, Ok([after]), [w]) = (ability.spec.effects.iter().any(|e| matches!(e, Effect::Regenerate { .. } | Effect::RegenerateAll { .. })), endings.as_deref(), &want[..]) {
@@ -10779,7 +10779,7 @@ fn every_readable_activated_ability_does_what_its_text_says() {
     // Each permanent the grammar reads, either face up, with mana for
     // anything and enough of what either face's abilities ask its
     // controller to control: it offers no activated ability its text does
-    // not print (CR 602.1, 712.8d-e). One that is an ability for each
+    // not print (CR 602.1, 712.6c-d). One that is an ability for each
     // card it may exile, numbered by that card (Back from the Brink), is
     // `every_copy_of_an_exiled_card_is_what_its_text_says`'s.
     let numbered_by_card = |s: &Spec| s.activated.iter().any(|a| a.pays_the_exiled_cards_cost);
@@ -10954,7 +10954,7 @@ fn every_loyalty_ability_does_what_its_text_says() {
 /// the beginning of an upkeep after a turn in which no spells were cast,
 /// each transforms to its back face, keeping what has happened to it; at
 /// the beginning of one after a turn in which a player cast two spells,
-/// each transforms back (CR 603.4, 712.8). Each upkeep is played on, the
+/// each transforms back (CR 603.4, 701.27a). Each upkeep is played on, the
 /// triggers ordered front first, and with nothing else to do in it the game
 /// goes on to the draw step, where the caster draws (CR 504.1), and stops
 /// in the main phase that follows, where they could play a land.
@@ -11060,7 +11060,7 @@ fn stack_disagreement(want: &[World], world: &World, from: &GameState, endings: 
 /// trigger that asks, in which the permanent attacked, the engine
 /// must play on into the next turn's main phase exactly as the reference
 /// does: the trigger resolved every way its text allows in the end step it
-/// names, when its intervening "if" holds, and in no other (CR 513.1a,
+/// names, when its intervening "if" holds, and in no other (CR 603.2b,
 /// 603.4); then the cleanup, and the next turn's untap, upkeep and draw,
 /// with the face that is up by then (514, 502.3, 503.1a, 504.1). One spell
 /// is cast in the turn, so that no werewolf transforms.
@@ -11230,7 +11230,7 @@ fn combat_after_attacking(mut w: World, attacks: &[Attack], tokens_made: bool) -
     // Blockers are declared once an attack trigger has resolved (CR 508.2,
     // 509.1): a creature it destroyed (Grimgrin's, at the one creature the
     // defending player has) is not there to block, one that regenerated
-    // from it is tapped and may not (701.19c, 509.1a), and the attacker
+    // from it is tapped and may not (701.19a, 509.1a), and the attacker
     // either was to block is unblocked. An attacker gone by then is out
     // of the combat with it (506.4): Grimgrin's trigger destroys a
     // Pitchburn Devils, whose 3 damage kills the Elder of Laurels
@@ -11284,7 +11284,7 @@ fn combat_after_attacking(mut w: World, attacks: &[Attack], tokens_made: bool) -
             }
         }
     }
-    // Block triggers (CR 509.4): "blocks or becomes blocked by a creature,
+    // Block triggers (CR 509.3b, 509.3d): "blocks or becomes blocked by a creature,
     // this creature deals 1 damage to that creature", and a stake on
     // either destroying the other if it is the type the stake names, past
     // any shield. A creature blocked by two triggers once for each. They
@@ -11339,7 +11339,7 @@ fn combat_damage(mut w: World, attacks: &[Attack]) -> Vec<World> {
         || entered_attacking(&w).iter().any(|id| fast(&w.permanents[id]));
     let steps: &[Option<bool>] = if any_fast { &[Some(true), Some(false)] } else { &[None] };
     // What each token that entered attacking attacks: the defending player
-    // or a planeswalker they control, as its controller chooses (CR 508.4b).
+    // or a planeswalker they control, as its controller chooses (CR 508.4).
     let defenders: Vec<Target> = std::iter::once(Target::Player(P1))
         .chain(w.permanents.iter().filter(|(_, m)| m.controller == P1 && m.types.iter().any(|t| t == "planeswalker")).map(|(id, _)| Target::Object(*id)))
         .collect();
@@ -11706,7 +11706,7 @@ fn add_creatures_of(state: &mut GameState, world: &mut World, registry: &CardReg
 }
 
 /// `card`, read as `spec`, as a permanent of `owner`'s in the engine and in
-/// `world`; a back face is its front card, transformed (CR 712.8e).
+/// `world`; a back face is its front card, transformed (CR 712.6d).
 fn place_face(state: &mut GameState, world: &mut World, registry: &CardRegistry, card: &Printed, spec: &Spec, owner: PlayerId) -> ObjectId {
     let front = registry.get_id_by_name(&card.name).is_none()
         .then(|| cached_oracle().values().find(|f| f.back.as_ref().is_some_and(|b| b.name == card.name)))
@@ -11836,7 +11836,7 @@ struct Asked {
     eligible: Vec<ObjectId>,
     must_attack: Vec<ObjectId>,
     /// The planeswalkers the defending player controls, each of which may
-    /// be attacked instead (CR 508.1a).
+    /// be attacked instead (CR 508.1b).
     planeswalkers: Vec<ObjectId>,
     blocks: Option<(std::collections::HashMap<ObjectId, Vec<ObjectId>>, std::collections::HashMap<ObjectId, u32>)>,
 }
@@ -12011,7 +12011,7 @@ fn back_faces(cards: &[(Printed, Spec)]) -> Vec<(Printed, Spec)> {
 /// the front face prints too keeps the front's number, and any other comes
 /// after every number the front uses. The ability on the stack is named by
 /// its number alone and resolves as the ability activated, whichever face
-/// is up by then (CR 113.7a, 712.8), so two faces' different abilities may
+/// is up by then (CR 113.7a, 712.6), so two faces' different abilities may
 /// not share one (`card_data_invariants`,
 /// `a_double_faced_cards_two_faces_never_give_different_abilities_one_index`):
 /// Nightfall Predator's fight is 1, after Daybreak Ranger's 0, and Lord of
@@ -12362,7 +12362,7 @@ fn every_enter_watcher_sees_what_its_text_says() {
     assert!(failures.is_empty(), "{} of {casts} casts disagree with the text:\n  {}", failures.len(), failures.join("\n  "));
 }
 
-/// `cost` less `n` of its generic mana (CR 601.2f, 118.7d: a reduction
+/// `cost` less `n` of its generic mana (CR 601.2f, 118.7a: a reduction
 /// takes no coloured mana and leaves no less than none).
 fn less_generic(cost: &ManaCost, n: u32) -> ManaCost {
     let mut left = n;
@@ -12384,7 +12384,7 @@ fn less_generic(cost: &ManaCost, n: u32) -> ManaCost {
 /// on the caster's side with every mana source tapped: each of a few
 /// creature cards is offered with exactly its cost less the reduction
 /// floating, and not with one mana fewer; the opponent's, cast in their
-/// own turn, cost what they print (CR 601.2f, 118.7d).
+/// own turn, cost what they print (CR 601.2f, 118.7a).
 #[test]
 fn every_cost_reduction_is_what_its_text_says() {
     let registry = registry();
@@ -12488,7 +12488,7 @@ fn every_protection_until_end_of_turn_reaches_the_combat_after_it() {
 
 /// Every enchantment the grammar reads that bans a name chosen as it
 /// enters (Nevermore), cast by the caster: the names it offers are every
-/// nonland card's in the pool, by its front face, in order (CR 201.3,
+/// nonland card's in the pool, by its front face, in order (CR 201.4a,
 /// 614.12); with Grizzly Bears chosen, and mana for anything, neither
 /// player may cast Grizzly Bears, and the caster may still cast Lightning
 /// Bolt (101.2).
@@ -12861,7 +12861,7 @@ fn every_damage_replacement_is_what_its_text_says() {
 /// Every creature the grammar reads that has its controller's creatures
 /// enter as a copy of it (Essence of the Wild): on the caster's side,
 /// Grizzly Bears and Elite Inquisitor each enter as a copy of it, name and
-/// all; on the opponent's side, or nowhere, as themselves (CR 614.1c,
+/// all; on the opponent's side, or nowhere, as themselves (CR 614.1d,
 /// 707.2).
 #[test]
 fn every_enter_as_a_copy_is_what_its_text_says() {
@@ -12961,7 +12961,7 @@ fn every_hexproof_granted_keeps_the_opponents_spells_off() {
 /// Evil Twin card in its controller's graveyard beside the board's: the
 /// Twin enters with the rest as itself, a 0/0 that dies, or as a copy of a
 /// creature already on the battlefield, never one returning with it (CR
-/// 614.12b, 707.9, and Evil Twin's ruling), and is a black Zombie whichever
+/// 614.12a, 707.5, and Evil Twin's ruling), and is a black Zombie whichever
 /// it is, as every card returned is.
 #[test]
 fn every_return_of_a_card_that_chooses_what_it_enters_as_is_what_its_text_says() {
@@ -13013,7 +13013,7 @@ fn every_return_of_a_card_that_chooses_what_it_enters_as_is_what_its_text_says()
 /// Every creature the grammar reads whose ability shuffles it into its
 /// owner's library and reveals until a card of its name (Mirror-Mad
 /// Phantasm), on the board with two cards left in that library: activated
-/// with its cost floating, it is shuffled in (CR 701.20a), the cards above
+/// with its cost floating, it is shuffled in (CR 701.24a), the cards above
 /// it revealed and put into its owner's graveyard, and it put onto the
 /// battlefield, a new object (400.7). Over 32 shuffles the engine lands it
 /// at each of the three places, and no ending but those the text allows.
@@ -13071,11 +13071,11 @@ fn every_shuffle_and_reveal_is_what_its_text_says() {
 /// library for a Curse (Bitterheart Witch), on the board with a Curse of
 /// Death's Hold and a Curse of the Pierced Heart in that library: it dies,
 /// the trigger targets either player (CR 603.3d), and taking the "may",
-/// each Curse is found or none (701.19b) and put onto the battlefield
+/// each Curse is found or none (701.23b) and put onto the battlefield
 /// attached to that player, the library shuffled either way; declined,
 /// nothing is searched or shuffled. Each "may" taken, each declined, and
 /// every way. Death's Hold shrinks the creatures of the player it curses as
-/// it arrives (303.4f), the state-based actions after.
+/// it arrives (611.3b), the state-based actions after.
 #[test]
 fn every_search_for_a_curse_is_what_its_text_says() {
     let registry = registry();
@@ -13287,7 +13287,7 @@ fn every_copy_of_an_exiled_card_is_what_its_text_says() {
 /// Every creature card the grammar reads that may be cast from its owner's
 /// graveyard (Skaab Ruinator): there, beside the caster's three creature
 /// cards, with its mana cost floating, it is offered cast from the
-/// graveyard for its printed cost (CR 601.3a), and enters as a cast from
+/// graveyard for its printed cost (CR 601.3), and enters as a cast from
 /// a hand would, its additional cost exiling the other three, never itself;
 /// with the opponent's spell on the stack it is not offered (307.1); and
 /// Skaab Goliath beside it, with no such permission, is not offered at all.
@@ -13339,7 +13339,7 @@ fn every_cast_from_the_graveyard_is_what_its_text_says() {
 /// gives their creatures of a subtype a counter as they enter (Dearly
 /// Departed's Humans): a Human cast by the card's owner enters with the
 /// counter, and Grizzly Bears without; so does a Human cast by the other
-/// player, or with the card nowhere (CR 614.1c, 614.12).
+/// player, or with the card nowhere (CR 614.1d, 614.12).
 #[test]
 fn every_graveyard_counter_is_what_its_text_says() {
     let registry = registry();
@@ -13437,7 +13437,7 @@ fn every_empty_draw_replacement_is_what_its_text_says() {
 /// ("You have hexproof"), on either side: each instant and sorcery the
 /// grammar reads that targets a player is offered at exactly the targets
 /// the text allows, its caster's opponent left out while the permanent is
-/// theirs and its caster not while it is the caster's own (CR 702.11d,
+/// theirs and its caster not while it is the caster's own (CR 702.11c,
 /// 115.1); and, with a Curse of the opponent's attached to its caster, cast
 /// and resolved as its text says, its enters trigger included.
 #[test]
@@ -13497,7 +13497,7 @@ fn every_player_hexproof_is_what_its_text_says() {
 /// caster's Grizzly Bears with the Aura attached: offered on the Bears as
 /// the Aura's (CR 113.2c, 604.1) at exactly the targets its text allows,
 /// and resolving as its text says, "this creature" being the Bears; a
-/// regeneration shield then stopping lethal damage (701.19c); and, with
+/// regeneration shield then stopping lethal damage (701.19a); and, with
 /// the Aura gone, offered no longer.
 #[test]
 fn every_granted_ability_does_what_its_text_says() {
@@ -13654,7 +13654,7 @@ fn every_creature_is_declared_as_its_text_says() {
 ///   haste, or the haste its text grants while an opponent controls a
 ///   creature of some type (302.6, 702.10b);
 /// - let each blocker block it alone exactly when evasion, restrictions,
-///   protection and menace allow (509.1b, 702.16f, 702.110b);
+///   protection and menace allow (509.1b, 702.16f, 702.111b);
 /// - end the combat every way the reference allows and no other, every
 ///   damage assignment the attacking player may choose tried, whether the
 ///   creature opposite blocks or not.
@@ -13702,7 +13702,7 @@ fn every_keyword_creature_fights_as_its_keywords_say() {
 /// Every kind of fighter attacks the opponent's planeswalker instead of
 /// the opponent: each planeswalker face in the pool at its printed
 /// loyalty, unblocked and against each probe as a lone blocker. The engine
-/// must offer the planeswalker as what may be attacked (CR 508.1a) and end
+/// must offer the planeswalker as what may be attacked (CR 508.1b) and end
 /// the combat every way the reference does and no other: damage dealt to
 /// it removing that many loyalty counters (120.3c), a trampler's excess
 /// over its blocker going to it (702.19b), none to its controller and so
@@ -14318,7 +14318,7 @@ fn flash_is_exactly_the_creatures_that_print_it() {
 }
 
 /// A land played from hand enters tapped exactly when its text says (CR
-/// 614.1c; the caster controls a Plains and no other land), and every
+/// 614.1d; the caster controls a Plains and no other land), and every
 /// permanent with mana abilities, tapped for mana every way the engine
 /// offers, makes exactly the mana its text says, one option of one ability
 /// per tap, having paid that ability's cost (CR 106.1, 305.6, 605): any
@@ -14441,7 +14441,7 @@ fn the_grammar_reads_at_least_as_many_cards_as_it_did() {
 }
 
 /// What the engine's library search assumes of the pool: a search that puts
-/// what it finds into a hand reveals it (CR 701.16a), so the log every seat
+/// what it finds into a hand reveals it (CR 701.20a), so the log every seat
 /// is sent names it as revealed (`helpers::finish_library_search`, Caravan
 /// Vigil). A card that searched into a hand without revealing would have to
 /// name its find to its searcher alone, and the fuzz runner's check of the

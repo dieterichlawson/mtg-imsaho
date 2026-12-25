@@ -31,7 +31,7 @@ reuse. "Exists" means a card in Innistrad already exercises it.
 
 | Mechanism | Cards | Status | Notes |
 |---|---|---|---|
-| **Undying** (CR 702.92) | 12 | new | A dies trigger that returns the card if it had no +1/+1 counter, with one. Needs last-known information for the counter check, the enters-with-counters replacement (exists, L34), and the new-object rule. Mikaeus, the Unhallowed grants it to every other non-Human creature, so it must be a keyword a continuous effect can add, not a per-card trigger. |
+| **Undying** (CR 702.93) | 12 | new | A dies trigger that returns the card if it had no +1/+1 counter, with one. Needs last-known information for the counter check, the enters-with-counters replacement (exists, L34), and the new-object rule. Mikaeus, the Unhallowed grants it to every other non-Human creature, so it must be a keyword a continuous effect can add, not a per-card trigger. |
 | **Fateful hour** | 7 | new | "If you have 5 or less life": a condition on statics (Gavony Ironwright, Village Survivors), on triggers (Thraben Doomsayer's activation is unconditional but Break of Day's bonus is), and on spells at resolution. The intervening-if machinery exists (`intervening_if.rs`); the static-condition half is new. |
 | **The Increasing cycle** | 5 | partial | Flashback whose effect doubles when cast from a graveyard. The engine knows `from_graveyard` at cast; the resolving spell has to know it too. |
 | **Emblems** (CR 114) | 1 | new | Sorin, Lord of Innistrad's -3. A new object type in the command zone that no effect can remove, with a continuous effect. |
@@ -48,7 +48,7 @@ reuse. "Exists" means a card in Innistrad already exercises it.
 
 Rules-dense cards worth their own test files, in the order the Rules
 Lawyer would probe them: Mikaeus, the Unhallowed (granted undying plus a
--1/-1 counter interaction that CR 702.92 rulings spell out), Sorin
+-1/-1 counter interaction that CR 702.93 rulings spell out), Sorin
 (emblem), Elbrus (an equipment becoming a creature mid-combat), Curse of
 Echoes (copies for every other player), Fiend of the Shadows, Séance,
 Havengul Runebinder, Requiem Angel, Predator Ooze, Ghoultree, Alpha

@@ -57,7 +57,7 @@ pub struct GameView {
     /// events of the prompt after it resolved (#953).
     pub turn_effects: Vec<String>,
     /// Both faces of every double-faced card in this view, keyed by card
-    /// (CR 712.2): what a Delver of Secrets transforms into, and what an
+    /// (CR 712.4): what a Delver of Secrets transforms into, and what an
     /// Insectile Aberration was. A view showed only the face up, so the
     /// page's inspector could not say what a transform decision does (#785).
     /// A copy of a face is keyed by its own card and has no entry.
@@ -154,7 +154,7 @@ pub struct CardView {
     /// and the printed one last — the order the action generator offers them
     /// in (`engine/legal/casting.rs`). Empty for a card with no flashback.
     ///
-    /// CR 702.33: a card can have several instances of flashback at once — a
+    /// CR 113.2c: a card can have several instances of flashback at once — a
     /// granted one (Past in Flames, Snapcaster Mage) alongside its printed one
     /// — and the player may pay ANY of them. A single `Option` could only ever
     /// be the printed cost, so the LLM prompt's "Flashback available:" section
@@ -162,7 +162,7 @@ pub struct CardView {
     pub flashback_costs: Vec<ManaCost>,
 }
 
-/// What an attacking creature is attacking (CR 508.1a).
+/// What an attacking creature is attacking (CR 508.1b).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum AttackTarget {
     Player(PlayerId),
@@ -211,7 +211,7 @@ pub struct PermanentView {
     /// pump is spent. The menu stops offering it, and nothing said why
     /// (#954).
     pub once_per_turn_used: bool,
-    /// Regeneration shields waiting to be spent (CR 701.15a). Public
+    /// Regeneration shields waiting to be spent (CR 701.19a). Public
     /// information that decides whether removal is worth casting and whether
     /// an attack trades, and no surface could read it — the field existed on
     /// the object and stopped there (issue #468).
@@ -235,14 +235,14 @@ pub struct PermanentView {
     /// enforces it.
     pub affected_by_summoning_sickness: bool,
     pub attached_to: Option<ObjectId>,
-    /// The player this Aura enchants (Curses, CR 702.5c). A Curse's entire
+    /// The player this Aura enchants (Curses, CR 702.5d). A Curse's entire
     /// identity is whom it curses, and the display had nowhere to read it —
     /// two curses on opposite players rendered identically (issue #81).
     pub attached_to_player: Option<PlayerId>,
     pub keywords: Vec<Keyword>,
     /// The permanent's colors (CR 105.2), read through `colors_of` so a face
     /// with no mana cost is the color of its indicator (CR 204.2) and not
-    /// colorless. Nothing carried it, and intimidate (CR 702.13a) is decided
+    /// colorless. Nothing carried it, and intimidate (CR 702.13b) is decided
     /// entirely by it (issue #357).
     pub colors: Vec<crate::types::Color>,
     /// The permanent's live subtypes (CR 205.3): the active face's, plus
@@ -259,7 +259,7 @@ pub struct PermanentView {
     /// True when the printed P/T is `*`/`*` and a characteristic-defining
     /// ability fills it in (CR 208.2, 604.3).
     pub star_pt: bool,
-    /// CR 111.1: a token is not a card. Anything counting cards has to know
+    /// CR 108.2b: a token is not a card. Anything counting cards has to know
     /// — the deck browser counted tokens into its header and then could not
     /// list them, so the total disagreed with the rows (issue #241).
     pub is_token: bool,
@@ -273,18 +273,18 @@ pub struct PermanentView {
     /// as `2x` — a positive claim that two different permanents are the same
     /// one (issue #557). The two differ in what they can do: an Evil Twin
     /// clone has an ability the original does not and can never transform
-    /// (CR 701.28c), whatever face it is showing.
+    /// (CR 701.27d), whatever face it is showing.
     ///
     /// `granted_abilities` is not this question. A copy effect with no
     /// "except it has ..." clause grants nothing, and since #554 a token
     /// copy of a clone carries the clone's granted ability too.
     pub is_copy: bool,
-    /// What this creature is attacking, if it is (CR 506.3a). "Attacking" is
+    /// What this creature is attacking, if it is (CR 508.1k). "Attacking" is
     /// public state that decides how the defender blocks, and the only thing
     /// the panes showed for it was `[T]` — the same mark a creature gets for
     /// being tapped for mana (issue #245).
     pub attacking: Option<AttackTarget>,
-    /// The attackers this creature is blocking (CR 509.1a).
+    /// The attackers this creature is blocking (CR 509.1g).
     pub blocking: Vec<ObjectId>,
     /// Whether this is a blocking creature (CR 509.1g). It stays true when
     /// every attacker it blocked has left combat: it is then blocking
@@ -322,7 +322,7 @@ pub struct PermanentView {
     /// surface short effect summaries for attached auras/equipment.
     pub oracle_text: String,
     /// Abilities the permanent has that `oracle_text` does not print,
-    /// because a copy effect added them — CR 706.2's "except it has ...".
+    /// because a copy effect added them — CR 707.9a's "except it has ...".
     ///
     /// A permanent that entered as a copy shows the copied card's text, and
     /// that text is the copied card's alone. An Evil Twin clone had its
@@ -404,12 +404,12 @@ pub struct StackItemView {
     ///
     /// `object_id` is the stack object's own id and is `ObjectId(0)` for a
     /// trigger, which is not an object — so the stack was the one public
-    /// zone (CR 400.2, and CR 405.1 makes it public in full) that could not
-    /// name what it was showing. Five simultaneous triggers from five
-    /// same-named permanents were five byte-identical rows, on a board where
-    /// exactly one of them would do anything, while the ordering prompt one
-    /// keystroke earlier told all five apart by id (#116) and the log after
-    /// the fact did too (#326). Issue #555.
+    /// zone (CR 400.2) that could not name what it was showing. Five
+    /// simultaneous triggers from five same-named permanents were five
+    /// byte-identical rows, on a board where exactly one of them would do
+    /// anything, while the ordering prompt one keystroke earlier told all five
+    /// apart by id (#116) and the log after the fact did too (#326). Issue
+    /// #555.
     pub source_id: Option<ObjectId>,
     pub controller: PlayerId,
     pub targets: Vec<crate::actions::Target>,
@@ -419,9 +419,9 @@ pub struct StackItemView {
     /// no view could show it, so a Devil's Play for 12 and one for 0 were
     /// character-for-character identical on screen (issue #259).
     pub x_value: Option<u32>,
-    /// A spell's characteristics, which are public on the stack (CR 400.2,
-    /// CR 405.1) as they are in hand: mana cost, type line, P/T. `None` and
-    /// empty for an ability, which has none (CR 113.1).
+    /// A spell's characteristics, which are public on the stack (CR 400.2):
+    /// mana cost, type line, P/T. `None` and
+    /// empty for an ability, which has none (CR 405.4).
     pub cost: Option<ManaCost>,
     pub supertypes: Vec<Supertype>,
     pub card_types: Vec<CardType>,
@@ -453,7 +453,7 @@ fn ability_text(registry: &CardRegistry, behavior: CardId) -> String {
 }
 
 /// The oracle text of the face an ability on the stack belongs to: the
-/// back face's when it came from the back (CR 712.8), whichever face is up
+/// back face's when it came from the back (CR 712.6), whichever face is up
 /// now. The front's text for every item read Nightfall Predator's fight
 /// as Daybreak Ranger's flying ping, and Homicidal Brute's end-step
 /// trigger as Civilized Scholar's loot (#989).
@@ -811,7 +811,7 @@ impl GameView {
         // that might not be in any visible zone (e.g. opponent's hand, library),
         // for the player asked alone: the hand a discard is chosen from, the
         // top card looked at, the library searched are theirs to see, and
-        // the other seat is sent this view too (CR 402.3, 701.16, 701.19).
+        // the other seat is sent this view too (CR 402.3, 701.20e, 701.23).
         let mut revealed_names = std::collections::HashMap::new();
         let mut shown: Vec<CardId> = Vec::new();
         if let Some(ref awaiting) = state.awaiting_action {
@@ -968,7 +968,7 @@ fn card_view(state: &GameState, obj: &crate::state::GameObject, registry: &CardR
     // effective_power/toughness which consults dynamic_pt and continuous effects.
     let power = state.effective_power(obj.id, registry).or(obj.power);
     let toughness = state.effective_toughness(obj.id, registry).or(obj.toughness);
-    // CR 702.33: every instance the card has, not just the printed one.
+    // CR 113.2c: every instance the card has, not just the printed one.
     // Granted first, then printed, deduplicated the way the action generator
     // deduplicates them — two identical costs are one option, not two.
     let mut flashback_costs: Vec<ManaCost> = state.until_end_of_turn.iter()

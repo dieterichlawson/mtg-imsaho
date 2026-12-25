@@ -41,7 +41,7 @@ impl std::fmt::Display for Color {
 /// what intimidate asks).
 ///
 /// No pane in the game printed a permanent's color at all, and intimidate
-/// (CR 702.13a) is decided entirely by it. For most permanents a player
+/// (CR 702.13b) is decided entirely by it. For most permanents a player
 /// could infer it from the mana cost in the CARDS panel; for a face with no
 /// mana cost they could not infer it from anything, because CR 204.2 gives
 /// that face its color with an indicator instead. A defender facing a
@@ -127,7 +127,7 @@ impl ManaCost {
     /// This cost with X taken as zero.
     ///
     /// Two uses. When a cost containing {X} is being paid other than by
-    /// casting the spell, X is 0 and there is no announcement (CR 107.3e) —
+    /// casting the spell, X is 0 and there is no announcement (CR 107.3h) —
     /// Back from the Brink's "pay its mana cost" is the case here. And when
     /// the engine checks affordability *before* asking the player for a value
     /// of X, this is the part it can test.
@@ -628,7 +628,7 @@ pub enum CreatureFilter {
     Not(Box<CreatureFilter>),
     /// Creatures controlled by the player this curse/aura is attached to.
     ControlledByAttachedPlayer,
-    /// Creatures currently attacking (CR 506.3a — attacking from the moment
+    /// Creatures currently attacking (CR 508.1k — attacking from the moment
     /// they are declared until they leave combat or combat ends).
     ///
     /// Only meaningful inside a combat phase; outside one, nothing matches.
@@ -743,7 +743,7 @@ pub enum ContinuousEffect {
     ProtectionFromSubtype { subtype: String, scope: EffectScope },
     /// Protection from creatures matching a filter.
     ProtectionFrom { filter: CreatureFilter, scope: EffectScope },
-    /// CR 611.2b: another effect, applying only while `condition` holds.
+    /// CR 611.3a: another effect, applying only while `condition` holds.
     ///
     /// This used to be four parallel variants — `ConditionalKeyword`,
     /// `ConditionalModifyPT`, `ConditionalPreventAttack`,
@@ -773,7 +773,7 @@ pub enum ContinuousEffect {
 }
 
 impl ContinuousEffect {
-    /// `effect`, applying only while `condition` holds (CR 611.2b).
+    /// `effect`, applying only while `condition` holds (CR 611.3a).
     #[must_use]
     pub fn when(condition: EffectCondition, effect: ContinuousEffect) -> Self {
         ContinuousEffect::When { condition, effect: Box::new(effect) }

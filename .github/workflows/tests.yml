@@ -18,6 +18,16 @@
 # against every push. The hard bound on the request shape is in the
 # tests (mtg-player/tests/llm_request_shape.rs, llm_conversation.rs);
 # this step is the number beside it.
+#
+# Run by hand with `record`, it does none of that, and plays every row of
+# proofs::through_the_stack and every test of mtg-engine/tests in both
+# builds, for the record the verification scoreboard counts
+# (scripts/native-rows.py --record): the artifact `native` is
+# scripts/kani/native.txt for the commit it ran on, to be committed there.
+#
+# Run by hand with `sweeps`, it plays whole families of the independent
+# reader of card text, dealt out in shares (scripts/sweeps.py): the
+# artifact `sweeps` is scripts/kani/sweeps.tsv for that commit.
 name: tests
 
 on:
@@ -25,12 +35,131 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      record:
+        description: "Only play every row and engine test in both builds, and give back scripts/kani/native.txt."
+        type: boolean
+        default: false
+      sweeps:
+        description: "Only play whole families of the card reader, and give back scripts/kani/sweeps.tsv: all, or their names in scripts/sweeps.py, separated by spaces."
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
+  record:
+    if: inputs.record
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.0"
+
+      # A clean build: what is recorded is of this commit and nothing kept.
+      - name: Every row and engine test, dev and release
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: python3 scripts/native-rows.py --record
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native
+          path: scripts/kani/native.txt
+
+  sweeps-build:
+    if: inputs.sweeps != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      shares: ${{ steps.shares.outputs.shares }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.97.0"
+
+      - name: Build the reader
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          cargo test --release -p mtg-engine --test card_semantics --no-run 2>&1 | tee build.txt
+          cp "$(sed -n 's/.*Executable tests\/card_semantics.rs (\(.*\))$/\1/p' build.txt)" /tmp/card_semantics
+
+      - name: Its shares
+        id: shares
+        env:
+          FAMILIES: ${{ inputs.sweeps }}
+        run: echo "shares=$(python3 scripts/sweeps.py jobs $FAMILIES)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: card-semantics
+          path: /tmp/card_semantics
+          retention-days: 3
+
+  sweeps:
+    needs: sweeps-build
+    name: ${{ matrix.share.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix:
+        share: ${{ fromJSON(needs.sweeps-build.outputs.shares) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: card-semantics
+          path: /tmp
+
+      - name: Play the share
+        run: |
+          chmod +x /tmp/card_semantics
+          python3 scripts/sweeps.py run /tmp/card_semantics ${{ matrix.share.family }} ${{ matrix.share.share }} /tmp/kept
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: share-${{ matrix.share.family }}-${{ strategy.job-index }}
+          path: /tmp/kept
+
+  sweeps-record:
+    needs: sweeps
+    if: always() && inputs.sweeps != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: share-*
+          path: /tmp/kept
+          merge-multiple: true
+
+      - name: Add the shares up
+        shell: bash
+        run: python3 scripts/sweeps.py record /tmp/kept | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sweeps
+          path: scripts/kani/sweeps.tsv
+
   workspace:
+    if: ${{ !inputs.record && !inputs.sweeps }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -63,6 +192,7 @@ jobs:
         run: cargo test --workspace --no-fail-fast
 
   llm-prompt-shape:
+    if: ${{ !inputs.record && !inputs.sweeps }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -66,7 +66,7 @@ pub(crate) fn legal_actions_while_awaiting(
                     eligible,
                     must_attack,
                     defending_player: defending,
-                    // CR 508.1a: each attacker may be sent at the player or at
+                    // CR 508.1b: each attacker may be sent at the player or at
                     // a planeswalker that player controls.
                     defending_planeswalkers: state.objects_in_zone(crate::types::Zone::Battlefield, defending)
                         .iter()
@@ -231,7 +231,7 @@ pub(crate) fn legal_actions_while_awaiting(
                 // two copies among the cards looked at the rows were the only
                 // place they were shown and one of them was never seen: the
                 // second Moan of the Unhallowed going to the graveyard
-                // (#1018, CR 701.16a). The copies are said in the one text
+                // (#1018, CR 701.20e). The copies are said in the one text
                 // every seat shows, at the front of the question, since the
                 // page cuts a long title at its end.
                 ResolutionChoiceKind::ChooseFromLookedAt { description, looked_at } => {
@@ -327,8 +327,9 @@ pub(crate) fn legal_actions_while_awaiting(
                     .map(|&id| Action::ResolveChoice {
                         choice: ResolvedChoice::ChosenCard(id),
                     })
-                    // CR 701.19b: searching a hidden zone never forces a find,
-                    // so "take none of them" is always one of the answers.
+                    // CR 701.23b: a search for a card of a stated quality, which
+                    // every search of the pool is, may find none, so "take none
+                    // of them" is always one of the answers.
                     .chain(std::iter::once(Action::ResolveChoice {
                         choice: ResolvedChoice::ChosenTarget(None),
                     }))
@@ -417,7 +418,7 @@ pub(crate) fn legal_actions_while_awaiting(
                 }
                 // The description says what is being decided AND carries the
                 // information the decision runs on — Delver of Secrets names
-                // the looked-at top card there (CR 701.20a), and the generic
+                // the looked-at top card there (CR 701.20e), and the generic
                 // header hid it, making the reveal choice blind (issue #87).
                 ResolutionChoiceKind::YesNo { description, .. } if !description.is_empty() => {
                     description.clone()

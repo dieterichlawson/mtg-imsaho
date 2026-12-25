@@ -20,7 +20,7 @@ fn up_to(max: u8) -> u8 {
 }
 
 /// Its power and toughness of a permanent (CR 613.4): its own, or for each
-/// of the two what the latest setting of it says (layer 7b; 613.7a: the
+/// of the two what the latest setting of it says (layer 7b; 613.7: the
 /// later applies after, and so stands), and then plus each +1/+1 counter
 /// on it, less each -1/-1 counter, plus each change until end of turn on
 /// it (7c). Nothing reaches the other creature but what is on it, and a

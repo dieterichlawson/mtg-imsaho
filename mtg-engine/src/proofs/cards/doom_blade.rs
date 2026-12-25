@@ -24,7 +24,7 @@ const KINDS: Kinds = Kinds {
 card_proof! {
     /// What Doom Blade's own code says it may target: its requirement is
     /// "creature with filter: nonblack", and it accepts exactly an object on
-    /// the battlefield that is a creature and not black (CR 115.1, 205.1b,
+    /// the battlefield that is a creature and not black (CR 115.1, 205.2b,
     /// 105.2), and no player or illegal target, whoever casts it and
     /// whatever the object's colours, types, zone and controller.
     ///

@@ -29,7 +29,7 @@ pub fn resolve_aura(state: &mut GameState, aura_id: ObjectId, targets: &[Target]
 
 /// Resolve an equip ability: attach the Equipment to the target creature.
 ///
-/// CR 702.6b: "Equip [cost] means '[cost]: Attach this permanent to target
+/// CR 702.6a: "'Equip [cost]' means '[Cost]: Attach this permanent to target
 /// creature you control. Activate only as a sorcery.'" That is the whole of
 /// it, and it was written out eleven times — once per Equipment in the set,
 /// four identical lines each, with no shared place for the two rules that are
@@ -53,9 +53,9 @@ pub fn resolve_equip(
     registry: &CardRegistry,
 ) -> bool {
     let Some(Target::Object(creature_id)) = targets.first() else { return false };
-    // CR 701.3c: attaching does nothing if the object to attach is no longer
-    // on the battlefield — an Equipment destroyed in response to its own
-    // equip ability must not become "attached" from its graveyard.
+    // CR 702.6a, 400.7: the ability attaches "this permanent", and an
+    // Equipment destroyed in response to it is a new object, which must not
+    // become "attached" from its graveyard.
     if !state.get_object(equipment_id).is_some_and(|o| o.zone == Zone::Battlefield) {
         return false;
     }
@@ -67,7 +67,7 @@ pub fn resolve_equip(
     if state.is_creature(equipment_id, registry) {
         return false;
     }
-    // CR 702.6c (move it off the first creature) and CR 701.3b (re-equipping
+    // CR 701.3a (move it off the first creature) and CR 701.3b (re-equipping
     // it to the creature it is already on does nothing) both live in
     // `attach`, which is also where the "became unattached" line comes from.
     // The ability resolved either way, so this says so either way.
@@ -76,7 +76,7 @@ pub fn resolve_equip(
 }
 
 /// Whether `target` is something an equip ability could attach to: a creature
-/// on the battlefield that the equipping player controls (CR 702.6b).
+/// on the battlefield that the equipping player controls (CR 702.6a).
 ///
 /// Ten Equipment cards carried this as a byte-identical `is_valid_target`.
 #[must_use]
@@ -108,7 +108,7 @@ pub enum EquipCost {
 /// is granted to the equipped creature rather than being the Equipment's own.
 pub const EQUIP_ABILITY_INDEX: usize = 0;
 
-/// The equip keyword ability (CR 702.6a-b): "[cost]: Attach this permanent to
+/// The equip keyword ability (CR 702.6a): "[cost]: Attach this permanent to
 /// target creature you control. Activate only as a sorcery."
 ///
 /// Eleven Equipment cards each spelled this `ActivatedAbilityDef` out in full.
@@ -177,7 +177,7 @@ pub fn equip_for_generic(
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// Countering (CR 701.5)
+// Countering (CR 701.6)
 // ═══════════════════════════════════════════════════════════════════
 
 /// Whether `target` is still a spell on the stack — the whole of "target
@@ -192,9 +192,9 @@ pub fn spell_target_is_legal(state: &GameState, target: &Target) -> bool {
     }
 }
 
-/// CR 701.5a: to counter a spell is to remove it from the stack and put it
+/// CR 701.6a: to counter a spell is to remove it from the stack and put it
 /// into its owner's graveyard — or into exile if it was cast with flashback
-/// (CR 702.33a), which `move_countered_spell` applies.
+/// (CR 702.34a), which `move_countered_spell` applies.
 ///
 /// Returns whether anything was countered. `false` means the target is no
 /// longer on the stack, which CR 608.2b makes an ordinary outcome and not an
@@ -214,7 +214,7 @@ pub fn counter_spell(state: &mut GameState, spell_id: ObjectId, registry: &CardR
 
 /// `counter_spell`, for a card that replaces where the countered spell goes:
 /// "exile it instead of putting it into its owner's graveyard" (Dissipate).
-/// CR 614.1a — a replacement effect over CR 701.5a's default.
+/// CR 614.1a — a replacement effect over CR 701.6a's default.
 pub fn counter_spell_exiling(state: &mut GameState, spell_id: ObjectId, registry: &CardRegistry) -> bool {
     counter_spell_inner(state, spell_id, true, registry)
 }
@@ -344,7 +344,7 @@ pub fn present_optional_target_choice(
 }
 
 /// The players and planeswalkers a token created "tapped and attacking" may
-/// be sent at (CR 508.4b): each opponent of the token's controller still in
+/// be sent at (CR 508.4): each opponent of the token's controller still in
 /// the game, and each planeswalker such an opponent controls. This is not
 /// targeting — hexproof and protection say nothing about being attacked — so
 /// nothing here consults `can_be_targeted_by`.
@@ -374,7 +374,7 @@ pub fn token_attack_options(
 /// Put freshly created tokens onto the battlefield tapped and attacking
 /// (Geist of Saint Traft's Angel, Kessig Cagebreakers' Wolves).
 ///
-/// CR 508.4b, and both cards' 2011/2020 rulings: the tokens were never
+/// CR 508.4, and both cards' 2011/2020 rulings: the tokens were never
 /// *declared* as attackers — no `AttackersDeclared` event, no attack triggers,
 /// no `attacked_on_turn` stamp — and their controller chooses which player or
 /// planeswalker each one is attacking as it is created. The choice runs
@@ -556,16 +556,15 @@ pub fn ability_controller(state: &GameState, source_id: ObjectId) -> PlayerId {
         .unwrap_or_else(|| controller_of(state, source_id))
 }
 
-/// The controller of an ability's source — the player the ability's "you"
-/// refers to.
+/// The controller of a spell or a permanent, now or as it last was on the
+/// battlefield. An ability's "you" is not this but [`ability_controller`]:
+/// who activated it, or who controlled its source as it triggered (CR 109.5).
 ///
-/// CR 608.2g: an ability that resolves after its source has left the
-/// battlefield uses the source's last known information, and that includes who
+/// CR 608.2h: what is asked about a permanent that has left the battlefield
+/// is answered from its last known information, and that includes who
 /// controlled it. Reading `o.controller` instead gave the wrong answer in
 /// exactly that case, because leaving the battlefield resets `controller` to
-/// `owner` — so a card whose comment said "this still happens if the source is
-/// destroyed in response" (CR 113.7a) handed the effect to the owner. For a
-/// source still on the battlefield the two are the same.
+/// `owner`. For a permanent still on the battlefield the two are the same.
 #[must_use]
 pub fn controller_of(state: &GameState, object_id: ObjectId) -> PlayerId {
     state.last_known_controller(object_id)
@@ -592,7 +591,7 @@ pub fn controller_of(state: &GameState, object_id: ObjectId) -> PlayerId {
 /// Splitting the two makes each card say which one it meant. An ability whose
 /// effect genuinely needs the permanent — Tree of Redemption exchanging a life
 /// total with *its* toughness — asks this; everything else just asks
-/// `controller_of` and lets the individual effects (`add_counters`,
+/// `ability_controller` and lets the individual effects (`add_counters`,
 /// `apply_transform`) decline on their own, which they already do.
 #[must_use]
 pub fn still_on_battlefield(state: &GameState, object_id: ObjectId) -> bool {
@@ -613,24 +612,24 @@ pub fn still_on_battlefield(state: &GameState, object_id: ObjectId) -> bool {
 /// caller that cannot tell them apart cannot say which happened, and neither
 /// can a reader of the log (issue #500).
 ///
-/// There is no refusal for a token. A token copy of a transforming
+/// There is no refusal for a token. A token copy of a double-faced
 /// permanent, or of a double-faced card off the battlefield, is a
-/// transforming token with both faces (CR 707.8a), and CR 701.28c refuses a
-/// transform only to a permanent that "isn't represented by a transforming
-/// token or a transforming double-faced card". The engine used to refuse
-/// every token, on the pre-Innistrad: Midnight Hunt rule (#1060).
+/// double-faced token with both faces (CR 707.8a), and CR 701.27d refuses a
+/// transform only to "a permanent that isn't represented by a double-faced
+/// token or a double-faced card". The engine used to refuse every token
+/// (#1060).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransformResult {
     /// The permanent flipped; it is now showing its other face.
     Transformed,
-    /// CR 701.28c: the card under the permanent has no other face. A
+    /// CR 701.27d: the card under the permanent has no other face. A
     /// single-faced clone (Evil Twin) copying a werewolf, or any of the
     /// single-faced Humans "transform all Humans" sweeps up.
     SingleFaced,
     /// CR 400.7: there is nothing on the battlefield to transform. The
     /// ability still resolves (CR 113.7a); it just has no permanent.
     NotAPermanent,
-    /// CR 701.28f: the permanent's own ability tried to transform it, and it
+    /// CR 701.27g: the permanent's own ability tried to transform it, and it
     /// has transformed since that ability was put onto the stack: Moonmist
     /// in response to a werewolf's upkeep trigger, or a second activation of
     /// Bloodline Keeper's transform held under the first.
@@ -656,11 +655,11 @@ pub fn transform_line(name: &str, result: TransformResult, new_name: &str) -> St
     match result {
         TransformResult::Transformed => format!("{name} transforms into {new_name}"),
         TransformResult::SingleFaced =>
-            format!("{name} does not transform — the card under it has only one face (CR 701.28c)"),
+            format!("{name} does not transform — the card under it has only one face (CR 701.27d)"),
         TransformResult::NotAPermanent =>
             format!("{name} does not transform — it is no longer on the battlefield (CR 400.7)"),
         TransformResult::AlreadyTransformed =>
-            format!("{name} does not transform — it has transformed since this ability was put on the stack (CR 701.28f)"),
+            format!("{name} does not transform — it has transformed since this ability was put on the stack (CR 701.27g)"),
     }
 }
 
@@ -676,9 +675,9 @@ pub fn transform_line(name: &str, result: TransformResult, new_name: &str) -> St
 ///
 /// The line belongs here, with the flip, and not in each card. Nineteen
 /// cards used to write their own around this call, which meant they
-/// announced a transform on the paths this function refuses one — a token
-/// copy of a double-faced card logged "Reckless Waif transforms into
-/// Merciless Predator" and then stayed a Waif. Several also hardcoded both
+/// announced a transform on the paths this function refuses one — a
+/// single-faced clone of a double-faced card logged "Reckless Waif transforms
+/// into Merciless Predator" and then stayed a Waif. Several also hardcoded both
 /// face names, and one ("Transforms into Stalking Vampire") named neither
 /// the permanent nor its controller. Removing those lines left the refusals
 /// with nothing at all, which is what this fixes.
@@ -720,12 +719,12 @@ pub fn transform_quietly(
     let card_id = match state.get_object(object_id) {
         // A token is not refused for being a token. A token copy carries the
         // copied card's `card_id` and face (`create_token_copy`), which is
-        // CR 707.8a's transforming token: both faces, each the copiable
+        // CR 707.8a's double-faced token: both faces, each the copiable
         // values of the same face of what it copied. Whether that is a
         // double-faced card is the printed-card test below, the same one an
         // Evil Twin answers — a token copy of an Evil Twin copying a
         // werewolf carries the Twin as its `printed_as` and is refused
-        // there (CR 701.28c), because the Twin is single-faced (#1060).
+        // there (CR 701.27d), because the Twin is single-faced (#1060).
         // CR 400.7: the ability's own source back on the battlefield since
         // it went on the stack is a new object, not the permanent it names.
         Some(o) if o.zone == Zone::Battlefield && !state.is_new_object(object_id) =>
@@ -735,7 +734,7 @@ pub fn transform_quietly(
     let (card_id, was_transformed, printed_as) = (card_id.0, card_id.1, card_id.2);
     if registry.get(card_id).is_none() { return TransformResult::SingleFaced; }
 
-    // CR 701.28c: it is the *card* that has to be double-faced. A single-faced
+    // CR 701.27d: it is the *card* that has to be double-faced. A single-faced
     // clone (Evil Twin) copying a werewolf shows the werewolf's face, but the
     // card under it has no other face — nothing happens when it would
     // transform.
@@ -744,7 +743,7 @@ pub fn transform_quietly(
         return TransformResult::SingleFaced;
     }
 
-    // CR 701.28c: only a double-faced permanent can transform. Without this,
+    // CR 701.27a: only a double-faced permanent can transform. Without this,
     // "transform all Humans" flipped `is_transformed` on a single-faced Human
     // — a permanent claiming to show a face it does not have. Moonmist filtered
     // for a back face itself before asking, which made the card right and left
@@ -757,7 +756,7 @@ pub fn transform_quietly(
         return TransformResult::SingleFaced;
     }
 
-    // CR 701.28f, `transformed_since_its_own_ability_was_stacked`. The entry
+    // CR 701.27g, `transformed_since_its_own_ability_was_stacked`. The entry
     // resolving is held across a question it asks, so a "you may transform"
     // answered later is still that ability's.
     if transformed_since_its_own_ability_was_stacked(state, object_id) {
@@ -781,9 +780,9 @@ pub fn transform_quietly(
     TransformResult::Transformed
 }
 
-/// CR 701.28f: "If an activated or triggered ability of a permanent that
+/// CR 701.27g: "If an activated or triggered ability of a permanent that
 /// isn't a delayed triggered ability of that permanent tries to transform it,
-/// the permanent transforms only if it hasn't transformed or converted since
+/// the permanent does so only if it hasn't transformed or converted since
 /// the ability was put onto the stack."
 ///
 /// The ability asking is the one resolving, and its stack entry carries the
@@ -845,7 +844,7 @@ pub fn werewolf_on_upkeep(
 }
 
 /// "You may pay {cost}": ask `player` with a Yes/No naming what Yes taps,
-/// when the cost can be paid. When it cannot, the "may" is a no (CR 117.3:
+/// when the cost can be paid. When it cannot, the "may" is a no (CR 118.3:
 /// no player can choose to pay a cost they cannot pay) and nothing is
 /// asked; returns whether the question was put.
 ///
@@ -999,9 +998,9 @@ pub fn entering_with_more_counters(
 /// trigger; outside one (the trigger-time check) it is the face up now.
 ///
 /// A trigger stays the ability of the face it came from whichever face is up
-/// by the time it resolves (CR 113.7a, CR 712.8): a permanent flipped in
+/// by the time it resolves (CR 113.7a, CR 712.6): a permanent flipped in
 /// response (Moonmist) still does what that face's ability says, and only a
-/// "transform it" in it does nothing (CR 701.28f, `transform_quietly`). A hook
+/// "transform it" in it does nothing (CR 701.27g, `transform_quietly`). A hook
 /// that reads `is_transformed` off the permanent instead drops the rest of
 /// the effect (Delver's look, #986; Homicidal Brute's tap, #988).
 ///
@@ -1018,7 +1017,7 @@ pub fn trigger_face_is_back(state: &GameState, object_id: ObjectId) -> bool {
 pub fn werewolf_should_transform(state: &GameState, object_id: ObjectId) -> bool {
     // Which face's condition to test. Inside a trigger resolution it is the
     // face the ability triggered from (CR 603.4 re-checks *that* ability's
-    // condition, and CR 712.8 keeps it the same object across a flip); outside
+    // condition, and CR 712.15 keeps it the same object across a flip); outside
     // one — the trigger-time check — it is the face that is up now.
     //
     // These differ when the permanent transforms between the trigger and its
@@ -1027,7 +1026,7 @@ pub fn werewolf_should_transform(state: &GameState, object_id: ObjectId) -> bool
     // re-checked, and it is still true ("no spells were cast last turn" is
     // unchanged by anything cast this turn) — but the transform it asks for
     // then does nothing, because the permanent has transformed since the
-    // ability went on the stack (CR 701.28f, `transform_quietly`; #987).
+    // ability went on the stack (CR 701.27g, `transform_quietly`; #987).
     if trigger_face_is_back(state, object_id) {
         state.num_spells_cast_last_turn.values().any(|&count| count >= 2)
     } else {
@@ -1048,7 +1047,7 @@ pub fn werewolf_should_trigger(
         // were cast last turn" / "if a player cast two or more spells last
         // turn". Nothing else belongs in this gate.
         //
-        // Whether the permanent can transform (CR 701.28c) is a fact about
+        // Whether the permanent can transform (CR 701.27d) is a fact about
         // *resolution*, and `apply_transform` answers it there. Refusing a
         // token here as well kept the trigger off the stack altogether, so a
         // token copy of a werewolf never announced itself and the opponent
@@ -1096,7 +1095,7 @@ pub fn ids_where(objects: Vec<&crate::state::GameObject>, mut keep: impl FnMut(&
 /// One offer per card, not per copy, for a choice out of a library.
 ///
 /// Copies of a card in a library are interchangeable — the zone is hidden
-/// and is shuffled after the search (CR 701.19a) — so "which Mountain" is
+/// and is shuffled after the search (CR 701.23a) — so "which Mountain" is
 /// not a choice anyone makes. Listing each copy made Ghost Quarter's search
 /// 17 rows for 3 distinct answers, byte-identical in the LLM prompt (issue
 /// #673); Bitterheart Witch and Caravan Vigil built their choices by hand
@@ -1232,12 +1231,12 @@ pub fn finish_library_search(
     // attacked, or paid a {T} cost, the turn it arrived.
     if destination == Zone::Battlefield && tapped {
         // "put it onto the battlefield tapped" — the land arrives tapped
-        // rather than being tapped by anything (CR 614.1c).
+        // rather than being tapped by anything (CR 110.5b).
         state.arrives_tapped(found);
     }
     // Every search into a hand in the pool reveals the card it finds
     // ("reveal it, put it into your hand": Traveler's Amulet, Garruk, the
-    // Veil-Cursed), so the line says so (CR 701.16a), and only a revealed
+    // Veil-Cursed), so the line says so (CR 701.20a), and only a revealed
     // card is named in the log every seat is sent; `card_semantics` holds
     // the pool to it (`every_search_into_a_hand_reveals_what_it_finds`). A
     // search that did not reveal would name its card at `Private`.
@@ -1262,7 +1261,7 @@ pub fn sorted(mut names: Vec<String>) -> Vec<String> {
     names
 }
 
-/// CR 701.20: shuffle a player's library.
+/// CR 701.24: shuffle a player's library.
 pub fn shuffle_library(state: &mut GameState, player: PlayerId) {
     let mut order = std::mem::take(&mut state.get_player_mut(player).library_order);
     state.shuffle(&mut order);
@@ -1271,13 +1270,13 @@ pub fn shuffle_library(state: &mut GameState, player: PlayerId) {
 }
 
 /// Exile `card` from a graveyard to pay for an activated ability of `source`
-/// (CR 602.2b: everything before the colon is cost, paid on activation),
+/// (CR 602.1a: everything before the colon is cost, paid on activation),
 /// saying so as it happens: "p0 exiled Grizzly Bears (#13) from graveyard to
 /// pay for Back from the Brink (#3)'s ability", in `sacrifice_for_ability`'s
 /// words. Back from the Brink paid this silently and then said "exiled" at
 /// resolution, after the token, as if the effect had done it (#760).
 pub fn exile_from_graveyard_for_ability(state: &mut GameState, card: ObjectId, source: ObjectId, registry: &CardRegistry) {
-    // CR 109.1: the cost names a card, and a token in a graveyard is not one.
+    // CR 108.2b: the cost names a card, and a token in a graveyard is not one.
     let Some(who) = state.get_object(card).filter(|o| o.zone == Zone::Graveyard && state.is_card(card)).map(|o| o.owner) else {
         return;
     };

@@ -8,7 +8,7 @@ use mtg_engine::types::*;
 
 // ── Every werewolf, front face to back ────────────────────────────
 
-/// Transforming does not make a new object (CR 711.5) — it turns the same
+/// Transforming does not make a new object (CR 701.27c) — it turns the same
 /// permanent's other face up, and every characteristic the game reads must
 /// come from that face afterwards.
 ///
@@ -130,7 +130,7 @@ fn reckless_waif_transforms_back_when_two_spells_cast() {
     // Through the engine's own transform, so the object ends up in the state a
     // real flip leaves it in rather than one the test invented — setting
     // `is_transformed` and `name` by hand walks straight past everything
-    // `apply_transform` decides, including its CR 701.28c refusal for a single-faced clone.
+    // `apply_transform` decides, including its CR 701.27d refusal for a single-faced clone.
     mtg_engine::cards::helpers::apply_transform(&mut state, waif, &reg);
     assert_eq!(state.get_object(waif).unwrap().name, "Merciless Predator", "test setup");
 
@@ -769,7 +769,7 @@ fn ulvenwald_mystics_transforms_and_gains_regenerate() {
 /// shield will apply to Ulvenwald Mystics that turn."
 ///
 /// The shield outlives the transform because transforming does not make a new
-/// object (CR 712.8) — it is not a zone change, so none of the leave-the-
+/// object (CR 712.15) — it is not a zone change, so none of the leave-the-
 /// battlefield cleanup runs. This is the card's only published ruling and had
 /// no test.
 #[test]
@@ -800,7 +800,7 @@ fn a_regeneration_shield_survives_transforming_back_into_ulvenwald_mystics() {
     assert_eq!(state.get_object(mystics).unwrap().zone, Zone::Battlefield);
 }
 
-/// CR 701.15: a regeneration shield lasts until end of turn. An unused one does
+/// CR 701.19: a regeneration shield lasts until end of turn. An unused one does
 /// not bank into the next turn.
 #[test]
 fn an_unused_regeneration_shield_does_not_survive_the_turn() {
@@ -1136,9 +1136,9 @@ fn howlpack_alphas_wolf_arrives_even_if_the_alpha_dies_in_response() {
         "under the player who controlled the Alpha when it triggered");
 }
 
-/// CR 701.28f, #987: "If an activated or triggered ability of a permanent
+/// CR 701.27g, #987: "If an activated or triggered ability of a permanent
 /// that isn't a delayed triggered ability of that permanent tries to transform
-/// it, the permanent transforms only if it hasn't transformed or converted
+/// it, the permanent does so only if it hasn't transformed or converted
 /// since the ability was put onto the stack."
 ///
 /// Moonmist ("Transform all Humans") in response to a front-face Werewolf's
@@ -1175,7 +1175,7 @@ fn a_werewolf_trigger_does_not_transform_it_again_after_moonmist_flipped_it_in_r
     assert!(state.get_object(mayor).unwrap().is_transformed,
         "it has transformed since the trigger went on the stack, so it stays an Alpha");
     assert_eq!(state.name_of(mayor, &reg), "Howlpack Alpha");
-    assert!(state.game_log.iter().any(|l| l.message.contains("CR 701.28f")),
+    assert!(state.game_log.iter().any(|l| l.message.contains("CR 701.27g")),
         "the log says why it did not transform");
 }
 
@@ -1226,7 +1226,7 @@ fn a_werewolf_that_transformed_before_its_trigger_went_on_the_stack_still_transf
     assert_eq!(state.name_of(mayor, &reg), "Howlpack Alpha");
 }
 
-/// CR 701.12b: "If one or both creatures instructed to fight are no longer on
+/// CR 701.14b: "If one or both creatures instructed to fight are no longer on
 /// the battlefield or are no longer creatures, neither of them fights or deals
 /// damage."
 ///
@@ -1299,7 +1299,7 @@ fn a_fight_deals_no_damage_when_the_target_has_left_the_battlefield() {
 /// Issue #357: the engine knew the Howler was green and no seat could find
 /// out.
 ///
-/// Intimidate (CR 702.13a) is decided entirely by color, and `GameView`
+/// Intimidate (CR 702.13b) is decided entirely by color, and `GameView`
 /// carried no color at all. For most permanents a player could infer it
 /// from the mana cost the CARDS panel prints; for a face with no mana cost
 /// — whose color CR 204.2 states with an indicator instead — there was
@@ -1399,7 +1399,7 @@ fn a_token_copy_of_a_werewolf_still_triggers_at_upkeep() {
         "including the token's; the log announced {announced:#?}");
 
     // And both resolve the same way: the card flips back, and so does the
-    // token, a transforming token with both faces (CR 707.8a, #1060).
+    // token, a double-faced token with both faces (CR 707.8a, #1060).
     assert!(!state.get_object(shepherd).unwrap().is_transformed,
         "the double-faced card transforms back");
     assert!(!state.get_object(token).unwrap().is_transformed,
@@ -1409,7 +1409,7 @@ fn a_token_copy_of_a_werewolf_still_triggers_at_upkeep() {
 
 /// The other half of the inconsistency, pinned so the gate cannot grow back
 /// in either direction: Evil Twin copying a werewolf is a non-token whose
-/// *card* is single-faced, so it cannot transform either (CR 701.28c) and
+/// *card* is single-faced, so it cannot transform either (CR 701.27d) and
 /// `apply_transform` refuses it. It triggers, exactly as the token now does.
 #[test]
 fn a_non_token_clone_of_a_werewolf_triggers_and_does_not_transform() {
@@ -1453,7 +1453,7 @@ fn ranger_ability_on_the_stack(
 
 /// #986, A. CR 113.7a: the Predator's fight is on the stack independently of
 /// the Predator, and it stays a fight when the Predator dies in response.
-/// CR 701.12b: a fight whose creature has left deals no damage. A card in the
+/// CR 701.14b: a fight whose creature has left deals no damage. A card in the
 /// graveyard shows its front face, and the ability used to resolve as that
 /// face's "2 damage to target creature with flying".
 #[test]
@@ -1473,10 +1473,10 @@ fn nightfall_predators_fight_stays_a_fight_when_the_predator_is_sacrificed_in_re
     let spirit_obj = state.get_object(spirit).unwrap();
     assert_eq!(spirit_obj.zone, Zone::Battlefield, "the Spirit survives");
     assert_eq!(spirit_obj.damage_marked, 0,
-        "a fight whose fighter has left deals no damage (CR 701.12b)");
+        "a fight whose fighter has left deals no damage (CR 701.14b)");
 }
 
-/// #986, B. CR 712.8 and CR 113.7a: transforming the source does not change
+/// #986, B. CR 712.6 and CR 113.7a: transforming the source does not change
 /// the ability already on the stack. The front face's "2 damage to target
 /// creature with flying", with Moonmist cast in response, used to resolve as
 /// the Predator's 4-power fight, and the Spirit dealt 2 back.
@@ -1503,7 +1503,7 @@ fn daybreak_rangers_two_damage_stays_two_damage_when_it_transforms_in_response()
         state.game_log.iter().rev().take(8).map(|l| &l.message).collect::<Vec<_>>());
 }
 
-/// CR 701.28f names whose ability it is: an ability "of a permanent that
+/// CR 701.27g names whose ability it is: an ability "of a permanent that
 /// isn't a delayed triggered ability of that permanent". Another
 /// permanent's ability, or a delayed trigger of this one, transforms it
 /// however often it has flipped since that ability went on the stack. No

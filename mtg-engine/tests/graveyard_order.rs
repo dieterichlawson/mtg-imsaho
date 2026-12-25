@@ -83,7 +83,7 @@ fn a_mill_lands_in_the_pile_in_the_order_it_milled() {
         "milled cards arrive top-of-library first, and the pile says so");
 }
 
-/// Each player's pile is their own (CR 404.3).
+/// Each player's pile is their own (CR 400.3).
 #[test]
 fn the_two_graveyards_are_separate_piles() {
     let reg = registry();

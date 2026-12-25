@@ -24,7 +24,7 @@ pub struct CivilizedScholar;
 
 impl CivilizedScholar {
     /// "If a creature **card** is discarded this way" — a question about the
-    /// card's printed type, which lives on its active face (CR 711.5), not
+    /// card's printed type, which lives on its active face (CR 712.6a), not
     /// about `obj.power`. `obj.power` holds runtime grants only for a
     /// registry-backed card, so testing it first meant the authoritative face
     /// data was consulted only when the object field happened to be unset.
@@ -106,8 +106,8 @@ impl CardBehavior for CivilizedScholar {
 
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         // CR 602.2a: an activated ability's controller is the player who
-        // activated it, which the engine records; CR 608.2g falls back to the
-        // source's last known controller. Reading `o.controller` here gave the
+        // activated it, which the engine records (outside a resolving ability,
+        // the source's last known controller). Reading `o.controller` here gave the
         // *current* controller, so an opponent taking the permanent in
         // response to the ability collected the effect — and `None => return`
         // threw the whole effect away if the source had left, against
@@ -180,7 +180,7 @@ impl CardBehavior for CivilizedScholar {
         // Homicidal Brute's ability, so it is the back face's trigger — asked of
         // the trigger, not of the face up now. Moonmist in response flips the
         // Brute to Civilized Scholar, and the ability still taps it; only
-        // "then transform it" does nothing (CR 701.28f, #988).
+        // "then transform it" does nothing (CR 701.27g, #988).
         // `step_trigger_scope` already scopes this to the controller's own end
         // step; re-deriving that here is duplication, not defence.
         if !crate::cards::helpers::trigger_face_is_back(state, self_id) {

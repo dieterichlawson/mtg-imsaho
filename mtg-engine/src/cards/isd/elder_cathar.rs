@@ -50,9 +50,9 @@ impl CardBehavior for ElderCathar {
     /// enumeration to this card's controller.
     ///
     /// `caster` is the trigger's controller, which for a death trigger is the
-    /// Cathar's *last known* controller (CR 608.2g) — leaving the battlefield
-    /// resets the object's own `controller` to its owner (CR 400.7), so this
-    /// must not be re-derived from the source here.
+    /// Cathar's as it died (CR 603.3a) — leaving the battlefield resets the
+    /// object's own `controller` to its owner (CR 108.4a), so this must not be
+    /// re-derived from the source here.
     ///
     /// There is no self-exclusion clause because none is needed: the Cathar is
     /// already in the graveyard when its own death trigger picks targets, so

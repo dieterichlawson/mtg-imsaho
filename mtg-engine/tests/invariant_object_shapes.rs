@@ -79,7 +79,7 @@ fn an_objects_types_and_face_are_checked_in_every_zone() {
 
     // Nothing at all for a type.
     let mut s = state.clone();
-    // A runtime P/T would make it a creature (CR 205.1b), so it has none.
+    // A runtime P/T would make it a creature (CR 208.3), so it has none.
     let blank = s.create_object(CardId(0), P0, Zone::Battlefield, None, None);
     {
         let o = s.get_object_mut(blank).unwrap();
@@ -104,7 +104,7 @@ fn an_objects_types_and_face_are_checked_in_every_zone() {
         o.name = "Token".into();
         o.subtypes = vec![];
         o.card_types = vec![CardType::Instant];
-        // A runtime P/T would make it a creature (CR 205.1b), which is a
+        // A runtime P/T would make it a creature (CR 208.3), which is a
         // permanent type — the clause under test is about having none.
         o.power = None;
         o.toughness = None;
@@ -415,14 +415,14 @@ fn a_copy_whose_name_cache_disagrees_with_its_face_is_flagged() {
     flags(&s, &reg, "name cache says \"Chapel Geist\" but the face is \"Grizzly Bears\" (CR 707.8)");
 }
 
-/// CR 614.12b: a permanent still waiting on its enters-as-a-copy choice has
+/// CR 614.12a: a permanent still waiting on its enters-as-a-copy choice has
 /// not entered the battlefield.
 #[test]
 fn a_permanent_waiting_on_its_copy_choice_is_not_on_the_battlefield() {
     let (mut state, reg) = base();
     let bear = named_permanent(&mut state, &reg, "Grizzly Bears", P0);
     state.pending_entry_choices.push(bear);
-    flags(&state, &reg, "is on the battlefield while still queued for its enters-as-copy choice (CR 614.12b)");
+    flags(&state, &reg, "is on the battlefield while still queued for its enters-as-copy choice (CR 614.12a)");
 }
 
 /// CR 400.7/702.34a/611.2b: an effect record points at something that can

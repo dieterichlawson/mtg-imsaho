@@ -106,7 +106,7 @@ pub(crate) fn cast_spell(state: &mut GameState, object_id: ObjectId, targets: &[
                     .find_map(|e| if let crate::state::TemporaryEffect::GrantFlashback { target, cost } = e {
                         if *target == object_id { Some(cost.clone()) } else { None }
                     } else { None });
-                // CR 601.3a: without granted or printed flashback (and no
+                // CR 601.3: without granted or printed flashback (and no
                 // cast-from-graveyard permission, ruled out above), there is
                 // no way to cast this card from the graveyard. A submitted
                 // action can name any object, so refuse rather than panic.
@@ -114,7 +114,7 @@ pub(crate) fn cast_spell(state: &mut GameState, object_id: ObjectId, targets: &[
                     Some(c) => CastMethod::Alternative(c),
                     None => {
                         state.log(crate::state::LogLevel::Debug, format!(
-                            "{}: cast refused, no permission to cast from the graveyard (CR 601.3a)",
+                            "{}: cast refused, no permission to cast from the graveyard (CR 601.3)",
                             data.name));
                         return Applied::ReturnNow;
                     }
@@ -129,14 +129,16 @@ pub(crate) fn cast_spell(state: &mut GameState, object_id: ObjectId, targets: &[
             _ => cost_to_cast(&state, registry, card_id, player, &method).mana,
         };
 
-        // Rules-strict X-cost casting (CR 601.2h → 601.2i): costs are
-        // paid BEFORE the spell becomes cast. For X-cost spells with a
-        // non-zero max_x, we can't pay the cost yet — we don't know X.
-        // So we stash the full casting context on `pending_spell_cast`,
-        // set up `ChooseXFunding`, and leave the spell in its origin
-        // zone (hand / graveyard). The resolution handler executes
-        // everything atomically once funding lands: tap mana, pay mana,
-        // pay additional costs, move to stack, fire SpellCast.
+        // X-cost casting. The rules put the spell on the stack (CR 601.2a),
+        // announce X (601.2b) and pay the cost (601.2h). For X-cost spells
+        // with a non-zero max_x, we can't pay the cost yet — we don't know
+        // X. So we stash the full casting context on `pending_spell_cast`,
+        // set up `ChooseXFunding`, and leave the spell in its origin zone
+        // (hand / graveyard) while the player answers: the engine's own
+        // order, with nothing to undo if they cancel. The resolution
+        // handler executes everything atomically once funding lands: tap
+        // mana, pay mana, move to stack, pay additional costs, fire
+        // SpellCast.
         //
         // The max_x == 0 fallthrough (no funding choice possible) and
         // the non-X path both run the eager flow below — no prompt
@@ -321,15 +323,15 @@ pub(crate) fn cast_spell(state: &mut GameState, object_id: ObjectId, targets: &[
         }
 
         // Eager path: non-X spells and X-cost spells with max_x == 0.
-        // Execute tap_plan, pay mana, pay additional costs, move to stack.
+        // Execute tap_plan, pay mana, move to stack, pay additional costs.
         //
         // Neither client submits a whole offered action, so the funding has to
         // prove itself before anything is tapped or paid: an unfundable cast
         // is refused with the state untouched (CR 601.2h), not a panic
         // mid-payment. The tap plan is rehearsed on a scratch copy because
-        // what it produces can depend on state it also changes (Deranged
-        // Assistant milling its own cost away), and `auto_pay` drains the
-        // pool as it goes, so a failed payment cannot simply be unwound.
+        // what it produces can depend on state it also changes (Shimmering
+        // Grotto's {1} paid from the pool), and `auto_pay` drains the pool
+        // as it goes, so a failed payment cannot simply be unwound.
         let pay = if has_x { cost.without_x() } else { cost.clone() };
         {
             // With nothing to tap, the rehearsal is the pool as it is: the

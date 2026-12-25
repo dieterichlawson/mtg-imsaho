@@ -60,12 +60,10 @@ impl CardBehavior for CurseOfThePiercedHeart {
         // would also be wrong: once the ability is on the stack it resolves
         // whatever the turn has done since.
         if state.get_object(self_id).is_none() { return }
-        // CR 608.2g: the ability is controlled by whoever controlled the Curse
-        // when it triggered. Reading `o.controller` gave the wrong answer for a
-        // Curse that had already left the battlefield, because leaving resets
-        // `controller` to `owner` — and the comment above is precisely about
-        // that case.
-        let controller = state.last_known_controller(self_id);
+        // CR 603.3a: the ability is controlled by whoever controlled the Curse
+        // when it triggered, whatever became of the Curse since. The choice
+        // between the player and a planeswalker is theirs.
+        let controller = crate::cards::helpers::ability_controller(state, self_id);
         let Some(cursed_player) = state.attached_player(self_id) else { return };
 
         // Check if the cursed player controls any planeswalkers.

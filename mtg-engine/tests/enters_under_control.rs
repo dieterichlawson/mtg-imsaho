@@ -109,9 +109,9 @@ fn fiend_hunter_returns_the_creature_to_its_owner() {
 /// This used to assert the opposite, on the reasoning that "an Act-of-Treason
 /// style steal leaves a stale controller behind". It does not: a steal sets a
 /// real controller, and the field the card was avoiding was the right one all
-/// along. What makes `controller` correct in *both* zones is CR 108.4 — a card
-/// off the battlefield has no controller, and the zone change resets
-/// `controller` to `owner` on the way out.
+/// along. What makes `controller` correct in *both* zones is CR 108.4a — a card
+/// off the battlefield has no controller, its owner stands in, and the zone
+/// change resets `controller` to `owner` on the way out.
 #[test]
 fn splinterfright_is_the_size_of_its_controllers_graveyard() {
     let reg = registry();
@@ -139,8 +139,8 @@ fn splinterfright_is_the_size_of_its_controllers_graveyard() {
 /// is in your graveyard, it will count itself."
 ///
 /// A card in a graveyard has no controller, so "you" falls back to its owner
-/// (CR 108.4 and the last clause of CR 109.5) — which is what the zone change
-/// leaves in `controller`.
+/// (CR 108.4a, and 109.5: "or its owner (if it has no controller)") — which is
+/// what the zone change leaves in `controller`.
 #[test]
 fn splinterfright_in_a_graveyard_counts_itself() {
     let reg = registry();
@@ -158,5 +158,5 @@ fn splinterfright_in_a_graveyard_counts_itself() {
     // Even after a steal: it lost its controller on the way out, so "you" is
     // its owner again.
     assert_eq!(state.get_object(fright).unwrap().controller, P0,
-        "leaving the battlefield reset the controller to the owner (CR 108.4)");
+        "leaving the battlefield reset the controller to the owner (CR 108.4a)");
 }

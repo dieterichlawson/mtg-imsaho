@@ -65,7 +65,7 @@ fn a_mana_pool_empties_at_every_step_boundary() {
     }
 }
 
-/// CR 103.7a: in a two-player game the player on the play skips the draw
+/// CR 103.8a: in a two-player game the player on the play skips the draw
 /// STEP of their first turn — the whole step, so no priority window opens
 /// in it and no card is drawn. Suppressing only the draw used to leave a
 /// phantom draw step with a full priority round (issue #113).
@@ -88,8 +88,8 @@ fn first_player_skips_the_whole_first_draw_step() {
         "First player should skip the draw on the very first turn");
 }
 
-/// The skip is CR 103.7a's two-player rule; in another multiplayer
-/// structure the first player draws normally (CR 103.7c), and the draw
+/// The skip is CR 103.8a's two-player rule; in another multiplayer
+/// structure the first player draws normally (CR 103.8c), and the draw
 /// step, once entered, always draws.
 #[test]
 fn multiplayer_first_player_does_not_skip_the_draw_step() {
@@ -109,7 +109,7 @@ fn multiplayer_first_player_does_not_skip_the_draw_step() {
     engine::advance_step(&mut state, &registry);
     assert_eq!(state.step, Step::Draw);
     assert_eq!(state.get_object(card).unwrap().zone, Zone::Hand,
-        "a free-for-all first player draws on turn 1 (CR 103.7c)");
+        "a free-for-all first player draws on turn 1 (CR 103.8c)");
 }
 
 /// Untap step: all permanents controlled by active player untap.

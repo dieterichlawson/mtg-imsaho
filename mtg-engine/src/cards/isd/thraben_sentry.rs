@@ -52,7 +52,7 @@ impl CardBehavior for ThrabenSentry {
 
 
     /// "Whenever another creature **you control** dies" — a condition on the
-    /// event (CR 603.2). The front-face check beside it is CR 712.8d: the
+    /// event (CR 603.2). The front-face check beside it is CR 712.6d: the
     /// ability is printed on Thraben Sentry, not on Thraben Militia, so a
     /// transformed Sentry does not have it to trigger.
     fn should_trigger_on_creature_dies(&self, state: &GameState, self_id: ObjectId, _dead_id: ObjectId, dead_controller: PlayerId, _dead_damaged_by: &[ObjectId], _dead_toughness: i32, _dead_is_token: bool, _dead_subtypes: &[String], _registry: &CardRegistry) -> bool {

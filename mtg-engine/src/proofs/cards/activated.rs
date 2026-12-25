@@ -605,9 +605,9 @@ impl Brink {
 }
 
 /// Back from the Brink's abilities: one for each creature card in its
-/// controller's graveyard (no token, CR 109.1), two cards of one name
+/// controller's graveyard (no token, CR 108.2b), two cards of one name
 /// being one ability (the same cost, the same token, CR 707.2), each
-/// costing that card's mana cost with X as 0 (CR 107.3g: no X is
+/// costing that card's mana cost with X as 0 (CR 107.3h: no X is
 /// announced, the card not being cast) and activated only as a
 /// sorcery; the ability's index names the card. None for the blank card,
 /// a creature card or not: it prints no mana cost, which can't be paid
@@ -646,7 +646,7 @@ case_by_case! { back_from_the_brink_has_its_abilities;
 }
 
 /// Evil Twin's ability: on a permanent that entered as a copy with it
-/// (CR 706.9a: the exception its copy effect makes), and on nothing
+/// (CR 707.9a: the exception its copy effect makes), and on nothing
 /// else, a declined Evil Twin being a 0/0 with no ability; costing
 /// {U}{B} and {T}, and targeting a creature with the same name as the
 /// permanent (the engine's `SameNameAsSource`). Its targets and its
@@ -730,7 +730,7 @@ card_proof! {
     /// Kessig Wolf Run's ability: {X}{R}{G} and {T}, targeting a creature
     /// (which, as the card says, must be on the battlefield); resolving,
     /// its target gets +X/+0 and trample until end of turn, X the value
-    /// it was activated with (CR 107.3m); its target gone, nothing.
+    /// it was activated with (CR 107.3a); its target gone, nothing.
     /// Nothing else. Over X from 0 to 3.
     fn kessig_wolf_run_pumps_its_target() {
         let mut symbols = Vec::with_capacity(3);

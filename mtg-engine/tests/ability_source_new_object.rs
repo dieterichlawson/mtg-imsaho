@@ -213,7 +213,7 @@ fn an_ability_does_not_act_on_its_source_once_it_has_left_and_come_back() {
 /// Moldgraf Monstrosity's "exile it" names the card its death put in the
 /// graveyard. One that has since come back and died again is a new object
 /// in the same graveyard, and stays there; the two creature cards are
-/// returned either way (CR 608.2c, it does as much as it can).
+/// returned either way (CR 609.3, it does as much as it can).
 #[test]
 fn moldgraf_monstrosity_exiles_only_the_card_it_died_as() {
     for died_again in [false, true] {

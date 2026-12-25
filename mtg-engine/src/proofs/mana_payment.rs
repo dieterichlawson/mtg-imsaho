@@ -7,7 +7,7 @@
 //! here: each type has its own slot, and `pips_of` counts, for each type,
 //! the pips only that type can pay (a coloured pip, `{C}`), the generic
 //! mana on top, and nothing else; `{X}` is zero when it is not being
-//! announced (CR 107.3e). Together the counts are the mana value, so
+//! announced (CR 107.3g). Together the counts are the mana value, so
 //! spending every pip is spending the mana value.
 //!
 //! Bounds: costs of up to [`MAX_SYMBOLS`] symbols, which is every printed

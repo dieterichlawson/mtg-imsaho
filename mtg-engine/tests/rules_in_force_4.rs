@@ -822,7 +822,7 @@ fn an_end_step_ability_that_came_in_the_end_step_waits_for_the_next() {
 
 // -------------------------------------------- 500.5: mana as a step ends
 
-/// CR 500.5: "When a phase or step ends, any unused mana left in a player's
+/// CR 500.5: as a step or phase ends, "any unspent mana left in a player's
 /// mana pool empties." In each step a player has priority in, each kind of
 /// mana alone and all of them together, in either player's pool and in both:
 /// it is there until both players have passed, and gone from both pools in
@@ -870,10 +870,10 @@ fn mana_left_in_a_pool_is_gone_as_each_step_ends() {
 
 // ---------------------------------------- 514.3a: priority in a cleanup step
 
-/// CR 514.3a: at the cleanup step, "if any state-based actions are performed
-/// as a result of this check, or if any triggered abilities are waiting to
-/// be put onto the stack", they are, "then the active player gets priority",
-/// and once both pass with the stack empty "another cleanup step begins".
+/// CR 514.3a: at the cleanup step, "if any state-based actions would be
+/// performed and/or any triggered abilities are waiting to be put onto the
+/// stack", they are, "then the active player gets priority", and once both
+/// pass with the stack empty "another cleanup step begins".
 /// Ranger's Guile keeps the Lions alive under Curse of Death's Hold until
 /// the turn's end; they die as it ends (514.2), and Falkenrath Noble's
 /// ability is put on the stack. In that window p0 flashes back Think Twice

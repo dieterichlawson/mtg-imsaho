@@ -117,7 +117,7 @@ fn a_non_creature_watcher_destroyed_simultaneously_still_triggers() {
          death-watch ability must still trigger");
 }
 
-/// CR 121.1: a counter aimed at a permanent that has left the battlefield
+/// CR 122.6: a counter aimed at a permanent that has left the battlefield
 /// lands nowhere.
 #[test]
 fn counters_are_not_added_to_a_permanent_that_has_left_the_battlefield() {

@@ -304,13 +304,13 @@ fn a_blockers_declared_event_describes_a_legal_block() {
     s.combat = None;
     flags(&s, &reg, "BlockersDeclared but no combat state");
 
-    // CR 509.1b: a creature blocks one attacker.
+    // CR 509.1a: a creature blocks one attacker.
     let mut s = state.clone();
     let second = named_permanent(&mut s, &reg, "Grizzly Bears", P0);
     s.combat.as_mut().unwrap().attackers.insert(second, P1);
     s.events = vec![GameEvent::BlockersDeclared {
         assignments: vec![(blocker, attacker), (blocker, second)] }];
-    flags(&s, &reg, "blocker declared twice (CR 509.1b)");
+    flags(&s, &reg, "blocker declared twice (CR 509.1a)");
 
     // A block against something that is not attacking.
     let mut s = state.clone();
@@ -750,7 +750,7 @@ fn an_entry_event_describes_the_permanent_that_arrived() {
     flags(&s, &reg, "(CR 306.5b)");
 }
 
-/// CR 121.1/701.8a/701.17a: what the zone-change events say about where the
+/// CR 121.1/701.9a/701.17a: what the zone-change events say about where the
 /// card they name ended up.
 #[test]
 fn a_zone_change_event_leaves_the_card_where_it_says() {
@@ -791,13 +791,13 @@ fn a_zone_change_event_leaves_the_card_where_it_says() {
     s.get_object_mut(drawn).unwrap().zone = Zone::Exile;
     flags(&s, &reg, "but it is in Exile (CR 121.1)");
 
-    // CR 701.8a: discarding puts the card in the graveyard.
+    // CR 701.9a: discarding puts the card in the graveyard.
     let mut s = state.clone();
     let card = spell_in_hand(&mut s, &reg, "Moment of Heroism", P0);
     s.events = vec![GameEvent::Discarded { player: P0, object: card }];
-    flags(&s, &reg, "but it is in Hand (CR 701.8a)");
+    flags(&s, &reg, "but it is in Hand (CR 701.9a)");
     s.get_object_mut(card).unwrap().zone = Zone::Graveyard;
-    quiet_about(&s, &reg, "(CR 701.8a)");
+    quiet_about(&s, &reg, "(CR 701.9a)");
 
     // CR 701.9a: and it is that player's own card.
     let mut s = state.clone();
@@ -1037,7 +1037,7 @@ fn a_turn_start_finds_the_board_reset() {
     });
     flags(&s, &reg, "combat state survives");
 
-    // CR 305.2/103.7a: the turn starts in one of its opening steps, for the
+    // CR 500.1/103.8a: the turn starts in one of its opening steps, for the
     // player it names, on the turn it names.
     let mut s = state.clone();
     s.step = Step::EndStep;

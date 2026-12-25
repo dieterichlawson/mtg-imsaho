@@ -363,7 +363,7 @@ fn targets_ok(state: &GameState, acting: PlayerId, source: ObjectId, spell: bool
     }
 }
 
-/// CR 601.1/601.3, 305.9, 702.33a, 307.1.
+/// CR 601.1/601.3, 305.9, 702.34a, 307.1.
 #[allow(clippy::too_many_arguments)]
 fn cast(state: &GameState, acting: PlayerId, id: ObjectId, targets: &[Target], sacrifice: Option<ObjectId>, alt: bool,
         exile_ids: &[ObjectId], sorcery: bool, registry: &CardRegistry, v: &mut Violations) {
@@ -373,7 +373,7 @@ fn cast(state: &GameState, acting: PlayerId, id: ObjectId, targets: &[Target], s
         return;
     };
     if obj.owner != acting || !matches!(obj.zone, Zone::Hand | Zone::Graveyard) {
-        v.push(format!("{what} from {:?} owned by p{} offered to p{} (CR 601.3a)", obj.zone, obj.owner.0, acting.0));
+        v.push(format!("{what} from {:?} owned by p{} offered to p{} (CR 601.3)", obj.zone, obj.owner.0, acting.0));
     }
     let Some(face) = state.face_data(id, registry) else { return };
     if face.card_types.contains(&CardType::Land) {
@@ -384,7 +384,7 @@ fn cast(state: &GameState, acting: PlayerId, id: ObjectId, targets: &[Target], s
             || state.until_end_of_turn.iter().any(|e| matches!(e, crate::state::TemporaryEffect::GrantFlashback { target, .. } if *target == id))
             || registry.get(obj.card_id).is_some_and(|b| b.can_cast_from_graveyard());
         if !permitted {
-            v.push(format!("{what} from the graveyard with no permission (CR 601.3a)"));
+            v.push(format!("{what} from the graveyard with no permission (CR 601.3)"));
         }
     }
     let instant_speed = face.card_types.contains(&CardType::Instant) || face.keywords.contains(&Keyword::Flash);
@@ -403,7 +403,7 @@ fn cast(state: &GameState, acting: PlayerId, id: ObjectId, targets: &[Target], s
     if let Some(s) = sacrifice {
         let ok = state.get_object(s).is_some_and(|o| o.zone == Zone::Battlefield && o.controller == acting) && state.is_creature(s, registry);
         if !ok {
-            v.push(format!("{what} would sacrifice #{} which is not a creature p{} controls (CR 701.17a)", s.0, acting.0));
+            v.push(format!("{what} would sacrifice #{} which is not a creature p{} controls (CR 701.21a)", s.0, acting.0));
         }
     }
     for e in exile_ids {
@@ -448,7 +448,7 @@ fn cast(state: &GameState, acting: PlayerId, id: ObjectId, targets: &[Target], s
     }
 }
 
-/// CR 602.2h: an offered ability is one the player can pay for — the pool
+/// CR 118.3: an offered ability is one the player can pay for — the pool
 /// plus what its tap plan produces covers its mana cost.
 ///
 /// `tap_plan_ok` says the plan taps real sources; this says the plan is
@@ -481,19 +481,19 @@ fn ability_cost_funded(state: &GameState, acting: PlayerId, id: ObjectId, index:
     let needed = crate::types::ManaCost::new(symbols);
     if !crate::mana::can_pay(&pool, &needed) {
         v.push(format!(
-            "ActivateAbility #{}/{} costs {} but the pool plus its tap plan ({}) cannot pay it (CR 602.2h)",
+            "ActivateAbility #{}/{} costs {} but the pool plus its tap plan ({}) cannot pay it (CR 118.3)",
             id.0, index, def.cost,
             plan.iter().map(|(s, i)| format!("#{}/{i}", s.0)).collect::<Vec<_>>().join(", ")));
     }
 }
 
-/// CR 601.2g/602.2g, 605.3a: a tap plan taps real, untapped, own sources once each.
+/// CR 601.2g/602.2b, 605.3a: a tap plan taps real, untapped, own sources once each.
 fn tap_plan_ok(state: &GameState, acting: PlayerId, plan: &[(ObjectId, usize)], source: Option<ObjectId>, stony: bool,
                registry: &CardRegistry, v: &mut Violations) {
     let mut seen = HashSet::new();
     for (src, idx) in plan {
         if !seen.insert(*src) {
-            v.push(format!("tap plan taps #{} twice (CR 602.2h)", src.0));
+            v.push(format!("tap plan taps #{} twice (CR 118.3)", src.0));
         }
         // Untapped is not asserted here: it is what
         // `available_mana_abilities` already answers for an ability that
@@ -509,7 +509,7 @@ fn tap_plan_ok(state: &GameState, acting: PlayerId, plan: &[(ObjectId, usize)], 
     }
 }
 
-/// CR 602.2, 113.3b, 706.2, 602.5, 302.6, 701.17.
+/// CR 602.2, 113.3b, 707.9a, 602.5, 302.6, 701.21.
 #[allow(clippy::too_many_arguments)]
 fn activate(state: &GameState, acting: PlayerId, id: ObjectId, index: usize, targets: &[Target], sacrifice: Option<ObjectId>,
             source_card: Option<crate::ids::CardId>, sorcery: bool, stony: bool, registry: &CardRegistry, v: &mut Violations) {
@@ -567,11 +567,11 @@ fn activate(state: &GameState, acting: PlayerId, id: ObjectId, index: usize, tar
             }
         }
         SacrificeCost::SacrificeCreature | SacrificeCost::SacrificeAnotherCreature => match sacrifice {
-            None => v.push(format!("{what} names no creature to sacrifice (CR 701.17a)")),
+            None => v.push(format!("{what} names no creature to sacrifice (CR 701.21a)")),
             Some(s) => {
                 let ok = state.get_object(s).is_some_and(|o| o.zone == Zone::Battlefield && o.controller == acting) && state.is_creature(s, registry);
                 if !ok || (matches!(def.sacrifice_cost, SacrificeCost::SacrificeAnotherCreature) && s == id) {
-                    v.push(format!("{what} would sacrifice #{} which is not an eligible creature of p{} (CR 701.17a)", s.0, acting.0));
+                    v.push(format!("{what} would sacrifice #{} which is not an eligible creature of p{} (CR 701.21a)", s.0, acting.0));
                 }
             }
         },
@@ -592,7 +592,7 @@ fn activate(state: &GameState, acting: PlayerId, id: ObjectId, index: usize, tar
     }
 }
 
-/// CR 606.3, 606.5, 118.3.
+/// CR 606.3, 606.6, 118.3.
 fn loyalty(state: &GameState, acting: PlayerId, id: ObjectId, index: usize, targets: &[Target], sorcery: bool,
            registry: &CardRegistry, v: &mut Violations) {
     let what = format!("ActivateLoyaltyAbility #{}/{}", id.0, index);

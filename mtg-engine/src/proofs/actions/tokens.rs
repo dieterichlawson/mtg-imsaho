@@ -2,7 +2,7 @@
 //! `record_token_copy` and `record_defined_token` stand in for:
 //! `GameState::create_tokens_with_subtypes` (CR 111.2, 111.3, 111.4),
 //! `create_token_copy` (707.2) and `create_token_with_defined_pt` (604.3),
-//! each with the count the replacement layer gives (614.1b).
+//! each with the count the replacement layer gives (614.1a).
 //!
 //! How many the replacement layer gives is any answer here, or that none
 //! are made: which replacement says what is the replacing card's own proof
@@ -43,7 +43,7 @@ fn the_answer(_: &mut GameState, event: ReplaceableEvent, _: &CardRegistry) -> O
 
 /// "Create N P/T [colour] [subtype] [type] tokens [with keyword]" (CR
 /// 111.2): creating none asks nothing and makes nothing; otherwise the
-/// replacement layer is asked once about all N, as one event (614.1b), and
+/// replacement layer is asked once about all N, as one event (700.1), and
 /// as many as it answers are made, none if it replaces the event. Each is
 /// a token of no card, on the battlefield under the player who created it
 /// (111.2), summoning sick (302.6), with exactly the power, toughness,
@@ -146,7 +146,7 @@ impl crate::cards::CardBehavior for Bear {
     }
 }
 
-/// "Create a token that's a copy of target creature" (CR 707.2, 111.10):
+/// "Create a token that's a copy of target creature" (CR 707.2):
 /// the token has the copied permanent's copiable values, what is printed
 /// on it, and nothing an effect gave it, its counters or its status: a
 /// Bear card that an effect has made a black Vampire, and that is tapped,
@@ -242,7 +242,7 @@ fn defining_its_size() {
 }
 
 /// A 0/0 Shapeshifter that may enter as a copy of a creature, {2}{U}{B}:
-/// what Evil Twin is to the copy rules (CR 614.12b).
+/// what Evil Twin is to the copy rules (CR 614.12a).
 pub(super) struct Twin;
 
 impl crate::cards::CardBehavior for Twin {

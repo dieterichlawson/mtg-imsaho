@@ -6,7 +6,7 @@
 //! green) and reads its `ManaPool` into this shape and back. A cost is the
 //! same six counts of pips only one type can pay (a coloured pip, `{C}`)
 //! plus a count of generic pips that any type pays ([`Pips`]); `{X}` is not
-//! a cost until it is announced (CR 107.3e).
+//! a cost until it is announced (CR 107.3a).
 //!
 //! The specification is [`payable`]: a pool can pay a cost exactly when it
 //! holds enough of each type for that type's own pips, and enough in all

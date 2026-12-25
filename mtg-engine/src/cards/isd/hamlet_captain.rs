@@ -50,8 +50,8 @@ impl CardBehavior for HamletCaptain {
 impl HamletCaptain {
     fn buff_humans(state: &mut GameState, self_id: ObjectId, registry: &CardRegistry) {
         // CR 113.7a: the trigger resolves whether or not the Captain survived
-        // it, and CR 608.2g says "you" is then its last known controller. This
-        // used to bail outright if the Captain had left the battlefield, so
+        // it, and "you" is who controlled the Captain as it triggered (CR
+        // 109.5). This used to bail outright if it had left the battlefield, so
         // killing it in response to its own attack trigger cancelled the pump
         // for the rest of the team. Nothing in "other Humans you control get
         // +1/+1 until end of turn" is about the Captain.
@@ -60,7 +60,7 @@ impl HamletCaptain {
         // Find other Human creatures you control.
         //
         // `registry.card_data` always returns FRONT-face data, so a
-        // transformed werewolf still looked Human and got buffed. CR 712.8d:
+        // transformed werewolf still looked Human and got buffed. CR 712.6d:
         // a DFC on the battlefield has only its current face's
         // characteristics — `has_subtype` reads that face.
         let humans = state.ids_in_zone(Zone::Battlefield, controller, |o| {

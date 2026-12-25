@@ -117,7 +117,7 @@ pub enum Act {
     /// `GameState::add_counters`: that many counters of that kind on that
     /// object (CR 122.1).
     Counters(ObjectId, CounterType, u32),
-    /// `helpers::apply_transform`: that permanent transformed (CR 701.28).
+    /// `helpers::apply_transform`: that permanent transformed (CR 701.27).
     Transform(ObjectId),
     /// `GameState::remove_counters`: up to that many counters of that kind
     /// removed from that object.
@@ -196,7 +196,7 @@ pub enum Act {
     /// of `candidates`, to put into `to` (tapped, if `tapped`), then
     /// shuffles.
     Search { source: ObjectId, player: PlayerId, candidates: Vec<ObjectId>, to: Zone, tapped: bool },
-    /// `combat::fight`: the two creatures fight (CR 701.12).
+    /// `combat::fight`: the two creatures fight (CR 701.14).
     Fight(ObjectId, ObjectId),
     /// `GameState::change_control`: that permanent now controlled by that
     /// player (CR 110.2).
@@ -206,7 +206,7 @@ pub enum Act {
     /// the recorder said.
     Pay(PlayerId, crate::types::ManaCost, bool),
     /// `GameState::create_token_copy`: a token that is a copy of that
-    /// permanent, under that player's control (CR 111.10, 707.2).
+    /// permanent, under that player's control (CR 707.2).
     TokenCopy(ObjectId, PlayerId),
     /// `GameState::create_token_with_defined_pt`: a token whose power and
     /// toughness `defined_by`'s ability defines (CR 604.3), under
@@ -214,7 +214,7 @@ pub enum Act {
     DefinedToken { defined_by: ObjectId, controller: PlayerId, colors: Vec<Color>, types: Vec<CardType>, subtypes: Vec<String> },
     /// `GameState::gain_control_while_source_controlled`: that permanent
     /// controlled by `source`'s controller for as long as they control
-    /// `source` (CR 611.2b, 613.2).
+    /// `source` (CR 611.2b, 613.1b).
     ControlWhile { object: ObjectId, source: ObjectId },
 }
 
@@ -380,7 +380,7 @@ pub fn record_damage(_: &mut GameState, source: ObjectId, target: DamageTarget, 
 }
 
 /// Stands in for `GameState::move_object`. A move is put off, and returns
-/// false, only for a card that chooses a copy as it enters (CR 614.12b,
+/// false, only for a card that chooses a copy as it enters (CR 614.12a,
 /// `move_object`'s doc), and no object on a board here is of one.
 #[allow(dead_code)] // named only by `kani::stub`
 pub fn record_move(_: &mut GameState, id: ObjectId, to: Zone, _: &CardRegistry) -> bool {
@@ -1413,9 +1413,9 @@ impl Snapshot {
     }
 
     /// This snapshot with `id` as a permanent that has left the battlefield
-    /// is (CR 400.7): controlled by its owner `owner` (108.4), untapped,
+    /// is (CR 400.7): its owner `owner` its controller (108.4a), untapped,
     /// undamaged, with no counters, attached to nothing and on its front
-    /// face (712.8a); nothing else changed.
+    /// face (712.6a); nothing else changed.
     pub fn as_a_new_object(&self, id: ObjectId, owner: PlayerId) -> Self {
         let mut s = self.clone();
         for row in &mut s.objects {

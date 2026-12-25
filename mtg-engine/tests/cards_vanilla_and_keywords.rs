@@ -263,7 +263,7 @@ fn sensory_deprivation_reduces_power() {
         "Toughness should be unchanged");
 }
 
-/// "-3/**-0**" cannot kill, and power really does go below zero (CR 208.3).
+/// "-3/**-0**" cannot kill, and power really does go below zero (CR 107.1b).
 ///
 /// The test above puts the Aura on a 3/3, where -3 lands exactly on 0 and a
 /// reading that clamped at zero would be indistinguishable from one that did
@@ -288,7 +288,7 @@ fn sensory_deprivation_takes_power_below_zero_without_killing() {
 }
 
 /// A creature with negative power deals no combat damage — not negative
-/// damage. CR 119.4: an effect that would deal 0 or less damage deals none, so
+/// damage. CR 510.1a: it would assign 0 or less, so it assigns none, and
 /// the defending player neither loses life nor gains any.
 #[test]
 fn sensory_deprivation_leaves_an_attacker_dealing_no_damage() {
@@ -398,7 +398,7 @@ fn claustrophobia_taps_creature() {
     assert_eq!(state.get_object(cl).unwrap().attached_to, Some(creature));
 }
 
-/// CR 701.21a: "only untapped permanents can be tapped". A second
+/// CR 701.26a: "only untapped permanents can be tapped". A second
 /// Claustrophobia on a creature the first one is already holding down taps
 /// nothing, and the log must not say it did.
 ///
@@ -441,7 +441,7 @@ fn a_second_claustrophobia_does_not_log_a_tap_that_did_not_happen() {
 
 /// CR 113.7a: the enters trigger is on the stack independently of the Aura, so
 /// destroying Claustrophobia in response does not save the creature from being
-/// tapped — and CR 608.2g says "enchanted creature" is then the one the Aura
+/// tapped — and CR 608.2h says "enchanted creature" is then the one the Aura
 /// was last attached to.
 ///
 /// The card read `o.attached_to`, which the zone change clears, so the tap

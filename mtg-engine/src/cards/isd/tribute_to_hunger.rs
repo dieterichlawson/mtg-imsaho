@@ -22,7 +22,7 @@ impl CardBehavior for TributeToHunger {
         }
     }
 
-    /// "Target opponent", not "target player" (CR 102.1) — see
+    /// "Target opponent", not "target player" (CR 102.2) — see
     /// `TargetRequirement::OpponentOnly`. This used to be `PlayerOnly` plus an
     /// `is_valid_target` of `*pid != caster`.
     fn target_requirement(&self) -> TargetRequirement {

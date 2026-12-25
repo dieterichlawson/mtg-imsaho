@@ -26,7 +26,7 @@ use mtg_engine::events::GameEvent;
 use mtg_engine::types::*;
 
 /// Eight Forests each: seven in hand, one in the library. The player on the
-/// play skips their first draw (CR 103.7a), so the second player is the
+/// play skips their first draw (CR 103.8a), so the second player is the
 /// first to draw from an empty library — on turn 4 — and loses to CR 704.5b.
 /// A whole game, decided by the turn structure alone, in three land drops.
 fn fresh_game() -> (GameState, CardRegistry) {

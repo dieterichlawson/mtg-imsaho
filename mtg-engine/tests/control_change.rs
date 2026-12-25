@@ -105,7 +105,7 @@ fn a_card_leaving_the_battlefield_stops_having_a_controller() {
     assert_eq!(state.get_object(wurm).unwrap().owner, P1,
         "a card in a graveyard is its owner's");
     assert_eq!(state.get_object(wurm).unwrap().controller, P1,
-        "CR 108.4: off the battlefield the owner is treated as the controller");
+        "CR 108.4a: off the battlefield the owner is treated as the controller");
 
     // And the characteristic-defining power reads the right graveyard. Only
     // the Wurm itself is in P1's; P0 has two creature cards in theirs.

@@ -43,7 +43,7 @@ fn travelers_amulet_finds_basic_land() {
     state.get_player_mut(P0).mana_pool.add(ManaType::Colorless, 1);
 
     let new_state = activate(&state, &reg, amulet, 0, vec![]);
-    // CR 701.19b: the search stops and asks, even with one candidate.
+    // CR 701.23b: the search stops and asks, even with one candidate.
     let new_state = answer_library_search(&new_state, &reg, Some(forest));
 
     // Amulet should be in graveyard (sacrificed).
@@ -61,10 +61,10 @@ fn travelers_amulet_finds_basic_land() {
     );
 }
 
-/// The same rule through the shared search helper: a mandatory search of a
-/// hidden zone may still come back with nothing (CR 701.19b), and the library
-/// is shuffled either way (CR 701.19a). The helper used to take the only
-/// matching card for the player.
+/// The same rule through the shared search helper: a mandatory search for a
+/// card of a stated quality may still come back with nothing (CR 701.23b), and
+/// the library is shuffled either way, as the card says. The helper used to
+/// take the only matching card for the player.
 #[test]
 fn a_mandatory_library_search_may_still_find_nothing() {
     let reg = registry();
@@ -196,7 +196,7 @@ fn runechanters_pike_counts_only_instants_and_sorceries_in_its_own_graveyard() {
         "a creature card in the graveyard adds nothing");
 
     // Nor is a token, whatever its types: "instant and sorcery *cards*"
-    // (CR 109.1), and a token sits in the graveyard until the next
+    // (CR 108.2b), and a token sits in the graveyard until the next
     // state-based action pass.
     let token = state.create_token_with_subtypes(
         "", P0, 0, 0, vec![], vec![CardType::Instant], vec![], vec![], &reg)[0];
@@ -273,10 +273,11 @@ fn equip_does_not_attach_to_a_creature_that_left_in_response() {
         "nothing to attach to, so the Pike stays where it is");
 }
 
-/// CR 701.3c: attaching does nothing if the object to attach has left the
-/// battlefield. An Equipment destroyed in response to its own equip ability
-/// must not end up "attached" from the graveyard — coverage-deck fuzzing
-/// found Blazing Torch equipped from its grave after an Ancient Grudge.
+/// CR 702.6a, 400.7: equip attaches "this permanent", and one that has left
+/// the battlefield is a new object. An Equipment destroyed in response to its
+/// own equip ability must not end up "attached" from the graveyard —
+/// coverage-deck fuzzing found Blazing Torch equipped from its grave after an
+/// Ancient Grudge.
 #[test]
 fn equip_does_not_attach_an_equipment_that_left_in_response() {
     let reg = registry();
@@ -298,7 +299,7 @@ fn equip_does_not_attach_an_equipment_that_left_in_response() {
     let pike_obj = state.get_object(pike).unwrap();
     assert_eq!(pike_obj.zone, Zone::Graveyard);
     assert_eq!(pike_obj.attached_to, None,
-        "a dead Equipment attaches to nothing (CR 701.3c)");
+        "a dead Equipment attaches to nothing (CR 400.7)");
 }
 
 // ══════════════════════════════════════════════════════════════════

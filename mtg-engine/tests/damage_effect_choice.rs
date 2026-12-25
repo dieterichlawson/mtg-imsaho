@@ -313,7 +313,7 @@ fn the_hordes_controller_chooses_between_protection_and_the_counter() {
     assert!(options.iter().any(|o| o.contains("Unbreathing Horde") && o.contains("remove a +1/+1 counter")
         && o.contains("(3 on it)")), "{options:?}");
     assert_eq!(fought.get_object(brute).unwrap().damage_marked, 0,
-        "the Horde's half of the fight waits with the choice too (CR 701.12a)");
+        "the Horde's half of the fight waits with the choice too (CR 701.14a)");
 
     let kept = choose(&fought, &reg, "protection");
     assert_eq!(counters_of(&kept, horde, CounterType::PlusOnePlusOne), 3, "protection first: the counter stays");

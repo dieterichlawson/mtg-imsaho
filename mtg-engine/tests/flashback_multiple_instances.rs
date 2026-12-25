@@ -1,4 +1,4 @@
-//! CR 702.33: a card can carry several instances of flashback at once, and
+//! CR 113.2c: a card can carry several instances of flashback at once, and
 //! the player may pay any of them.
 //!
 //! The action generator picked a single winner — a granted flashback always
@@ -7,9 +7,10 @@
 //! the graveyard and only red mana available, Past in Flames' granted {B} cost
 //! was found unaffordable and the payable {5}{R} was never offered at all.
 //!
-//! Separately, CR 702.33a defines the granted cost as "equal to its mana
-//! cost", so a card with NO mana cost gains no usable flashback. Three places
-//! substituted a free cost instead, which made such a card castable for {0}.
+//! Separately, "the flashback cost is equal to its mana cost", say Snapcaster
+//! Mage and Past in Flames, so a card with NO mana cost gains no flashback
+//! that can be paid (CR 118.6). Three places substituted a free cost instead,
+//! which made such a card castable for {0}.
 
 mod common;
 use common::*;
@@ -62,7 +63,7 @@ fn both_granted_and_printed_flashback_costs_are_offered() {
     assert!(costs.contains(&mana_cost),
         "the granted flashback cost must be offered; got {costs:?}");
     assert!(costs.contains(&printed),
-        "the printed flashback cost must ALSO be offered — CR 702.33 lets the \
+        "the printed flashback cost must ALSO be offered — CR 113.2c lets the \
          player choose any instance; got {costs:?}");
 }
 
@@ -91,7 +92,7 @@ fn an_unaffordable_granted_cost_does_not_hide_the_payable_printed_one() {
          must still be offered; got {costs:?}");
 }
 
-/// CR 702.33a: no mana cost means no flashback cost — not a free one.
+/// CR 118.6: no mana cost means a cost that can't be paid — not a free one.
 #[test]
 fn a_card_with_no_mana_cost_gains_no_flashback() {
     let reg = registry();
@@ -114,7 +115,7 @@ fn a_card_with_no_mana_cost_gains_no_flashback() {
          made — substituting a free cost made it castable for {{0}}");
 }
 
-/// CR 702.33 allows several instances of flashback at once, so nothing about
+/// CR 113.2c allows several instances of flashback at once, so nothing about
 /// a card's *existing* flashback makes it an illegal Snapcaster target —
 /// whether that flashback is printed on the card or was granted earlier this
 /// turn. Refusing either removed a second Snapcaster's trigger under
@@ -145,7 +146,7 @@ fn a_cards_existing_flashback_never_makes_it_an_illegal_snapcaster_target() {
         }
         assert!(behavior.is_valid_target(&state, P0, &Target::Object(card), &reg),
             "{name} ({what}) is an instant or sorcery card in a graveyard, so it \
-             is a legal Snapcaster target (CR 702.33)");
+             is a legal Snapcaster target (CR 113.2c)");
     }
 
     // And the requirement Snapcaster does have is still enforced: the target
@@ -196,7 +197,7 @@ fn the_view_carries_every_flashback_cost_the_card_has() {
         "with no grant out, the printed cost is the only instance");
 
     assert_eq!(costs_in_view(Some(&granted)), vec![granted, printed.clone()],
-        "both instances are payable and each is its own way to cast (CR 702.33, \
+        "both instances are payable and each is its own way to cast (CR 113.2c, \
          CR 601.2b), so the view names both — granted first, the order the \
          action generator offers them in");
 

@@ -116,7 +116,7 @@ contradict the CR.
   game to a conclusion; verify draw counts, hand size and
   discard-to-hand-size, and that no draw is duplicated or skipped
 - C15 mana pool and land-drop accounting: float mana and let it empty at
-  every step/phase boundary (CR 500.4), verify no mana burn, verify the
+  every step/phase boundary (CR 500.5), verify no mana burn, verify the
   one-land-per-turn rule and that lands are refused off-turn or with a
   non-empty stack (CR 305.1)
 - C16 [tried 2026-10-31; every window exists] combat trick war across every combat priority window: cast instants
@@ -130,8 +130,8 @@ contradict the CR.
   and that counters/state don't drift over a long game
 - C18 sweeper vs go-wide: build 3+ creatures a side, then break the board
   with Divine Reckoning; verify each player chooses their own keeper in
-  APNAP order (CR 101.4) before any simultaneous sacrifice (CR 701.17),
-  and that tokens cease to exist rather than resting in a graveyard
+  APNAP order (CR 101.4) before the rest are destroyed together (CR 701.8,
+  608.2f), and that tokens cease to exist rather than resting in a graveyard
 - C19 [tried 2026-10-31 → #982, #983; every damage-split claim held under the
   old order rule] multi-block combat math: force double and triple blocks every
   combat; verify P/T after anthems, damage marked, who dies, life lost,
@@ -148,25 +148,25 @@ contradict the CR.
 - C22 non-combat damage and life drain attrition: win without combat
   damage. Verify every life transition, "loses life" vs "is dealt
   damage", simultaneous drain triggers ordered by their controller
-  (CR 603.3b), lifelink as part of the damage event (CR 702.15a), and
+  (CR 603.3b), lifelink as part of the damage event (CR 702.15b), and
   the game ending at exactly 0 on the next SBA check (CR 704.5a)
 - C23 play/draw and opening-procedure fairness: play the same pairing
   twice with the seats swapped; verify the starting player skips their
-  first draw (CR 103.7a), the London mulligan counts, summoning sickness
+  first draw (CR 103.8a), the London mulligan counts, summoning sickness
   on turn 1 (CR 302.6), APNAP consistency (CR 101.4), and whether the
   CLI ever says which seat is on the play
 - C24 [tried 2026-10-31 → #980, #981; every CR claim held, trample onto the
-  walker (702.19c) included] planeswalkers as a combat target: attack a walker, defend it, and
+  walker (702.19b) included] planeswalkers as a combat target: attack a walker, defend it, and
   kill it. Verify the attack target is chosen per attacker at declare
-  attackers and the CLI offers it per attacker (CR 508.1a), that combat
-  damage removes that many loyalty counters (CR 306.7, 120.3c) and stays
+  attackers and the CLI offers it per attacker (CR 508.1b), that combat
+  damage removes that many loyalty counters (CR 306.8, 120.3c) and stays
   removed rather than clearing at cleanup, that 0 loyalty sends it to its
-  owner's graveyard at the next SBA check (CR 704.5i), that a trampler
-  measures lethal in loyalty before spilling to the controller (CR
-  702.19b), that a burn spell reaches a walker only if it says "any
-  target" (CR 115.4 — there is no redirection any more), and that loyalty
-  abilities are sorcery-speed and once per turn per permanent (CR 606.3,
-  118.5). Liliana of the Veil and Garruk Relentless are the only
+  owner's graveyard at the next SBA check (CR 704.5i), that a trampler's
+  excess over its blockers goes to the walker and none of it, however much
+  (CR 702.19f), to the player, that a burn spell reaches a walker only if it
+  says "any target" (CR 115.4 — there is no redirection any more), and that
+  loyalty abilities are sorcery-speed and once per turn per permanent (CR
+  606.3). Liliana of the Veil and Garruk Relentless are the only
   implemented walkers and both are 1-ofs, so write a one-off deck
 - C25 the graveyard as a live stat line: play a Boneyard Wurm /
   Splinterfright / Lumberknot / Wreath of Geists deck into a graveyard-hate
@@ -175,8 +175,8 @@ contradict the CR.
   recomputes in every zone and at every instant: change the graveyard during
   declare-blockers and check power BEFORE damage (CR 510.1a), exile creature
   cards and check the creature dies at the next SBA check when toughness hits
-  0 (CR 704.5f), and stack an anthem and a counter on top to check 7a→7c→7d
-  order. No coverage pairing has both halves; write one-off decks
+  0 (CR 704.5f), and stack an anthem and a counter on top, both of which go on
+  it in 7c. No coverage pairing has both halves; write one-off decks
 - C26 [tried 2026-10-31 → #978, #979; every CR claim held] alternative costs and cost reduction: Rooftop Storm ("cast Zombie
   creature spells without paying their mana costs", CR 118.9) and Heartless
   Summoning ({2} less, and -1/-1 that kills your own X/1s). Verify the free
@@ -184,13 +184,13 @@ contradict the CR.
   free option appear when you can afford either (CR 601.2b), that a reduction
   never eats a coloured symbol (CR 601.2f), that an additional cost survives
   an alternative cost, and that killing the cost source with the spell on the
-  stack does not rebill it (CR 601.2h)
+  stack does not rebill it (CR 601.2f)
 - C27 [tried 2026-10-31; held] the nonbasic mana base: the five check lands (Isolated Chapel, Clifftop
   Retreat, Woodland Cemetery, Hinterland Harbor, Sulfur Falls) enter tapped or
-  untapped as a replacement checked AS they enter (CR 614.1c) and are never
+  untapped as a replacement checked AS they enter (CR 614.1d) and are never
   re-evaluated later; Ghost Quarter's search belongs to the DESTROYED land's
   controller, is optional, finds only basics, enters untapped and does not eat
-  their land drop (CR 701.19, 305.2); the utility lands (Gavony Township,
+  their land drop (CR 701.23, 305.2); the utility lands (Gavony Township,
   Kessig Wolf Run, Moorland Haunt, Nephalia Drownyard, Stensia Bloodhall) are
   NOT mana abilities and must use the stack and grant a priority window
   (CR 605.1a). The two real games reached almost none of these on their own —
@@ -200,7 +200,7 @@ contradict the CR.
   Runechanter's Pike, Inquisitor's Flail, Mask of Avacyn, Wooden Stake,
   Blazing Torch, Manor Gargoyle, Galvanic Juggernaut) into Ancient Grudge,
   Naturalize and Stony Silence. Verify equip is sorcery-speed and targets only
-  your own creature (CR 702.6b), moving an Equipment (702.6c), Equipment
+  your own creature (CR 702.6a), moving an Equipment (701.3a), Equipment
   unattaching rather than dying (704.5n), Stony Silence stopping equip and
   artifact-creature abilities but not land mana, and an artifact creature
   answering to both creature and artifact removal. Demonmail Hauberk's
@@ -210,7 +210,7 @@ contradict the CR.
   — a SECOND independently chosen X), Harvest Pyre (X paid by exiling from your
   own graveyard), Heretic's Punishment, Blasphemous Act (a cost that varies with
   the board). Verify X is chosen at announcement and locked (CR 601.2b), X=0 is
-  legal and deals 0, X is 0 in every zone but the stack (CR 202.3b — check a
+  legal and deals 0, X is 0 in every zone but the stack (CR 202.3e — check a
   milled Devil's Play's mana value), the exile cost is paid at announcement
   (601.2h), and Blasphemous Act re-prices as the board changes and never falls
   below {R}. Its 8-creature floor needs a real go-wide board to reach
@@ -219,7 +219,7 @@ contradict the CR.
   Dread, Claustrophobia, Grasp of Phantoms, Hysterical Blindness, Avacynian
   Priest, Rebuke, Ghostly Possession) against a creature deck, and touch the
   opponent's board at every point in combat: tap before attackers (CR 508.1a) vs
-  after (508.1e/506.4), tap or bounce a declared blocker (509.1h/506.4c), bounce
+  after (506.4b), tap (506.4b) or bounce (506.4, 509.1h) a declared blocker, bounce
   an enchanted creature (704.5m + 400.7), and hold Claustrophobia over several
   untap steps. All of that held over four games and ~1500 actions. Unreached:
   Grasp of Phantoms (never drawn in four games) and a bounce of a creature
@@ -232,7 +232,7 @@ contradict the CR.
   exactly one at random from the full post-draw hand (cast it 4+ times and record
   the choices — the discard is correct and is logged nowhere, #301), that
   Forbidden Alchemy moves exactly 4/1/3 and keeps all four secret (CR 400.2,
-  701.18a), that Bloodgift Demon can target either player (115.4) with the target
+  701.20e), that Bloodgift Demon can target either player (115.1d) with the target
   chosen on the stack (603.3d), that Curiosity fires on damage to a PLAYER and
   not to a creature, that Mindshrieker's +X/+X is the milled card's mana value
   and stacks (layer 7c), and that flashback exiles on resolution (702.34a). The
@@ -244,7 +244,7 @@ contradict the CR.
   and Paraselene, and reconcile every life transition against the log. Verify
   lifelink is part of the damage event and not a trigger — no stack object, life
   gained in the same event as the damage, including for a lifelinker that dies to
-  that same combat damage (CR 702.15a, 510.2) — and that damage to a creature
+  that same combat damage (CR 702.15b, 510.2) — and that damage to a creature
   counts. Butcher's Cleaver is the sharpest probe: equip it to a non-Human and
   then to a Human and compare, and reach a type change (Moonmist on a Human
   Werewolf) to see the grant drop and come back. Then close on life as a clock:
@@ -272,7 +272,7 @@ contradict the CR.
   One-Eyed Scarecrow, with Gavony Township as the slow win condition, against a
   real aggro deck that will attack into it. The exchange is a layer-7b set (CR
   613.4b): verify the value handed to the player is the MODIFIED toughness, that
-  anthems and +1/+1 counters re-apply on top of the set value (7b→7c→7d), that
+  anthems and +1/+1 counters re-apply on top of the set value (7b→7c), that
   marked damage is neither laundered nor mistaken for toughness, and that a Tree
   whose new toughness is at or below its marked damage dies at the next SBA check
   (704.5g). All of that held; what did not is that the ability writes the
@@ -292,13 +292,13 @@ contradict the CR.
   Anthem and Gavony Township, against Divine Reckoning, Blasphemous Act, Rolling
   Temblor, Sever the Bloodline, Curse of Death's Hold and Tribute to Hunger.
   Verify Parallel Lives replaces the creation event exactly once and only for its
-  own controller (CR 614.1b — cast the SAME card from both seats with one
-  Parallel Lives out and compare 4 tokens to 2), that 7c anthems stack on a token
-  and 7d Township counters go on top of them, and that a nontoken creature gets
+  own controller (CR 614.1a — cast the SAME card from both seats with one
+  Parallel Lives out and compare 4 tokens to 2), that anthems and Township
+  counters add up on a token (7c, both), and that a nontoken creature gets
   the anthems but not Intangible Virtue. The sharpest reachable states: a Curse
-  of Death's Hold that turns every 1/1 token into a 0/0 dying on arrival (614.1b
+  of Death's Hold that turns every 1/1 token into a 0/0 dying on arrival (614.1a
   → 7c → 704.5f in one resolution), a graveyard that has swallowed six dead
-  tokens and one creature card so Spider Spawning must count exactly ONE (111.7 —
+  tokens and one creature card so Spider Spawning must count exactly ONE (111.6 —
   tokens are not creature cards), and Army of the Damned doubled to 26 Zombie
   tokens so Blasphemous Act prices at exactly {R} and Sever the Bloodline exiles
   all 26 with no exile residue. Note that Sever the Bloodline's Oracle text is
@@ -306,8 +306,8 @@ contradict the CR.
   controller controls" clause, and the engine's cross-controller exile is
   correct. Every CR claim above held; the defects are the log (#329: only Kessig
   Cagebreakers and Spider Spawning got #92's fix, so Army of the Damned still
-  says "13" when 26 enter) plus token names carrying a " Token" suffix CR 111.4
-  does not give them (#331). Unreached: Kessig Cagebreakers' tapped-and-attacking
+  says "13" when 26 enter). A token's name does end in "Token" (CR 111.4: "its
+  subtype(s) plus the word 'Token'"). Unreached: Kessig Cagebreakers' tapped-and-attacking
   Wolves under a doubler, Endless Ranks of the Dead's upkeep count, Elder of
   Laurels, and a second Parallel Lives for the 4x case — stack those higher
 - C36 [tried 2026-09-07; no engine bug found] the +1/+1 counter as an
@@ -322,14 +322,14 @@ contradict the CR.
   player's triggers go on the stack first (CR 101.4) — the only route is the
   opponent casting Curse of Stalked Prey on THEMSELVES, which is legal and
   reaches the split in one turn; that combat damage to a blocking creature and to
-  a planeswalker fire nothing at all (CR 508.1a) while trample excess reaching
+  a planeswalker fire nothing at all (CR 120.3c) while trample excess reaching
   the player DOES fire it (CR 702.19b) even when the trampler dies in the same
-  step and CR 121.1 then drops the counter; that a first-striker deals damage
-  once and gets one set of counters (CR 510.4/510.5); and that counters survive
+  step and its counter then lands nowhere (CR 400.7); that a first-striker deals
+  damage once and gets one set of counters (CR 510.4); and that counters survive
   cleanup, tap/untap and Vampiric Fury expiring while vanishing on a zone change
-  (a Marauders with 8 counters reads 2/2 in exile, CR 400.7/111.2). Bloodline
+  (a Marauders with 8 counters reads 2/2 in exile, CR 122.2). Bloodline
   Keeper's transform is correctly absent at four Vampires and offered at five,
-  and layer 7c/7d stacked right (2/2 base + counters + Lord of Lineage anthem +
+  and layer 7c stacked right (2/2 base + counters + Lord of Lineage anthem +
   Vampiric Fury = 9/7). `decks/rb-vampires.txt` is adequate but too thin on
   Rakish Heir and the Curse to reach the stacking cases reliably — write one-offs.
   Unreached: a double-striker's two damage steps (no double strike in these decks
@@ -345,7 +345,7 @@ contradict the CR.
   Elite Inquisitor). Everything held over three games: ONE Bonds of Faith on a
   werewolf DFC switched between its +2/+2 half and its can't-attack-or-block half
   on each transform with no re-target and no new object (the Werewolf face was
-  ABSENT from the attacker list, not offered-and-rejected, 509.1b/508.1a);
+  ABSENT from the attacker list, not offered-and-rejected, 508.1c/509.1b);
   Howlpack Alpha's Werewolf/Wolf anthem dropped a Wolf token 3/3→2/2 the instant
   it flipped back; Butcher's Cleaver lost lifelink in the same window as an
   instant-speed Moonmist (Cloistered Youth 4/1 lifelink → Unholy Fiend 6/3 none)
@@ -364,7 +364,7 @@ contradict the CR.
   window (needs a 4-power ground attacker for the Angel to block — Night
   Revelers, never drawn); Night Revelers' own "haste as long as an opponent
   controls a Human"; the Overseer and a werewolf DFC on the battlefield together;
-  and CR 613.7 dependency, which looks unreachable — ISD's other type effects
+  and CR 613.8 dependency, which looks unreachable — ISD's other type effects
   (Olivia Voldaren, Grimoire of the Dead) only ADD a subtype and are off-colour
 - C38 [tried 2026-09-08 → #326 comment; every CR claim held] the upkeep-trigger
   engine as a clock: give BOTH decks upkeep triggers so one upkeep holds triggers
@@ -404,7 +404,7 @@ contradict the CR.
   set up a death first), and a haste grant that ENDS mid-turn on a creature that
   already attacked
 - C40 [tried 2026-09-08 → #357; every CR claim held] intimidate as an evasion clock
-  (CR 702.13a): push damage through a board that ought to block. One-off decks —
+  (CR 702.13b): push damage through a board that ought to block. One-off decks —
   Spectral Rider (W), Brain Weevil (B), Gruesome Deformity on a Galvanic Juggernaut
   (the only colourless attacker in the pool) and Gatstaf Shepherd, whose back face
   Gatstaf Howler is green by COLOUR INDICATOR (CR 204.2) and not by a cost —
@@ -414,7 +414,7 @@ contradict the CR.
   only multicoloured creature) and Vampire Interloper, which must be ABSENT from
   the list under 509.1b even though it is black facing a black attacker. All of
   that passed, as did 105.2c (a colourless attacker is blockable only by artifacts)
-  and multi-block plus the 509.2 order prompt. What broke is that no pane prints a
+  and multi-block. What broke is that no pane prints a
   permanent's colour, so the Howler's is unobtainable (#357). Unreachable and still
   open: granting intimidate AFTER blockers are declared (509.1h) — Gruesome
   Deformity is a sorcery-speed Aura and ISD has no flash grant — and any mid-combat
@@ -464,7 +464,7 @@ illegal or dubious resolutions do.
 - L4 combat rules: menace/multi-block, first-strike ordering, trample
   assignment, mid-combat removal of blockers/attackers/walkers
   [tried 2026-11-12 → #1020; deathtouch+trample (Typhoid Rats under Kessig
-  Wolf Run), a trampler with every blocker gone (702.19e), double strike with
+  Wolf Run), a trampler with every blocker gone (702.19d), double strike with
   lethal recomputed from marked damage, and a regenerated blocker leaving
   combat all held] Next: a blocker removed by bounce or exile rather than
   death or regeneration; damage to an attacking planeswalker's controller
@@ -478,9 +478,9 @@ illegal or dubious resolutions do.
   legend-rule keep choices
   [tried 2026-11-17 → #1060, #1061; Evil Twin and Cackling Counterpart copying
   Howlpack Alpha and Lord of Lineage, the Twin's same-name kill, a copy
-  activating Bloodline Keeper's transform (does nothing, CR 701.28c), anthems
+  activating Bloodline Keeper's transform (does nothing, CR 701.27d), anthems
   across the copies all held. A token copy of a DFC never transformed, which
-  CR 707.8a says it should (#1060; fixed: it is a transforming token now)]
+  CR 707.8a says it should (#1060; fixed: it is a double-faced token now)]
   Next: legend-rule keep choices (Olivia Voldaren copied by an Evil Twin on
   the same side), and Back from the Brink on a werewolf card (enters front
   face up, then transforms like the card)
@@ -514,25 +514,26 @@ illegal or dubious resolutions do.
   don't redo it] layers (CR 613). Five games under `--check-invariants`, no invariant
   ever fired, and every layer claim held. The board that reached most of it at once: a
   Wolf token reading **8/5** as 2/2 base + Howlpack Alpha's 7c anthem + Butcher's
-  Cleaver's +3/+0 + a Travel Preparations 7d counter + Intangible Virtue. Removal
+  Cleaver's +3/+0 + a Travel Preparations counter + Intangible Virtue. Removal
   recomputes rather than un-adding a stale number in all three directions tried — the
   Alpha transforming back to Mayor of Avabruck dropped both Wolves by exactly one in the
   same frame, exiling Gutter Grime took its Ooze's 7a base to 0 with Intangible Virtue
   holding it at 1/1, and Urgent Exorcism on the Virtue took the Ooze to exactly its
   counter. Tree of Redemption is right on both halves of CR 613.4b (the player is handed
   the MODIFIED toughness, 14 rather than the printed 13, and the set lands under the
-  counter for 1/20) and a second exchange re-set it, so 613.7a's latest-timestamp-wins
+  counter for 1/20) and a second exchange re-set it, so 613.7's latest-timestamp-wins
   inside 7b works; `printed_pt_of` still reports 0/13, so #302's fix holds. CR 604.3
   holds in every zone — a Boneyard Wurm reads 2/2 in hand, a Splinterfright 5/5 from the
   graveyard counting itself, a Geist-Honored Monk in the graveyard 0/0 on an empty board
   and 1/1 the instant a Mayor resolves. Bonds of Faith's conditional 7c declined to pump
   a Werewolf and a Spirit and both were ABSENT from the attacker/blocker sets rather
-  than offered and rejected (508.1a/509.1b).
+  than offered and rejected (508.1c/509.1b).
   **The scoping fact that makes a repeat pointless**: ISD has exactly one layer-7b
   effect (Tree of Redemption's exchange), one token-borne 7a CDA (Gutter Grime's Ooze),
   four card 7a CDAs (Geist-Honored Monk, Boneyard Wurm, Splinterfright, Sturmgeist) and
-  one 7c self-mod (Scourge of Geier Reach). All of 7a/7b/7c/7d and 613.7a are now
-  verified at runtime. 613.8 dependency remains unreachable, as C37 already recorded.
+  one 7c self-mod (Scourge of Geier Reach). All of 7a/7b/7c and 613.7 are now
+  verified at runtime; no ISD card switches power and toughness (7d), and 613.8
+  dependency remains unreachable, as C37 already recorded.
   All three defects are reporting and presentation, and two are the same hole:
   `PermanentView` has `keywords` and `protections` and no field at all for
   `PreventAttack`/`PreventBlock`/`ForceAttack`/`PreventUntap`/`CantBeBlocked`/
@@ -544,7 +545,7 @@ illegal or dubious resolutions do.
   summoning-sick creatures all live at once; verify the engine
   maximizes satisfied requirements without violating a restriction and
   refuses illegal sets rather than silently trimming or augmenting them
-- L13 leaves-the-battlefield and exile-and-return ordering (CR 603.6d,
+- L13 leaves-the-battlefield and exile-and-return ordering (CR 603.6c,
   603.10, 400.7): Fiend Hunter as the centerpiece — exile a creature,
   then kill or bounce the Hunter, including in response to its own ETB
   trigger; verify the returning creature is a new object. Wants a deck
@@ -558,10 +559,10 @@ illegal or dubious resolutions do.
   An Aura whose host dies, is sacrificed as a cost, or is killed by the Aura's own
   -2/-2 goes to its OWNER's graveyard even when the host belongs to the other player
   (verified three times; p0's Spectral Flight and Claustrophobia on p1's creatures both
-  landed in p0's pile while the creature went to p1's — CR 704.5m + 404.3), while the
+  landed in p0's pile while the creature went to p1's — CR 704.5m), while the
   Equipment on that same creature merely unattached and stayed on the battlefield under
   its own controller (CR 704.5n), including across a Traitorous Blood steal where CR
-  301.5e correctly keeps it attached and still granting +2/+0 to a creature its
+  301.5d correctly keeps it attached and still granting +2/+0 to a creature its
   controller no longer controls. Also verified: Demonmail Hauberk's "Equip—Sacrifice a
   creature" offers the pair where the sacrifice IS the target, pays at announcement and
   fizzles on resolution with the Hauberk left unattached (601.2h + 608.2b); Ranger's
@@ -589,7 +590,7 @@ illegal or dubious resolutions do.
   Morkrut Banshee, Festerhide Boar; kill a creature in response and
   verify the condition is re-checked as the spell/trigger resolves, that
   tokens dying count, and that bounce/exile/discard do not (CR 700.4)
-- L18 token existence (CR 111.7, 704.5e) and token-doubling replacement
+- L18 token existence (CR 111.7, 704.5d) and token-doubling replacement
   effects (CR 614/616): Spider Spawning, Parallel Lives, Kessig
   Cagebreakers; verify dead tokens leave no graveyard residue, aren't
   counted as creature cards, and that doubling applies once per event
@@ -607,39 +608,39 @@ illegal or dubious resolutions do.
 - L21 illegal targets on resolution (CR 608.2b, 603.3d, 601.2c): make a
   target illegal after the spell or trigger is on the stack (kill,
   bounce, exile, hexproof, protection, type or controller change).
-  Verify all-targets-illegal is countered on resolution with no partial
+  Verify all-targets-illegal does not resolve and has no partial
   effects, some-targets-legal still does as much as it can, targets are
   locked in at announcement, legality is re-checked on resolution, and
   a fizzle is reported differently from a normal resolution
-- L22 cost legality and payment (CR 601.2f-h, 117.4, 118.4, 118.6): an
+- L22 cost legality and payment (CR 601.2f-h, 118.3, 119.4, 118.6): an
   unpayable additional cost must make the spell un-castable and absent
   from the menu; sacrifice costs pay on activation and only from
   permanents you control; life payment can't exceed your life total;
   mana is deducted exactly and never spent on the wrong spell; and no
   prompt may let you un-pay a cost already paid
-- L23 regeneration, indestructible and "destroy" replacement (CR 701.15,
+- L23 regeneration, indestructible and "destroy" replacement (CR 701.19,
   702.12, 615, 704.5g): a shield taps, removes from combat, clears
   damage and is used up; a second destruction the same turn kills; no
   save from sacrifice, exile or a 0-toughness SBA; indestructible
   ignores lethal damage and "destroy" but still dies to 0 toughness
 - L24 turn structure and trigger windows (CR 500-514): no priority in
-  untap (CR 502.3), upkeep triggers before the draw, the draw happens
+  untap (CR 502.4), upkeep triggers before the draw, the draw happens
   before priority (CR 504.1), an end-step trigger created during the end
   step waits for the next turn (CR 513.2), and a cleanup with a discard
   or a trigger grants priority and a second cleanup step (CR 514.3a)
-- L25 hidden-information integrity (CR 400.2, 701.15, 701.18, 103.1) in
+- L25 hidden-information integrity (CR 400.2, 701.20, 701.20e, 401.2) in
   a shared-terminal hotseat: every pane (battlefield, i, d, g, e, /)
   scoped to the prompting seat; "reveal" shown to both and "look at"
   only to the chooser and never echoed into the shared log; library
   order not leaked; face-down exile stays hidden
 - L26 planeswalker
-  combat leftovers (CR 506.4c, 508.1a, 510.5, 702.19b): send TWO attackers at
+  combat leftovers (CR 506.4c, 508.1b, 510.4, 702.19b): send TWO attackers at
   once, one at the player and one at a walker, and verify the blocker prompt
   and the damage split are right for each; kill or bounce the attacked walker
   after blockers are declared and verify the attacker deals no damage at all
   rather than falling through to the player; block a trampler that is
   attacking a walker and verify the excess crosses the blocker to the walker
-  (lethal = loyalty) and only then to the player; attack a walker with a
+  and none of it reaches the player (702.19f); attack a walker with a
   first- or double-striker and verify the regular damage step does nothing
   once the walker died in the first-strike step. Wants Liliana of the Veil
   (br-coverage) or Garruk Relentless (ug-coverage) plus Kessig Wolf Run for
@@ -647,31 +648,30 @@ illegal or dubious resolutions do.
 - L27 the graveyard as an ordered, shared, contested zone: reanimate or steal
   an opponent's creature (Grimoire of the Dead, Olivia Voldaren, Traitorous
   Blood), attach one player's Aura and the other's Equipment to it, then kill
-  it — verify the creature goes to its OWNER's graveyard (CR 404.3), each Aura
+  it — verify the creature goes to its OWNER's graveyard (CR 400.3), each Aura
   to ITS owner's (CR 704.5m), and the Equipment merely unattaches (CR 704.5n),
   all from one death. Sweep several creatures at once and verify every "dies"
   trigger sees the others having died (CR 603.10a) and that tokens leave no
   residue (CR 111.7). Cast a flashback card from the graveyard and make it
   resolve, be countered, and fizzle — all three must exile it (CR 702.34a),
   never return it. Finally check the ORDER: put three cards into one graveyard
-  on three known turns and compare `g` against arrival order (CR 404.2) — the
-  engine keeps no graveyard order at all (#222), so this is a re-probe until a
-  real ordered zone exists. Needs reanimation or theft, Auras, Equipment,
+  on three known turns and compare `g` against arrival order (CR 404.2), which
+  the engine keeps (#222). Needs reanimation or theft, Auras, Equipment,
   flashback and a sweeper; no coverage pairing has all of these, so write
   one-off decks
-- L28 change-of-control effects (CR 613.1b layer 2, 506.4d, 302.6, 404.3,
+- L28 change-of-control effects (CR 613.1b layer 2, 506.4, 302.6, 400.3,
   611.2b): Olivia Voldaren's {3}{B}{B}, Traitorous Blood and Grimoire of the
   Dead are the only three ways in, and layer 2 had never been exercised before
   2026-09-05. Steal a creature under an anthem and verify it loses the bonus
   (613.1b); verify summoning sickness under the new controller; steal an
   attacker AND a blocker after declarations and verify each leaves combat
-  while the attacker stays blocked (506.4d, 509.1h); kill the stolen creature
-  and verify it reaches its OWNER's graveyard (404.3); let Traitorous Blood
+  while the attacker stays blocked (506.4, 509.1h); kill the stolen creature
+  and verify it reaches its OWNER's graveyard (400.3); let Traitorous Blood
   expire at cleanup and kill Olivia mid-steal (611.2b). Stack two control
   effects of different durations on one creature — that is where #253 lives.
   No coverage pairing has these; write one-off decks
 - L29 static prohibitions — "can't be cast", "can't be activated", "can't be
-  targeted" (CR 101.2, 601.2, 605.1a, 702.11e): Nevermore's named card must be
+  targeted" (CR 101.2, 601.2, 605.1a, 702.11b-c): Nevermore's named card must be
   ABSENT from the menu, not offered-then-rejected, including its flashback, and
   must come back the instant Nevermore dies; the name is chosen as it enters
   (614.12), and may be a card in neither deck. Stony Silence must kill equip and
@@ -684,7 +684,7 @@ illegal or dubious resolutions do.
 - L30 [tried 2026-09-30 → #622, #623, #624, #625; every CR claim held, the
   defects are what happens AFTER the win, see L55] alternate win and loss
   conditions at the empty library (CR 104.2b,
-  104.3c, 614, 704.5b, 121.3): Laboratory Maniac replaces the draw, so with an
+  104.3c, 614, 704.5b, 121.4): Laboratory Maniac replaces the draw, so with an
   empty library the draw must WIN immediately as a replacement — not on an SBA,
   not at the next priority. Kill the Maniac first and verify the ordinary
   704.5b loss instead; draw TWO from a one-card and a zero-card library and
@@ -693,8 +693,8 @@ illegal or dubious resolutions do.
   deck size, so a 14-card deck empties by turn 9 — build one
 - L31 [tried 2026-09-30 → #626, #627, #628; every rule passed again, the
   find is a response window that never opens, see L54] the sacrifice family
-  and who does the choosing (CR 701.17, 601.2h,
-  700.2, 603.10a, 115.7, 404.3): a sacrifice paid as a COST happens at
+  and who does the choosing (CR 701.21, 601.2h,
+  603.10a, 115.10a, 400.3): a sacrifice paid as a COST happens at
   announcement, so countering Altar's Reap does not give the creature back and
   its dies-trigger resolves first; only permanents you CONTROL are in the
   picker (a stolen creature IS); an unpayable sacrifice cost leaves the menu;
@@ -702,9 +702,9 @@ illegal or dubious resolutions do.
   caster never sees it; an ability whose cost is sacrificing its own source
   still resolves; a sweeper's simultaneous deaths must all see each other
   (603.10a); and sacrifice beats regeneration and indestructible alike
-  (701.17c). Every rule passed on 2026-09-05 — the defect was the log (#263)
+  (701.21a). Every rule passed on 2026-09-05 — the defect was the log (#263)
 - L32 [tried 2026-09-06 → #285, #286] redundant and stacked control effects
-  (CR 613.1b, 613.7a, 611.2b, 110.2a): put two control-changing effects with
+  (CR 613.1b, 613.7, 611.2b, 110.2a): put two control-changing effects with
   different durations on ONE creature. Traitorous Blood THEN Olivia's {3}{B}{B}
   is correct and survives cleanup (#253's fix holds); the REVERSE order — Olivia
   steals it, you take it back with Traitorous Blood, then kill Olivia — hands the
@@ -725,7 +725,7 @@ illegal or dubious resolutions do.
   nothing, and nothing may fall through to the player), and attack a walker with
   Terror of Kruin Pass (Kruin Outlaw's back face, needs a spell-free turn to
   transform) so it dies in the first-strike step — the regular step must then do
-  nothing at all (CR 510.4/510.5). All of that held on 2026-09-06 and #246's fix
+  nothing at all (CR 510.4). All of that held on 2026-09-06 and #246's fix
   holds on the first-strike path. Still unreached: a BLOCKED attacker aimed at a
   walker on the first-strike path, and Terror's menace grant
 - L34 [tried 2026-09-06 → #298, #299; every CR claim held] "enters with counters"
@@ -737,8 +737,8 @@ illegal or dubious resolutions do.
   the Grave exiling a Zombie card from your own graveyard) and verify it enters
   with the count at RESOLUTION, not at announcement. Put Mentor of the Meek out
   and verify it triggers on a Mikaeus entering with 1 counter and does NOT on one
-  entering with 3 (603.6b). Add Heartless Summoning for the 7c-vs-7d layer check
-  — and read the X-funding cap while it is out, which is where #298 lives. Feed
+  entering with 3 (603.6b). Add Heartless Summoning, whose -1/-1 and the counters
+  add up in 7c — and read the X-funding cap while it is out, which is where #298 lives. Feed
   the Horde one damage source at a time and verify ALL of it is prevented for
   exactly one counter. Untried: two sources damaging the Horde simultaneously
   (CR 614.5 — one counter or two?), and Ludevic's Test Subject's transform.
@@ -748,7 +748,7 @@ illegal or dubious resolutions do.
   514.2): Kessig Wolf Run's {X}{R}{G} is the only route to a deathtouch trampler,
   so pump a Typhoid Rats and double- or triple-block it — lethal is 1 per blocker
   (702.2c) and every other point tramples (702.19b). Also: damage already marked
-  lowers what an ordinary trampler must assign (510.1c); Dead Weight's -2/-2
+  lowers what an ordinary trampler must assign (702.19b); Dead Weight's -2/-2
   kills a creature carrying damage that never touched its toughness (704.5g);
   marked damage clears at cleanup (514.2); a 0-power deathtoucher destroys
   nothing (702.2b). The defects here are the assignment choice never being
@@ -756,12 +756,12 @@ illegal or dubious resolutions do.
   which blocker dies) and the granted keyword never being shown (#243). Write
   one-off decks; no coverage pairing has both halves
 - L36 [tried 2026-09-06 → #297; every CR claim held] protection and the DEBT
-  rules (CR 702.16a-e, 509.1b, 701.17): Spare from Evil grants "protection from
+  rules (CR 702.16a-f, 509.1b, 701.21): Spare from Evil grants "protection from
   non-Human creatures until end of turn"; Grave Bramble and Elite Inquisitor
   carry static protection from subtypes, so there are three ways in, not one.
   Verify all four letters — Damage prevented with the battlefield line showing no
-  damage marker (702.16d), Enchant/Equip, Block ABSENT from the legal set rather
-  than offered-then-rejected (509.1b), Target gone from the menu — and then what
+  damage marker (702.16e), Enchant/Equip, Block ABSENT from the legal set rather
+  than offered-then-rejected (702.16f, 509.1b), Target gone from the menu — and then what
   protection does NOT stop: a spell or Equipment source, because it is protection
   from non-Human *creatures* and a Brimstone Volley must still kill it; sacrifice;
   -X/-X; a 0-toughness SBA. Check the two asymmetries (it may still block a
@@ -772,7 +772,7 @@ illegal or dubious resolutions do.
   deck that actually draws Dead Weight, and note a sorcery sweeper can never be
   cast while an until-EOT grant from the other seat is up
 - L37 [tried 2026-09-07 → #330, #332] abilities that function outside the
-  battlefield (CR 112.6, 113.6): flashback, Skaab Ruinator's graveyard cast,
+  battlefield (CR 113.6): flashback, Skaab Ruinator's graveyard cast,
   Burning Vengeance, Runic Repetition and Back from the Brink audited as one
   family. Write one-off self-mill decks — Armored Skaab and Dream Twist fill a
   graveyard in five turns where a 60 never will. Verify a flashback card is
@@ -804,7 +804,7 @@ illegal or dubious resolutions do.
   four separate mills, one per source, not one of the sum (the 2011 ruling) — and
   check a blocked Zombie mills nothing, a token Zombie mills normally, and a
   trampling Skaab Goliath spills only the excess past a Grave Bramble whose
-  protection prevents the assigned lethal (702.19b + 702.16d). Two Alchemists
+  protection prevents the assigned lethal (702.19b + 702.16e). Two Alchemists
   exile the card once and make two tokens. Verify the second ability is
   opponent-only and library-only (Dream Twist at yourself and Armored Skaab's
   self-mill must NOT fire it; a discarded creature must not either) and that
@@ -832,7 +832,7 @@ illegal or dubious resolutions do.
   their own copy of the same legend (an Evil Twin copying the opponent's Grimgrin
   is the cheapest way in), only the duplicate's controller is offered the
   keep-choice, and the loser goes to its OWNER's graveyard — Olivia's {3}{B}{B}
-  stealing the other Olivia is the one line in the pool that tests 404.3, and it
+  stealing the other Olivia is the one line in the pool that tests 400.3, and it
   needs the THIEF to hold the two black sources. A copy fires the rule too, and a
   losing token ceases to exist (111.7) while a losing Evil Twin reverts to "Evil
   Twin" in the graveyard (400.7). Sever the Bloodline's Oracle is "all other
@@ -840,7 +840,7 @@ illegal or dubious resolutions do.
   `data/oracle_cache.json` before believing otherwise): it takes every same-named
   creature on the battlefield, tokens of both players included, and gathers by
   the face that is up, so a Sever on Villagers of Estwald leaves a transformed
-  Howlpack of Estwald standing (712.8a). Nevermore's chooser is a filtered card
+  Howlpack of Estwald standing (712.6d). Nevermore's chooser is a filtered card
   list: verify the banned spell and its FLASHBACK are absent from both seats'
   menus while plainly affordable, that a card in neither deck is nameable and
   harmless, and that the ban lifts in the same priority window the enchantment
@@ -856,32 +856,32 @@ illegal or dubious resolutions do.
   Grimgrin Corpse-Born, Avacynian Priest, Spidery Grasp and the vigilance creatures,
   in one-off WU/GW-vs-UB probe decks. Verified that no priority is offered in untap
   (502.4 — the CLI never prompts, the log goes Untap→Upkeep) across ~50 untap steps,
-  that only the ACTIVE player's permanents untap (502.1), and that the restriction is
+  that only the ACTIVE player's permanents untap (502.3), and that the restriction is
   read AT the untap step, not latched when the permanent was tapped — the sharpest
   route is an Avacynian Priest tapping an UNTAPPED Grimgrin at the end of its
   controller's turn, which then stays tapped on their next untap step. Also verified:
   removing Claustrophobia AFTER the untap step leaves the creature tapped for a whole
   turn cycle while removing it BEFORE lets the creature untap; a Juggernaut untaps
   mid-combat from its own death trigger and stays a legal attacker (506.4); Grimgrin
-  enters tapped (614.1c), is absent from the attacker list while tapped, and its
+  enters tapped (614.1d), is absent from the attacker list while tapped, and its
   sacrifice ability leaves the menu when it is the only creature (601.2h); summoning
   sickness clears at the untap step even for permanents that did not untap (302.6);
   vigilance means there is nothing to undo. Both defects are in the log. UNREACHABLE
   in this pool: a "doesn't untap" permanent under a NEW controller at an untap step —
   Traitorous Blood expires at cleanup and Olivia needs 5 power — and any trigger that
-  fires during the untap step, so the "waits for upkeep" half of 503.1 is untested
-- L41 [tried 2026-09-08 → #355, #356; every CR 701.12 claim held] the fight event:
+  fires during the untap step, so the "waits for upkeep" half of 503.1a is untested
+- L41 [tried 2026-09-08 → #355, #356; every CR 701.14 claim held] the fight event:
   only TWO cards reach it — Prey Upon and Nightfall Predator (Daybreak Ranger's back
   face). Garruk Relentless's 0 ability is NOT a fight and is correctly implemented as
   two damage instructions; don't re-check it here. Verified: simultaneous damage
-  (701.12a/704.5g), illegal target → neither creature deals or is dealt damage on both
-  the spell and the ability path (701.12b, via Ranger's Guile hexproof and via killing
-  the target in response), self-fight at twice power (701.12c), deathtouch (702.2),
+  (701.14a/704.5g), illegal target → neither creature deals or is dealt damage on both
+  the spell and the ability path (701.14b, via Ranger's Guile hexproof and via killing
+  the target in response), self-fight at twice power (701.14c), deathtouch (702.2),
   indestructible with damage still marked (702.12b), fight during combat counting
   toward lethal at the same SBA check, Prey Upon's two target restrictions enforced
   separately and hexproof creatures absent from its menu (702.11b), and fight damage
   surviving BOTH Moonmist and Ghostly Possession because it is not combat damage
-  (701.12d). Unreached in two games: Creepy Doll's "deals combat damage to a creature"
+  (701.14d). Unreached in two games: Creepy Doll's "deals combat damage to a creature"
   trigger and a 0-power fighter (Tree of Redemption) — both look right in source; stack
   them higher and give the target seat more ramp, it stalled on three lands both games
 - L42 [tried 2026-09-08 → #326, #356 comments; both 603.4 checks held] the intervening
@@ -897,10 +897,10 @@ illegal or dubious resolutions do.
   held: no trigger on the stack on six upkeeps where the condition was false; Morkrut
   Banshee entering with nothing dead produced no trigger and no phantom target prompt;
   Reaper sat through an end step with two legal targets and nothing dead; a spell cast
-  in response never stopped a werewolf trigger; and Moonmist cast in response to Gatstaf
-  Shepherd's OWN trigger flipped it forward and let the trigger flip it back (603.4 +
-  712.8, via `resolving_trigger_from_back_face`). Also confirmed each-upkeep scope and
-  603.3b ordering
+  in response never stopped a werewolf trigger. Moonmist cast in response to Gatstaf
+  Shepherd's OWN trigger flips it forward, and the trigger then does nothing: the
+  Shepherd has transformed since it went on the stack (701.27g, #987). Also confirmed
+  each-upkeep scope and 603.3b ordering
 - L43 [tried 2026-09-11 → no bug; every check held] the intervening "if" that is still
   true when the target has gone. Both cards were reached and both are CORRECT. Reaper
   from the Abyss: morbid on (Altar's Reap sacrificing your own creature, or any combat
@@ -988,7 +988,7 @@ illegal or dubious resolutions do.
   What the sweep established, so nobody pays for it twice: all 38 `should_trigger*`
   implementations under `cards/isd/` were read against their oracle text and every one
   tests the printed condition only. Three that LOOK like conflations are not.
-  `thraben_sentry`'s `!is_transformed` is CR 712.8d (the ability is printed on the
+  `thraben_sentry`'s `!is_transformed` is CR 712.6d (the ability is printed on the
   Sentry, not the Militia) and agrees with the collector's own face check rather than
   fighting it. `civilized_scholar`'s `!attacked_this_turn` IS Homicidal Brute's printed
   intervening-if. And "another" is never a card's job — `triggers/collect/zones.rs`
@@ -1001,14 +1001,15 @@ illegal or dubious resolutions do.
   did not check, so the nineteen cards the helper's doc comment describes converting
   really did all get converted.
   The MIRROR half is where the bug was, and it is the more productive direction.
-  `apply_transform` has three early returns ABOVE its log line — token (CR 111.7),
-  single-faced clone via `copy_grantor` (CR 701.28c), and no back face — so each is a
-  resolution that does nothing and says nothing. 380 announced transform triggers
-  produced 221 "transforms into" lines over 40 random games; the other 159 are
+  `apply_transform` had three early returns ABOVE its log line — token (none now: a
+  token copy of a double-faced card transforms, CR 707.8a, #1060), single-faced clone
+  via `copy_grantor` (CR 701.27d), and no back face — so each was a
+  resolution that did nothing and said nothing. 380 announced transform triggers
+  produced 221 "transforms into" lines over 40 random games; the other 159 were
   indistinguishable from each other and from a trigger that never resolved (#500). The
-  loudest instance is not a werewolf at all: a token copy of **Ludevic's Test Subject**
-  takes ten mana and five activations, logs `loses 5 hatchling counters (now 0)`, and
-  then stops — `remove_counters` reports and `apply_transform` does not, in adjacent
+  loudest instance was not a werewolf at all: a token copy of **Ludevic's Test Subject**
+  took ten mana and five activations, logged `loses 5 hatchling counters (now 0)`, and
+  then stopped — `remove_counters` reported and `apply_transform` did not, in adjacent
   lines of one printed sentence. `Moonmist::on_resolve` is the card that already gets
   this right (it compares `is_transformed` before and after and stays quiet only when
   the count is really 0) and is the shape of the answer.
@@ -1047,7 +1048,7 @@ illegal or dubious resolutions do.
   games the machinery is sound: 41 Evil Twin casts split 23 copy / 18 decline (so the
   choice is rolled, each option its own `Decision::Itself(index)` group), 157 token
   copies made, and of 153 transform triggers pushed 44 flipped and 109 resolved inert —
-  86 token (CR 111.7), 12 single-faced clone (CR 701.28c), 11 off-battlefield
+  86 token (these transform since #1060), 12 single-faced clone (CR 701.27d), 11 off-battlefield
   (CR 400.7) — every one logged with its citation, so #500's fix holds under load, and
   both halves this idea wanted cleared are clear. The readers: the battlefield pane
   marks the token `[tok]`, marks the clone nothing, and COLLAPSES the clone with the
@@ -1127,7 +1128,7 @@ illegal or dubious resolutions do.
   it — and check which count the damage uses. Then the two negative cases: a
   Geist-Honored Monk exiled from the graveyard should deal damage equal to the number of
   creatures its controller controls AT THAT MOMENT, and a token is not a creature card
-  (CR 111.7) so it must never appear in the exile picker. Prompted by L11 observing
+  (CR 111.6) so it must never appear in the exile picker. Prompted by L11 observing
   `Splinterfright {2}{G} 5/5` and `Geist-Honored Monk {3}{W}{W} 1/1` live in the `g`
   pane with no card in either deck able to consume those numbers
   — **played 2026-09-20: the consumer is right in both directions, and the amount it
@@ -1137,7 +1138,7 @@ illegal or dubious resolutions do.
   the damage is readable exactly off the `(Nd)` marker — and note the cheapest way to
   get a creature card into your own graveyard in this pool: cast a Boneyard Wurm or a
   Splinterfright while the graveyard is empty, and it enters as a 0/0 and dies to
-  CR 704.5a on the spot. Exiling that Wurm as the only creature card there deals **0**
+  CR 704.5f on the spot. Exiling that Wurm as the only creature card there deals **0**
   (in exile it stops counting itself, CR 604.3 + CR 108.4), and exiling a
   Splinterfright the same way deals **1** once a Forbidden Alchemy cast IN RESPONSE
   mills a creature card back in — an announcement-time snapshot would have dealt 0
@@ -1294,7 +1295,7 @@ illegal or dubious resolutions do.
   Cultist `{R},{T}`; Blazing Torch or Selfless Cathar as controls without a
   free-sacrifice cost), untapped lands, an empty pool and no instants. Have the
   opponent point removal at a creature, attack, or cast anything, and check the
-  seat is prompted (CR 117.3c) with the ability on the menu. Repeat in its own
+  seat is prompted (CR 117.3d) with the ability on the menu. Repeat in its own
   main phase with nothing castable. Then look for any other ability family that
   `legal/abilities.rs` offers only with mana already floating — each is the same
   hole. The fuzzer cannot see this: the random seat only floats mana by chance
@@ -1395,9 +1396,10 @@ illegal or dubious resolutions do.
   Priest's pair, the sacrifice screens, X funding. Stage each with an empty
   pool and record whether a cancel row is offered. Where there is one, cancel
   and check the plan's lands are untapped again or their mana floats and
-  empties at the step's end (CR 500.4), and that no "activated" line is logged.
-  Where there is none, check the costs are paid in CR 601.2h order and the log
-  shows them in that order. #290 fixed this for X abilities only
+  empties at the step's end (CR 500.5), and that no "activated" line is logged.
+  Where there is none, check the log shows the costs in the order they were paid
+  (CR 601.2h: any order, but random costs and those that move cards out of the
+  library come last). #290 fixed this for X abilities only
 - L61 [tried 2026-10-20 → #866: the planners' *inputs* differ, not only their
   keys — `plan_autotap_for_cost` (Screeching Bat) passed a literal `false` for
   Stony Silence where every other `gather_mana_sources` caller asks, so the
@@ -1481,7 +1483,7 @@ illegal or dubious resolutions do.
   the same bug
 
 - L67 [proposed 2026-11-01, from #986 and #987] every "transform this"
-  ability against CR 701.28f, and every card that keys its two faces'
+  ability against CR 701.27g, and every card that keys its two faces'
   abilities alike. (a) For each ability that transforms its own source
   (werewolf upkeep triggers both ways, Civilized Scholar's untap-then-
   transform, Homicidal Brute's end step, Thraben Sentry, Delver of Secrets,
@@ -1502,7 +1504,7 @@ illegal or dubious resolutions do.
   stack item's text is always the front face's (#989). To place a flipped
   face, set `is_transformed`, `name` and `transforms` on the object
 - L68 [proposed 2026-11-17, from #1061] a permanent that chooses what to enter
-  as (Evil Twin, CR 614.12b) waits *somewhere* while it is asked, and the
+  as (Evil Twin, CR 614.12a) waits *somewhere* while it is asked, and the
   resolving spell waits in its owner's graveyard. Bring an Evil Twin in every
   way the pool allows: cast it, return it with Unburial Rites or Grimoire of
   the Dead, put it in with Back from the Brink's copy, and reanimate several

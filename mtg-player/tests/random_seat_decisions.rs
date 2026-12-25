@@ -44,7 +44,7 @@ fn about(share: f64, expected: f64) -> bool {
 }
 
 /// Issue #664: a loyalty ability is one decision whatever it targets (CR
-/// 606.3, 602.2b). The engine emits one `ActivateLoyaltyAbility` per
+/// 606.2, 602.2b). The engine emits one `ActivateLoyaltyAbility` per
 /// target, and keyed on the entry Garruk Relentless's fight took 80% of
 /// the draws on an eight-creature board against his Wolf's 10%.
 #[test]

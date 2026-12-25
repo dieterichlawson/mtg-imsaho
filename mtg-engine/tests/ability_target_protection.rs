@@ -338,7 +338,7 @@ fn a_submitted_activation_at_a_creature_with_protection_from_its_source_is_refus
         "the activation is refused before its cost is paid");
 }
 
-/// The same for a loyalty ability (CR 606.3, 602.2b): Garruk Relentless's
+/// The same for a loyalty ability (CR 606.2, 602.2b): Garruk Relentless's
 /// "0: deals 3 damage to target creature" named at an opponent's creature
 /// with hexproof, which no list offers. A cast's and an ordinary
 /// activation's submitted targets were checked; a loyalty activation's

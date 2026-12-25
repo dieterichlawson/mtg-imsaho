@@ -30,7 +30,7 @@ impl CardBehavior for TravelPreparations {
         for target in targets {
             if let Target::Object(target_id) = target {
                 // A target that left the battlefield takes no counter, and
-                // `add_counters` is where CR 121.1 says so.
+                // `add_counters` is where CR 122.6 says so.
                 state.add_counters(*target_id, CounterType::PlusOnePlusOne, 1);
             }
         }

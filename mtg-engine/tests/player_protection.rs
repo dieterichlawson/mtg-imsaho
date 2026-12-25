@@ -6,7 +6,7 @@
 //! whoever's it is (CR 702.16b), and being *enchanted* by an Aura of that
 //! color (CR 702.16c). So a player can be a legal target for "attached to
 //! target player" of a black creature and still not be somewhere a red Curse
-//! can go — and CR 303.4h says an Aura that would enter attached to something
+//! can go — and CR 303.4i says an Aura that would enter attached to something
 //! it can't legally enchant doesn't enter at all.
 //!
 //! Innistrad has no card that grants a player protection, so the test
@@ -94,7 +94,7 @@ fn a_player_with_protection_cannot_be_enchanted_by_that_color() {
 }
 
 /// A red Curse can't be put onto the battlefield attached to a player with
-/// protection from red (CR 303.4h), so it stays in the library.
+/// protection from red (CR 303.4i), so it stays in the library.
 ///
 /// This used to be tested as a *choice filter*: the player was picked after the
 /// search, so the list could be narrowed to players the found Curse could
@@ -121,7 +121,7 @@ fn bitterheart_witch_cannot_attach_a_red_curse_to_a_player_protected_from_red() 
 
     assert_eq!(state.get_object(curse).unwrap().zone, Zone::Library,
         "a red Curse can't enchant a player with protection from red, so it \
-         never enters the battlefield (CR 303.4h)");
+         never enters the battlefield (CR 303.4i)");
     assert_eq!(state.get_object(curse).unwrap().attached_to_player, None);
 }
 
@@ -140,7 +140,7 @@ fn bitterheart_witch_attaches_a_curse_of_another_color_to_the_same_player() {
     let behavior = reg.get(state.get_object(witch).unwrap().card_id).unwrap();
     behavior.on_dies(&mut state, witch, &[Target::Player(P1)], &reg);
     behavior.on_yes_no_choice(&mut state, witch, true, &reg);
-    // CR 701.19b: the search offers the Curse rather than forcing it, so the
+    // CR 701.23b: the search offers the Curse rather than forcing it, so the
     // find is a separate step even with one Curse in the library.
     behavior.resolve_card_effect(&mut state, witch, "", &Target::Object(curse), &reg);
 
@@ -149,7 +149,7 @@ fn bitterheart_witch_attaches_a_curse_of_another_color_to_the_same_player() {
     assert_eq!(state.get_object(curse).unwrap().attached_to_player, Some(P1));
 }
 
-/// CR 303.4h is checked when the Curse would enter, not when the player was
+/// CR 303.4i is checked when the Curse would enter, not when the player was
 /// targeted: the ward can arrive in between.
 #[test]
 fn a_curse_does_not_enter_attached_to_a_player_it_cannot_enchant() {

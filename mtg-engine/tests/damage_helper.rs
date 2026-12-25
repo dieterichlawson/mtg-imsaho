@@ -1,4 +1,4 @@
-//! CR 115.4a: "any target" means any creature, player, planeswalker or battle.
+//! CR 115.4: "any target" means any creature, player, planeswalker or battle.
 //!
 //! The engine enumerated battlefield targets with `o.power.is_some()`, which is
 //! true of creatures and false of planeswalkers, so every "any target" spell and
@@ -64,7 +64,7 @@ fn every_any_target_spell_can_point_at_a_planeswalker() {
 
         let offered = offered_targets(&state, &reg, spell);
         assert!(offered.contains(&Target::Object(garruk)),
-            "{}: 'any target' includes a planeswalker (CR 115.4a); offered {offered:?}",
+            "{}: 'any target' includes a planeswalker (CR 115.4); offered {offered:?}",
             data.name);
         checked += 1;
     }

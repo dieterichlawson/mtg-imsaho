@@ -351,7 +351,7 @@ fn lifelink_granted_until_end_of_turn_gains_life_in_combat() {
 
     assert_eq!(state.get_player(P1).life, 20 - 4, "the 4 damage lands");
     assert_eq!(state.get_player(P0).life, life_before + 4,
-        "and the granted lifelink pays for it (CR 702.15a)");
+        "and the granted lifelink pays for it (CR 702.15b)");
 }
 
 /// Butcher's Cleaver grants lifelink through `ContinuousEffect::when`, and
@@ -387,7 +387,7 @@ fn butchers_cleaver_lifelink_gains_life_only_for_a_human() {
     }
 }
 
-/// CR 702.15a: lifelink applies to *any* damage the creature deals, not just
+/// CR 702.15b: lifelink applies to *any* damage the creature deals, not just
 /// combat damage. Skirsdag Cultist is a Human, so the Cleaver gives it
 /// lifelink, and its "deals 2 damage to any target" gains 2 life.
 #[test]
@@ -413,7 +413,7 @@ fn butchers_cleaver_lifelink_applies_to_noncombat_damage_too() {
 
     assert_eq!(state.get_player(P1).life, 18, "the 2 damage landed");
     assert_eq!(state.get_player(P0).life, life_before + 2,
-        "lifelink is not restricted to combat damage (CR 702.15a)");
+        "lifelink is not restricted to combat damage (CR 702.15b)");
 }
 
 // ── Trample ─────────────────────────────────────────────────────────

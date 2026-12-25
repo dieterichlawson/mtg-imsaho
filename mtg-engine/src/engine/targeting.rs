@@ -828,7 +828,7 @@ pub(crate) fn valid_targets_for_req(
             });
             v
         }
-        // CR 102.1: "target opponent" is every player but the controller.
+        // CR 102.2: "target opponent" is every player but the controller.
         TargetRequirement::OpponentOnly => {
             state.players.iter()
                 .filter(|p| p.id != caster)
@@ -851,8 +851,8 @@ pub(crate) fn valid_targets_for_req(
             targets
         }
         TargetRequirement::GraveyardCard => {
-            // All cards in all graveyards. CR 109.1: a token is not a card, and
-            // CR 704.5e leaves one in a graveyard until the next state-based
+            // All cards in all graveyards. CR 108.2b: a token is not a card, and
+            // CR 704.5d leaves one in a graveyard until the next state-based
             // action pass, so an enumeration taken in between can see one.
             //
             // `o.id != spell_id`, here and on every arm below that enumerates a
@@ -1086,7 +1086,7 @@ pub(crate) fn matches_target_filter(
         TargetFilter::Another => source_id.is_none_or(|s| obj.id != s),
         TargetFilter::SameNameAsSource => {
             // `name_of`, not `obj.name`: a name comparison is a rules decision
-            // and has to read the active face. CR 712.8a — a double-faced
+            // and has to read the active face. CR 712.6d — a double-faced
             // permanent has only the name of the face that is up.
             // And the name the source last had, if it is gone (CR 113.7a).
             source_id.is_some_and(|s| state.name_of(obj.id, registry) == state.source_name(s, registry))
@@ -1100,7 +1100,7 @@ pub(crate) fn matches_target_filter(
 /// choosing targets for an activated ability step 601.2c of casting a spell,
 /// so there is one answer, not two. This used to be a second `match` over
 /// `TargetRequirement` and the two drifted: the ability copy offered a token
-/// in a graveyard for "target card in a graveyard" (CR 109.1 — a token is not
+/// in a graveyard for "target card in a graveyard" (CR 108.2b — a token is not
 /// a card), knew nine of the sixteen requirements and silently returned no
 /// targets for the rest, which is indistinguishable from "the ability has no
 /// legal target" and would have removed the ability from the offer entirely.

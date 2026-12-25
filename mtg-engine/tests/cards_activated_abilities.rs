@@ -129,8 +129,8 @@ fn elder_of_laurels_bonus_does_not_follow_the_creature_count() {
 }
 
 /// The Elder destroyed in response to its own ability: the ability still
-/// resolves (CR 113.7a), "you" is the player who last controlled it
-/// (CR 608.2g), and it is no longer one of the creatures that player controls.
+/// resolves (CR 113.7a), "you" is the player who activated it (CR 109.5),
+/// and the Elder is no longer one of the creatures that player controls.
 #[test]
 fn elder_of_laurels_killed_in_response_no_longer_counts_itself() {
     let reg = registry();
@@ -278,9 +278,10 @@ fn mindshrieker_pumps_nothing_when_the_library_is_empty() {
 /// "{T}, Tap two untapped creatures you control: Create a 5/5 black Demon
 /// creature token with flying. Activate only if a creature died this turn."
 ///
-/// Two conditions gate the ability, and the engine has to check both when
-/// deciding what to offer (CR 602.2a). All three rows are needed: with only the
-/// first, an ability that ignored both conditions would pass.
+/// Two conditions gate the ability, a creature dead this turn (CR 602.5) and
+/// two creatures to tap (CR 118.3), and the engine has to check both when
+/// deciding what to offer. All three rows are needed: with only the first, an
+/// ability that ignored both conditions would pass.
 #[test]
 fn skirsdag_high_priest_is_offered_only_with_morbid_and_two_helpers() {
     // (a creature died this turn, other untapped creatures, offered?)
@@ -463,9 +464,9 @@ fn nephalia_drownyard_may_target_either_player_but_not_a_hexproof_one() {
         "hexproof stops opponents, so P0 can still target themselves; offered {offered:?}");
 }
 
-/// CR 701.13a: "If a library has fewer cards in it than the number of cards
-/// the player is instructed to mill, that player mills as many cards as they
-/// can." Not "the ability does nothing", and not a loss — CR 704.5b costs you
+/// CR 701.17b: "If instructed to do so, they mill as many as possible" of a
+/// library with fewer cards than the number they are to mill. Not "the
+/// ability does nothing", and not a loss — CR 704.5b costs you
 /// the game for attempting to *draw* from an empty library, which milling is
 /// not.
 #[test]

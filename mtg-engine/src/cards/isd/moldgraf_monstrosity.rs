@@ -37,7 +37,7 @@ impl CardBehavior for MoldgrafMonstrosity {
     }
 
     fn on_dies(&self, state: &mut GameState, object_id: ObjectId, _chosen_targets: &[Target], registry: &CardRegistry) {
-        // CR 603.10c: "your" means last-known controller, not owner.
+        // CR 603.3a: "your" is who controlled it as it died, not its owner.
         let controller = crate::cards::helpers::ability_controller(state, object_id);
 
         // "Exile it" applies to the card in the graveyard, and only there.
@@ -47,7 +47,7 @@ impl CardBehavior for MoldgrafMonstrosity {
         // creature. Same if something else exiled the card first.
         //
         // The return happens either way — a trigger that can't do the first
-        // part still does as much as it can (CR 608.2).
+        // part still does as much as it can (CR 609.3).
         // A Monstrosity that has died, come back and died again since is a
         // new object too, and not the one this "it" names (CR 400.7).
         if state.get_object(object_id).is_some_and(|o| o.zone == Zone::Graveyard) && !state.is_new_object(object_id) {
@@ -62,7 +62,7 @@ impl CardBehavior for MoldgrafMonstrosity {
         let mut creatures_in_gy: Vec<ObjectId> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
             // "return two creature **cards** at random from your graveyard" —
-            // CR 109.1, so a token waiting on the next SBA check is not one.
+            // CR 108.2b, so a token waiting on the next SBA check is not one.
             if state.is_card(o.id) && state.is_creature(o.id, registry) {
                 creatures_in_gy.push(o.id);
             }
@@ -73,7 +73,7 @@ impl CardBehavior for MoldgrafMonstrosity {
         // Both in one event: an Evil Twin among them chooses from what was
         // already on the battlefield, not the card returning beside it, and
         // neither is announced as returned while the Twin is still choosing
-        // (CR 603.6a, 614.12b; #1065, #1067 on Grimoire of the Dead).
+        // (CR 603.6a, 614.12a; #1065, #1067 on Grimoire of the Dead).
         state.put_onto_battlefield_together(
             to_return,
             Some(controller),

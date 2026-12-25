@@ -83,7 +83,7 @@ pub(crate) fn is_target_legal(state: &GameState, target: &Target, target_req: &c
             match state.get_object(*id) {
                 Some(obj) => {
                     // Check zone legality.
-                    // CR 109.1: every one of these says "card", and a token
+                    // CR 108.2b: every one of these says "card", and a token
                     // sits in a graveyard until the next state-based action
                     // pass — so it can be there when the target is chosen and
                     // still be there when the spell resolves.
@@ -374,7 +374,7 @@ fn resolve_top_of_stack_inner(state: &mut GameState, registry: &CardRegistry) {
             if let Some(behavior) = registry.get(behavior_card_id) {
                 state.resolving_ability_activator = Some(activator);
                 if loyalty {
-                    // CR 606.5: loyalty abilities resolve like any other
+                    // CR 606.2: loyalty abilities resolve like any other
                     // activated ability; their effects live in the loyalty
                     // hook. The source may be gone — a planeswalker that paid
                     // itself to 0 died to CR 704.5i in the meantime — and the
@@ -466,7 +466,7 @@ pub(crate) fn resolve_spell_as(
         }
     }
     // CR 608.2b: Check target legality. If the spell has targets and ALL
-    // are illegal, it's countered by game rules (fizzled).
+    // are illegal, it doesn't resolve (it fizzles).
     // This now checks hexproof at resolution time (not just at cast time).
     // Read and not dropped in a proof (`cards::transient`).
     let target_req: &crate::cards::TargetRequirement = &crate::cards::transient(registry.get(card_id)

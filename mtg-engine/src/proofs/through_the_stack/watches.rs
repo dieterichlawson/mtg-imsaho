@@ -176,7 +176,7 @@ fn is_cast(state: &mut GameState, registry: &CardRegistry, expected: &mut Everyt
 /// that: what the card's text does, and the card where it rests, an
 /// instant or a sorcery in its owner's graveyard (CR 608.2n) or, cast
 /// with flashback, in exile (702.34a), a permanent on the battlefield
-/// (608.3).
+/// (608.3a).
 fn resolves(state: &mut GameState, registry: &CardRegistry, expected: &mut Everything, spell: Spell, id: ObjectId, by: u8) {
     assert!(state.stack.last().expect("a spell").as_spell() == Some(id));
     all_pass(state, registry);
@@ -2027,11 +2027,11 @@ enum Besides {
 /// their library, and `what`.
 ///
 /// To mill is not to draw (CR 701.17a, 121.1): with no library no card is
-/// milled (701.17b), nobody wins and nobody loses. What draws has them win, and the game is
-/// over before the rest of the same ability: they are not asked what to
-/// discard and discard nothing; and at 1 life they lose no life, and win.
-/// It is their draw whoever's ability it is. Nothing else of the game has
-/// changed.
+/// milled (701.17b), nobody wins and nobody loses. What draws has them win,
+/// and the game is over before the rest of the same ability: they are not
+/// asked what to discard and discard nothing; and at 1 life they lose no
+/// life, and win. It is their draw whoever's ability it is. Nothing else of
+/// the game has changed.
 fn laboratory_maniac_and_the_rest((what, whose): (Besides, u8)) {
     let (mut registry, mut state, card) = board(Box::new(LaboratoryManiac));
     let (you, other) = (PlayerId(whose), 1 - whose);

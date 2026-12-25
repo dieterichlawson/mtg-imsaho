@@ -78,12 +78,13 @@ impl CardBehavior for CaravanVigil {
         // `search_library`, whose finisher moves the card straight to a fixed
         // destination and would never offer morbid at all.
         //
-        // CR 701.19b: a player searching a hidden zone "isn't required to find
-        // some or all of those cards even if they're present in that zone".
+        // CR 701.23b: a player searching for cards with a stated quality
+        // "isn't required to find some or all of those cards even if they're
+        // present in that zone".
         // The search is mandatory; taking a card is not. So the list is offered
         // as an optional choice even when exactly one basic land qualifies —
         // this used to take that land for the player — and declining still
-        // shuffles, because the search happened (CR 701.19a).
+        // shuffles, because the search happened (CR 701.23a).
         if basic_lands.is_empty() {
             // Private on purpose: a player who searched and came back with
             // nothing need not say whether there was anything to find, and a
@@ -117,7 +118,7 @@ impl CardBehavior for CaravanVigil {
         Self::finish_search(state, source_id, *land_id, controller, registry);
     }
 
-    /// CR 701.19a: the search happened whether or not a card was found, so the
+    /// CR 701.23a: the search happened whether or not a card was found, so the
     /// shuffle happens too.
     fn on_declined_choice(&self, state: &mut GameState, self_id: ObjectId, _registry: &CardRegistry) {
         let controller = crate::cards::helpers::controller_of(state, self_id);
