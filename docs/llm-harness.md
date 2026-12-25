@@ -452,6 +452,15 @@ last also moves every priority menu's engine actions down a row), and a
 resume under others says on
 stderr that its system prompt is not the live one; `replay.py` keeps that
 in the row as `unlike_live` and counts it in a WARN at the end of the run.
+
+A save written by an earlier version of the engine is read as this version
+plays it: `mtg-runner/src/old_saves.rs` has a part for each thing the engine
+has since stopped keeping or asking (a copy's printed card, mulligans owed at
+the end, a damage assignment order), and `save_files.rs` plays each to its
+end. A change that drops or splits a field of `GameState`, or retires a
+question, needs its part there: serde passes over a field it does not know,
+so the save loads and the game goes wrong in silence.
+
 A position the runner stopped on (a save it refused, a panic, an invariant
 break) has `exit` non-zero and the runner's reason in `error`, is said in a
 WARN as it happens and counted at the end, and `compare.py` counts the

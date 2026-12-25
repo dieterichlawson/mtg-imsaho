@@ -19,27 +19,18 @@ use mtg_player::random::RandomPlayer;
 
 use serde::{Serialize, Deserialize};
 
-/// The save in `data`, as this build plays it.
-///
-/// A save written while the rules engine still had the attacking player
-/// announce a damage assignment order may be waiting on that announcement,
-/// a question no longer asked: blockers are declared, and the next thing
-/// that happens is the active player getting priority (CR 509.2). So the
-/// question is taken out and they have it. (An order already announced is a
-/// field nothing reads now.) Any other file this build cannot read is
-/// refused, with why.
-fn read_save(data: &str) -> Result<SaveData, serde_json::Error> {
-    let error = match serde_json::from_str(data) {
-        Ok(save) => return Ok(save),
-        Err(e) => e,
+mod old_saves;
+
+/// The save in `data`, whatever version of the engine wrote it, as this one
+/// plays it (`old_saves`). A file this one cannot read is refused, with why.
+fn read_save(data: &str, registry: &CardRegistry) -> Result<SaveData, serde_json::Error> {
+    let mut save: serde_json::Value = serde_json::from_str(data)?;
+    let Some(unfinished) = old_saves::bring_up_to_date(&mut save, registry) else {
+        return serde_json::from_str(data);
     };
-    let Ok(mut save) = serde_json::from_str::<serde_json::Value>(data) else { return Err(error) };
-    if save.pointer("/state/awaiting_action/ResolutionChoice/choice/ChooseDamageAssignmentOrder").is_none() {
-        return Err(error);
-    }
-    save["state"]["awaiting_action"] = serde_json::Value::Null;
-    save["state"]["priority_player"] = save["state"]["active_player"].clone();
-    serde_json::from_value(save)
+    let mut save: SaveData = serde_json::from_value(save)?;
+    old_saves::finish(&mut save.state, &unfinished, registry);
+    Ok(save)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -636,7 +627,7 @@ it seeds only a random seat the save holds no RNG for");
         // panic (issue #52).
         let data = fs::read_to_string(path)
             .unwrap_or_else(|e| die(&format!("failed to read save file '{path}': {e}")));
-        let mut save = read_save(&data)
+        let mut save = read_save(&data, &registry)
             .unwrap_or_else(|e| die(&format!("save file '{path}' is not a valid game save: {e}")));
         if save.player_names.len() != save.state.players.len()
             || save.state.players.len() != 2
