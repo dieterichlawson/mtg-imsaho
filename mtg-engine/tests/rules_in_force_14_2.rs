@@ -745,6 +745,104 @@ fn every_ability_of_a_creature_dying_beside_those_it_watches_is_the_player_s_who
     });
 }
 
+// ------------------------------------ 113.7: what a source that is gone was
+
+/// CR 113.7: "The source of an activated ability on the stack is the object
+/// whose ability was activated. The source of a triggered ability [...] is
+/// the object whose ability triggered." 113.7a: what references the source
+/// "will check that information when it resolves", and "if the source is no
+/// longer in the zone it's expected to be in at that time, its last known
+/// information is used". A target with protection from that source, or with
+/// hexproof from who controls the ability (113.8), is an illegal one as it
+/// resolves (608.2b), and the ability does nothing.
+///
+/// Olivia Voldaren, a Reaper from the Abyss and Pitchburn Devils are no
+/// Humans; a Skirsdag Cultist, an Avacynian Priest and an Evil Twin that
+/// entered as the Cultist are, wherever they are by then: Spare from Evil is
+/// "protection from non-Human creatures".
+#[test]
+fn every_source_that_is_gone_is_what_it_was_to_the_protection_of_its_target() {
+    let reg = cards();
+    let did = std::cell::RefCell::new(BTreeMap::<(&str, bool), u32>::new());
+    every("the ability of an Olivia Voldaren, a Skirsdag Cultist, an Evil Twin that is a copy of one, an Avacynian Priest, a Reaper from \
+           the Abyss and a Pitchburn Devils that died, of either player's, at a Fortress Crab of either player's, whose controller \
+           answers with Spare from Evil, with Ranger's Guile or with nothing; and its source there as it resolves, exiled before that \
+           answer or after it, or sacrificed to the ability", |e| {
+        let who = e.one(&[P0, P1]);
+        let name = e.one(&["Olivia Voldaren", "Skirsdag Cultist", "Evil Twin", "Avacynian Priest", "Reaper from the Abyss", "Pitchburn Devils"]);
+        let whose = e.one(&[P0, P1]);
+        let shield = e.one(&[None, Some("Spare from Evil"), Some("Ranger's Guile")]);
+        let burns = ["Skirsdag Cultist", "Evil Twin"].contains(&name);
+        let gone = match name {
+            "Pitchburn Devils" => "dead",
+            _ if burns => e.one(&["there", "exiled first", "exiled last", "sacrificed"]),
+            _ => e.one(&["there", "exiled first", "exiled last"]),
+        };
+        let mut g = Game::new(&reg, if name == "Reaper from the Abyss" { Step::PostcombatMain } else { Step::PrecombatMain }, who);
+        let crab = g.put("Fortress Crab", whose);
+        let source = if name == "Evil Twin" {
+            let cultist = g.put("Skirsdag Cultist", who);
+            let twin = enters_as_copy_of(&mut g.state, &reg, "Evil Twin", who, Some(cultist));
+            g.state.get_object_mut(twin).unwrap().summoning_sick = false;
+            twin
+        } else { g.put(name, who) };
+        let corpse = g.put("Walking Corpse", who);
+        // The Reaper's controller has a choice.
+        g.put("Grizzly Bears", other(who));
+        for p in [P0, P1] { g.library("Forest", p, 3); }
+        g.start();
+        g.rich(who);
+        match name {
+            "Olivia Voldaren" | "Avacynian Priest" => g.activate(who, source, 0, &[obj(crab)]),
+            // {R}, {T}, Sacrifice a creature: 2 damage to any target.
+            _ if burns => {
+                let fed = if gone == "sacrificed" { source } else { corpse };
+                let way = g.legal().actions.into_iter().find(|a| matches!(a, Action::ActivateAbility { object_id, targets, sacrifice, .. }
+                    if *object_id == source && targets[..] == [obj(crab)] && *sacrifice == Some(fed))).expect("offered");
+                g.act(who, &way);
+            }
+            _ => {
+                g.cast_new(who, "Lightning Bolt", &[obj(if name == "Pitchburn Devils" { source } else { corpse })]);
+                g.resolve_top();
+                // "At the beginning of each end step, if a creature died this turn"
+                while !matches!(g.state.awaiting_action, Some(AwaitingAction::ResolutionChoice { .. })) { g.do_nothing(); }
+                assert_eq!(g.prompt().0, who);
+                g.choose(obj(crab));
+            }
+        }
+        assert_eq!(g.state.stack.len(), 1, "{}", g.log());
+        let mut answers: Vec<(&str, PlayerId, ObjectId)> = shield.map(|s| (s, whose, crab)).into_iter().collect();
+        match gone {
+            "exiled first" => answers.insert(0, ("Swords to Plowshares", other(who), source)),
+            "exiled last" => answers.push(("Swords to Plowshares", other(who), source)),
+            _ => {}
+        }
+        for (answer, by, at) in answers {
+            g.cast_new(by, answer, if answer == "Spare from Evil" { vec![] } else { vec![obj(at)] }.as_slice());
+            g.resolve_top();
+        }
+        assert_eq!((g.state.stack.len(), g.zone(source) == Some(Zone::Battlefield)), (1, gone == "there"), "{}", g.log());
+        g.resolve_top();
+        let human = burns || name == "Avacynian Priest";
+        let kept = match shield {
+            None => false,
+            Some("Spare from Evil") => !human,
+            _ => whose != who,
+        };
+        let is = |g: &Game| g.state.get_object(crab).map(|o| (o.zone, o.damage_marked, o.tapped)).unwrap();
+        let should = if kept { (Zone::Battlefield, 0, false) } else { match name {
+            "Olivia Voldaren" => (Zone::Battlefield, 1, false),
+            "Avacynian Priest" => (Zone::Battlefield, 0, true),
+            "Reaper from the Abyss" => (Zone::Graveyard, 0, false),
+            "Pitchburn Devils" => (Zone::Battlefield, 3, false),
+            _ => (Zone::Battlefield, 2, false),
+        } };
+        assert_eq!(is(&g), should, "{name}, {gone}, {shield:?}\n{}", g.log());
+        *did.borrow_mut().entry((name, kept)).or_default() += 1;
+    });
+    assert_eq!(did.borrow().len(), 6 * 2, "each does what it does and does nothing: {:?}", did.borrow());
+}
+
 // ------------------------------------------- 115.1e: equip targets, unsaid
 
 /// CR 115.1e: "Some keyword abilities, such as equip [...], represent targeted
@@ -838,9 +936,11 @@ fn every_equip_ability_targets_one_creature_of_its_controller_s_and_is_put_on_th
 // ----------------------------------------------- 102.2: opponents
 
 /// CR 102.2: "In a two-player game, a player's opponent is the other player."
-/// Each card of the pool that says what an opponent is, has or controls, the
-/// ones with hexproof apart (`rules_in_force_8.rs`), says it of the player who
-/// does not control it, and of nobody else.
+/// Each card of the pool that says what an opponent is, has or controls, says
+/// it of the player who does not control it, and of nobody else. Hexproof's
+/// "your opponents" is of
+/// [`every_source_that_is_gone_is_what_it_was_to_the_protection_of_its_target`]
+/// and of two ranges of `card_semantics.rs`.
 #[test]
 fn every_opponent_a_card_speaks_of_is_the_other_player() {
     const SAY_IT: [&str; 8] = ["Bump in the Night", "Curiosity", "Hysterical Blindness", "Night Revelers", "One-Eyed Scarecrow",
