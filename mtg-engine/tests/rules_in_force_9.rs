@@ -590,7 +590,7 @@ fn every_artifacts_triggered_ability_triggers_and_resolves_under_stony_silence()
     assert_eq!(printing_a_trigger(&reg, CardType::Artifact, None), names, "every artifact with a triggered ability");
     every("each artifact of the pool that prints a triggered ability, of either player's, in each player's turn it can trigger in, \
            with Stony Silence of neither player's, of one's, of the other's or of both, and with Nevermore naming the artifact or \
-           none (but for Witchbane Orb, which nothing but a cast brings in), either player deciding each coin", |e| {
+           none (but for Witchbane Orb, which nothing but a cast brings in), the flip of Creepy Doll won or lost", |e| {
         let name = e.one(&names);
         let who = e.one(&[P0, P1]);
         // What enters or attacks does so in its controller's own turn.
