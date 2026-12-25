@@ -294,22 +294,36 @@ pub(crate) fn notify_discard(
     }
 }
 
-/// Whether tapping a creature for mana now would spare it an attack it must
-/// otherwise make. CR 117.1d lets a player activate a mana ability whenever
-/// they have priority, and 508.1d requires no attack of a tapped creature:
-/// the controller of an Avacyn's Pilgrim under Curse of the Nightly Hunt has
-/// that to decide even with nothing to spend the mana on. The beginning of
-/// combat is the last time they can, and the one time they are asked.
-pub(crate) fn a_mana_tap_would_spare_an_attack(
+/// Whether tapping something for mana now could matter to a player with
+/// nothing to spend the mana on, who is passed for otherwise (CR 117.1d: "a
+/// player may activate a mana ability whenever they have priority").
+///
+/// A creature that must attack is spared the attack if it is tapped (508.1d):
+/// an Avacyn's Pilgrim under Curse of the Nightly Hunt. The beginning of
+/// combat is the last time they can, and the one time they are asked for it.
+///
+/// And a source the other player's spell or ability on top of the stack
+/// targets may be gone or tapped once that has resolved, and with it the
+/// mana for a card its player draws later in the step: a Pilgrim that is
+/// about to be destroyed, a land under Ghost Quarter.
+pub(crate) fn a_mana_tap_would_matter(
     state: &GameState,
     player: PlayerId,
     offered: &[Action],
     registry: &CardRegistry,
 ) -> bool {
-    state.step == Step::BeginCombat
-        && state.active_player == player
-        && offered.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. }
-            if state.must_attack(*object_id, registry)
+    use crate::actions::Target;
+    use crate::state::StackEntry;
+    let aimed_at: &[Target] = match state.stack.last() {
+        Some(StackEntry::Spell(id)) => state.get_object(*id).filter(|o| o.controller != player).map_or(&[], |o| o.targets.as_slice()),
+        Some(StackEntry::Trigger(t)) if t.controller() != player => t.chosen_targets(),
+        Some(StackEntry::Ability { activator, targets, .. }) if *activator != player => targets,
+        _ => &[],
+    };
+    let before_an_attack = state.step == Step::BeginCombat && state.active_player == player;
+    offered.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. }
+        if aimed_at.contains(&Target::Object(*object_id))
+            || before_an_attack && state.must_attack(*object_id, registry)
                 && crate::combat::eligible_attackers(state, player, registry).contains(object_id)))
 }
 

@@ -3148,17 +3148,21 @@ impl LlmPlayer {
 
     /// Check if the AI should auto-pass (nothing interesting to do).
     ///
-    /// The engine asks a seat with nothing but mana to make only before a
-    /// combat in which a creature that makes mana must attack: tapped, it
-    /// need not (CR 508.1d). That is the seat's to decide.
+    /// The engine asks a seat with nothing but mana to make where making it
+    /// matters: before a combat in which a creature that makes mana must
+    /// attack, which it need not if it is tapped (CR 508.1d), and with that
+    /// permanent the target of the opponent's spell or ability on top of the
+    /// stack. Those are the seat's to decide.
     fn should_auto_pass(view: &GameView, actions: &[Action]) -> bool {
         let has_pass = actions.iter().any(|a| matches!(a, Action::PassPriority));
         if !has_pass {
             return false;
         }
-        if view.step == Step::BeginCombat && view.active_player == view.you
-            && actions.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. }
-                if view.battlefield.iter().any(|p| p.object_id == *object_id && p.card_types.contains(&CardType::Creature))))
+        let before_an_attack = view.step == Step::BeginCombat && view.active_player == view.you;
+        let aimed_at = view.stack.first().filter(|s| s.controller != view.you).map_or(&[][..], |s| s.targets.as_slice());
+        if actions.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. }
+            if aimed_at.contains(&mtg_engine::actions::Target::Object(*object_id))
+                || before_an_attack && view.battlefield.iter().any(|p| p.object_id == *object_id && p.card_types.contains(&CardType::Creature))))
         {
             return false;
         }
@@ -9930,7 +9934,8 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
     /// CR 117.1d, 508.1d: at the beginning of its combat a seat with nothing
     /// but an Avacyn's Pilgrim to tap is asked, since the engine offers it
     /// that only when the Pilgrim must attack; a land there, another step
-    /// and the other player's turn are passed as before.
+    /// and the other player's turn are passed as before. And it is asked
+    /// with the permanent under the opponent's spell on top of the stack.
     #[test]
     fn a_creature_that_could_be_tapped_for_mana_before_combat_is_the_seats_to_decide() {
         let you = PlayerId(0);
@@ -9948,6 +9953,18 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
         ] {
             (view.step, view.active_player) = (step, active);
             assert_eq!(LlmPlayer::should_auto_pass(&view, &menu(id)), passed, "{step:?} p{} #{id}", active.0);
+        }
+        // The top of the stack comes first in the view.
+        view.step = Step::PrecombatMain;
+        for controller in [PlayerId(1), you] {
+            view.stack = [10, 9].map(|target| mtg_engine::view::StackItemView {
+                object_id: ObjectId(20), card_id: CardId(0), name: "Ghost Quarter".into(), source_id: None, controller,
+                targets: vec![mtg_engine::actions::Target::Object(ObjectId(target))],
+                x_value: None, cost: None, supertypes: vec![], card_types: vec![], power: None,
+                toughness: None, oracle_text: String::new(), resolving: false,
+            }).to_vec();
+            assert_eq!(LlmPlayer::should_auto_pass(&view, &menu(10)), controller == you, "p{}'s, at the land", controller.0);
+            assert!(LlmPlayer::should_auto_pass(&view, &menu(9)), "not at the Pilgrim yet");
         }
     }
 

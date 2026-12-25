@@ -190,14 +190,13 @@ fn played(state: &mut GameState, registry: &CardRegistry, action: &Action) {
 /// run_game_loop_inner` has it, a declaration or a question is theirs to
 /// answer, or what it offers them has something other than a pass, a
 /// concession and tapping for mana, or they could cast something with the
-/// mana they could make, or tapping a creature for its mana would spare it
-/// an attack it must make.
+/// mana they could make, or making it would matter with nothing to cast.
 fn the_loop_asks(state: &GameState, registry: &CardRegistry, legal: &crate::engine::LegalActions) -> bool {
     legal.combat_prompt.is_some()
         || state.awaiting_action.is_some()
         || legal.actions.iter().any(|a| !matches!(a, Action::PassPriority | Action::Concede | Action::ActivateManaAbility { .. }))
         || state.player_to_act().is_some_and(|player| crate::engine::has_castable_with_potential_mana(state, player, registry)
-            || crate::engine::a_mana_tap_would_spare_an_attack(state, player, &legal.actions, registry))
+            || crate::engine::a_mana_tap_would_matter(state, player, &legal.actions, registry))
 }
 
 /// The engine's game loop from where the game stands to the next time it
