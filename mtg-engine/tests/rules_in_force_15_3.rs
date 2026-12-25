@@ -1,8 +1,8 @@
-//! More ranges of the rules of costs, new objects and graveyards (118, 400.7
-//! and 404.1 of the Comprehensive Rules in force, effective November 6, 2026),
-//! as `rules_in_force_15.rs` and `rules_in_force_15_2.rs` have theirs: what
-//! those two left out, each found by a change to the engine that nothing in
-//! them noticed.
+//! More ranges of the rules of costs, new objects, graveyards and
+//! state-based actions (117.5, 118, 400.7 and 404.1 of the Comprehensive
+//! Rules in force, effective November 6, 2026), as `rules_in_force_15.rs`
+//! and `rules_in_force_15_2.rs` have theirs: what those two left out, each
+//! found by a change to the engine that nothing in them noticed.
 mod common;
 #[path = "common/every.rs"]
 mod every;
@@ -739,5 +739,105 @@ fn every_creature_that_dies_goes_on_top_of_its_owners_graveyard_whoever_controll
             for (whose, card) in order { piles[at(whose)].push(card); }
             assert_eq!(t.zones().graveyard, piles, "{end:?}\n{}", t.log());
             assert_eq!(t.stack(), []);
+        });
+}
+
+// ---------------------------------------------------------------------------
+// Several state-based actions at once: 117.5
+// ---------------------------------------------------------------------------
+
+/// What will be wrong with a creature: its toughness is 0 or less (CR
+/// 704.5f), or the damage marked on it is lethal (704.5g).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Wrong { Shrunk, Burned }
+
+/// CR 117.5: "Each time a player would get priority, the game first performs
+/// all applicable state-based actions as a single event". What dies in one
+/// event dies together, whatever each dies of, so that each Falkenrath Noble
+/// among them "will trigger for each of them" (ruling of March 14, 2017), as
+/// one that lives does. Whoever would have priority has it when all of that
+/// is on the stack, the active player's below the other's (603.3b).
+#[test]
+fn every_creature_that_dies_with_others_sees_each_of_them_die() {
+    every("two or three creatures of either player's, each a Falkenrath Noble, a Doomed Traveler or a Grizzly Bears, in every order; dealt lethal damage all at once by a Blasphemous Act of the active player's, or those of the other player put under a second Curse of Death's Hold, each of which that leaves with no toughness or with the damage marked on it lethal",
+        |e| {
+            let active = e.one(&[P0, P1]);
+            let foe = other(active);
+            let act = e.yes();
+            let mut t = Table::new(Step::PrecombatMain, active);
+            for p in [P0, P1] { t.library("Forest", p, 3); }
+            if !act { attach_curse_to_player(&mut t.state, reg(), "Curse of Death's Hold", active, foe); }
+            let mut there: Vec<(PlayerId, &str, ObjectId)> = Vec::new();
+            for _ in 0..2 + e.of(2) {
+                let (who, name) = (e.one(&[P0, P1]), e.one(&["Falkenrath Noble", "Doomed Traveler", "Grizzly Bears"]));
+                let id = t.put(name, who);
+                if !act && who == foe {
+                    // Under one Curse a creature that will be shrunk has
+                    // toughness 1, and one that will be burned has 2 and one
+                    // damage.
+                    let wrong = e.one(&[Wrong::Shrunk, Wrong::Burned]);
+                    let counters = u32::from(name == "Doomed Traveler") + u32::from(wrong == Wrong::Burned);
+                    t.with(id, |c| {
+                        if counters > 0 { c.counters.insert(CounterType::PlusOnePlusOne, counters); }
+                        c.damage_marked = u32::from(wrong == Wrong::Burned);
+                    });
+                }
+                there.push((who, name, id));
+            }
+            t.start();
+            for &(_, _, c) in &there { assert!(t.there(c), "{}", t.log()); }
+            let die: Vec<_> = there.iter().copied().filter(|&(who, _, _)| act || who == foe).collect();
+            t.rich();
+            let spell = t.hand(if act { "Blasphemous Act" } else { "Curse of Death's Hold" }, active);
+            let at_foe = [Target::Player(foe)];
+            t.cast(active, spell, if act { &[] } else { &at_foe });
+            t.resolve_top();
+
+            // Each Noble's ability has a target, and its controller an order
+            // to choose, when all that dies is dead.
+            let answer_one = |t: &mut Table| {
+                let (p, what) = t.prompt();
+                if matches!(what, ResolutionChoiceKind::ChooseTarget { .. }) { t.choose(&Target::Player(other(p))); } else { t.answer_somehow(); }
+                p
+            };
+            let mut asked = Vec::new();
+            while t.state.awaiting_action.is_some() {
+                for &(_, name, c) in &die { assert_eq!(t.zone(c), Some(Zone::Graveyard), "{name} waits for the triggers\n{}", t.log()); }
+                asked.push(answer_one(&mut t));
+            }
+            assert!(asked.is_sorted_by_key(|&p| p != active), "the active player's go on the stack first\n{}", t.log());
+            assert_eq!(t.holder(), active);
+            for &(who, name, c) in &there {
+                assert_eq!(t.zone(c), Some(if act || who == foe { Zone::Graveyard } else { Zone::Battlefield }), "{name}\n{}", t.log());
+            }
+            let on = t.triggers();
+            assert!(on.is_sorted_by_key(|&(_, p)| p != active), "{}", t.log());
+            for &(who, name, c) in &there {
+                let n = match name {
+                    "Falkenrath Noble" => die.len(),
+                    "Doomed Traveler" => usize::from(act || who == foe),
+                    _ => 0,
+                };
+                assert_eq!(on.iter().filter(|&&one| one == (c, who)).count(), n, "{name}\n{}", t.log());
+            }
+            assert_eq!(t.lives(), [20, 20], "nothing has resolved");
+
+            // A Spirit made under two Curses has no toughness, and the
+            // Nobles that are left see it die.
+            while !t.state.stack.is_empty() {
+                t.resolve_top();
+                while t.state.awaiting_action.is_some() { answer_one(&mut t); }
+            }
+            let travelers = |p: PlayerId| die.iter().filter(|&&(who, name, _)| who == p && name == "Doomed Traveler").count();
+            let mut lives = [20, 20];
+            for p in [P0, P1] {
+                let nobles = there.iter().filter(|&&(who, name, _)| who == p && name == "Falkenrath Noble").count();
+                let seen = die.len() + if !act && p == active { travelers(foe) } else { 0 };
+                let n = i32::try_from(nobles * seen).unwrap();
+                lives[at(p)] += n;
+                lives[at(other(p))] -= n;
+            }
+            assert_eq!(t.lives(), lives, "{}", t.log());
+            assert_eq!(t.tokens().len(), if act { travelers(P0) + travelers(P1) } else { 0 }, "{}", t.log());
         });
 }
