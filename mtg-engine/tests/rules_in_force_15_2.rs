@@ -270,6 +270,20 @@ enum Life {
     Noble,
     /// "Destroy target land. You gain 4 life."
     Maw,
+    /// "Whenever a creature dealt damage by this creature this turn dies, you
+    /// gain life equal to that creature's toughness."
+    Ghoul(i32),
+    /// "At the beginning of your upkeep, target player draws a card and loses
+    /// 1 life."
+    Demon(PlayerId),
+    /// "At the beginning of your end step, you lose 1 life."
+    Fiend,
+    /// "Target player exiles a card from their graveyard. If it's a creature
+    /// card, you gain 2 life." Theirs, and whether it is.
+    Shovel(PlayerId, bool),
+    /// "When this creature enters, if a creature died this turn, you gain 5
+    /// life."
+    Scavenger(bool),
 }
 
 /// CR 119.3: "If an effect causes a player to gain life or lose life, that
@@ -278,11 +292,11 @@ enum Life {
 /// who has not yet lost may be for as long as a spell resolves.
 #[test]
 fn every_gain_and_loss_of_life_moves_that_players_total_by_that_much_and_no_others() {
-    every("each kind of effect of the pool that has a player gain or lose life, of either player's, gaining none to four by what it counts or by a creature of power or toughness from -1 or 1 to 4, either player's life being 1, 3, 4 or 20",
+    every("each effect of the pool that has a player gain or lose life but for damage, lifelink and Tree of Redemption's exchange, of either player's, gaining none to four by what it counts or by a creature of power or toughness from -1 or 1 to 4, either player's life being 1, 3, 4 or 20",
         |e| {
             let who = e.one(&[P0, P1]);
             let foe = other(who);
-            let what = match e.of(8) {
+            let what = match e.of(13) {
                 0 => Life::Gnaw(e.of(3)),
                 1 => Life::Bump,
                 2 => Life::Swords(e.number(-1..=4)),
@@ -290,10 +304,17 @@ fn every_gain_and_loss_of_life_moves_that_players_total_by_that_much_and_no_othe
                 4 => Life::Disciple(e.number(1..=4)),
                 5 => Life::Paraselene(e.of(5)),
                 6 => Life::Noble,
-                _ => Life::Maw,
+                7 => Life::Maw,
+                8 => Life::Ghoul(e.number(1..=4)),
+                9 => Life::Demon(e.one(&[P0, P1])),
+                10 => Life::Fiend,
+                11 => Life::Shovel(e.one(&[P0, P1]), e.yes()),
+                _ => Life::Scavenger(e.yes()),
             };
             let had = [e.one(&[1, 3, 4, 20]), e.one(&[1, 3, 4, 20])];
-            let mut t = Table::new(Step::PrecombatMain, who);
+            // The turn the Demon's ability triggers in begins with the other
+            // player's ending.
+            let mut t = if matches!(what, Life::Demon(_)) { Table::new(Step::EndStep, foe) } else { Table::new(Step::PrecombatMain, who) };
             for p in [P0, P1] { t.library("Forest", p, 2); t.state.get_player_mut(p).life = had[at(p)]; }
             // A 1/1 with this power or toughness.
             let sized = |t: &mut Table, p, power: i32, toughness: i32| {
@@ -357,10 +378,67 @@ fn every_gain_and_loss_of_life_moves_that_players_total_by_that_much_and_no_othe
                     t.play_through(who, "Maw of the Mire", &[obj(land)]);
                     gains[at(who)] = 4;
                 }
+                Life::Ghoul(toughness) => {
+                    // Its first strike kills what has a toughness of 3 or
+                    // less; the last point of a 1/4 is Geistflame's.
+                    let ghoul = t.put("Abattoir Ghoul", who);
+                    let c = sized(&mut t, foe, 1, toughness);
+                    let beside = t.put("Kalonian Tusker", foe);
+                    t.start();
+                    t.reach(Step::CombatDamage, &[ghoul], &[(c, ghoul)]);
+                    if toughness == 4 { t.play_through(who, "Geistflame", &[obj(c)]); }
+                    assert_eq!((t.zone(c), t.lives()), (Some(Zone::Graveyard), had), "nothing is gained before it resolves\n{}", t.log());
+                    t.resolve_top();
+                    gains[at(who)] = toughness;
+                    // One it dealt no damage to.
+                    if had[at(who)] + toughness > 0 {
+                        t.play_through(foe, "Doom Blade", &[obj(beside)]);
+                        assert_eq!(t.stack(), []);
+                    }
+                }
+                Life::Demon(target) => {
+                    t.put("Bloodgift Demon", who);
+                    t.start();
+                    while t.state.awaiting_action.is_none() { t.pass(); }
+                    t.choose(&Target::Player(target));
+                    assert_eq!((t.state.step, t.state.active_player, t.lives()), (Step::Upkeep, who, had));
+                    let held = t.zones().hand[at(target)].len();
+                    t.resolve_top();
+                    assert_eq!(t.zones().hand[at(target)].len(), held + 1);
+                    gains[at(target)] = -1;
+                }
+                Life::Fiend => {
+                    let youth = t.put("Cloistered Youth", who);
+                    t.with(youth, |y| y.is_transformed = true);
+                    t.start();
+                    t.reach(Step::EndStep, &[], &[]);
+                    assert_eq!(t.lives(), had);
+                    t.resolve_top();
+                    gains[at(who)] = -1;
+                }
+                Life::Shovel(target, creature) => {
+                    let shovel = t.put("Graveyard Shovel", who);
+                    t.graveyard(if creature { "Grizzly Bears" } else { "Divination" }, target);
+                    t.graveyard(if creature { "Divination" } else { "Grizzly Bears" }, other(target));
+                    t.start();
+                    t.rich();
+                    t.activate(who, shovel, 0, &[Target::Player(target)]);
+                    t.resolve_top();
+                    t.answer_all();
+                    assert_eq!(t.zones().graveyard[at(target)], []);
+                    if creature { gains[at(who)] = 2; }
+                }
+                Life::Scavenger(died) => {
+                    let bears = t.put("Grizzly Bears", foe);
+                    t.start();
+                    if died { t.play_through(who, "Doom Blade", &[obj(bears)]); }
+                    t.play_through(who, "Hollowhenge Scavenger", &[]);
+                    assert_eq!((t.stack().len(), t.lives()), (usize::from(died), had));
+                    if died { t.resolve_top(); gains[at(who)] = 5; }
+                }
             }
             let lives = [had[0] + gains[0], had[1] + gains[1]];
-            assert_eq!(t.lives(), lives, "{what:?}
-{}", t.log());
+            assert_eq!(t.lives(), lives, "{what:?}\n{}", t.log());
             let lost = [P0, P1].into_iter().find(|&p| lives[at(p)] <= 0);
             assert_eq!((t.over(), t.winner()), (lost.is_some(), lost.map(other)));
         });
