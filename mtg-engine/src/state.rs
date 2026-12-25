@@ -4018,8 +4018,9 @@ impl GameState {
     /// each permanent back to whoever had it (CR 611.2b). Returns true if
     /// anything changed.
     ///
-    /// Run as a state-based action, which is the closest the engine has to
-    /// "the moment the condition becomes false".
+    /// Run whenever state-based actions are checked, which is the closest the
+    /// engine has to "the moment the condition becomes false", and not one of
+    /// them (`sba::check_state_based_actions`).
     pub fn expire_control_effects(&mut self) -> bool {
         // Whether each effect still holds: its source still on the
         // battlefield AND still controlled by the player who gained control.
@@ -5637,7 +5638,8 @@ pub enum LibraryPosition {
 /// opponent taking the source with Act of Treason ends it just as surely, with
 /// no zone change to notice. Reverting only in the source's
 /// `on_leave_battlefield` handled the first and missed the second, so the
-/// condition is written down here and checked as a state-based action instead.
+/// condition is written down here and checked with the state-based actions
+/// instead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ControlEffect {
     /// The permanent whose control was gained.

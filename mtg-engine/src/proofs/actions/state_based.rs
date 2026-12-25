@@ -1151,9 +1151,9 @@ card_proof! {
 
 /// The parts of a pass called, in order, by number (as in [`part`]), and
 /// what each answered.
-static mut CALLED: Held<[u8; 13]> = Held::new([u8::MAX; 13], (&raw const CALLED).cast());
+static mut CALLED: Held<[u8; 12]> = Held::new([u8::MAX; 12], (&raw const CALLED).cast());
 static mut CALLED_N: Held<usize> = Held::new(0, (&raw const CALLED_N).cast());
-static mut ANSWERED: Held<[bool; 13]> = Held::new([false; 13], (&raw const ANSWERED).cast());
+static mut ANSWERED: Held<[bool; 12]> = Held::new([false; 12], (&raw const ANSWERED).cast());
 /// Whether what was removed was what was decided.
 static mut HANDED_ON: Held<bool> = Held::new(false, (&raw const HANDED_ON).cast());
 
@@ -1170,29 +1170,25 @@ fn part(n: u8) -> bool {
 }
 
 #[allow(dead_code)] // each named only by `kani::stub`
-fn part_expire(_: &mut GameState) -> bool {
+fn part_tokens(_: &mut GameState) -> bool {
     part(0)
 }
 #[allow(dead_code)]
-fn part_tokens(_: &mut GameState) -> bool {
+fn part_lose(_: &mut GameState) -> bool {
     part(1)
 }
 #[allow(dead_code)]
-fn part_lose(_: &mut GameState) -> bool {
+fn part_legends(_: &mut GameState, _: &CardRegistry) -> bool {
     part(2)
 }
 #[allow(dead_code)]
-fn part_legends(_: &mut GameState, _: &CardRegistry) -> bool {
-    part(3)
-}
-#[allow(dead_code)]
 fn part_fates(_: &GameState, _: &CardRegistry) -> (Vec<ObjectId>, Vec<ObjectId>) {
-    part(4);
+    part(3);
     (vec![ObjectId(1)], vec![ObjectId(2), ObjectId(3)])
 }
 #[allow(dead_code)]
 fn part_not_kept(_: &mut GameState, _: &CardRegistry) -> Vec<ObjectId> {
-    part(5);
+    part(4);
     vec![ObjectId(4)]
 }
 #[allow(dead_code)]
@@ -1203,37 +1199,36 @@ fn part_remove(_: &mut GameState, zero: Vec<ObjectId>, destroyed: Vec<ObjectId>,
             zero == [ObjectId(1)] && destroyed == [ObjectId(2), ObjectId(3)] && legends == [ObjectId(4)];
     }
     std::mem::forget((zero, destroyed, legends));
-    part(6)
+    part(5)
 }
 #[allow(dead_code)]
 fn part_deathtouch(_: &mut GameState) {
-    part(7);
+    part(6);
 }
 #[allow(dead_code)]
 fn part_attachments(_: &mut GameState, _: &CardRegistry) -> bool {
-    part(8)
+    part(7)
 }
 #[allow(dead_code)]
 fn part_counters(_: &mut GameState) -> bool {
-    part(9)
+    part(8)
 }
 #[allow(dead_code)]
 fn part_state_trigger(_: &mut GameState, _: &CardRegistry) -> bool {
-    part(10)
+    part(9)
 }
 #[allow(dead_code)]
 fn part_walkers(_: &mut GameState, _: &CardRegistry) -> bool {
-    part(11)
+    part(10)
 }
 #[allow(dead_code)]
 fn part_game_end(_: &mut GameState) -> bool {
-    part(12)
+    part(11)
 }
 
-// Walks over the thirteen parts, unwound past them.
+// Walks over the twelve parts, unwound past them.
 card_proof! {
-    unwind(14)
-    #[kani::stub(crate::state::GameState::expire_control_effects, part_expire)]
+    unwind(13)
     #[kani::stub(crate::sba::remove_tokens_elsewhere, part_tokens)]
     #[kani::stub(crate::sba::players_lose, part_lose)]
     #[kani::stub(crate::sba::apply_legend_rule, part_legends)]
@@ -1247,9 +1242,9 @@ card_proof! {
     #[kani::stub(crate::sba::remove_planeswalkers_without_loyalty, part_walkers)]
     #[kani::stub(crate::state::GameState::end_game_if_decided, part_game_end)]
     /// One pass (`one_pass`, CR 704.3, 704.5, 603.8): the parts, each
-    /// proved apart, are taken once each, in order: the control effects
-    /// that end (611.2b); the tokens off the battlefield, before anything
-    /// of this pass can put another there (111.7); the players' losses; the
+    /// proved apart, are taken once each, in order: the tokens off the
+    /// battlefield, before anything of this pass can put another there
+    /// (111.7); the players' losses; the
     /// legend rule's question, unless a player has just lost, and if one is
     /// asked, the pass stops there; the creatures' fates, the legends not
     /// kept, and their removal (exactly those decided); the deathtouch
@@ -1267,15 +1262,15 @@ card_proof! {
         let (called, n, answered, handed_on) = unsafe {
             (&*std::ptr::addr_of!(CALLED.value), *std::ptr::addr_of!(CALLED_N.value), &*std::ptr::addr_of!(ANSWERED.value), *std::ptr::addr_of!(HANDED_ON.value))
         };
-        let lost = answered[2];
+        let lost = answered[1];
         // The last part taken, and each before it but a question not asked.
-        let last = if answered[3] { 3 } else if answered[10] { 10 } else { 12 };
+        let last = if answered[2] { 2 } else if answered[9] { 9 } else { 11 };
         let skipped = usize::from(lost);
         assert!(n == last + 1 - skipped);
-        assert!((0..n).all(|k| usize::from(called[k]) == if lost && k >= 3 { k + 1 } else { k }));
-        assert!(handed_on == (last > 3));
-        let any_acted = [0, 1, 2, 6, 8, 9, 11, 12].iter().any(|&k| answered[k]);
-        assert!(pass == if last < 12 {
+        assert!((0..n).all(|k| usize::from(called[k]) == if lost && k >= 2 { k + 1 } else { k }));
+        assert!(handed_on == (last > 2));
+        let any_acted = [0, 1, 5, 7, 8, 10, 11].iter().any(|&k| answered[k]);
+        assert!(pass == if last < 11 {
             crate::sba::Pass::Stopped
         } else if any_acted {
             crate::sba::Pass::Acted
@@ -1315,6 +1310,18 @@ card_proof! {
 /// The passes taken, and what each came to.
 static mut PASSES: Held<[Option<crate::sba::Pass>; 3]> = Held::new([None; 3], (&raw const PASSES).cast());
 static mut PASSES_N: Held<usize> = Held::new(0, (&raw const PASSES_N).cast());
+/// Whether a duration ended before each.
+static mut ENDED: Held<[bool; 3]> = Held::new([false; 3], (&raw const ENDED).cast());
+
+/// Stands in for `GameState::expire_control_effects`: whether one ended,
+/// either way, but none the third time.
+#[allow(dead_code)] // named only by `kani::stub`
+fn durations(_: &mut GameState) -> bool {
+    // SAFETY: as in `is_creature`, for PASSES_N and ENDED.
+    let (n, ended) = unsafe { (*std::ptr::addr_of!(PASSES_N.value), &mut *std::ptr::addr_of_mut!(ENDED.value)) };
+    ended[n] = n < 2 && kani::any();
+    ended[n]
+}
 
 /// Stands in for `one_pass`: any outcome, but settled the third time.
 #[allow(dead_code)] // named only by `kani::stub`
@@ -1335,14 +1342,19 @@ fn a_pass(_: &mut GameState, _: &CardRegistry) -> crate::sba::Pass {
 
 card_proof! {
     #[kani::stub(crate::sba::one_pass, a_pass)]
+    #[kani::stub(crate::state::GameState::expire_control_effects, durations)]
     /// State-based actions are checked until none applies (CR 704.3):
     /// pass after pass, until one comes to nothing or stops for a trigger
     /// or a player's answer; whether any action was taken is whether any
-    /// pass acted or one stopped. While a choice is waiting in the middle
+    /// pass acted or one stopped. The control effects that last "for as
+    /// long as" are looked at before each (611.2b), and one that ends is
+    /// followed by another look, since it may be what another lasted by,
+    /// and is no action (704.5). While a choice is waiting in the middle
     /// of a resolution, no pass is taken at all (608.2: nobody would
     /// receive priority), the choice of what a permanent enters as a copy of
     /// being one too (614.12b, #1064). For no question waiting, an attack waiting to be declared, a "you may" in a
-    /// resolution and the choice of a copy, and each pass's outcome any.
+    /// resolution and the choice of a copy, each pass's outcome any, and a
+    /// duration that ended before it or none.
     fn state_based_actions_are_checked_until_none_applies_but_in_a_resolution() {
         use crate::sba::Pass;
         use crate::state::{AwaitingAction, ResolutionChoiceKind};
@@ -1372,12 +1384,15 @@ card_proof! {
         let any = crate::sba::check_state_based_actions(&mut state, &registry);
 
         // SAFETY: as in `is_creature`.
-        let (passes, n) = unsafe { (&*std::ptr::addr_of!(PASSES.value), *std::ptr::addr_of!(PASSES_N.value)) };
+        let (passes, n, ended) = unsafe {
+            (&*std::ptr::addr_of!(PASSES.value), *std::ptr::addr_of!(PASSES_N.value), &*std::ptr::addr_of!(ENDED.value))
+        };
         if waiting >= 2 {
             assert!(!any && n == 0);
         } else {
-            assert!(n >= 1 && (0..n - 1).all(|k| passes[k] == Some(Pass::Acted)) && passes[n - 1] != Some(Pass::Acted));
-            assert!(any == (n > 1 || passes[n - 1] == Some(Pass::Stopped)));
+            let goes_on = |k: usize| passes[k] == Some(Pass::Acted) || (passes[k] == Some(Pass::Settled) && ended[k]);
+            assert!(n >= 1 && (0..n - 1).all(goes_on) && !goes_on(n - 1));
+            assert!(any == (0..n).any(|k| passes[k] != Some(Pass::Settled)));
         }
         std::mem::forget((registry, state));
     }

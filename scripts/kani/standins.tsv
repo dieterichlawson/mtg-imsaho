@@ -164,7 +164,7 @@ state::GameState::effective_toughness	effective_toughness	actions/state_based.rs
 state::GameState::effective_toughness	toughness	actions/activating.rs	-	-
 state::GameState::end_game	cards::record_game_ends	cards/mod.rs	-	-
 state::GameState::end_game_if_decided	part_game_end	actions/state_based.rs	-	-
-state::GameState::expire_control_effects	part_expire	actions/state_based.rs	-	-
+state::GameState::expire_control_effects	durations	actions/state_based.rs	-	-
 state::GameState::flip_coin	cards::record_flip	cards/mod.rs	-	-
 state::GameState::gain_control_while_source_controlled	cards::record_control_while	cards/mod.rs	-	-
 state::GameState::has_card_type	has_card_type	actions/blocking.rs	-	-

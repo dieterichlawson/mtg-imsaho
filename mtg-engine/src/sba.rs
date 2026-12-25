@@ -63,7 +63,21 @@ pub fn check_state_based_actions(state: &mut GameState, registry: &CardRegistry)
         if state.sba_check_starts.last() != Some(&state.events.len()) {
             state.sba_check_starts.push(state.events.len());
         }
+        // CR 611.2b: a "for as long as" duration ends the moment its
+        // condition stops being true. The engine has no continuous
+        // re-evaluation, so the durations are looked at with the state-based
+        // actions, the closest thing to "the moment". First, because a
+        // permanent that has just changed hands should be back with its
+        // owner before anything else looks at who controls what.
+        //
+        // Not one of the actions: 704.5 names none for it, and a duration
+        // that ends in the cleanup step, where only an action performed or
+        // an ability waiting gives anyone priority (514.3a), gives nobody
+        // any and no second cleanup step.
+        let ended = state.expire_control_effects();
         match one_pass(state, registry) {
+            // The one that ended may be what another lasted by.
+            Pass::Settled if ended => {}
             Pass::Settled => return any_action,
             Pass::Acted => any_action = true,
             Pass::Stopped => return true,
@@ -88,17 +102,10 @@ pub(crate) enum Pass {
 /// so that each is proved apart (`proofs::actions::state_based`), in the
 /// order the parts are taken.
 pub(crate) fn one_pass(state: &mut GameState, registry: &CardRegistry) -> Pass {
-    // CR 611.2b: a "for as long as" duration ends the moment its condition
-    // stops being true. The engine has no continuous re-evaluation, so the
-    // check rides along with state-based actions — the closest thing to
-    // "the moment". First, because a permanent that has just changed hands
-    // should be back with its owner before anything else looks at who
-    // controls what.
-    let mut took_action = state.expire_control_effects();
     // Before any part that puts a token into a graveyard: one that this
     // check moves there ceases to exist in the next (704.3), after the
     // abilities that its going triggered have been noted (111.7).
-    took_action |= remove_tokens_elsewhere(state);
+    let mut took_action = remove_tokens_elsewhere(state);
     let lost = players_lose(state);
     took_action |= lost;
     // The legend rule's choice is asked before anything of this check is

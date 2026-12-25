@@ -29,7 +29,7 @@ impl CardBehavior for OliviaVoldaren {
             // No triggered abilities. "for as long as you control Olivia
             // Voldaren" is a duration on the control-change effect (CR 611.2b),
             // not a leaves-the-battlefield trigger, and `expire_control_effects`
-            // ends it as a state-based action. The `LeavesBattlefield` entry
+            // ends it as state-based actions are checked. The `LeavesBattlefield` entry
             // declared here outlived the `on_leave_battlefield` that once
             // implemented it by hand, so every time Olivia left she put an
             // ability on the stack that did nothing and gave both players a

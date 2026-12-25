@@ -139,6 +139,9 @@ impl Game {
     fn tapped(&self, id: ObjectId) -> bool {
         self.state.get_object(id).expect("a card").tapped
     }
+    fn controller(&self, id: ObjectId) -> PlayerId {
+        self.state.get_object(id).expect("a card").controller
+    }
     fn life(&self, who: PlayerId) -> i32 {
         self.state.get_player(who).life
     }
@@ -259,4 +262,60 @@ fn what_was_attached_to_a_phantasm_is_not_attached_to_the_one_that_comes_back() 
         assert!(!g.tapped(phantasm), "a new creature, which nothing enchanted\n{}", g.log());
     });
     assert_eq!(games, 8);
+}
+
+// ---------------------------------------------------------------------------
+// CR 514.3: "Normally, no player receives priority during the cleanup step".
+// 704.3: "This process also occurs during the cleanup step (see rule 514),
+// except that if no state-based actions are performed as the result of the
+// step's first check and no triggered abilities are waiting to be put on
+// the stack, then no player gets priority and the step ends."
+// ---------------------------------------------------------------------------
+
+/// A "for as long as" duration that ends in the cleanup step is no
+/// state-based action. Traitorous Blood's hold on Olivia Voldaren ends
+/// there, and with it what she took "for as long as you control Olivia
+/// Voldaren". Both go back to their owner, nobody has priority, and there
+/// is one cleanup step. The return of the Vampire was counted among the
+/// state-based actions, and both players were given priority and another
+/// cleanup step.
+#[test]
+fn a_duration_that_ends_in_the_cleanup_step_gives_nobody_priority() {
+    let games = every("either player's turn, and Olivia taking a Vampire or a creature she has made one", |e| {
+        let (us, made) = (e.one(&[P0, P1]), e.yes());
+        let mut g = Game::new(us);
+        let them = g.state.opponent(us);
+        let olivia = g.put("Olivia Voldaren", them);
+        let vampire = g.put(if made { "Grizzly Bears" } else { "Stromkirk Patrol" }, them);
+        let blood = g.hand("Traitorous Blood", us);
+        g.start();
+        g.cast(us, blood, olivia);
+        g.resolve_top();
+        // Her first ability makes a Vampire, her second takes one.
+        for index in if made { 0..=1 } else { 1..=1 } {
+            let ability = g.legal().actions.into_iter()
+                .find(|a| matches!(a, Action::ActivateAbility { object_id, ability_index, targets, .. }
+                    if *object_id == olivia && *ability_index == index && targets.as_slice() == [Target::Object(vampire)]))
+                .unwrap_or_else(|| panic!("ability {index} is not offered: {:?}", g.legal().actions));
+            g.act(us, &ability);
+            g.resolve_top();
+        }
+        assert_eq!((g.controller(olivia), g.controller(vampire)), (us, us), "{}", g.log());
+        let turn = g.state.turn_number;
+        while g.state.turn_number == turn {
+            match g.state.awaiting_action {
+                None => {
+                    assert_ne!(g.state.step, Step::Cleanup, "p{} has priority in the cleanup step\n{}", g.holder().0, g.log());
+                    g.pass();
+                }
+                Some(AwaitingAction::DeclareAttackers) => g.attack(&[]),
+                Some(AwaitingAction::DeclareBlockers { .. }) => g.block_nothing(),
+                ref other => panic!("{other:?}"),
+            }
+        }
+        assert_eq!((g.controller(olivia), g.controller(vampire)), (them, them), "{}", g.log());
+        assert_eq!(g.state.active_player, them);
+        assert_eq!(g.log().matches("Step: Cleanup").count(), 1, "{}", g.log());
+    });
+    assert_eq!(games, 4);
 }

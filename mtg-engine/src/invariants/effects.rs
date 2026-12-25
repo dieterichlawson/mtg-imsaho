@@ -1,7 +1,7 @@
 //! Continuous effects the engine tracks on the game state: until-end-of-turn
 //! effects and "for as long as" control effects (CR 611, 400.7). Settled
 //! tier: a resolution may create an effect and move its target in either
-//! order, and expiry is a state-based action.
+//! order, and one expires as state-based actions are checked.
 
 use super::{player_ok, Violations};
 use crate::cards::CardRegistry;
