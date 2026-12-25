@@ -48,11 +48,15 @@ fn caster_retains_priority_after_casting() {
     assert_eq!(new_state.priority_player, Some(P0), "the caster has priority again");
 }
 
-/// Mana abilities do NOT reset consecutive passes (rule 117.1d).
+/// CR 117.4: "if all players pass in succession (that is, if all players
+/// pass without taking any actions in between passing)". A mana ability is
+/// an action, so the pass before it no longer counts, though its player
+/// keeps priority and nothing goes on the stack (605.3b).
 #[test]
-fn mana_abilities_dont_reset_consecutive_passes() {
+fn a_mana_ability_breaks_the_succession_of_passes_and_uses_no_stack() {
     let registry = CardRegistry::with_all_cards();
     let mut state = game_at_step(Step::PrecombatMain, P0);
+    // P1 has passed since anybody last did anything.
     state.consecutive_passes = 1;
 
     let forest_id = registry.get_id_by_name("Forest").unwrap();
@@ -65,8 +69,9 @@ fn mana_abilities_dont_reset_consecutive_passes() {
         &registry,
     );
 
-    assert_eq!(new_state.consecutive_passes, 1,
-        "Mana abilities should not reset consecutive passes");
+    assert_eq!(new_state.consecutive_passes, 0, "somebody has done something since the last pass");
+    assert_eq!(new_state.priority_player, Some(P0));
+    assert!(new_state.stack.is_empty());
     assert_eq!(new_state.get_player(P0).mana_pool.get(ManaType::Green), 1);
 }
 
