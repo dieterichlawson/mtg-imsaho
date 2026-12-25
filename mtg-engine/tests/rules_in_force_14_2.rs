@@ -419,8 +419,8 @@ fn every_card_cast_is_its_caster_s_spell_and_then_their_permanent_or_a_card_agai
     let printed = oracle();
     let all = pool(&reg, |d| !d.card_types.contains(&CardType::Land));
     every(&format!("each of the {} cards of the pool that are no lands, cast by either player from their hand, and from their \
-        graveyard for its flashback cost where it has one; and it resolves, or the other player's Counterspell or Dissipate \
-        counters it", all.len()), |e| {
+        graveyard for its flashback cost where it has one, in their own turn, and an instant or a card with flash in the other \
+        player's too; and it resolves, or the other player's Counterspell or Dissipate counters it", all.len()), |e| {
         let who = e.one(&[P0, P1]);
         let foe = other(who);
         let data = e.one(&all);
@@ -428,13 +428,16 @@ fn every_card_cast_is_its_caster_s_spell_and_then_their_permanent_or_a_card_agai
         let text = &printed[name].1;
         let flashback = data.flashback_cost.is_some() && e.yes();
         let end = e.one(&["it resolves", "Counterspell", "Dissipate"]);
-        let mut g = Game::where_all_can_be_paid(&reg, who);
+        let any_turn = data.card_types.contains(&CardType::Instant) || data.keywords.contains(&Keyword::Flash);
+        let active = if any_turn { e.one(&[who, foe]) } else { who };
+        let mut g = Game::where_all_can_be_paid(&reg, active);
         let card = if flashback { g.graveyard(name, who) } else { g.hand(name, who) };
         let counter = (end != "it resolves").then(|| g.hand(end, foe));
         let from = if flashback { Zone::Graveyard } else { Zone::Hand };
         g.start();
         if text.contains("ounter target spell") { g.cast_new(who, "Lightning Bolt", &[Target::Player(foe)]); }
-        g.to_attack_for(name, who);
+        g.to_attack_for(name, active);
+        g.give_priority(who);
         g.rich(who);
         assert!(g.cards_in(from, who).contains(&card) && g.controller(card) == who);
         let below = g.state.stack.len();
