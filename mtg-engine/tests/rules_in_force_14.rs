@@ -17,7 +17,7 @@ use every::every;
 use mtg_engine::actions::{Action, ResolvedChoice, Target};
 use mtg_engine::cards::{CardData, CardRegistry};
 use mtg_engine::engine::{self, Decklist, GameConfig, LegalActions};
-use mtg_engine::state::{AwaitingAction, GameState, ResolutionChoiceKind, StackEntry};
+use mtg_engine::state::{AwaitingAction, GameResult, GameState, ResolutionChoiceKind, StackEntry};
 use mtg_engine::types::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -485,6 +485,53 @@ fn every_way_two_players_take_mulligans_is_declared_in_turn_order_and_done_toget
         for p in [P0, P1] { assert_eq!(g.cards_in(Zone::Hand, p).len(), 7 - takes[at(p)], "their opening hand"); }
         assert_eq!((g.state.active_player, g.state.turn_number, g.state.step, g.holder()), (first, 1, Step::Upkeep, first),
             "and the first turn is the starting player's");
+    });
+}
+
+/// CR 104.4a: "If all the players remaining in a game lose simultaneously, the
+/// game is a draw." It is the one way two players of the pool's cards alone
+/// lose at once: decks of fewer cards than an opening hand has. No format
+/// allows one (100.2a, 100.2b); the engine plays it. Each player "draws a
+/// number of cards equal to their starting hand size" (103.5), and those who
+/// are "required to draw more cards than are left in their library [...] draw
+/// the remaining cards and then lose the game the next time a player would
+/// receive priority" (104.3c): not before the mulligans are declared, and
+/// before anything of the first turn is asked. One alone leaves the other the
+/// winner (104.2a).
+#[test]
+fn every_two_decks_that_do_not_fill_an_opening_hand_are_a_draw_and_one_alone_loses() {
+    let reg = cards();
+    every("a deck of none to nine cards for each player, either starting, each of the two taking a mulligan or none", |e| {
+        let first = e.one(&[P0, P1]);
+        let size = [e.of(10), e.of(10)];
+        let takes = [e.yes(), e.yes()];
+        let deck = |n: usize| if n == 0 { vec![] } else { vec![("Forest", u32::try_from(n).unwrap())] };
+        let mut g = begun(&reg, [deck(size[0]), deck(size[1])], first, 1);
+        for p in [first, other(first)] {
+            assert_eq!((g.state.result.is_some(), g.cards_in(Zone::Hand, p).len()), (false, size[at(p)].min(7)), "{size:?}: all there are are drawn");
+            g.act(p, if takes[at(p)] { &Action::MulliganMull } else { &Action::MulliganKeep });
+        }
+        while let Some(ask) = g.state.awaiting_action.clone() {
+            match ask {
+                AwaitingAction::BottomAfterMulligan { player, count } => {
+                    // Of a hand of none, none (101.3).
+                    let back = g.cards_in(Zone::Hand, player).into_iter().take(count).collect();
+                    g.act(player, &Action::BottomCards { cards: back });
+                }
+                AwaitingAction::MulliganDecision { player } => g.act(player, &Action::MulliganKeep),
+                other => panic!("{other:?}\n{}", g.log()),
+            }
+        }
+        let want = match size.map(|n| n < 7) {
+            [true, true] => Some(GameResult::Draw),
+            [true, false] => Some(GameResult::Winner(P1)),
+            [false, true] => Some(GameResult::Winner(P0)),
+            [false, false] => None,
+        };
+        assert_eq!(format!("{:?}", g.state.result), format!("{want:?}"), "decks of {size:?}\n{}", g.log());
+        let mut asked = vec![];
+        engine::resume_game_loop(&mut g.state, &reg, |_, p, _| { asked.push(p); Action::AbandonGame });
+        assert_eq!(asked, if want.is_none() { vec![first] } else { vec![] }, "a game that is over asks nobody anything");
     });
 }
 

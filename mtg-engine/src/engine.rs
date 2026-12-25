@@ -1445,16 +1445,11 @@ where
             continue;
         }
         *state = submit_action(state, &action, registry);
-        // CR 104.3a: a player who concedes leaves the game immediately, and
-        // CR 104.2a hands the game to the player still in it. No player
-        // receives priority during the mulligan phase, so the pass that
-        // turns "everyone else has left" into a result (`sba.rs`) never ran
-        // here: a conceded seat was marked lost and then asked for its
-        // mulligan decision again, with the result still unset (#559).
-        // Nothing else an SBA does is reachable before turn 1 — no
-        // permanents, no damage, no empty library — so this is that clause
-        // and nothing more.
-        crate::sba::check_state_based_actions(state, registry);
+        // No state-based action is checked here, for no player would receive
+        // priority (CR 704.3): one whose library did not fill their hand
+        // declares their mulligans as the other does, and loses at the first
+        // priority of the game (104.3c). A concede needs no check to end the
+        // game (`simple::lose_at_once`).
     }
     false
 }
