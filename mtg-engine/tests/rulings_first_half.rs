@@ -2280,6 +2280,8 @@ fn every_land_a_caravan_vigil_finds_goes_where_its_caster_says_if_a_creature_die
         };
         assert!(!g.asked(), "with no creature dead nothing is asked: {:?}", g.state.awaiting_action);
         assert_eq!(g.zone(basics[pick]), Some(if onto { Zone::Battlefield } else { Zone::Hand }), "{}", g.log());
+        // CR 110.5b: untapped, as nothing says otherwise.
+        assert!(!g.tapped(basics[pick]));
         assert_eq!(g.library_of(who).len(), 5);
     });
 }
@@ -4282,6 +4284,8 @@ fn every_land_ghost_quarter_targets_has_its_controller_search_unless_it_is_gone(
         let mut got = g.table();
         if shuffled { for t in [&mut got, &mut wanted] { t.libraries[at(whose)].sort(); } }
         same(got, wanted, &g.log());
+        // CR 110.5b: untapped, as nothing says otherwise.
+        assert!(!g.tapped(island));
     });
 }
 
@@ -4439,7 +4443,11 @@ fn every_card_with_the_type_creature_is_raised_by_grimoire_of_the_dead_and_no_ot
         if creature {
             raised.set(raised.get() + 1);
             if data(&name).card_types.len() > 1 { raised_with_more.set(raised_with_more.get() + 1); }
-            assert_eq!(g.state.get_object(card).unwrap().controller, who);
+            // Under the one player's control and the other's card still
+            // (CR 108.3, 110.2), tapped if it says so itself (110.5b).
+            let o = g.state.get_object(card).unwrap();
+            assert_eq!((o.owner, o.controller), (whose, who), "{name}");
+            assert_eq!(o.tapped, ["Diregraf Ghoul", "Grimgrin, Corpse-Born"].contains(&name.as_str()), "{name}");
             assert!(g.state.has_subtype(card, "Zombie", &g.reg) && g.state.colors_of(card, &g.reg).contains(&Color::Black), "{name}");
             assert_eq!(g.state.has_card_type(card, CardType::Artifact, &g.reg), data(&name).card_types.contains(&CardType::Artifact), "{name} keeps its other types");
         }
