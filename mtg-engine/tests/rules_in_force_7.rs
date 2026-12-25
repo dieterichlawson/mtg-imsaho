@@ -1578,8 +1578,9 @@ fn answers(g: &Game, kind: &ResolutionChoiceKind, answer: &ResolvedChoice) -> bo
 /// asked as something resolves, triggers or deals damage, asked of either
 /// player, and an answer of every shape there is, naming nothing, one thing,
 /// the same thing twice, or a place past the end. One that is not an answer
-/// changes nothing, and the same is asked of the same player again. "Pay",
-/// said with nothing to pay with, was taken for "don't".
+/// changes nothing, and the same is asked of the same player again; one that is
+/// moves the game on. "Pay", said with nothing to pay with, was taken for
+/// "don't".
 #[test]
 fn every_answer_a_question_does_not_have_leaves_it_asked() {
     let reg = cards();
@@ -1642,10 +1643,13 @@ fn every_answer_a_question_does_not_have_leaves_it_asked() {
             // A player for a target, where none is offered.
             _ => ResolvedChoice::ChosenTarget(Some(Target::Player(PlayerId(2)))),
         };
-        if answers(at, &kind, &answer) { return; }
-        wrong.set(wrong.get() + 1);
         let mut g = at.clone();
         g.act(who, &Action::ResolveChoice { choice: answer.clone() });
+        if answers(at, &kind, &answer) {
+            assert!(whole(&g.state) != *before, "{what}: {answer:?} is an answer, and nothing came of it");
+            return;
+        }
+        wrong.set(wrong.get() + 1);
         unchanged(&whole(&g.state), before, &format_args!("{what}: {answer:?}\n{}", g.log()));
     });
     println!("{} of them no answer", wrong.get());
@@ -1691,8 +1695,9 @@ fn every_action_of_another_moment_is_reversed_and_the_player_asked_again() {
         offered or taken at any of them but to concede, and but an answer where a question is open", actions.len()), |e|
     {
         let (asked, at, legal, before) = &of[e.of(MOST)];
-        let action = e.one(&actions);
-        if matches!((&action, &legal.resolution_prompt), (Action::ResolveChoice { .. }, Some(_))) { return; }
+        let tried: Vec<&Action> = actions.iter()
+            .filter(|a| legal.resolution_prompt.is_none() || !matches!(a, Action::ResolveChoice { .. })).collect();
+        let action = e.one(&tried).clone();
         let taken = of_this_moment(legal, &action);
         let mut g = at.clone();
         let mut questions = 0;
