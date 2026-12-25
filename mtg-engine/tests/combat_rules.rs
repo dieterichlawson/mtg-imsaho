@@ -1019,11 +1019,11 @@ fn a_first_strike_blocker_kills_before_the_attacker_strikes_back() {
         "so the attacker never dealt its damage");
 }
 
-/// CR 509.1h + 506.4c: an attacker that became blocked stays blocked even if
+/// CR 509.1h + 506.4: an attacker that became blocked stays blocked even if
 /// its only blocker is *removed from combat* (regeneration, CR 701.19a, or a
-/// control change, CR 506.4) before the damage step — it deals no combat
-/// damage to anyone. Death also removes the blocker from combat (CR 506.4c,
-/// via `move_object`); either way the assignment empties while the attacker
+/// control change) before the damage step — it deals no combat damage to
+/// anyone. Death also removes the blocker from combat (via `move_object`);
+/// either way the assignment empties while the attacker
 /// stays blocked, recorded in `blocked_attackers`.
 #[test]
 fn a_blocked_attacker_whose_blocker_left_combat_hits_nobody() {
@@ -1080,7 +1080,7 @@ fn a_blocker_whose_attacker_died_is_still_a_blocking_creature() {
     assert!(combat::any_first_strike_in_combat(&state, &reg),
         "test precondition: a first-strike blocker gives the phase two damage steps");
 
-    // Rebuke: the attacker is destroyed, and leaves combat (CR 506.4c).
+    // Rebuke: the attacker is destroyed, and leaves combat (CR 506.4).
     state.move_object(attacker, Zone::Graveyard, &reg);
 
     let c = state.combat.as_ref().unwrap();
@@ -1145,7 +1145,7 @@ fn a_lone_attacker_destroyed_after_blocks_still_leaves_a_first_strike_step() {
     assert_eq!(state.get_player(P0).life, p0_life, "the blocker blocking nothing dealt no damage");
 }
 
-/// CR 506.4c: a creature that dies leaves combat — the live combat state
+/// CR 506.4: a creature that dies leaves combat — the live combat state
 /// drops its id, not just the damage step's snapshot. Object ids survive
 /// zone changes, so a dead blocker left in `blocker_assignments` becomes
 /// whatever that id is next: nightly-fuzz seeds 20696050172, 20696050055,
@@ -1168,7 +1168,7 @@ fn a_blocker_that_dies_is_removed_from_the_live_combat_state() {
 
     assert!(state.combat.as_ref().is_some_and(
         |c| c.blocker_assignments.get(&attacker).is_some_and(Vec::is_empty)),
-        "a dead blocker is removed from combat (CR 506.4c) — its id must \
+        "a dead blocker is removed from combat (CR 506.4) — its id must \
          not linger in blocker_assignments");
     assert!(state.combat.as_ref().is_some_and(|c| c.blocked_attackers.contains(&attacker)),
         "the attacker remains a blocked creature (CR 509.1h)");
@@ -1199,7 +1199,7 @@ fn an_attacker_that_left_the_battlefield_cannot_be_blocked() {
     submit_declare_attackers(&mut state, &[(sacrificed, P1), (survivor, P1)], &reg);
 
     // The attacker is sacrificed before blockers (any leave-the-battlefield
-    // does the same); CR 506.4c removes it from combat.
+    // does the same); CR 506.4 removes it from combat.
     state.move_object(sacrificed, Zone::Graveyard, &reg);
 
     state.awaiting_action =

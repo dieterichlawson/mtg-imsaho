@@ -2368,7 +2368,7 @@ impl GameState {
             }
         }
 
-        // CR 506.4c: a creature that leaves the battlefield is removed from
+        // CR 506.4: a creature that leaves the battlefield is removed from
         // combat. The damage step tolerates this on its own (it snapshots the
         // combat state and skips creatures the live state no longer lists),
         // but the live state must actually drop the id: object ids survive
@@ -3965,7 +3965,7 @@ impl GameState {
     /// it — a removed attacker left in `blocked_attackers` is a creature the
     /// combat state says was blocked but never says attacked. (CR 509.1h's
     /// "remains blocked" is about an attacker whose *blockers* leave; a
-    /// creature removed from combat is not an attacker at all, CR 506.4c.)
+    /// creature removed from combat is not an attacker at all, CR 506.4.)
     /// The same holds the other way: removing an attacker takes its list of
     /// blockers with it, but those blockers stay blocking creatures (CR
     /// 510.1d) — only their own removal ends that (#983).

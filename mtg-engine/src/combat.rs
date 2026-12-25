@@ -354,7 +354,7 @@ pub(crate) fn queue_damage_step(
         }
         // An attacker removed from combat since the snapshot (e.g. it
         // regenerated between damage steps) neither deals nor receives
-        // combat damage (CR 506.4c).
+        // combat damage (CR 506.4).
         if state.combat.as_ref().is_some_and(|c| !c.attackers.contains_key(&attacker_id)) {
             continue;
         }
@@ -482,7 +482,7 @@ pub(crate) fn attacked_by(state: &GameState, combat: &CombatState, attacker: Obj
 /// Whether `blocker` is still in this combat: on the battlefield and still
 /// blocking `attacker`. One removed since blockers were declared (it
 /// regenerated between damage steps, or left the battlefield) neither deals
-/// nor is assigned combat damage (CR 506.4c); the attacker remains blocked
+/// nor is assigned combat damage (CR 506.4); the attacker remains blocked
 /// (CR 510.1c), and its damage is divided among the rest.
 fn still_blocking(state: &GameState, attacker: ObjectId, blocker: ObjectId) -> bool {
     state.get_object(blocker).is_some_and(|o| o.zone == Zone::Battlefield)
