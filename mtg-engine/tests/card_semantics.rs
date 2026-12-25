@@ -3348,7 +3348,8 @@ struct Model {
     /// the one showing (CR 712.6).
     other_face: Option<Box<Model>>,
     transformed: bool,
-    /// Dealt damage by a source with deathtouch (CR 702.2b).
+    /// Dealt damage by a source with deathtouch since the state-based
+    /// actions were last checked (CR 702.2b, 704.5h).
     deathtouched: bool,
     /// Came under its controller's control this turn: a creature that has
     /// may not pay a cost with {T} (CR 302.6). A permanent a board was
@@ -4309,6 +4310,13 @@ impl World {
                 .map(|(id, m)| (*id, zero(m)))
                 .collect();
             let tokens_dying: Vec<bool> = self.tokens.iter().map(dies).collect();
+            // This check has counted the damage from a source with
+            // deathtouch, and the next one counts only what is dealt from
+            // now on (CR 704.5h): an Angelic Overseer bitten beside her only
+            // Human outlives them.
+            for m in self.permanents.values_mut().chain(self.tokens.iter_mut()) {
+                m.deathtouched = false;
+            }
             let falls = self.permanents.values()
                 .any(|m| matches!(m.attached, Some(Target::Object(a)) if !self.permanents.contains_key(&a)));
             // A planeswalker with no loyalty goes to its owner's graveyard
