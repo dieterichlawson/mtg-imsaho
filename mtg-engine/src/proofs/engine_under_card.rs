@@ -2905,7 +2905,7 @@ fn disciple_of_griselbrand(_: ()) {
 /// Tree of Redemption ("{T}: Exchange your life total with this
 /// creature's toughness.") a 0/13 under either player, who has from 1 to
 /// 30 life: its controller's life total is 13 and its toughness, read
-/// back through the engine's layers, is the life they had (CR 701.12c,
+/// back through the engine's layers, is the life they had (CR 701.12g,
 /// 613.4b); the other player's life is as it was.
 fn tree_of_redemption(_: ()) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::tree_of_redemption::TreeOfRedemption));
