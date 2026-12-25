@@ -230,7 +230,7 @@ fn a_pump_ability_with_no_speed_restriction_is_offered_during_combat() {
 }
 
 /// "{1}, {T}: Tap target non-Human creature." The tap symbol in the cost is its
-/// own restriction — a tapped permanent cannot pay it again (CR 602.2a) — and
+/// own restriction — a tapped permanent cannot pay it again (CR 118.3) — and
 /// the target restriction is checked when the ability is offered (CR 601.2c).
 #[test]
 fn avacynian_priest_taps_a_non_human_and_then_cannot_be_paid_again() {

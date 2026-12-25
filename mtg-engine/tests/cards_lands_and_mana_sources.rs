@@ -1021,7 +1021,7 @@ fn witchbane_orb_destroys_the_curses_on_you_and_leaves_the_others() {
 }
 
 /// "**Destroy** all Curses" — destroy, not exile and not sacrifice, so an
-/// indestructible Curse stays put (CR 701.8b via 702.12b).
+/// indestructible Curse stays put (CR 702.12b).
 #[test]
 fn witchbane_orb_cannot_destroy_an_indestructible_curse() {
     let reg = registry();

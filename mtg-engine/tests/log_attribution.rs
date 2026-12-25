@@ -694,7 +694,7 @@ fn a_loyalty_ability_logs_the_loyalty_change_with_the_total() {
 }
 
 /// A loyalty activation is announced with its targets, before its cost is
-/// paid (CR 602.2b via 601.2a), the way `announce_activation` writes every
+/// paid (CR 602.2a-b), the way `announce_activation` writes every
 /// other activation (#135). Liliana's -2 may target either player, and the
 /// line named neither — and it came after the loyalty payment it announces
 /// (#628).

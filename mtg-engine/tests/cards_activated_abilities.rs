@@ -278,9 +278,10 @@ fn mindshrieker_pumps_nothing_when_the_library_is_empty() {
 /// "{T}, Tap two untapped creatures you control: Create a 5/5 black Demon
 /// creature token with flying. Activate only if a creature died this turn."
 ///
-/// Two conditions gate the ability, and the engine has to check both when
-/// deciding what to offer (CR 602.2a). All three rows are needed: with only the
-/// first, an ability that ignored both conditions would pass.
+/// Two conditions gate the ability, a creature dead this turn (CR 602.5) and
+/// two creatures to tap (CR 118.3), and the engine has to check both when
+/// deciding what to offer. All three rows are needed: with only the first, an
+/// ability that ignored both conditions would pass.
 #[test]
 fn skirsdag_high_priest_is_offered_only_with_morbid_and_two_helpers() {
     // (a creature died this turn, other untapped creatures, offered?)

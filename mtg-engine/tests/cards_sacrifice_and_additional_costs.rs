@@ -57,7 +57,7 @@ fn selfless_cathar_pumps_only_the_creatures_you_control() {
     assert_eq!(new_state.effective_toughness(theirs, &reg).unwrap(), 2);
 }
 
-/// CR 601.2a via 602.2b (issue #88, secondary): the activation is announced
+/// CR 602.2a (issue #88, secondary): the activation is announced
 /// before its costs are paid, so the log reads "activated, then died" — not a
 /// creature dying on its own and then activating from the graveyard.
 #[test]
