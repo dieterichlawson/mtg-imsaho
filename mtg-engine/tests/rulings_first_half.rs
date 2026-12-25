@@ -4051,7 +4051,9 @@ fn every_zone_a_geist_honored_monk_is_in_counts_its_players_creatures_and_itself
 /// that says so stands in for one. Nothing in the pool could trigger on the
 /// attack of a creature that has only just entered (Trepanation Blade watches
 /// the creature it is on), so what is asked is whether the Angel attacked this
-/// turn, which is what Homicidal Brute asks of itself.
+/// turn, which is what Homicidal Brute asks of itself; a test's own card that
+/// triggers on any attack is played in `rulings_second_half.rs`
+/// (`every_token_that_enters_attacking_sets_off_nothing_that_triggers_whenever_a_creature_attacks`).
 #[test]
 fn every_angel_of_a_geist_of_saint_traft_attacks_whom_its_controller_chooses_and_is_exiled() {
     every("Geist of Saint Traft of each player attacking the other player or one of none to two planeswalkers of theirs, with one Angel or, with Parallel Lives, two, each sent at each of these, with an effect that creatures can't attack come since the attack was declared or none, and one Angel copied by Cackling Counterpart or none", |e| {

@@ -14,9 +14,9 @@ mod every;
 use common::*;
 use every::every;
 use mtg_engine::actions::{Action, ResolvedChoice, Target};
-use mtg_engine::cards::{CardBehavior, CardData, CardRegistry};
+use mtg_engine::cards::{CardBehavior, CardData, CardRegistry, TriggerKind, TriggeredAbilityDef};
 use mtg_engine::engine::{self, LegalActions};
-use mtg_engine::state::{AwaitingAction, GameResult, ResolutionChoiceKind, StackEntry};
+use mtg_engine::state::{AwaitingAction, GameResult, GameState, ResolutionChoiceKind, StackEntry};
 use mtg_engine::types::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -1153,6 +1153,72 @@ fn every_wolf_of_kessig_cagebreakers_is_sent_where_its_controller_says_and_was_n
             let left = loyalty[i] - to(&obj(w)) - if sent == i + 1 { power } else { 0 };
             assert_eq!((g.on_battlefield(w), g.counters(w, CounterType::Loyalty) as i32), (left > 0, left.max(0)), "{}", g.log());
         }
+    });
+}
+
+/// A test's own enchantment: "Whenever a creature attacks, you gain 1 life."
+/// Of the pool, what triggers on an attack is the attacker's own or what is
+/// attached to it, and neither a new Wolf nor a new Angel has any.
+struct Fanfare;
+
+impl CardBehavior for Fanfare {
+    fn card_data(&self) -> CardData {
+        CardData {
+            name: "Fanfare".into(),
+            cost: Some(ManaCost::new(vec![ManaSymbol::Generic(2)])),
+            card_types: vec![CardType::Enchantment],
+            oracle_text: "Whenever a creature attacks, you gain 1 life.".into(),
+            triggered_abilities: vec![TriggeredAbilityDef {
+                kind: TriggerKind::AnyCreatureAttacks,
+                description: "gain 1 life".into(),
+                target_requirement: None,
+            }],
+            ..Default::default()
+        }
+    }
+    fn on_any_creature_attacks(&self, state: &mut GameState, self_id: ObjectId, _attacker: ObjectId, _whose: PlayerId, _reg: &CardRegistry) {
+        let you = mtg_engine::cards::helpers::ability_controller(state, self_id);
+        state.change_life(you, 1);
+    }
+}
+
+/// Kessig Cagebreakers, 2011-09-22: "Although the tokens are attacking, they
+/// were never declared as attacking creatures (for purposes of abilities that
+/// trigger whenever a creature attacks, for example)." And Geist of Saint
+/// Traft, 2020-08-07: "Although the Angel is an attacking creature, it was
+/// never declared as an attacking creature. This means that abilities that
+/// trigger whenever a creature attacks won't trigger when it enters the
+/// battlefield attacking."
+#[test]
+fn every_token_that_enters_attacking_sets_off_nothing_that_triggers_whenever_a_creature_attacks() {
+    let mut with_fanfare = CardRegistry::with_all_cards();
+    with_fanfare.register(Box::new(Fanfare));
+    let reg = Rc::new(with_fanfare);
+    every("Geist of Saint Traft, or Kessig Cagebreakers with one to three creature cards in the graveyard, of either player, \
+           attacking the other player alone or beside a Grizzly Bears, with a Parallel Lives or none, beside an enchantment of \
+           either player that triggers whenever a creature attacks", |e| {
+        let (who, whose, (maker, made)) = (e.one(&[P0, P1]), e.one(&[P0, P1]),
+            e.one(&[("Geist of Saint Traft", 1), ("Kessig Cagebreakers", 1), ("Kessig Cagebreakers", 2), ("Kessig Cagebreakers", 3)]));
+        let (lives, beside) = (e.yes(), e.yes());
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let mut attackers = vec![g.put(maker, who)];
+        if beside { attackers.push(g.put("Grizzly Bears", who)); }
+        if lives { g.put("Parallel Lives", who); }
+        for _ in 0..made { g.graveyard("Walking Corpse", who); }
+        let fanfare = g.put("Fanfare", whose);
+        g.start();
+        g.attack(&attackers);
+        g.order_triggers();
+        let of_it = |g: &Game| g.triggers().iter().filter(|&&t| t == fanfare).count();
+        assert_eq!(of_it(&g), attackers.len(), "one for each attacker declared\n{}", g.log());
+        while !g.state.stack.is_empty() {
+            g.resolve_top();
+            g.order_triggers();
+        }
+        let tokens = g.tokens(who);
+        assert_eq!(tokens.len(), if lives { made * 2 } else { made });
+        assert!(tokens.iter().all(|t| g.state.combat.as_ref().unwrap().attackers.contains_key(t)), "they are attacking");
+        assert_eq!((g.life(whose), g.life(other(whose))), (20 + attackers.len() as i32, 20), "{}", g.log());
     });
 }
 
