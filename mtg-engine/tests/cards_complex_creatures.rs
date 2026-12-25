@@ -365,7 +365,7 @@ fn kessig_wolves_attack_the_cagebreakers_defender_and_not_just_the_next_player()
 /// collector picks the Juggernaut up, and calling it directly tests neither.
 ///
 /// This is also the card's own two lines meeting each other. "Doesn't untap
-/// during your untap step" is about the untap step alone (CR 302.6), so the
+/// during your untap step" is about the untap step alone (CR 502.3), so the
 /// Juggernaut's own trigger untaps it — which is the entire point of the card.
 #[test]
 fn galvanic_juggernaut_untaps_when_another_creature_dies() {
