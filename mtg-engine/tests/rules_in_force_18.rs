@@ -1257,3 +1257,118 @@ fn every_creature_that_loses_indestructible_is_destroyed_for_what_is_marked_and_
         }
     });
 }
+
+// ------------- 616.1, 702.16e, 615.1: protection beside another prevention
+
+/// CR 702.16e: "Any damage that would be dealt by sources that have the
+/// stated quality to a permanent or player with protection is prevented."
+/// 615.1: Moonmist's "Prevent all combat damage that would be dealt this
+/// turn by creatures other than Werewolves and Wolves" watches for the same
+/// damage, and so does Unbreathing Horde's "If this creature would be dealt
+/// damage, prevent that damage and remove a +1/+1 counter from it." Where
+/// several apply, the damaged creature's controller "chooses one to apply"
+/// (616.1, 616.1e), and then only what "would now be applicable" is left
+/// (616.1f): of damage that is prevented there is nothing for the Horde to
+/// lose a counter for.
+#[test]
+fn every_damage_protection_meets_another_effect_on_is_prevented_as_its_controller_orders_them() {
+    const SOURCES: [&str; 5] = ["Walking Corpse", "Tormented Pariah", "Darkthicket Wolf", "Kalonian Tusker", "Selfless Cathar"];
+    every("a Grizzly Bears, an Elite Inquisitor, a Grave Bramble or an Unbreathing Horde with one to four +1/+1 counters of either \
+           player's, dealt damage by a Walking Corpse, a Tormented Pariah with its back face up, a Darkthicket Wolf, a \
+           Kalonian Tusker or a Selfless Cathar of the other player's with three +1/+1 counters: blocking it, blocked by it \
+           where that is no illegal block and no defender attacks, or in a fight by either player's Prey Upon; under a Spare \
+           from Evil of its controller's or none and a Moonmist of either player's or none; and each answer to which effect \
+           applies first", |e| {
+        let who = player(e);
+        let them = other(who);
+        let (name, counters) = e.one(&[("Grizzly Bears", 0), ("Elite Inquisitor", 0), ("Grave Bramble", 0),
+            ("Unbreathing Horde", 1), ("Unbreathing Horde", 2), ("Unbreathing Horde", 3), ("Unbreathing Horde", 4)]);
+        let horde = name == "Unbreathing Horde";
+        let source_name = e.one(&SOURCES);
+        // What each printed protection names.
+        let own = match name {
+            "Elite Inquisitor" => matches!(source_name, "Walking Corpse" | "Tormented Pariah"),
+            "Grave Bramble" => source_name == "Walking Corpse",
+            _ => false,
+        };
+        let ways: &[&str] = if name == "Grave Bramble" || own { &["blocks", "fights in its player's turn", "fights in theirs"] }
+            else { &["blocks", "is blocked", "fights in its player's turn", "fights in theirs"] };
+        let way = e.one(ways);
+        let combat = !way.starts_with("fights");
+        let (spared, moonmist) = (e.yes(), e.one(&[None, Some(who), Some(them)]));
+
+        let active = if matches!(way, "is blocked" | "fights in its player's turn") { who } else { them };
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let creature = g.grown(name, who, counters);
+        let source = g.grown(source_name, them, 3);
+        if source_name == "Tormented Pariah" { apply_transform(&mut g.state, source, &g.reg.clone()); }
+        g.start();
+        if combat {
+            let (attacker, blocker) = if way == "blocks" { (source, creature) } else { (creature, source) };
+            g.attack(&[attacker]);
+            g.block(&[(blocker, attacker)]);
+        }
+        for (card, p) in [("Spare from Evil", spared.then_some(who)), ("Moonmist", moonmist)] {
+            let Some(p) = p else { continue };
+            let spell = g.hand(card, p);
+            g.cast_for(p, spell, &[], 0);
+            g.resolve_top();
+        }
+        let mut wanted = g.table();
+        let (power, _) = g.pt(source);
+        let (strikes_back, _) = g.pt(creature);
+        let first_strike = combat && name == "Elite Inquisitor";
+        let sources_life = g.pt(source).1;
+        if combat { g.advance_to(Step::CombatDamage); } else {
+            let prey = g.hand("Prey Upon", active);
+            g.cast_for(active, prey, &if active == who { [obj(creature), obj(source)] } else { [obj(source), obj(creature)] }, 0);
+            g.resolve_top();
+            wanted.graveyards[at(active)].push(prey);
+        }
+
+        // Every source here is no Human but the Cathar.
+        let guard = own || spared && source_name != "Selfless Cathar";
+        let mist = moonmist.is_some() && combat && !matches!(source_name, "Tormented Pariah" | "Darkthicket Wolf");
+        // The Horde's own effect, which is first unless another is chosen.
+        let mut counter_goes = horde;
+        if horde && (guard || mist) {
+            let (asked, ResolutionChoiceKind::ChooseDamageEffect { effects, options, target, .. }) = g.prompt() else { panic!("{:?}", g.prompt()) };
+            assert_eq!((asked, target), (who, DamageTarget::Object(creature)));
+            let kinds: Vec<&str> = effects.iter().map(|effect| match effect {
+                DamageEffect::PreventAndRemoveCounter { by } if *by == creature => "its own",
+                DamageEffect::PreventAll(Prevention::Protection) => "protection",
+                DamageEffect::PreventAll(Prevention::ThisTurn(name)) if name == "Moonmist" => "Moonmist",
+                other => panic!("{other:?}"),
+            }).collect();
+            // Protection and Moonmist come to the same (all of it is
+            // prevented, and nothing else), and are one answer.
+            let apply: Vec<&str> = [("its own", true), ("protection", guard), ("Moonmist", mist)].iter().filter(|a| a.1).map(|a| a.0).collect();
+            assert!(kinds.len() == 2 && kinds[0] != kinds[1] && kinds.contains(&"its own") && kinds.iter().all(|k| apply.contains(k)),
+                "{kinds:?} of {apply:?}: {source_name}, {way}\n{}", g.log());
+            let first = e.of(kinds.len());
+            g.answer(who, ResolvedChoice::ChosenIndex(first, options[first].clone()));
+            counter_goes = kinds[first] == "its own";
+        }
+        assert!(!g.asked(), "{name}, {source_name}, {way}: {:?}\n{}", g.state.awaiting_action, g.log());
+        if first_strike { g.pass(); g.pass(); } // on to the second damage step
+        assert!(!g.asked() && g.state.stack.is_empty());
+
+        if horde {
+            let left = counters - u32::from(counter_goes);
+            if left == 0 { wanted.dies(creature, who); } else {
+                let it = wanted.on(creature);
+                it.counters = vec![("PlusOnePlusOne".into(), left)];
+                it.pt = Some((left.cast_signed(), left.cast_signed()));
+            }
+        } else if !(guard || mist) {
+            assert!(power >= 4 && g.state.get_object(creature).is_some());
+            wanted.dies(creature, who);
+        }
+        // What it deals: Moonmist stops the combat damage of all four.
+        if !(moonmist.is_some() && combat) {
+            if strikes_back >= sources_life { wanted.dies(source, them); } else { wanted.on(source).damage = strikes_back.cast_unsigned(); }
+        }
+        same(g.table(), wanted, &format!("{name}, {source_name}, {way}, spared {spared}, Moonmist {moonmist:?}\n{}", g.log()));
+        g.settled();
+    });
+}
