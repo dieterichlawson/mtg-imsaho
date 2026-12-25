@@ -1,4 +1,5 @@
-//! More ranges of the rules of costs and new objects (118 and 400.7 of the Comprehensive Rules in force, effective November 6, 2026),
+//! More ranges of the rules of costs, new objects and graveyards (118, 400.7
+//! and 404.1 of the Comprehensive Rules in force, effective November 6, 2026),
 //! as `rules_in_force_15.rs` and `rules_in_force_15_2.rs` have theirs: what
 //! those two left out, each found by a change to the engine that nothing in
 //! them noticed.
@@ -671,3 +672,72 @@ fn every_creature_that_dies_in_combat_and_comes_back_is_in_it_no_longer() {
 
 /// The words before the dash of a card's printed type line.
 fn printed_types(name: &str) -> String { printed().iter().find(|c| c.name == name).unwrap().types.join(" ") }
+
+// ---------------------------------------------------------------------------
+// Whose graveyard, and where in it: 404.1
+// ---------------------------------------------------------------------------
+
+/// How a creature is put into a graveyard.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum End {
+    /// Doom Blade: "Destroy target nonblack creature."
+    Destroyed,
+    /// Lightning Bolt: three damage, and the state-based action (704.5g).
+    Burned,
+    /// Dead Weight: "Enchanted creature gets -2/-2" (704.5f).
+    Shrunk,
+    /// Altar's Reap: a sacrifice as a cost.
+    SacrificedAsACost,
+    /// Tribute to Hunger: a sacrifice as it resolves.
+    SacrificedAsItResolves,
+}
+
+/// CR 404.1: "Any object that's countered, discarded, destroyed, or
+/// sacrificed is put on top of its owner's graveyard, as is any instant or
+/// sorcery spell that's finished resolving." Its owner's, whoever controlled
+/// it; and in the order in which it all happens: a creature that a spell
+/// destroys or has sacrificed is there before the spell, which goes there as
+/// the last of its resolution (608.2n), and one that a state-based action
+/// puts there is after it.
+#[test]
+fn every_creature_that_dies_goes_on_top_of_its_owners_graveyard_whoever_controlled_it() {
+    every("a creature of either player's, taken with Traitorous Blood or not, destroyed by a spell or by damage, given no toughness, or sacrificed as a cost or as a spell resolves, by either player where either can, on either player's turn, with a card in each graveyard",
+        |e| {
+            let (owner, active) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
+            // Only a player whose turn it is casts a sorcery.
+            let controller = if active == owner { owner } else { e.one(&[owner, active]) };
+            let end = e.one(&[End::Destroyed, End::Burned, End::Shrunk, End::SacrificedAsACost, End::SacrificedAsItResolves]);
+            let by = match end {
+                End::Destroyed | End::Burned => e.one(&[P0, P1]),
+                End::Shrunk => active,
+                End::SacrificedAsACost => controller,
+                End::SacrificedAsItResolves => other(controller),
+            };
+            let mut t = Table::new(Step::PrecombatMain, active);
+            for p in [P0, P1] { t.library("Forest", p, 5); t.graveyard("Island", p); }
+            let bears = t.put("Grizzly Bears", owner);
+            t.start();
+            if controller != owner { t.play_through(controller, "Traitorous Blood", &[obj(bears)]); }
+            assert_eq!(t.state.get_object(bears).unwrap().controller, controller);
+            let mut piles = t.zones().graveyard;
+            t.rich();
+            let spell = match end {
+                End::Destroyed => t.play_through(by, "Doom Blade", &[obj(bears)]),
+                End::Burned => t.play_through(by, "Lightning Bolt", &[obj(bears)]),
+                End::Shrunk => t.play_through(by, "Dead Weight", &[obj(bears)]),
+                End::SacrificedAsACost => {
+                    let reap = t.hand("Altar's Reap", by);
+                    t.give_priority(by);
+                    t.act_on(by, "Altar's Reap", |a| matches!(a, Action::CastSpell { object_id, sacrifice: Some(x), .. } if *object_id == reap && *x == bears));
+                    assert_eq!(t.zones().graveyard[at(owner)].last(), Some(&bears), "the cost is paid as it is cast");
+                    t.resolve_top();
+                    reap
+                }
+                End::SacrificedAsItResolves => t.play_through(by, "Tribute to Hunger", &[Target::Player(controller)]),
+            };
+            let order = if end == End::Burned { [(by, spell), (owner, bears)] } else { [(owner, bears), (by, spell)] };
+            for (whose, card) in order { piles[at(whose)].push(card); }
+            assert_eq!(t.zones().graveyard, piles, "{end:?}\n{}", t.log());
+            assert_eq!(t.stack(), []);
+        });
+}
