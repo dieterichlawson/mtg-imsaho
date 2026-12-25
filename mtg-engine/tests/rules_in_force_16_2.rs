@@ -1,6 +1,6 @@
 //! Ranges of the rules of the stack and of what is put on it (405.4, 601.2a,
-//! 601.2e, 602.2a, 603.3, 603.6c and 605.2 of the Comprehensive Rules in
-//! force, effective November 6, 2026), as `rules_in_force_16.rs` has those of
+//! 601.2c, 601.2e, 602.2a and 605.2 of the Comprehensive Rules in force,
+//! effective November 6, 2026), as `rules_in_force_16.rs` has those of
 //! combat: every spell, every activated ability and every mana ability of the
 //! pool, read from its Oracle text, played through the engine's own loop.
 mod common;
@@ -11,8 +11,9 @@ mod table;
 
 use common::*;
 use every::every;
-use mtg_engine::actions::{Action, Target};
+use mtg_engine::actions::{Action, ResolvedChoice, Target};
 use mtg_engine::engine;
+use mtg_engine::state::ResolutionChoiceKind;
 use mtg_engine::types::*;
 use mtg_engine::view::GameView;
 use std::collections::BTreeSet;
@@ -257,6 +258,215 @@ fn every_cast_that_is_illegal_leaves_the_game_as_it_was() {
         if aims { wrongs.push(Wrong::Target); }
         if aims || !targets { wrongs.push(Wrong::HowMany); }
         wrongs
+    });
+}
+
+/// What a spell may name as a target, by the words of its text.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Names {
+    ASpell, APlayer,
+    /// On the battlefield.
+    APermanent, ALand, ACreature, ACreatureYouControl, ACreatureYouDont,
+    /// In your graveyard.
+    YourCreatureCard, YourZombieCard,
+    /// In any, or in that of the player it names first.
+    ACardInAGraveyard, ACardInTheirs,
+    YourExiledCardWithFlashback,
+}
+
+/// The spells of the pool whose targets are not one permanent, or one
+/// permanent or player (those are [`aim_of`]'s), and each number of targets
+/// they may be cast with: "up to" is each number up to that, and "Choose one"
+/// each of the modes.
+const OTHER_AIMS: &[(&str, &[&[Names]])] = {
+    use Names::*;
+    const UP_TO_TWO: &[&[Names]] = &[&[], &[ACreature], &[ACreature, ACreature]];
+    const CURSE: &[&[Names]] = &[&[APlayer]];
+    &[
+        ("Counterspell", &[&[ASpell]]),
+        ("Curse of Death's Hold", CURSE), ("Curse of Oblivion", CURSE), ("Curse of Stalked Prey", CURSE), ("Curse of the Bloody Tome", CURSE),
+        ("Curse of the Nightly Hunt", CURSE), ("Curse of the Pierced Heart", CURSE),
+        ("Dissipate", &[&[ASpell]]),
+        ("Feeling of Dread", UP_TO_TWO),
+        ("Frightful Delusion", &[&[ASpell]]),
+        ("Ghoulcaller's Chant", &[&[YourCreatureCard], &[YourZombieCard, YourZombieCard]]),
+        ("Into the Maw of Hell", &[&[ALand, ACreature]]),
+        ("Lost in the Mist", &[&[ASpell, APermanent]]),
+        ("Memory's Journey", &[&[APlayer], &[APlayer, ACardInTheirs], &[APlayer, ACardInTheirs, ACardInTheirs], &[APlayer, ACardInTheirs, ACardInTheirs, ACardInTheirs]]),
+        ("Nightbird's Clutches", UP_TO_TWO),
+        ("Prey Upon", &[&[ACreatureYouControl, ACreatureYouDont]]),
+        ("Purify the Grave", &[&[ACardInAGraveyard]]),
+        ("Runic Repetition", &[&[YourExiledCardWithFlashback]]),
+        ("Travel Preparations", UP_TO_TWO),
+        ("Unburial Rites", &[&[YourCreatureCard]]),
+    ]
+};
+
+impl Names {
+    /// Whether `you` may name this there, `first` being the first target. The
+    /// spell being cast is on the stack by then (CR 601.2a), and is no target
+    /// of itself (115.5).
+    fn is(self, t: &Table, cards: &[Printed], you: PlayerId, spell: ObjectId, first: &Target, it: &Target) -> bool {
+        let id = match it {
+            Target::Player(_) => return self == Names::APlayer,
+            Target::Object(id) => *id,
+            Target::Illegal => return false,
+        };
+        if id == spell { return false; }
+        let o = t.state.get_object(id).unwrap();
+        let card = cards.iter().find(|c| c.name == o.name).unwrap();
+        let on = o.zone == Zone::Battlefield;
+        // Invisible Stalker has hexproof (702.11b).
+        let creature = on && card.is("Creature") && !(o.name == "Invisible Stalker" && o.controller != you);
+        let yours = o.zone == Zone::Graveyard && o.owner == you;
+        match self {
+            Names::APlayer => false,
+            Names::ASpell => o.zone == Zone::Stack,
+            Names::APermanent => on && !(o.name == "Invisible Stalker" && o.controller != you),
+            Names::ALand => on && card.is("Land"),
+            Names::ACreature => creature,
+            Names::ACreatureYouControl => creature && o.controller == you,
+            Names::ACreatureYouDont => creature && o.controller != you,
+            Names::YourCreatureCard => yours && card.is("Creature"),
+            Names::YourZombieCard => yours && card.subtypes.iter().any(|s| s == "Zombie"),
+            Names::ACardInAGraveyard => o.zone == Zone::Graveyard,
+            Names::ACardInTheirs => o.zone == Zone::Graveyard && *first == Target::Player(o.owner),
+            Names::YourExiledCardWithFlashback => o.zone == Zone::Exile && o.owner == you && card.flashback().is_some(),
+        }
+    }
+}
+
+/// `who` casts `spell` at these targets in this order: named as it is cast,
+/// or some of them so and the rest as the engine asks for them, one for the
+/// first "target" of its text if there are `two` of the word. It is on the
+/// stack then with those targets, or the game is as it was, and `false`.
+fn cast_at(t: &Table, offered: &[Action], who: PlayerId, spell: ObjectId, targets: &[Target], two: bool, before: &str) -> bool {
+    let mut cast = false;
+    for (action, named) in offered.iter().filter_map(|a| match a {
+        Action::CastSpell { object_id, targets: named, .. } if *object_id == spell && targets.starts_with(named) => Some((a, named)),
+        _ => None,
+    }) {
+        let mut now = t.clone();
+        now.act(who, action);
+        // Those it is offered at and no more: another cast than this one.
+        if now.state.awaiting_action.is_none() && named.len() < targets.len() { continue; }
+        let mut left = &targets[named.len()..];
+        let mut asked = false;
+        while now.state.awaiting_action.is_some() {
+            asked = true;
+            let (of, kind) = now.prompt();
+            assert_eq!(of, who);
+            now.answer(match kind {
+                ResolutionChoiceKind::ChooseTargetSet { .. } => {
+                    let (these, after) = left.split_at(if two && left.len() == targets.len() { left.len().min(1) } else { left.len() });
+                    left = after;
+                    ResolvedChoice::ChosenTargetSet(these.to_vec())
+                }
+                other => panic!("{other:?} is asked of {targets:?}"),
+            });
+        }
+        if now.zone(spell) == Some(Zone::Stack) {
+            assert_eq!((now.stack().last(), &now.state.get_object(spell).unwrap().targets[..], left), (Some(&On::Spell(spell)), targets, &[][..]), "{}", now.log());
+            cast = true;
+        } else {
+            // What is offered with all its targets named is a cast.
+            assert!(asked, "offered at {targets:?}, and is not cast\n{}", now.log());
+            assert_eq!(now.holder(), who);
+            unchanged(&whole(&now.state), before, &format_args!("proposed at {targets:?}"));
+        }
+    }
+    cast
+}
+
+/// CR 601.2c: "The player announces their choice of an appropriate object or
+/// player for each target the spell requires." "Once the number of targets
+/// the spell has is determined, that number doesn't change". 115.3: "The same
+/// target can't be chosen multiple times for any one instance of the word
+/// 'target'". 115.5: "A spell or ability on the stack is an illegal target
+/// for itself." 601.2e: proposed otherwise, "the game returns to the moment
+/// before the casting of that spell was proposed".
+#[test]
+fn every_spell_of_other_targets_is_cast_at_what_its_text_names_and_at_nothing_else() {
+    let cards = printed();
+    let others: Vec<&str> = cards.iter().filter(|c| c.subtypes.iter().any(|s| s == "Aura") || (c.is("Instant") || c.is("Sorcery")) && c.lines.iter().any(|l| l.contains("target")))
+        .filter(|c| aim_of(c).is_none()).map(|c| &c.name[..]).collect();
+    assert_eq!(others, OTHER_AIMS.iter().map(|a| a.0).collect::<Vec<_>>(), "each such spell of the pool");
+    every("each spell of the pool with a target that is a spell or a card in a graveyard or in exile, with a player alone for its target, with two \
+           targets or with up to two or three, cast by either player from the hand, and for its flashback cost if it has one; at a list of \
+           what its text names, for each number of targets and each player it may name, and at each list with one of those left out or named \
+           twice, or with, in the place of one or after them all, any one of: an object of each name in each zone of each player, the \
+           spell itself, a player", |e| {
+        let (name, modes) = e.one(OTHER_AIMS);
+        let card = cards.iter().find(|c| c.name == name).unwrap();
+        let who = e.one(&[P0, P1]);
+        let foe = other(who);
+        let back = card.flashback().is_some() && e.yes();
+        let mut t = board_for_any_card(Step::PrecombatMain, who);
+        for p in [P0, P1] {
+            t.put("Invisible Stalker", p);
+            for gone in ["Grizzly Bears", "Geistflame"] {
+                let gone = t.graveyard(gone, p);
+                t.state.move_object(gone, Zone::Exile, reg());
+            }
+        }
+        let spell = if back { t.graveyard(name, who) } else { t.hand(name, who) };
+        t.start();
+        if modes[0].contains(&Names::ASpell) { t.play(foe, "Think Twice", &[]); }
+        t.rich();
+        t.give_priority(who);
+
+        let mut seen = BTreeSet::new();
+        let mut there: Vec<Target> = t.state.objects_in_id_order().iter()
+            .filter(|o| o.id == spell || seen.insert((o.name.clone(), format!("{:?}", o.zone), o.controller.0))).map(|o| obj(o.id)).collect();
+        // A second of a name, where there is one.
+        let second: Vec<Target> = t.state.objects_in_id_order().iter().map(|o| obj(o.id)).filter(|x| !there.contains(x)).collect();
+        there.extend([P0, P1].map(Target::Player));
+        let is = |names: Names, first: &Target, it: &Target| names.is(&t, &cards, who, spell, first, it);
+        let may = |list: &[Target]| modes.iter().any(|m| m.len() == list.len() && m.iter().zip(list).all(|(&n, it)| is(n, &list[0], it)))
+            && (0..list.len()).all(|i| !list[..i].contains(&list[i]));
+
+        // The lists that are right, and all that differ from one in one place.
+        let mut lists: Vec<Vec<Target>> = vec![vec![]];
+        for mode in modes {
+            for first in [who, foe].map(Target::Player) {
+                let mut right: Vec<Target> = Vec::new();
+                for &names in *mode {
+                    let first = right.first().unwrap_or(&first).clone();
+                    let next = there.iter().chain(&second).find(|x| !right.contains(x) && if names == Names::APlayer { **x == first } else { is(names, &first, x) }).unwrap();
+                    right.push(next.clone());
+                }
+                assert!(may(&right));
+                for i in 0..right.len() {
+                    let but = |x: Option<&Target>| [&right[..i], x.map_or(&[][..], std::slice::from_ref), &right[i + 1..]].concat();
+                    lists.push(but(None));
+                    lists.extend(there.iter().map(|x| but(Some(x))));
+                    lists.push([&right[..], &right[i..=i]].concat());
+                }
+                lists.extend(there.iter().map(|x| [&right[..], std::slice::from_ref(x)].concat()));
+                if !matches!(mode.first(), Some(Names::APlayer)) { break; }
+            }
+        }
+        let mut each = BTreeSet::new();
+        lists.retain(|l| each.insert(format!("{l:?}")));
+        let before = whole(&t.state);
+        let two = matches!(modes, [[one, other]] if one != other);
+        let legal = t.legal();
+        let mut cast = 0;
+        for list in &lists {
+            let ought = may(list);
+            assert_eq!(cast_at(&t, &legal.actions, who, spell, list, two, &before), ought, "{name} at {list:?}\n{}", t.log());
+            cast += usize::from(ought);
+        }
+        assert!(cast > 0 && lists.len() > 40 + cast, "{name}: {cast} of {}", lists.len());
+        // Named outright, one after the other.
+        let wrong: Vec<Action> = lists.iter().filter(|l| !may(l)).filter_map(|l| {
+            let mut a = legal.actions.iter().cloned().find(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == spell))?;
+            let Action::CastSpell { targets, .. } = &mut a else { unreachable!() };
+            // One that is offered so is asked for the rest: above.
+            targets.clone_from(l);
+            (!legal.permits(&a)).then_some(a)
+        }).collect();
+        refused(&mut t, who, &wrong);
     });
 }
 
