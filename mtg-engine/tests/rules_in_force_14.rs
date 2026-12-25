@@ -17,7 +17,7 @@ use every::every;
 use mtg_engine::actions::{Action, ResolvedChoice, Target};
 use mtg_engine::cards::{CardData, CardRegistry};
 use mtg_engine::engine::{self, Decklist, GameConfig, LegalActions};
-use mtg_engine::state::{AwaitingAction, GameState, ResolutionChoiceKind};
+use mtg_engine::state::{AwaitingAction, GameState, ResolutionChoiceKind, StackEntry};
 use mtg_engine::types::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -133,6 +133,20 @@ impl Game {
         });
         assert_eq!(asked[0], who, "p{} is asked, not p{}", asked[0].0, who.0);
         asked.get(1).copied()
+    }
+    /// What the game is once `who` has answered the question open with one of
+    /// the answers it does not take.
+    fn after_answering(&self, who: PlayerId, choice: ResolvedChoice) -> Game {
+        let mut g = self.clone();
+        let mut played = false;
+        engine::resume_game_loop(&mut g.state, &g.reg, |_, p, _| {
+            if played { return Action::AbandonGame; }
+            assert_eq!(p, who);
+            played = true;
+            Action::ResolveChoice { choice: choice.clone() }
+        });
+        assert!(played, "nobody was asked");
+        g
     }
 
     fn legal(&self) -> LegalActions { engine::legal_actions(&self.state, &self.reg) }
@@ -957,6 +971,145 @@ fn every_mana_made_goes_to_its_maker_s_pool_and_stays_there_until_it_is_spent_or
                     g.pass();
                 }
                 assert_eq!((g.pooled(P0), g.pooled(P1)), (0, 0), "the pool has emptied\n{}", g.log());
+            }
+        }
+    });
+}
+
+// ------------------ 115.3, 115.6: what may be named for "up to N" targets
+
+/// The game but for its log and the count of what was sent to it.
+fn whole(state: &GameState) -> String {
+    let mut s = state.clone();
+    s.game_log.clear();
+    s.submit_seq = 0;
+    s.forget_events();
+    serde_json::to_string(&s).expect("a game is saved")
+}
+
+/// What was cast, its targets as it stands on the top of the stack.
+fn top_targets(g: &Game) -> (ObjectId, Vec<Target>) {
+    match g.state.stack.last() {
+        Some(StackEntry::Spell(id)) => (*id, g.state.get_object(*id).unwrap().targets.clone()),
+        other => panic!("not a spell: {other:?}\n{}", g.log()),
+    }
+}
+
+/// CR 115.6: "A spell or ability that requires targets may allow zero targets
+/// to be chosen." CR 115.3: "The same target can't be chosen multiple times
+/// for any one instance of the word 'target' on a spell or ability." And CR
+/// 601.2c, 601.2e: a target is one that the spell may have, and a spell
+/// proposed with others is not cast, "the game returns to the moment before
+/// the casting of that spell was proposed" (734.1: with nothing paid).
+///
+/// The four spells of the pool with an "up to" have every reply to the
+/// question put to them: those it may take are the targets it is cast with,
+/// after the player Memory's Journey names, in the order given, and it does
+/// to them and to nothing else what it says; the rest cast nothing, and it
+/// can be cast then as it could before.
+#[test]
+fn every_reply_to_an_up_to_slot_is_the_targets_it_is_cast_with_or_casts_nothing() {
+    /// A spell that waits for its targets, and what the game was before.
+    struct Question {
+        of: (PlayerId, bool, &'static str, PlayerId),
+        g: Game,
+        uncast: String,
+        spell: ObjectId,
+        fixed: Vec<Target>,
+        might: Vec<Target>,
+        most: usize,
+        creatures: [ObjectId; 3],
+        hidden: ObjectId,
+    }
+    let reg = cards();
+    let question = std::cell::RefCell::new(None::<Question>);
+    every("each of Feeling of Dread, Nightbird's Clutches and Travel Preparations, cast by either player from hand or for its flashback \
+           cost, and as the targets asked for every list of none to three of: a creature of theirs, two of the other player's, one of the \
+           other player's with hexproof, a land and a player; and Memory's Journey, so cast at either player, and every list of none to \
+           four of the four cards in that player's graveyard and one of the other's; each in every order and with the same one any number \
+           of times", |e| {
+        let who = e.one(&[P0, P1]);
+        let foe = other(who);
+        let flashback = e.yes();
+        let name = e.one(&["Feeling of Dread", "Nightbird's Clutches", "Travel Preparations", "Memory's Journey"]);
+        let journey = name == "Memory's Journey";
+        let named = if journey { e.one(&[P0, P1]) } else { who };
+        // The question as it is asked, once for all the replies to it.
+        let mut asked_of = question.borrow_mut();
+        if !asked_of.as_ref().is_some_and(|a| a.of == (who, flashback, name, named)) {
+            let mut g = Game::new(&reg, Step::PrecombatMain, who);
+            let creatures = [g.put("Grizzly Bears", who), g.put("Grizzly Bears", foe), g.put("Walking Corpse", foe)];
+            let hidden = g.put("Invisible Stalker", foe);
+            let land = g.put("Forest", who);
+            let theirs = ["Forest", "Grizzly Bears", "Divination", "Cobbled Wings"].map(|n| g.graveyard(n, named));
+            let not_theirs = g.graveyard("Swamp", other(named));
+            for p in [P0, P1] { g.library("Island", p, 3); }
+            let spell = if flashback { g.graveyard(name, who) } else { g.hand(name, who) };
+            g.start();
+            let (might, most): (Vec<Target>, usize) = if journey {
+                (theirs.iter().chain([&not_theirs]).map(|&c| obj(c)).collect(), 3)
+            } else {
+                (creatures.iter().chain([&hidden, &land]).map(|&c| obj(c)).chain([Target::Player(foe)]).collect(), 2)
+            };
+            // What it costs, printed: exactly that is in the pool.
+            let cost = match (name, flashback) {
+                ("Feeling of Dread", false) => "{1}{W}", ("Feeling of Dread", _) => "{1}{U}",
+                ("Nightbird's Clutches", false) => "{1}{R}", ("Nightbird's Clutches", _) => "{3}{R}",
+                ("Travel Preparations", false) => "{1}{G}", ("Travel Preparations", _) => "{1}{W}",
+                (_, false) => "{1}{U}", (_, true) => "{G}",
+            };
+            g.mana(who, &Cost::read(cost).paid_with(ManaType::Colorless, 0));
+            let (uncast, mana) = (whole(&g.state), g.pooled(who));
+            let fixed = if journey { vec![Target::Player(named)] } else { vec![] };
+            g.cast(who, spell, &fixed);
+            assert!(g.state.stack.is_empty() && g.pooled(who) == mana, "nothing is done until they are named");
+            let (mut offered, min, max) = g.slot(who);
+            let mut want = might[..if journey { 4 } else { 3 }].to_vec();
+            for l in [&mut offered, &mut want] { l.sort_by_key(|t| format!("{t:?}")); }
+            assert_eq!((offered, min, max), (want, 0, most), "{name}: what may be named, and how many");
+            *asked_of = Some(Question { of: (who, flashback, name, named), g, uncast, spell, fixed, might, most, creatures, hidden });
+        }
+        let Question { g, uncast, spell, fixed, might, most, creatures, hidden, .. } = asked_of.as_ref().unwrap();
+        let (mut g, spell, fixed, most, creatures, hidden) = (g.clone(), *spell, fixed.clone(), *most, *creatures, *hidden);
+        let may = &might[..if journey { 4 } else { 3 }];
+
+        let reply: Vec<Target> = (0..e.of(most + 2)).map(|_| e.one(might)).collect();
+        let twice = (0..reply.len()).any(|i| reply[..i].contains(&reply[i]));
+        let good = reply.len() <= most && !twice && reply.iter().all(|t| may.contains(t));
+        let table = g.table();
+        g = g.after_answering(who, ResolvedChoice::ChosenTargetSet(reply.clone()));
+        if !good {
+            assert_eq!(&whole(&g.state), uncast, "{name} at {reply:?}: nothing was cast\n{}", g.log());
+            g.cast(who, spell, &fixed);
+            g.pick(who, &[]);
+            assert_eq!(top_targets(&g), (spell, fixed), "and it can be cast then");
+            return;
+        }
+        assert_eq!(top_targets(&g), (spell, [fixed, reply.clone()].concat()), "{name} at {reply:?}\n{}", g.log());
+        assert_eq!((g.state.stack.len(), g.pooled(who), g.holder()), (1, 0, who), "paid for, and they have priority");
+
+        // It does to those what it says, and to no others.
+        g.resolve_top();
+        let chosen: Vec<ObjectId> = reply.iter().map(|t| match t { Target::Object(id) => *id, t => panic!("{t:?}") }).collect();
+        let mut want = table;
+        want.moved(spell, if flashback { Zone::Exile } else { Zone::Graveyard }, who);
+        for &c in &chosen {
+            match name {
+                "Feeling of Dread" => want.at(c).tapped = true,
+                "Travel Preparations" => { want.at(c).counters = vec![(CounterType::PlusOnePlusOne, 1)]; want.at(c).pt = Some((3, 3)); }
+                "Memory's Journey" => want.moved(c, Zone::Library, named),
+                _ => {}
+            }
+        }
+        g.table().is(&want, &g, &format!("{name} at {reply:?}"));
+        if name == "Nightbird's Clutches" {
+            // "Up to two target creatures can't block this turn."
+            g.attack(&[creatures[0]]);
+            g.advance_to(Step::DeclareBlockers);
+            let able: Vec<ObjectId> = creatures[1..].iter().copied().chain([hidden]).filter(|c| !chosen.contains(c)).collect();
+            for c in [creatures[1], creatures[2], hidden] {
+                let blocks = Action::DeclareBlockers { assignments: vec![(c, creatures[0])] };
+                assert_eq!(g.legal().permits(&blocks), able.contains(&c), "{chosen:?} can't block, and {c:?}?");
             }
         }
     });
