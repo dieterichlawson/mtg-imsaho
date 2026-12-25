@@ -595,8 +595,8 @@ fn every_ability_of_a_block_waits_on_the_stack_before_priority_and_is_done_befor
 /// creatures divided as its controller chooses among them." 702.19b, of a
 /// creature with trample: "Once all those blocking creatures are assigned
 /// lethal damage, any excess damage is assigned as its controller chooses
-/// among those blocking creatures and the player [...] the creature is
-/// attacking." 702.2c: "Any nonzero amount of combat damage assigned to a
+/// among those blocking creatures and the player, planeswalker, or battle the
+/// creature is attacking." 702.2c: "Any nonzero amount of combat damage assigned to a
 /// creature by a source with deathtouch is considered to be lethal damage".
 ///
 /// Every assignment those rules allow is made, and nothing else can be: the
@@ -607,7 +607,7 @@ fn every_ability_of_a_block_waits_on_the_stack_before_priority_and_is_done_befor
 fn every_assignment_of_combat_damage_the_rules_allow_is_made_and_no_other() {
     let boards = Way::new();
     let wrongs = std::cell::Cell::new(0u32);
-    every("either player's attack with a creature of power one to four, without trample, with it, or with it and deathtouch, blocked by none to three creatures of toughness one or three, one of them with a point of damage on it or none, beside a second creature of power two blocked by two of toughness one; every assignment of all their damage",
+    every("either player's attack with a creature of power one to four, without trample, with it, or with it and deathtouch, blocked by none to three creatures of toughness one or three, one of them with a point of damage on it or none, the first at the player or at a planeswalker, beside a second creature of power two at the player blocked by two of toughness one; every assignment of all their damage",
         |e| {
             let a = e.one(&[P0, P1]);
             let d = other(a);
@@ -617,9 +617,12 @@ fn every_assignment_of_combat_damage_the_rules_allow_is_made_and_no_other() {
             let large = e.of(n + 1);
             let hurt = large > 0 && e.yes();
             let toughness: Vec<u32> = (0..n).map(|i| if i < large { 3 } else { 1 }).collect();
+            let at_walker = e.yes();
 
-            let (t, first, blockers, second, others) = boards.at(0, (a, power, keywords.clone(), large, n, hurt), || {
+            let (t, first, blockers, second, others, liliana) = boards.at(0, (a, power, keywords.clone(), large, n, hurt, at_walker), || {
                 let mut t = Table::new(Step::PrecombatMain, a);
+                let liliana = t.put("Liliana of the Veil", d);
+                t.state.add_counters(liliana, CounterType::Loyalty, 6);
                 let first = t.put("Doomed Traveler", a);
                 t.state.add_counters(first, CounterType::PlusOnePlusOne, power - 1);
                 for k in &keywords { grant_keyword(&mut t.state, first, *k); }
@@ -636,14 +639,14 @@ fn every_assignment_of_combat_damage_the_rules_allow_is_made_and_no_other() {
                 for x in [first, second] { grant_keyword(&mut t.state, x, Keyword::Indestructible); }
                 t.start();
                 t.reach_attack();
-                t.attack(&[first, second]);
+                attack_at(&mut t, &[(first, at_walker.then_some(liliana)), (second, None)]);
                 t.pass();
                 t.pass();
                 let blocks: Vec<_> = blockers.iter().map(|&b| (b, first)).chain(others.iter().map(|&b| (b, second))).collect();
                 t.block(&blocks);
                 t.pass();
                 t.pass();
-                (t, first, blockers, second, others)
+                (t, first, blockers, second, others, liliana)
             });
             let mut t = t;
             let already = |i: usize| u32::from(hurt && i == 0);
@@ -705,7 +708,8 @@ fn every_assignment_of_combat_damage_the_rules_allow_is_made_and_no_other() {
             // player, planeswalker, or battle it's attacking" (510.1b); a
             // blocked one its excess, with trample.
             let past = if n == 0 || trample { power - mine.iter().sum::<u32>() } else { 0 };
-            assert_eq!(t.life(d), 20 - i32::try_from(past).unwrap(), "{}", t.log());
+            let [player, walker] = if at_walker { [0, past] } else { [past, 0] };
+            assert_eq!((t.life(d), t.counters(liliana, CounterType::Loyalty)), (20 - i32::try_from(player).unwrap(), 9 - walker), "{}", t.log());
             assert_eq!(t.life(a), 20);
         });
     println!("{} answers were none", wrongs.get());
