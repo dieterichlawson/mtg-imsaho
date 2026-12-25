@@ -1246,6 +1246,102 @@ fn every_blocker_goes_at_the_check_it_is_destructible_in_and_the_overseer_after_
     });
 }
 
+/// CR 704.3 of Humans that go without being destroyed: for having no toughness
+/// (704.5f), or as the legend another was kept over (704.5j). They go in the
+/// same event as what is destroyed, so an Overseer with lethal damage marked
+/// has indestructible as that check begins (702.12b) and is destroyed in the
+/// next, after the last of them: an Unruly Mob ("Whenever another creature you
+/// control dies") that went before her does not see her go.
+#[test]
+fn every_human_that_goes_undestroyed_leaves_the_overseer_to_the_next_check() {
+    every("an Angelic Overseer of either player's dealt none to 4 damage as she blocks, or none or 2 to 4 as she attacks; \
+           then, in the second main phase, a Curse of Death's Hold put on her player by the one whose turn it is, with one or two \
+           Unruly Mobs made before, between or after her, each with a +1/+1 counter or none, or, where it is her player's turn and \
+           her one Human is a Mikaeus with one or two +1/+1 counters, another cast with an X of 0 or 1, and each of the two kept", |e| {
+        let who = player(e);
+        let attacks = e.yes();
+        let active = if attacks { who } else { other(who) };
+        let damage = if attacks { e.one(&[0, 2, 3, 4]) } else { u32::try_from(e.number(0..=4)).unwrap() };
+        let legends = attacks && e.yes();
+
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let mobs = if legends { 0 } else { 1 + e.of(2) };
+        let place = e.of(mobs + 1);
+        let mut overseer = None;
+        let mut humans: Vec<(ObjectId, u32)> = Vec::new();
+        for n in 0..=mobs {
+            if n == place { overseer = Some(g.put("Angelic Overseer", who)); continue; }
+            let counters = u32::from(e.yes());
+            humans.push((g.grown("Unruly Mob", who, counters), counters));
+        }
+        let overseer = overseer.unwrap();
+        let first = legends.then(|| {
+            let counters = 1 + u32::from(e.yes());
+            (g.grown("Mikaeus, the Lunarch", who, counters), counters)
+        });
+        // She flies, and only what does can block her.
+        let foe = (damage > 0).then(|| if attacks { g.grown("Abbey Griffin", other(who), damage - 2) } else { g.grown("Selfless Cathar", active, damage - 1) });
+        g.start();
+        if let Some(foe) = foe {
+            let (attacker, blocker) = if attacks { (overseer, foe) } else { (foe, overseer) };
+            g.attack(&[attacker]);
+            g.block(&[(blocker, attacker)]);
+        }
+        g.advance_to(Step::PostcombatMain);
+        assert_eq!((g.here(overseer), g.state.get_object(overseer).unwrap().damage_marked), (true, damage), "{}", g.log());
+
+        // What goes in the first check, and whether that leaves her no Human
+        // and with lethal damage marked: of her 3 toughness, or of 2 under the Curse.
+        let (mut checks, she_goes, mut wanted);
+        if let Some((one, counters)) = first {
+            let x = u32::from(e.yes());
+            let two = g.hand("Mikaeus, the Lunarch", who);
+            g.cast_for(who, two, &[], x);
+            g.resolve_top();
+            assert_eq!(g.legends_asked(), Some((who, vec![one, two])), "{}", g.log());
+            wanted = g.table();
+            assert_eq!(wanted.on(two).pt, Some((x.cast_signed(), x.cast_signed())));
+            let (kept, not) = if e.yes() { (one, two) } else { (two, one) };
+            g.choose(who, obj(kept));
+            checks = vec![if kept == two && x == 0 { vec![one, two] } else { vec![not] }];
+            she_goes = checks[0].len() == 2 && damage >= 3;
+            assert_eq!(g.state.get_object(one).unwrap().counters.get(&CounterType::PlusOnePlusOne).copied(), (kept == one).then_some(counters));
+        } else {
+            let curse = g.hand("Curse of Death's Hold", active);
+            wanted = g.table();
+            g.cast_for(active, curse, &[Target::Player(who)], 0);
+            g.resolve_top();
+            wanted.hands[at(active)].clear();
+            wanted.battlefield.insert(curse, Thing { name: "Curse of Death's Hold".into(), controller: active, pt: None, damage: 0, tapped: false,
+                counters: vec![], on: None, on_player: Some(who) });
+            for (_, thing) in wanted.battlefield.iter_mut().filter(|(_, t)| t.controller == who) {
+                if let Some((p, t)) = &mut thing.pt { *p -= 1; *t -= 1; }
+            }
+            checks = vec![humans.iter().filter(|h| h.1 == 0).map(|h| h.0).collect::<Vec<_>>()];
+            checks.retain(|c| !c.is_empty());
+            she_goes = humans.iter().all(|h| h.1 == 0) && damage >= 2;
+        }
+        if she_goes { checks.push(vec![overseer]); }
+        assert_eq!(deaths_by_check(&g), checks, "{}", g.log());
+        for &id in checks.iter().flatten() { wanted.dies(id, who); }
+        // Each Mob there as the first check began has seen the others of it go.
+        g.stacked(&obj(overseer));
+        let went = if legends { 0 } else { checks.first().map_or(0, Vec::len) };
+        for &(mob, counters) in &humans {
+            assert_eq!(g.triggers_of(mob), if counters == 0 { went - 1 } else { went }, "{}", g.log());
+        }
+        g.resolve_all();
+        for &(mob, _) in humans.iter().filter(|h| h.1 > 0) {
+            let seen = u32::try_from(went).unwrap();
+            wanted.on(mob).counters = vec![("PlusOnePlusOne".to_string(), 1 + seen)];
+            wanted.on(mob).pt = Some((1 + seen.cast_signed(), 1 + seen.cast_signed()));
+        }
+        assert!(!g.asked() && g.state.stack.is_empty());
+        same(g.table(), wanted, &g.log());
+        g.settled();
+    });
+}
+
 /// CR 704.5h asks for damage "dealt [...] by a source with deathtouch since
 /// the last time state-based actions were checked", 704.5g for the damage
 /// marked on the creature, which "remains until the cleanup step" (120.6,
