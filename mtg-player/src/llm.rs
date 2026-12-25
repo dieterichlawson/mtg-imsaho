@@ -3147,9 +3147,19 @@ impl LlmPlayer {
     }
 
     /// Check if the AI should auto-pass (nothing interesting to do).
-    fn should_auto_pass(_view: &GameView, actions: &[Action]) -> bool {
+    ///
+    /// The engine asks a seat with nothing but mana to make only before a
+    /// combat in which a creature that makes mana must attack: tapped, it
+    /// need not (CR 508.1d). That is the seat's to decide.
+    fn should_auto_pass(view: &GameView, actions: &[Action]) -> bool {
         let has_pass = actions.iter().any(|a| matches!(a, Action::PassPriority));
         if !has_pass {
+            return false;
+        }
+        if view.step == Step::BeginCombat && view.active_player == view.you
+            && actions.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. }
+                if view.battlefield.iter().any(|p| p.object_id == *object_id && p.card_types.contains(&CardType::Creature))))
+        {
             return false;
         }
         // Auto-pass when the only options are Pass, Concede, and/or mana abilities.
@@ -9850,6 +9860,30 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
                 ability_index: 0,
             }),
             "Tap Island for mana");
+    }
+
+    /// CR 117.1d, 508.1d: at the beginning of its combat a seat with nothing
+    /// but an Avacyn's Pilgrim to tap is asked, since the engine offers it
+    /// that only when the Pilgrim must attack; a land there, another step
+    /// and the other player's turn are passed as before.
+    #[test]
+    fn a_creature_that_could_be_tapped_for_mana_before_combat_is_the_seats_to_decide() {
+        let you = PlayerId(0);
+        let mut view = empty_view();
+        view.battlefield.push(perm(9, "Avacyn's Pilgrim", 1, 1, you));
+        let mut land = perm(10, "Forest", 0, 0, you);
+        land.card_types = vec![CardType::Land];
+        view.battlefield.push(land);
+        let menu = |id: u64| vec![Action::PassPriority, Action::ActivateManaAbility { object_id: ObjectId(id), ability_index: 0 }, Action::Concede];
+        for (step, active, id, passed) in [
+            (Step::BeginCombat, you, 9, false),
+            (Step::BeginCombat, you, 10, true),
+            (Step::EndStep, you, 9, true),
+            (Step::BeginCombat, PlayerId(1), 9, true),
+        ] {
+            (view.step, view.active_player) = (step, active);
+            assert_eq!(LlmPlayer::should_auto_pass(&view, &menu(id)), passed, "{step:?} p{} #{id}", active.0);
+        }
     }
 
     /// Issue #496: one declare-blockers decision cost up to 20 model calls

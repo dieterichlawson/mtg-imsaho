@@ -295,6 +295,25 @@ pub(crate) fn notify_discard(
     }
 }
 
+/// Whether tapping a creature for mana now would spare it an attack it must
+/// otherwise make. CR 117.1d lets a player activate a mana ability whenever
+/// they have priority, and 508.1d requires no attack of a tapped creature:
+/// the controller of an Avacyn's Pilgrim under Curse of the Nightly Hunt has
+/// that to decide even with nothing to spend the mana on. The beginning of
+/// combat is the last time they can, and the one time they are asked.
+pub(crate) fn a_mana_tap_would_spare_an_attack(
+    state: &GameState,
+    player: PlayerId,
+    offered: &[Action],
+    registry: &CardRegistry,
+) -> bool {
+    state.step == Step::BeginCombat
+        && state.active_player == player
+        && offered.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. }
+            if state.must_attack(*object_id, registry)
+                && crate::combat::eligible_attackers(state, player, registry).contains(object_id)))
+}
+
 /// Check if a player could cast any spell if they tapped all available mana sources.
 /// Used by the auto-pass check to avoid skipping turns where mana abilities are
 /// the only listed actions but the player has castable spells.

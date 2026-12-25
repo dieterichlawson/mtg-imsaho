@@ -40,7 +40,7 @@ pub use mana_sources::{
 pub use targeting::can_be_targeted_by;
 pub(crate) use targeting::can_target_player;
 
-pub(crate) use cards_flow::{announced_targets_suffix, card_name, has_castable_with_potential_mana, notify_discard};
+pub(crate) use cards_flow::{a_mana_tap_would_spare_an_attack, announced_targets_suffix, card_name, has_castable_with_potential_mana, notify_discard};
 pub(crate) use effects::{finalize_spell_cast, finish_spell_resolution_if_idle};
 pub(crate) use mana_sources::{
     activatable_mana_abilities, gather_mana_sources, prevents_artifact_abilities,
@@ -1626,12 +1626,14 @@ fn run_game_loop_inner<F>(
         // every graveyard-keyed creature in the deck, and a player with one
         // and nothing else to do was never offered it (issue #266). It is no
         // mana ability (CR 605.1a), and no mana ability of the pool does
-        // anything but add mana.
+        // anything but add mana. Paying its cost can do something all the
+        // same: a creature tapped for mana is not made to attack.
         let has_meaningful_action = legal.combat_prompt.is_some()
             || state.awaiting_action.is_some()
             || legal.actions.iter().any(|a|
                 !matches!(a, Action::PassPriority | Action::Concede | Action::ActivateManaAbility { .. }))
-            || has_castable_with_potential_mana(state, acting_player, registry);
+            || has_castable_with_potential_mana(state, acting_player, registry)
+            || a_mana_tap_would_spare_an_attack(state, acting_player, &legal.actions, registry);
 
         let action = if has_meaningful_action {
             auto_pass_count = 0;

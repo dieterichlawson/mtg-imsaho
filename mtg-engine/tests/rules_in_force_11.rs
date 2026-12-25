@@ -9,7 +9,7 @@ mod common;
 mod every;
 use common::*;
 use every::every;
-use mtg_engine::actions::{Action, ResolvedChoice, Target};
+use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, Decklist, GameConfig, LegalActions};
 use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
@@ -540,6 +540,73 @@ fn play(g: &Game, rules: &Rules, step: Step, moves: u32, positions: &RefCell<u32
         }
         play(&next, &then, step, moves - 1, positions);
     }
+}
+
+/// CR 117.1d: "A player may activate a mana ability whenever they have
+/// priority". 508.1d: a creature that must attack need not if it is tapped.
+///
+/// The engine passes for a player who has nothing to do but tap for mana.
+/// That is right only where the tap can change nothing: a creature that
+/// makes mana and must attack is spared the attack by it. An Avacyn's Pilgrim
+/// that must attack or need not, and that can or cannot be tapped for mana,
+/// of a player with nothing else at all to do: they are asked before the
+/// attack exactly when it would otherwise have to attack, and it does not
+/// attack if they tap it then.
+#[test]
+fn every_creature_that_must_attack_may_be_tapped_for_its_mana_first() {
+    let reg = cards();
+    every("an Avacyn's Pilgrim of either player made to attack by Curse of the Nightly Hunt, by Furor of the Bitten or by nothing, able to be tapped, tapped, new this turn or under a Pacifism, tapped for mana as soon as its controller is asked or not at all, with every pass asked for or only those that matter, on its controller's turn and the other player's",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let active = e.one(&[P0, P1]);
+            let made = e.of(3);
+            let how = e.of(4);
+            let tap = e.yes();
+            let mut g = Game::new(&reg, Step::Upkeep, active);
+            g.state.observe_every_submit = e.yes();
+            let pilgrim = g.put("Avacyn's Pilgrim", who);
+            match made {
+                0 => { let curse = g.put("Curse of the Nightly Hunt", other(who)); g.state.get_object_mut(curse).unwrap().attached_to_player = Some(who); }
+                1 => { let furor = g.put("Furor of the Bitten", other(who)); g.state.get_object_mut(furor).unwrap().attached_to = Some(pilgrim); }
+                _ => {}
+            }
+            match how {
+                1 => g.state.get_object_mut(pilgrim).unwrap().tapped = true,
+                2 => g.state.get_object_mut(pilgrim).unwrap().summoning_sick = true,
+                3 => { let pacifism = g.put("Pacifism", other(who)); g.state.get_object_mut(pacifism).unwrap().attached_to = Some(pilgrim); }
+                _ => {}
+            }
+            // Cards drawn that they cannot cast.
+            g.library("Kalonian Tusker", P0, 3);
+            g.library("Kalonian Tusker", P1, 3);
+            g.state.forget_events();
+            let turn = g.state.turn_number;
+            assert!(g.state.objects_in_zone(Zone::Hand, who).is_empty());
+            let ability = Action::ActivateManaAbility { object_id: pilgrim, ability_index: 0 };
+            let (mut asked, mut tapped) = (false, false);
+            let mut attacked = None;
+            engine::resume_game_loop(&mut g.state, &reg, |s, p, legal| {
+                if s.turn_number != turn { return Action::AbandonGame; }
+                if let Some(engine_prompt) = &legal.combat_prompt {
+                    let CombatPrompt::ChooseAttackers { eligible, must_attack, .. } = engine_prompt
+                        else { return Action::DeclareBlockers { assignments: vec![] } };
+                    assert_eq!(p, active);
+                    attacked = Some(must_attack.contains(&pilgrim));
+                    assert!(must_attack.iter().all(|m| eligible.contains(m)));
+                    return Action::DeclareAttackers { attackers: must_attack.iter().map(|&m| (m, other(active))).collect(), planeswalker_attacks: vec![] };
+                }
+                // Before the attack its controller may tap it.
+                if attacked.is_none() && p == who && legal.permits(&ability) {
+                    asked = true;
+                    if tap && !tapped { tapped = true; return ability.clone(); }
+                }
+                Action::PassPriority
+            });
+            let must = made < 2 && how == 0 && active == who;
+            assert_eq!(asked, must, "asked before the attack exactly when it matters\n{}", g.log());
+            assert_eq!(attacked.unwrap_or(false), must && !tap, "it attacks\n{}", g.log());
+            assert_eq!(g.state.get_player(other(who)).life, 20 - if must && !tap { if made == 1 { 3 } else { 1 } } else { 0 });
+        });
 }
 
 // ------------------------- 109.4b, 109.5, 113.7a, 113.8: whose ability it is
