@@ -48,8 +48,8 @@ fn every_creature_an_ability_speaks_of_is_the_one_its_event_named() {
     let coins = RefCell::new(BTreeSet::new());
     every("Ashmouth Hound, Creepy Doll or a Fortress Crab with a Wooden Stake, either player's, attacking and blocked by, or blocking, a Human Werewolf or \
            a Vampire of the other player's, the Human made a Vampire before for the Stake; with a regeneration shield or none; as the ability waits its \
-           source goes or stays, and either player has the creature turned over, made a Vampire, taken, given hexproof, exiled, returned to its owner's \
-           hand, or exiled and returned to the battlefield, or nothing is done; four coins", |e| {
+           source goes or stays, and either player has the creature turned over, made a Vampire, given hexproof, exiled, returned to its owner's \
+           hand, or exiled and returned to the battlefield, or the ability's controller takes it, or nothing is done; four seeds of the coin", |e| {
         let (who, attacks, shield) = (e.one(&BOTH), e.yes(), e.yes());
         let source = e.one(&["Ashmouth Hound", "Creepy Doll", "Wooden Stake"]);
         let name = e.one(&["Villagers of Estwald", "Stromkirk Patrol"]);
@@ -86,8 +86,8 @@ fn every_creature_an_ability_speaks_of_is_the_one_its_event_named() {
         let mut may = vec![Nothing, MadeAVampire, Taken, Hexproof, Exiled, Returned, GoneAndBack];
         if human { may.push(TurnedOver); }
         let what = e.one(&may);
-        let by = if what == Nothing { who } else { e.one(&BOTH) };
-        if what == Taken && by == foe { return; } // theirs already
+        // Only the player whose it is not can take it.
+        let by = if [Nothing, Taken].contains(&what) { who } else { e.one(&BOTH) };
         g.befalls(by, what, its, tools[at(by)]);
         match what {
             MadeAVampire | Taken => damage += 1,
@@ -206,56 +206,116 @@ fn every_spell_is_put_into_the_graveyard_after_all_that_it_does_and_before_what_
     assert!(games > 500, "{games}");
 }
 
-/// The second sentence: each ability that is activated or that triggers as its
-/// permanent enters is shown on the stack until it is done, whatever it asks,
-/// and then is nowhere: what was beneath it is on top, and no object of the
-/// game is left over from it.
+/// The activated abilities of a card that use the stack, by its text, each with
+/// whether it is for the time of a sorcery only: "Equip" (702.6a), a loyalty
+/// ability (606.3), and one that says so.
+fn activated(card: &Printed) -> Vec<bool> {
+    card.lines.iter().filter_map(|l| {
+        if l.starts_with("Equip ") || l.starts_with("Equip—") { return Some(true); }
+        let (cost, effect) = l.split_once(": ")?;
+        // A trigger that names an ability, one given to something else, and
+        // mana abilities, which do not use the stack (605.3b).
+        if cost.contains('"') || cost.starts_with("When") || effect.starts_with("Add ") { return None; }
+        Some(cost.trim_start_matches(['+', '−']).parse::<u32>().is_ok() || effect.contains("Activate only as a sorcery"))
+    }).collect()
+}
+
+/// `it`, the ability on top of the stack, resolves, whatever it asks
+/// answered with the first answer there is: it is shown on top until it is
+/// done, and then is nowhere, `below` is as it was, and no object of the game
+/// is left over from it.
+fn resolves_and_is_nowhere(g: &mut Table, it: On, below: &[On], how: &str) {
+    let (On::Ability(source) | On::Trigger(source) | On::Spell(source)) = it;
+    let objects = |g: &Table| g.state.objects_in_id_order().iter().filter(|o| !o.is_token).map(|o| o.id).collect::<Vec<_>>();
+    assert_eq!(stack_shown(g)[0], (source, false), "{how}");
+    let before = objects(g);
+    g.resolve_top();
+    while g.state.awaiting_action.is_some() {
+        let shown = stack_shown(g);
+        // Once it is done, what it has triggered may ask for a target.
+        if !shown.iter().any(|&(_, resolving)| resolving) { assert_ne!(g.asker(), source, "{how} asks {:?}\n{}", g.prompt(), g.log()); }
+        else { assert_eq!(shown[0], (source, true), "{how} asks {:?}\n{}", g.prompt(), g.log()); }
+        g.answer_somehow();
+    }
+    // What its own doing triggered is above what was there; the ability is not.
+    let stack = g.stack();
+    assert!(stack.starts_with(below) && !stack.contains(&it), "{how}: {stack:?}\n{}", g.log());
+    assert!(stack_shown(g).iter().all(|&(_, resolving)| !resolving) && g.state.resolving_ability.is_none(), "{how}");
+    assert_eq!(objects(g), before, "{how}\n{}", g.log());
+}
+
+/// The second sentence, of each ability that is activated.
 #[test]
 fn every_ability_is_on_the_stack_until_it_is_done_and_then_is_nowhere() {
-    let mut cards: Vec<Printed> = printed().into_iter().filter(|c| !c.is("Instant") && !c.is("Sorcery")).collect();
-    // The one that asks which other creature it is as it enters, and
-    // the one that makes every creature of these tables one of itself.
-    cards.retain(|c| !["Evil Twin", "Essence of the Wild"].contains(&c.name.as_str()));
-    let games = every("each ability of a permanent card of the pool, but Evil Twin and Essence of the Wild, that uses the stack and is offered to its controller, \
-           either player, in their main phase, with each target and each cost it is offered with, above a spell of the other player's where it is no \
-           ability of the time of a sorcery; every question answered with the first answer there is", |e| {
+    let cards: Vec<Printed> = printed().into_iter().filter(|c| !activated(c).is_empty()).collect();
+    let games = every(&format!("each of the {} cards of the pool with an activated ability that uses the stack, either player's in their main phase after a creature has died, each such ability with each target \
+           and each cost it is offered with, with nothing beneath it or, where it is no ability of the time of a sorcery, above a spell of the other player's; every question \
+           answered with the first answer there is", cards.len()), |e| {
         let card = e.one(&cards);
         let who = e.one(&BOTH);
         let mut g = Table::new(Step::PrecombatMain, who);
         a_full_table(&mut g);
         let source = g.put(&card.name, who);
         if card.is("Artifact") { g.state.add_counters(source, CounterType::Study, 3); }
+        let lamb = g.put("Grizzly Bears", other(who));
         g.start();
+        // "Activate only if a creature died this turn."
+        g.play_through(who, "Lightning Bolt", &[obj(lamb)]);
+        g.answer_all();
+        while !g.state.stack.is_empty() { g.resolve_top(); g.answer_all(); }
         g.rich();
-        let under = e.yes().then(|| g.play(other(who), "Think Twice", &[]));
+        let under = (activated(&card).contains(&false) && e.yes()).then(|| g.play(other(who), "Think Twice", &[]));
         g.rich();
         g.give_priority(who);
         let offers: Vec<Action> = g.legal().actions.into_iter().filter(|a| match a {
             Action::ActivateAbility { object_id, .. } | Action::ActivateLoyaltyAbility { object_id, .. } => *object_id == source, _ => false }).collect();
-        if offers.is_empty() { return; }
+        assert!(!offers.is_empty(), "{} of p{} is offered none, above a spell {}\n{}", card.name, who.0, under.is_some(), g.log());
         let offer = e.one(&offers);
         g.act(who, &offer);
         g.answer_all();
         let below: Vec<On> = under.into_iter().map(On::Spell).collect();
-        if g.stack() == below { return; } // a mana ability (605.3b)
         assert_eq!(g.stack(), [below.clone(), vec![On::Ability(source)]].concat(), "{}\n{}", card.name, g.log());
-        assert_eq!(stack_shown(&g)[0], (source, false));
-        let objects = |g: &Table| g.state.objects_in_id_order().iter().filter(|o| !o.is_token).map(|o| o.id).collect::<Vec<_>>();
-        let before = objects(&g);
-        g.resolve_top();
-        while g.state.awaiting_action.is_some() {
-            let shown = stack_shown(&g);
-            // Once it is done, what it has triggered may ask for a target.
-            if !shown.iter().any(|&(_, resolving)| resolving) { assert_ne!(g.asker(), source, "{} asks {:?}\n{}", card.name, g.prompt(), g.log()); }
-            else { assert_eq!(shown[0], (source, true), "{} asks {:?}\n{}", card.name, g.prompt(), g.log()); }
-            g.answer_somehow();
-        }
-        // What its own doing triggered is above what was there; the ability is not.
-        assert!(g.stack().starts_with(&below) && !g.stack().contains(&On::Ability(source)), "{}: {:?}\n{}", card.name, g.stack(), g.log());
-        assert!(stack_shown(&g).iter().all(|&(_, resolving)| !resolving) && g.state.resolving_ability.is_none(), "{}", card.name);
-        assert_eq!(objects(&g), before, "{}\n{}", card.name, g.log());
+        resolves_and_is_nowhere(&mut g, On::Ability(source), &below, &card.name);
     });
     assert!(games > 300, "{games}");
+}
+
+/// And of each that triggers as its permanent enters, a creature having died
+/// for those that ask for one.
+#[test]
+fn every_enters_trigger_is_on_the_stack_until_it_is_done_and_then_is_nowhere() {
+    let cards: Vec<Printed> = printed().into_iter().filter(|c| c.lines.iter().any(|l| l.contains("When this ") && l.contains(" enters, "))).collect();
+    let games = every(&format!("each of the {} cards of the pool with an ability that triggers as it enters, cast by either player, an Aura at each creature it can be cast at, after a creature \
+           has died; the ability with each target, alone or beneath a spell of the other player's that resolves first; every other question answered with the first answer there \
+           is", cards.len()), |e| {
+        let card = e.one(&cards);
+        let who = e.one(&BOTH);
+        let mut g = Table::new(Step::PrecombatMain, who);
+        a_full_table(&mut g);
+        let lamb = g.put("Grizzly Bears", other(who));
+        let source = g.hand(&card.name, who);
+        g.start();
+        g.play_through(who, "Lightning Bolt", &[obj(lamb)]);
+        g.answer_all();
+        while !g.state.stack.is_empty() { g.resolve_top(); g.answer_all(); }
+        g.rich();
+        let casts: Vec<Action> = g.legal().actions.into_iter().filter(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == source)).collect();
+        g.act(who, &e.one(&casts));
+        while g.state.awaiting_action.is_some() { if card.cost.as_ref().is_some_and(|c| c.x) { g.pay_x(2, 0); } else { g.answer_somehow(); } }
+        g.resolve_top();
+        if g.state.awaiting_action.is_some() {
+            let answers = g.answers();
+            g.answer(e.one(&answers));
+        }
+        assert_eq!(g.stack(), [On::Trigger(source)], "{}\n{}", card.name, g.log());
+        if e.yes() {
+            g.play(other(who), "Think Twice", &[]);
+            assert_eq!(stack_shown(&g)[1], (source, false));
+            g.resolve_top();
+        }
+        resolves_and_is_nowhere(&mut g, On::Trigger(source), &[], &card.name);
+    });
+    assert!(games > 100, "{games}");
 }
 
 // ---------------------------------------------------------------------------
