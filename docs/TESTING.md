@@ -76,6 +76,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | ranges of the rules of objects and abilities: cards and tokens, what an ability refers to, activation restrictions, zone-change triggers, conceding (CR 108-604) | `rules_in_force_9.rs` |
 | every combination of a stated range of the rules of activating, revealing, searching and shuffling, of haste, lifelink and protection, of double-faced cards, of loops and of actions undone | `rules_in_force_8.rs` |
 | copies and linked abilities: each creature copied in each way the cards have, and a copy beside the card it copies through every ability | `rules_in_force_10.rs` |
+| ranges of what the proofs of the engine's functions take for granted of prevention, payments and enchant abilities: all damage to an Unbreathing Horde, every payment made as something resolves, Auras that ask a quality of a creature (`scripts/kani/standins.tsv`) | `rules_in_force_19_2.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 614.12b) | `enters_as_copy.rs` |
 | transform / DFCs (CR 712) | `transform_dfc.rs`, `dfc_zone_cleanup.rs`, `transformed_display.rs`, `werewolf_cards.rs`, `werewolf_subtype_after_transform.rs` |

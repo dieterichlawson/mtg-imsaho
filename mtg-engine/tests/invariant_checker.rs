@@ -1164,12 +1164,18 @@ fn a_trigger_needs_a_source_that_existed() {
     // What is to happen instead of damage: by a permanent there has been, to
     // a player there is, and settled.
     let queued = s.pending_damage.pop().unwrap();
-    for (settled, player, by) in [(false, P1, ObjectId(1)), (true, PlayerId(2), ObjectId(1)), (true, P1, ObjectId(99_999))] {
+    use mtg_engine::damage::Instead;
+    let (there, gone) = (ObjectId(1), ObjectId(99_999));
+    for (settled, instead) in [
+        (false, Instead::Mills { player: P1, amount: 2, by: there }), (true, Instead::Mills { player: PlayerId(2), amount: 2, by: there }),
+        (true, Instead::Mills { player: P1, amount: 2, by: gone }), (false, Instead::RemovesCounter { by: there }),
+        (true, Instead::RemovesCounter { by: gone }), (true, Instead::PreventedWithIt { by: gone }),
+    ] {
         let mut s = state.clone();
         s.pending_damage.push(mtg_engine::damage::PendingDamage {
-            source: ObjectId(1), settled, instead: Some(mtg_engine::damage::Instead { player, amount: 2, by }), ..queued.clone()
+            source: ObjectId(1), settled, instead: Some(instead), ..queued.clone()
         });
-        core(&s, "queued damage from #1 replaced by Instead");
+        core(&s, &format!("queued damage from #1 replaced by {instead:?}"));
     }
 }
 
