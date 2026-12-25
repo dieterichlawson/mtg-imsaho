@@ -82,6 +82,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | ranges of the rules of damage, life, counters, legends, control, size and of a permanent that comes back (CR 119-122, 205, 208, 301-306, 400.7) | `rules_in_force_15_2.rs` |
 | ranges of the mana of abilities and of an {X}, of a permanent that comes back beside one with no past, in combat too, of whose graveyard a creature goes to, and of creatures that die together (CR 117.5, 118.3, 400.7, 404.1) | `rules_in_force_15_3.rs` |
 | ranges of where every card is after any two ways of moving one, and of a stack a spell is countered out of (CR 121.1, 400-405) | `rules_in_force_15_4.rs` |
+| ranges of the turn-based and the state-based actions: what each step begins with, Garruk's state trigger, deaths that follow from deaths, what is so only on the way through a resolution, losing at 0 life, the legend rule (CR 703.1-704.5j) | `rules_in_force_17_3.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 707.5) | `enters_as_copy.rs` |
 | transform / DFCs (CR 712) | `transform_dfc.rs`, `dfc_zone_cleanup.rs`, `transformed_display.rs`, `werewolf_cards.rs`, `werewolf_subtype_after_transform.rs` |
