@@ -117,9 +117,11 @@ impl CardBehavior for EvilTwin {
         }
     }
 
-    fn resolve_activated_ability(&self, state: &mut GameState, _object_id: ObjectId, _ability_index: usize, targets: &[Target], registry: &CardRegistry) {
+    fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, targets: &[Target], registry: &CardRegistry) {
         if let Some(Target::Object(target_id)) = targets.first() {
-            crate::destruction::try_destroy_by(state, *target_id, "Evil Twin", registry);
+            // By the name of what it copied, which it has or last had.
+            let source = state.source_name(object_id, registry);
+            crate::destruction::try_destroy_by(state, *target_id, &source, registry);
         }
     }
 }

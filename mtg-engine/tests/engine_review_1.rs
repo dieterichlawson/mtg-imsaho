@@ -365,3 +365,25 @@ fn a_copy_of_a_copy_of_a_token_is_the_token_that_was_copied() {
             "\"except it has\" is copied with the rest (707.9a)");
     }
 }
+
+/// The ability "except it has" gives the copy is the copy's (CR 707.9a), and
+/// the log calls what destroyed the creature what it is called: Grizzly
+/// Bears, not the card it is printed as.
+#[test]
+fn a_copy_that_destroys_a_creature_does_it_by_its_own_name() {
+    let mut g = Game::new(P0);
+    let bears = g.put("Grizzly Bears", P1);
+    let twin = enters_as_copy_of(&mut g.state, &g.reg, "Evil Twin", P0, Some(bears));
+    g.state.get_object_mut(twin).unwrap().summoning_sick = false;
+    g.start();
+    let action = g.legal().actions.into_iter().find(|a| matches!(a,
+        Action::ActivateAbility { object_id, targets, .. } if *object_id == twin && targets.as_slice() == [obj(bears)]))
+        .expect("the Twin's ability at the Bears");
+    let before = g.state.game_log.len();
+    g.act(P0, &action);
+    g.resolve_top();
+    assert_eq!(g.zone(bears), Some(Zone::Graveyard), "{}", g.log());
+    let lines: Vec<&str> = g.state.game_log[before..].iter().map(|e| e.message.as_str()).collect();
+    assert!(lines.iter().any(|l| l.starts_with("Grizzly Bears destroyed Grizzly Bears")), "{lines:#?}");
+    assert!(!lines.iter().any(|l| l.contains("Evil Twin")), "{lines:#?}");
+}
