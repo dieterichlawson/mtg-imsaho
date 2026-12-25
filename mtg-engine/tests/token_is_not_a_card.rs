@@ -6,7 +6,7 @@
 //! `is_token` check, so a token sitting in the graveyard was counted as a
 //! card.
 //!
-//! That window is real. CR 704.5e removes a token from a non-battlefield zone
+//! That window is real. CR 704.5d removes a token from a non-battlefield zone
 //! as a state-based action, and SBAs are a discrete pass that runs when a
 //! player would receive priority — not the instant the token arrives. Anything
 //! that reads the graveyard mid-resolution (an ETB replacement effect

@@ -1213,7 +1213,7 @@ fn only_the_engine_puts_an_ability_on_the_stack() {
 /// A card that enumerates a graveyard asks whether each object is a *card*.
 ///
 /// CR 109.1: a token is not a card. It stays in a graveyard until the next
-/// state-based-action check (CR 704.5e), so a count or a choice list taken
+/// state-based-action check (CR 704.5d), so a count or a choice list taken
 /// mid-resolution can see one — and "exile a card from their graveyard",
 /// "return target creature card", "for each creature card in your graveyard"
 /// must not. Nine cards counted tokens before this was swept; Graveyard Shovel

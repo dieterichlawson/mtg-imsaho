@@ -683,7 +683,7 @@ pub fn check_settled(state: &GameState, registry: &CardRegistry) -> Vec<String> 
         }
     }
 
-    // CR 704.5n: +1/+1 and -1/-1 counters annihilate in pairs; nothing
+    // CR 704.5q: +1/+1 and -1/-1 counters annihilate in pairs; nothing
     // holds both once SBAs have settled.
     for obj in state.objects_in_id_order() {
         if obj.zone == Zone::Battlefield

@@ -114,7 +114,7 @@ fn the_damage_is_prevented_even_with_no_counter_left_to_remove() {
     let horde = named_permanent(&mut state, &reg, "Unbreathing Horde", P0);
     // No counters, and alive only because something raised its toughness —
     // the situation the ruling describes. (A printed 0/0 with no counters
-    // would otherwise be put into its owner's graveyard by CR 704.5a.)
+    // would otherwise be put into its owner's graveyard by CR 704.5f.)
     state.get_object_mut(horde).unwrap().toughness = Some(3);
     assert_eq!(counters_of(&state, horde, CounterType::PlusOnePlusOne), 0,
         "test setup: no +1/+1 counters to remove");

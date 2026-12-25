@@ -5011,7 +5011,7 @@ impl GameState {
     /// any effect whose text says "card" must exclude tokens.
     ///
     /// This matters in the graveyard specifically. SBA removes a token from a
-    /// non-battlefield zone (CR 704.5e), but that is a discrete pass, not
+    /// non-battlefield zone (CR 704.5d), but that is a discrete pass, not
     /// something that happens the instant the token arrives — so a count taken
     /// mid-resolution can see a token that is on its way out.
     #[must_use]

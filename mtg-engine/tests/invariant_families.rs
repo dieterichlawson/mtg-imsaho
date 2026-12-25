@@ -1673,14 +1673,14 @@ fn identity_and_monotone_edges_are_checked_one_at_a_time() {
     s.get_player_mut(P1).loss_reason = Some(mtg_engine::events::LossReason::LifeReachedZero);
     flags_transition(&p, None, &s, &reg, "un-lost the game (CR 104.3)");
 
-    // CR 104.4: a result that exists does not change. One appearing for the
+    // CR 104.1: a result that exists does not change. One appearing for the
     // first time is the game ending, which is not a change.
     let mut s = next(&prev);
     s.result = Some(mtg_engine::state::GameResult::Winner(P0));
     s.get_player_mut(P1).lost = true;
     s.get_player_mut(P1).loss_reason = Some(mtg_engine::events::LossReason::Conceded);
     s.events.push(GameEvent::PlayerLost { player: P1, reason: mtg_engine::events::LossReason::Conceded });
-    quiet_transition_about(&prev, None, &s, &reg, "(CR 104.4)");
+    quiet_transition_about(&prev, None, &s, &reg, "(CR 104.1)");
     let mut s = next(&p);
     s.result = Some(mtg_engine::state::GameResult::Winner(P1));
     flags_transition(&p, None, &s, &reg, "the result changed");
@@ -4241,7 +4241,7 @@ fn the_one_way_records_never_go_back() {
     s.get_player_mut(P1).loss_reason = Some(mtg_engine::events::LossReason::LifeReachedZero);
     flags_transition(&p, None, &s, &reg, "p1 un-lost the game (CR 104.3)");
 
-    // CR 104.4: a game that has a result keeps it.
+    // CR 104.1: a game that has a result keeps it.
     let mut s = next(&p);
     s.result = Some(mtg_engine::state::GameResult::Draw);
     flags_transition(&p, None, &s, &reg, "the result changed");

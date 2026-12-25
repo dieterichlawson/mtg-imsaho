@@ -2424,7 +2424,7 @@ impl CliPlayer {
     }
 
     /// " {2 hatchling, 3 +1/+1}" for a permanent's non-loyalty counters, or
-    /// "" when it has none. Counters are public information (CR 122.3) and
+    /// "" when it has none. Counters are public information (CR 400.2) and
     /// were invisible everywhere in the CLI except the log line that added
     /// them (issue #82); loyalty stays with the planeswalker line's own
     /// `[N loyalty]` rendering (#58).
@@ -5965,7 +5965,7 @@ impl CliPlayer {
                 .copied().unwrap_or(0);
             d.push((None, format!("  Loyalty: {l}")));
         }
-        // Counters are public information (CR 122.3) and this
+        // Counters are public information (CR 400.2) and this
         // page is where a player checks them (issue #82).
         let counters = Self::counters_suffix(&perm.counters);
         if !counters.is_empty() {

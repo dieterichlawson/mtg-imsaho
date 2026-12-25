@@ -852,7 +852,7 @@ pub(crate) fn valid_targets_for_req(
         }
         TargetRequirement::GraveyardCard => {
             // All cards in all graveyards. CR 109.1: a token is not a card, and
-            // CR 704.5e leaves one in a graveyard until the next state-based
+            // CR 704.5d leaves one in a graveyard until the next state-based
             // action pass, so an enumeration taken in between can see one.
             //
             // `o.id != spell_id`, here and on every arm below that enumerates a

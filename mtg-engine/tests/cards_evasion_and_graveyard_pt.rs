@@ -189,7 +189,7 @@ fn wreath_of_geists_counts_the_creature_cards_in_its_controllers_graveyard() {
         "a land card in the same graveyard is not a creature card");
 
     // CR 109.1: nor is a token, which sits in the graveyard until the next
-    // state-based-action check (CR 704.5e).
+    // state-based-action check (CR 704.5d).
     let token = state.create_token_with_subtypes(
         "Zombie", P0, 2, 2, vec![Color::Black], vec![CardType::Creature],
         vec![], vec!["Zombie".into()], &reg)[0];

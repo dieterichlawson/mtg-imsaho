@@ -1212,7 +1212,7 @@ asserted:
 **host_is_eligible (#599): two accepted, unreachable with the pool.** The
 `CreatureWithFilter` arm and the `&&` inside it decide whether an Aura whose
 enchant ability names a *filtered* creature is still legally attached (CR
-704.5n). No Aura in the pool has one: all nineteen say "enchant creature" or
+704.5m). No Aura in the pool has one: all nineteen say "enchant creature" or
 "enchant player". The arm is therefore unreachable rather than untested,
 which is accept and not delete — the match's own catch-all is the silent
 default the code comments warn about, so the arm is what a filtered Aura

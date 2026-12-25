@@ -2354,7 +2354,7 @@ fn printed_colors_come_from_cost_or_color_indicator() {
 
 /// Every Aura's enchant ability is one the attachment rules can decide about.
 ///
-/// CR 704.5n sweeps an Aura off a host its enchant ability does not allow,
+/// CR 704.5m sweeps an Aura off a host its enchant ability does not allow,
 /// and the engine decides "allows" from the card's `target_requirement`
 /// (`attachment::host_is_eligible`). That match ends in a catch-all which
 /// errs towards legal — an enchant ability the engine does not model as a

@@ -743,7 +743,7 @@ pub enum ContinuousEffect {
     ProtectionFromSubtype { subtype: String, scope: EffectScope },
     /// Protection from creatures matching a filter.
     ProtectionFrom { filter: CreatureFilter, scope: EffectScope },
-    /// CR 611.2b: another effect, applying only while `condition` holds.
+    /// CR 611.3a: another effect, applying only while `condition` holds.
     ///
     /// This used to be four parallel variants — `ConditionalKeyword`,
     /// `ConditionalModifyPT`, `ConditionalPreventAttack`,
@@ -773,7 +773,7 @@ pub enum ContinuousEffect {
 }
 
 impl ContinuousEffect {
-    /// `effect`, applying only while `condition` holds (CR 611.2b).
+    /// `effect`, applying only while `condition` holds (CR 611.3a).
     #[must_use]
     pub fn when(condition: EffectCondition, effect: ContinuousEffect) -> Self {
         ContinuousEffect::When { condition, effect: Box::new(effect) }

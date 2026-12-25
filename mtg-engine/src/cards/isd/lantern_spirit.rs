@@ -60,7 +60,7 @@ impl CardBehavior for LanternSpirit {
             return;
         }
         // "to its **owner's** hand", which is what `move_object` does: hands are
-        // keyed by owner (CR 108.4), so a Spirit stolen with Traitorous Blood
+        // keyed by owner (CR 400.3), so a Spirit stolen with Traitorous Blood
         // goes home rather than to the thief.
         state.move_object(object_id, Zone::Hand, registry);
     }

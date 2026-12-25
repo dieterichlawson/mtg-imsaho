@@ -143,7 +143,7 @@ fn monotone(prev: &GameState, cur: &GameState, v: &mut Violations) {
         }
     }
     if prev.result.is_some() && cur.result != prev.result {
-        v.push(format!("the result changed {:?} -> {:?} (CR 104.4)", prev.result, cur.result));
+        v.push(format!("the result changed {:?} -> {:?} (CR 104.1)", prev.result, cur.result));
     }
     if cur.game_log.len() < prev.game_log.len() {
         v.push("the game log shrank".into());

@@ -967,7 +967,7 @@ fn creeping_renaissance_only_returns_chosen_type() {
 /// Ruling: "The permanent types are artifact, creature, enchantment, land, and
 /// planeswalker." All five are offered, each returns its own kind, and
 /// "**your** graveyard" is the caster's — a card goes to its owner's
-/// (CR 404.3), and an opponent's is not yours.
+/// (CR 400.3), and an opponent's is not yours.
 ///
 /// The two tests above cover Creature and Enchantment with only the caster's
 /// cards in play, so neither the other three options nor the word "your" was
@@ -3547,7 +3547,7 @@ fn each_ooze_counts_the_slime_on_the_gutter_grime_that_made_it() {
 }
 
 /// The Oozes' size is read off Gutter Grime, so losing Gutter Grime makes them
-/// 0/0 — and state-based actions then bury them (CR 704.5a).
+/// 0/0 — and state-based actions then bury them (CR 704.5f).
 #[test]
 fn the_oozes_die_when_gutter_grime_leaves() {
     let reg = registry();

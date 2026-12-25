@@ -35,7 +35,7 @@ fn resolve_after_source_dies(
 }
 
 /// The same, for a scenario that depends on which graveyard the source lands
-/// in — a card goes to its *owner's* graveyard (CR 404.3), so these cannot use
+/// in — a card goes to its *owner's* graveyard (CR 400.3), so these cannot use
 /// a different owner as the discriminator without changing the board they are
 /// about. Kessig Cagebreakers counts itself among the creature cards in its
 /// controller's graveyard, and Curse of the Bloody Tome's test counts the

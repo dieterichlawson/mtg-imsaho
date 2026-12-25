@@ -918,7 +918,7 @@ fn past_in_flames_does_not_reach_a_card_that_arrives_after_it_resolves() {
 }
 
 /// "Each instant and sorcery card in **your** graveyard." An opponent's
-/// graveyard is not yours (CR 404.3 — a card goes to its owner's).
+/// graveyard is not yours (CR 400.3 — a card goes to its owner's).
 #[test]
 fn past_in_flames_leaves_an_opponents_graveyard_alone() {
     let reg = registry();
@@ -1114,7 +1114,7 @@ fn a_spell_cast_with_a_granted_flashback_is_exiled_after_it_resolves() {
          graveyard — and the flag is set on the granted branch too");
 }
 
-/// "target instant or sorcery card in **your** graveyard." CR 404.3 puts a
+/// "target instant or sorcery card in **your** graveyard." CR 400.3 puts a
 /// card in its owner's graveyard, so an opponent's is out of reach.
 #[test]
 fn snapcaster_cannot_reach_an_instant_in_an_opponents_graveyard() {

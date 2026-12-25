@@ -662,7 +662,7 @@ fn make_a_wish_returns_what_is_there_when_the_graveyard_is_short() {
     }
 }
 
-/// "from **your** graveyard" — a card goes to its owner's (CR 404.3), and an
+/// "from **your** graveyard" — a card goes to its owner's (CR 400.3), and an
 /// opponent's is not yours.
 #[test]
 fn make_a_wish_does_not_reach_an_opponents_graveyard() {

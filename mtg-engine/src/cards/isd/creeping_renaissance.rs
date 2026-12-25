@@ -75,7 +75,7 @@ impl CardBehavior for CreepingRenaissance {
             _ => None,
         };
         // "all **cards** of the chosen type from **your** graveyard": CR 109.1
-        // excludes a token, and a graveyard is keyed by owner (CR 404.3).
+        // excludes a token, and a graveyard is keyed by owner (CR 400.3).
         // In the graveyard's order, by a loop rather than a filter collected
         // (Bitterheart Witch's search says why).
         let mut to_return: Vec<ObjectId> = Vec::new();

@@ -463,7 +463,7 @@ fn legend_rule_removes_duplicate() {
     // work: CR 400.7 restores an object's PRINTED name when it leaves the
     // battlefield, so the loser reverts to whatever `card_id` actually names.
     assert_eq!(new_state.get_object(legend1).unwrap().zone, Zone::Battlefield,
-        "Legend rule: the kept legendary stays (CR 704.5k)");
+        "Legend rule: the kept legendary stays (CR 704.5j)");
     assert_eq!(new_state.get_object(legend2).unwrap().zone, Zone::Graveyard,
         "Legend rule: the duplicate goes to the graveyard");
 }
@@ -828,7 +828,7 @@ fn a_partial_draw_logs_its_successes_before_the_empty_library_failure() {
 /// The same ordering, with Laboratory Maniac replacing the failed draw.
 ///
 /// This is the case where the inversion said something impossible: the
-/// replacement ends the game as the draw fails (CR 104.3a), so a summary
+/// replacement ends the game as the draw fails (CR 104.1, 104.2b), so a summary
 /// emitted after the loop landed *after* "p0 wins the game" — the log claimed
 /// a card was drawn once the game was already over (issue #236).
 #[test]

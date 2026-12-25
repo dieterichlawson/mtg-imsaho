@@ -643,7 +643,7 @@ fn woodland_sleuth_returns_a_random_creature_not_a_fixed_one() {
          them — the choice is not being made at random", seen.len());
 }
 
-/// "from **your** graveyard" — CR 404.3 puts a card in its owner's graveyard,
+/// "from **your** graveyard" — CR 400.3 puts a card in its owner's graveyard,
 /// so an opponent's creature card is not a legal choice no matter who controls
 /// the Sleuth.
 #[test]

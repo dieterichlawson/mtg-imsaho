@@ -332,7 +332,7 @@ fn lantern_spirit_returns_nothing_if_it_is_already_dead() {
          permanent that is no longer on the battlefield");
 }
 
-/// "to its **owner's** hand". Hands are keyed by owner (CR 108.4), so a Spirit
+/// "to its **owner's** hand". Hands are keyed by owner (CR 400.3), so a Spirit
 /// its opponent has taken control of goes home rather than to the thief.
 #[test]
 fn lantern_spirit_returns_to_its_owners_hand_not_the_thiefs() {
