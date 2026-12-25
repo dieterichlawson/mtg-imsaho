@@ -1,6 +1,6 @@
 //! Ranges of the rules of what triggers, lasts and resolves (500.5b, 603.3,
-//! 603.6c, 603.8, 603.10, 608.2 and 608.2b of the Comprehensive Rules in
-//! force, effective November 6, 2026), as `rules_in_force_16.rs` has
+//! 603.6c, 603.8, 603.10, 608.2, 608.2b and 614.12a of the Comprehensive
+//! Rules in force, effective November 6, 2026), as `rules_in_force_16.rs` has
 //! those of combat and `rules_in_force_16_2.rs` those of the stack.
 mod common;
 #[path = "common/every.rs"]
@@ -702,5 +702,106 @@ fn every_spell_with_two_targets_does_what_it_says_to_the_one_that_is_still_legal
             if !ought[i] { assert_eq!((t.zone(c), t.state.get_object(c).unwrap().damage_marked), (was[i], sized[i]), "{name} leaves it alone\n{}", t.log()); }
         }
         assert_eq!((t.zone(spell), t.stack().contains(&On::Spell(spell))), (Some(Zone::Graveyard), false), "{}", t.log());
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Entering as a copy: 614.12a, 707.5
+// ---------------------------------------------------------------------------
+
+/// How an Evil Twin comes onto the battlefield.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Comes {
+    /// Cast.
+    AsASpell,
+    /// Returned by Unburial Rites, or with every creature card in a graveyard,
+    /// its controller's or the other player's, by Grimoire of the Dead.
+    ByRites, ByGrimoire(bool),
+    /// As a token of Back from the Brink.
+    AsAToken,
+}
+
+/// CR 614.12a: "If a replacement effect that modifies how a permanent enters
+/// the battlefield requires a choice, that choice is made before the permanent
+/// enters the battlefield." Evil Twin: "You may have this creature enter as a
+/// copy of any creature on the battlefield". So its controller is asked, and
+/// of every creature there: it is no target, so that one with hexproof or
+/// protection is among them; and nobody is asked with no creature there.
+#[test]
+fn every_evil_twin_asks_its_controller_among_all_the_creatures_there_before_it_enters() {
+    const KINDS: [(&str, bool); 3] = [("Grizzly Bears", true), ("Invisible Stalker", true), ("Cobbled Wings", false)];
+    every("an Evil Twin cast by either player, returned to the battlefield by their Unburial Rites, put there from either graveyard by their \
+           Grimoire of the Dead, or as a token of their Back from the Brink; with none to three permanents there, each a Grizzly Bears, an \
+           Invisible Stalker, which has hexproof, or a Cobbled Wings of either player's; every creature given protection from creatures that \
+           are no Humans by Spare from Evil or not; and each answer to what it asks", |e| {
+        let who = e.one(&[P0, P1]);
+        let comes = e.one(&[Comes::AsASpell, Comes::ByRites, Comes::ByGrimoire(false), Comes::ByGrimoire(true), Comes::AsAToken]);
+        let spared = e.yes();
+        let mut t = Table::new(Step::PrecombatMain, who);
+        for p in [P0, P1] { t.library("Forest", p, 3); }
+        let (mut least, mut creatures) = (0, Vec::new());
+        for _ in 0..3 {
+            // Each set of them once, whatever the order.
+            let n = least + e.of(7 - least);
+            if n == 6 { break; }
+            least = n;
+            let (name, creature) = KINDS[n / 2];
+            let id = t.put(name, [P0, P1][n % 2]);
+            if creature { creatures.push(id); }
+        }
+        let card = match comes {
+            Comes::AsASpell => t.hand("Evil Twin", who),
+            Comes::ByGrimoire(true) => t.graveyard("Evil Twin", other(who)),
+            _ => t.graveyard("Evil Twin", who),
+        };
+        let by = match comes {
+            Comes::ByGrimoire(_) => { let book = t.put("Grimoire of the Dead", who); t.state.add_counters(book, CounterType::Study, 3); book }
+            Comes::AsAToken => t.put("Back from the Brink", who),
+            _ => card,
+        };
+        t.start();
+        if spared { for p in [P0, P1] { t.play_through(p, "Spare from Evil", &[]); } }
+        t.rich();
+        match comes {
+            Comes::AsASpell => t.cast(who, card, &[]),
+            Comes::ByRites => { t.play(who, "Unburial Rites", &[obj(card)]); }
+            Comes::ByGrimoire(_) => t.activate(who, by, 1, &[]),
+            Comes::AsAToken => t.act_on(who, "Back from the Brink", |a| matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == by)),
+        }
+        let there = t.zones().battlefield;
+        t.resolve_top();
+        let twin = |t: &Table| if comes == Comes::AsAToken { t.tokens().first().copied() } else { Some(card).filter(|&c| t.there(c)) };
+        assert!(twin(&t).is_none() || creatures.is_empty(), "asked before it enters\n{}", t.log());
+        let copied = if creatures.is_empty() { None } else {
+            let (asked, choice) = t.prompt();
+            let ResolutionChoiceKind::ChooseTarget { options, .. } = &choice else { panic!("{choice:?}") };
+            let mut options: Vec<Target> = options.clone();
+            options.sort_by_key(|o| format!("{o:?}"));
+            let mut ought: Vec<Target> = creatures.iter().map(|&c| obj(c)).collect();
+            ought.sort_by_key(|o| format!("{o:?}"));
+            assert_eq!((asked, options), (who, ought), "{}", t.log());
+            // Each of them, or none: "you may".
+            let n = e.of(creatures.len() + 1);
+            let of = creatures.get(n).copied();
+            t.answer(ResolvedChoice::ChosenTarget(of.map(obj)));
+            of
+        };
+        assert!(t.state.awaiting_action.is_none() && t.stack().is_empty(), "{:?}\n{}", t.state.awaiting_action, t.log());
+        match copied {
+            Some(of) => {
+                let twin = twin(&t).unwrap_or_else(|| panic!("it is there\n{}", t.log()));
+                assert_eq!((t.name(twin), t.pt(twin), t.state.get_object(twin).unwrap().controller), (t.name(of), t.pt(of), who), "{}", t.log());
+            }
+            // A 0/0 as it is printed, which is put into its owner's graveyard
+            // (704.5f), a token of it to be nowhere.
+            None => {
+                assert_eq!(twin(&t), None, "{}", t.log());
+                assert_eq!(t.zone(card), Some(if comes == Comes::AsAToken { Zone::Exile } else { Zone::Graveyard }));
+            }
+        }
+        let mut now = t.zones().battlefield;
+        now.retain(|id, _| there.contains_key(id));
+        let there: BTreeMap<ObjectId, PlayerId> = there.into_iter().filter(|(id, _)| !(matches!(comes, Comes::ByGrimoire(_)) && *id == by)).collect();
+        assert_eq!(now, there, "nothing else there is changed\n{}", t.log());
     });
 }
