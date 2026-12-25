@@ -2483,6 +2483,49 @@ fn every_creature_card_nevermore_names_is_still_put_onto_the_battlefield_by_unbu
     });
 }
 
+/// Nevermore, 2021-03-19: "If you name one of the faces of a modal
+/// double-faced card, players may still play the face you didn't name.
+/// (Players can never cast the back face of a transforming double-faced
+/// card)". Those of the pool all transform. CR 712.8c: "Only the face that
+/// will be face up on the stack is evaluated to determine if it can be cast.
+/// Only that face is considered to be put onto the stack." Whatever is named
+/// but its front face, such a card is cast, and as its front face.
+#[test]
+fn every_double_faced_card_is_cast_as_its_front_face_and_stopped_by_that_name_alone() {
+    let reg = cards();
+    let faces: Vec<(String, String)> = {
+        let mut all: Vec<(&str, _, bool)> = reg.faces().collect();
+        all.sort_by_key(|(name, _, _)| *name);
+        all.iter().filter(|(_, _, back)| !back).filter_map(|(front, id, _)|
+            all.iter().find(|(_, i, back)| i == id && *back).map(|(b, _, _)| (front.to_string(), b.to_string()))).collect()
+    };
+    assert_eq!(faces.len(), 20, "{faces:?}");
+    every("each of the 20 double-faced cards of the pool in the hand of either player, in their main phase, beside a Nevermore of \
+           either player naming its front face, its back face or another card", |e| {
+        let (who, whose, (front, back)) = (e.one(&[P0, P1]), e.one(&[P0, P1]), e.one(&faces));
+        let named = e.one(&["its front face", "its back face", "another card"]);
+        let mut g = Game::new(&reg, Step::PrecombatMain, whose);
+        for p in [P0, P1] { g.library("Forest", p, 5); }
+        let card = g.hand(&front, who);
+        g.start();
+        g.cast_new(whose, "Nevermore", &[]);
+        g.resolve_top();
+        g.name_card(match named { "its front face" => &front, "its back face" => &back, _ => "Lightning Bolt" });
+        if whose != who { g.next_main(); }
+        g.rich(who);
+        g.give_priority(who);
+        let ways = g.casts(who, card);
+        assert_eq!(ways.is_empty(), named == "its front face", "{front} // {back} with {named} named");
+        for way in ways {
+            let mut g = g.clone();
+            g.act(who, &way);
+            assert_eq!((g.zone(card), g.state.name_of(card, &reg)), (Some(Zone::Stack), front.clone()), "never {back}");
+            g.resolve_top();
+            assert_eq!((g.zone(card), g.state.name_of(card, &reg)), (Some(Zone::Battlefield), front.clone()), "never {back}\n{}", g.log());
+        }
+    });
+}
+
 // ------------------------------------------------------------ Night Terrors
 
 /// Night Terrors, 2014-02-01: "If you target yourself with this spell, you
