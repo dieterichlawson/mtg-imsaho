@@ -130,8 +130,8 @@ contradict the CR.
   and that counters/state don't drift over a long game
 - C18 sweeper vs go-wide: build 3+ creatures a side, then break the board
   with Divine Reckoning; verify each player chooses their own keeper in
-  APNAP order (CR 101.4) before any simultaneous sacrifice (CR 701.21),
-  and that tokens cease to exist rather than resting in a graveyard
+  APNAP order (CR 101.4) before the rest are destroyed together (CR 701.8,
+  608.2f), and that tokens cease to exist rather than resting in a graveyard
 - C19 [tried 2026-10-31 → #982, #983; every damage-split claim held under the
   old order rule] multi-block combat math: force double and triple blocks every
   combat; verify P/T after anthems, damage marked, who dies, life lost,
@@ -219,7 +219,7 @@ contradict the CR.
   Dread, Claustrophobia, Grasp of Phantoms, Hysterical Blindness, Avacynian
   Priest, Rebuke, Ghostly Possession) against a creature deck, and touch the
   opponent's board at every point in combat: tap before attackers (CR 508.1a) vs
-  after (508.1e/506.4), tap or bounce a declared blocker (509.1h/506.4c), bounce
+  after (506.4b), tap (506.4b) or bounce (506.4, 509.1h) a declared blocker, bounce
   an enchanted creature (704.5m + 400.7), and hold Claustrophobia over several
   untap steps. All of that held over four games and ~1500 actions. Unreached:
   Grasp of Phantoms (never drawn in four games) and a bounce of a creature
@@ -232,7 +232,7 @@ contradict the CR.
   exactly one at random from the full post-draw hand (cast it 4+ times and record
   the choices — the discard is correct and is logged nowhere, #301), that
   Forbidden Alchemy moves exactly 4/1/3 and keeps all four secret (CR 400.2,
-  701.20e), that Bloodgift Demon can target either player (115.4) with the target
+  701.20e), that Bloodgift Demon can target either player (115.1d) with the target
   chosen on the stack (603.3d), that Curiosity fires on damage to a PLAYER and
   not to a creature, that Mindshrieker's +X/+X is the milled card's mana value
   and stacks (layer 7c), and that flashback exiles on resolution (702.34a). The
@@ -345,7 +345,7 @@ contradict the CR.
   Elite Inquisitor). Everything held over three games: ONE Bonds of Faith on a
   werewolf DFC switched between its +2/+2 half and its can't-attack-or-block half
   on each transform with no re-target and no new object (the Werewolf face was
-  ABSENT from the attacker list, not offered-and-rejected, 509.1b/508.1a);
+  ABSENT from the attacker list, not offered-and-rejected, 508.1c/509.1b);
   Howlpack Alpha's Werewolf/Wolf anthem dropped a Wolf token 3/3→2/2 the instant
   it flipped back; Butcher's Cleaver lost lifelink in the same window as an
   instant-speed Moonmist (Cloistered Youth 4/1 lifelink → Unholy Fiend 6/3 none)
@@ -527,7 +527,7 @@ illegal or dubious resolutions do.
   graveyard counting itself, a Geist-Honored Monk in the graveyard 0/0 on an empty board
   and 1/1 the instant a Mayor resolves. Bonds of Faith's conditional 7c declined to pump
   a Werewolf and a Spirit and both were ABSENT from the attacker/blocker sets rather
-  than offered and rejected (508.1a/509.1b).
+  than offered and rejected (508.1c/509.1b).
   **The scoping fact that makes a repeat pointless**: ISD has exactly one layer-7b
   effect (Tree of Redemption's exchange), one token-borne 7a CDA (Gutter Grime's Ooze),
   four card 7a CDAs (Geist-Honored Monk, Boneyard Wurm, Splinterfright, Sturmgeist) and
@@ -545,7 +545,7 @@ illegal or dubious resolutions do.
   summoning-sick creatures all live at once; verify the engine
   maximizes satisfied requirements without violating a restriction and
   refuses illegal sets rather than silently trimming or augmenting them
-- L13 leaves-the-battlefield and exile-and-return ordering (CR 603.6d,
+- L13 leaves-the-battlefield and exile-and-return ordering (CR 603.6c,
   603.10, 400.7): Fiend Hunter as the centerpiece — exile a creature,
   then kill or bounce the Hunter, including in response to its own ETB
   trigger; verify the returning creature is a new object. Wants a deck
@@ -756,12 +756,12 @@ illegal or dubious resolutions do.
   which blocker dies) and the granted keyword never being shown (#243). Write
   one-off decks; no coverage pairing has both halves
 - L36 [tried 2026-09-06 → #297; every CR claim held] protection and the DEBT
-  rules (CR 702.16a-e, 509.1b, 701.21): Spare from Evil grants "protection from
+  rules (CR 702.16a-f, 509.1b, 701.21): Spare from Evil grants "protection from
   non-Human creatures until end of turn"; Grave Bramble and Elite Inquisitor
   carry static protection from subtypes, so there are three ways in, not one.
   Verify all four letters — Damage prevented with the battlefield line showing no
-  damage marker (702.16d), Enchant/Equip, Block ABSENT from the legal set rather
-  than offered-then-rejected (509.1b), Target gone from the menu — and then what
+  damage marker (702.16e), Enchant/Equip, Block ABSENT from the legal set rather
+  than offered-then-rejected (702.16f, 509.1b), Target gone from the menu — and then what
   protection does NOT stop: a spell or Equipment source, because it is protection
   from non-Human *creatures* and a Brimstone Volley must still kill it; sacrifice;
   -X/-X; a 0-toughness SBA. Check the two asymmetries (it may still block a
@@ -804,7 +804,7 @@ illegal or dubious resolutions do.
   four separate mills, one per source, not one of the sum (the 2011 ruling) — and
   check a blocked Zombie mills nothing, a token Zombie mills normally, and a
   trampling Skaab Goliath spills only the excess past a Grave Bramble whose
-  protection prevents the assigned lethal (702.19b + 702.16d). Two Alchemists
+  protection prevents the assigned lethal (702.19b + 702.16e). Two Alchemists
   exile the card once and make two tokens. Verify the second ability is
   opponent-only and library-only (Dream Twist at yourself and Armored Skaab's
   self-mill must NOT fire it; a discarded creature must not either) and that
@@ -856,7 +856,7 @@ illegal or dubious resolutions do.
   Grimgrin Corpse-Born, Avacynian Priest, Spidery Grasp and the vigilance creatures,
   in one-off WU/GW-vs-UB probe decks. Verified that no priority is offered in untap
   (502.4 — the CLI never prompts, the log goes Untap→Upkeep) across ~50 untap steps,
-  that only the ACTIVE player's permanents untap (502.1), and that the restriction is
+  that only the ACTIVE player's permanents untap (502.3), and that the restriction is
   read AT the untap step, not latched when the permanent was tapped — the sharpest
   route is an Avacynian Priest tapping an UNTAPPED Grimgrin at the end of its
   controller's turn, which then stays tapped on their next untap step. Also verified:
@@ -869,7 +869,7 @@ illegal or dubious resolutions do.
   vigilance means there is nothing to undo. Both defects are in the log. UNREACHABLE
   in this pool: a "doesn't untap" permanent under a NEW controller at an untap step —
   Traitorous Blood expires at cleanup and Olivia needs 5 power — and any trigger that
-  fires during the untap step, so the "waits for upkeep" half of 503.1 is untested
+  fires during the untap step, so the "waits for upkeep" half of 503.1a is untested
 - L41 [tried 2026-09-08 → #355, #356; every CR 701.14 claim held] the fight event:
   only TWO cards reach it — Prey Upon and Nightfall Predator (Daybreak Ranger's back
   face). Garruk Relentless's 0 ability is NOT a fight and is correctly implemented as
