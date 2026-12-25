@@ -501,7 +501,8 @@ const STEPS: [Step; 10] = [Step::Upkeep, Step::Draw, Step::PrecombatMain, Step::
 /// permanent retains its status until a spell, ability, or turn-based
 /// action changes it, even if that status is not relevant to it": what is
 /// tapped is so until its controller's next untap step (502.3), and what is
-/// not is not, an enchantment or a planeswalker too.
+/// not is not, an enchantment or a planeswalker too; and a creature that
+/// attacks is tapped by that (508.1f), one that blocks by nothing.
 #[test]
 fn every_turn_is_its_active_player_s_and_every_permanent_stays_as_it_is_until_they_untap() {
     let reg = cards();
@@ -532,6 +533,8 @@ fn every_turn_is_its_active_player_s_and_every_permanent_stays_as_it_is_until_th
         }
         for p in [P0, P1] { g.state.get_object_mut(there[at(p)]).unwrap().tapped = tapped[at(p)]; }
         let mut is_tapped = tapped;
+        // The Crab that has attacked is tapped (508.1f), the other is not.
+        let mut crab_tapped = [P0, P1].map(|p| p == active && STEPS.iter().position(|&s| s == step) >= Some(4));
         let mut hands = [P0, P1].map(|p| g.cards_in(Zone::Hand, p).len());
         let (mut turn, mut now, begun) = (g.state.turn_number, step, g.state.turn_number);
         loop {
@@ -539,13 +542,14 @@ fn every_turn_is_its_active_player_s_and_every_permanent_stays_as_it_is_until_th
             let whose = if (g.state.turn_number - begun) % 2 == 0 { active } else { other(active) };
             assert_eq!(g.state.active_player, whose);
             let new_turn = g.state.turn_number != turn;
-            if new_turn { is_tapped[at(whose)] = false; }
+            if new_turn { is_tapped[at(whose)] = false; crab_tapped[at(whose)] = false; }
             if g.state.turn_number == begun + 2 && g.state.step == Step::Draw { return; }
             let new_step = new_turn || g.state.step != now;
             if new_step && g.state.step == Step::Draw { hands[at(whose)] += 1; }
             (turn, now) = (g.state.turn_number, g.state.step);
             assert_eq!(there.map(|t| g.state.get_object(t).unwrap().controller), [P0, P1]);
             assert_eq!(there.map(|t| g.tapped(t)), is_tapped, "{card} in {now:?} of p{}\n{}", whose.0, g.log());
+            assert_eq!(crabs.map(|c| g.tapped(c)), crab_tapped, "the Crabs in {now:?} of p{}\n{}", whose.0, g.log());
             assert_eq!([P0, P1].map(|p| g.cards_in(Zone::Hand, p).len()), hands, "only the active player draws, one card a turn");
             let asked = g.state.player_to_act().expect("someone is");
             let second = g.state.turn_number == begun + 1;
@@ -553,6 +557,7 @@ fn every_turn_is_its_active_player_s_and_every_permanent_stays_as_it_is_until_th
                 Some(AwaitingAction::DeclareAttackers) => {
                     assert_eq!(asked, whose, "the active player attacks");
                     let crab = crabs[at(whose)];
+                    crab_tapped[at(whose)] |= second && fights;
                     g.attack(if second && fights { std::slice::from_ref(&crab) } else { &[] });
                 }
                 Some(AwaitingAction::DeclareBlockers { .. }) => {
