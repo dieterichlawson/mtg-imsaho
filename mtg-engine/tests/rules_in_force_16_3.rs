@@ -605,121 +605,544 @@ fn all_but_the_stack(t: &Table) -> (Zones, [i32; 2], String) {
     (zones, t.lives(), format!("{}{:?}", serde_json::to_value(&view.battlefield).unwrap(), view.turn_effects))
 }
 
+const BEFALLS: [Befalls; 7] = [Befalls::Nothing, Befalls::Leaves, Befalls::Hexproof, Befalls::Protection, Befalls::MadeAVampire, Befalls::Taken, Befalls::Shrunk];
+
+impl Table {
+    /// Something in every zone for the spells and abilities that count or ask
+    /// for it, and an Olivia Voldaren of each player's.
+    fn a_board_for_targets(&mut self) -> [ObjectId; 2] {
+        for p in [P0, P1] {
+            self.library("Forest", p, 5);
+            self.put("Grizzly Bears", p);
+            self.put("Ghost Quarter", p);
+            for name in ["Grizzly Bears", "Walking Corpse", "Chapel Geist"] { self.graveyard(name, p); }
+        }
+        [P0, P1].map(|p| self.put("Olivia Voldaren", p))
+    }
+
+    /// This befalls `it`, `holder`'s, in answer to what is on the stack.
+    fn befall(&mut self, it: ObjectId, holder: PlayerId, befalls: Befalls, olivia: [ObjectId; 2]) {
+        let foe = other(holder);
+        match befalls {
+            Befalls::Nothing => {}
+            Befalls::Leaves => { self.play_through(foe, "Swords to Plowshares", &[obj(it)]); }
+            Befalls::Hexproof => { self.play_through(holder, "Ranger's Guile", &[obj(it)]); }
+            Befalls::Protection => { self.play_through(holder, "Spare from Evil", &[]); }
+            Befalls::MadeAVampire | Befalls::Taken => {
+                self.rich();
+                self.activate(foe, olivia[at(foe)], 0, &[obj(it)]);
+                self.resolve_top();
+                if befalls == Befalls::Taken { self.activate(foe, olivia[at(foe)], 1, &[obj(it)]); self.resolve_top(); }
+            }
+            Befalls::Shrunk => { self.play_through(foe, "Hysterical Blindness", &[]); }
+        }
+    }
+}
+
+/// How an ability of a card comes to be on the stack.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Has {
+    /// The activated ability the engine has in this place among those of the
+    /// card, of its back face, or of a Grizzly Bears that wears it; its equip
+    /// ability.
+    Activated(usize), OfTheBack(usize), OfItsBearer(usize), Equip,
+    /// An Evil Twin's, that is a copy of the target.
+    OfACopy,
+    /// Triggered as it enters, dies or attacks, as another creature dies, as
+    /// its controller's upkeep or the end step begins, as a Think Twice is
+    /// cast from the graveyard.
+    Enters, Dies, Attacks, AsAnotherDies, AtUpkeep, AtTheEnd, OnAFlashback,
+}
+
+/// The abilities of the pool with one target that may be a creature: whose
+/// and which, what it is aimed at here, that player's own creature or not if
+/// it has to be, and whether it does anything once its source is gone: a
+/// fight takes both (CR 701.14b), and to attach the Equipment there has to be
+/// one. Equip abilities are each Equipment's (702.6a).
+const AT_A_CREATURE: &[(&str, Has, &str, Option<bool>, bool)] = &[
+    ("Avacynian Priest", Has::Activated(0), "Kindercatch", None, true),
+    ("Blazing Torch", Has::OfItsBearer(1), "Kindercatch", None, true),
+    ("Burning Vengeance", Has::OnAFlashback, "Kindercatch", None, true),
+    ("Crossway Vampire", Has::Enters, "Kindercatch", None, true),
+    ("Daybreak Ranger", Has::Activated(0), "Chapel Geist", None, true),
+    ("Daybreak Ranger", Has::OfTheBack(1), "Kindercatch", None, false),
+    ("Elder Cathar", Has::Dies, "Kindercatch", Some(true), true),
+    ("Elder of Laurels", Has::Activated(0), "Kindercatch", None, true),
+    ("Evil Twin", Has::OfACopy, "Kindercatch", None, true),
+    ("Fiend Hunter", Has::Enters, "Kindercatch", None, true),
+    ("Garruk Relentless", Has::Activated(0), "Kindercatch", None, true),
+    ("Geistcatcher's Rig", Has::Enters, "Chapel Geist", None, true),
+    ("Grimgrin, Corpse-Born", Has::Attacks, "Kindercatch", Some(false), true),
+    ("Heretic's Punishment", Has::Activated(0), "Kindercatch", None, true),
+    ("Kessig Wolf Run", Has::Activated(1), "Kindercatch", None, true),
+    ("Morkrut Banshee", Has::Enters, "Kindercatch", None, true),
+    ("Olivia Voldaren", Has::Activated(0), "Kindercatch", None, true),
+    ("Olivia Voldaren", Has::Activated(1), "Stromkirk Patrol", Some(false), false),
+    ("Pitchburn Devils", Has::Dies, "Kindercatch", None, true),
+    ("Reaper from the Abyss", Has::AtTheEnd, "Kindercatch", None, true),
+    ("Skirsdag Cultist", Has::Activated(0), "Kindercatch", None, true),
+    ("Slayer of the Wicked", Has::Enters, "Walking Corpse", None, true),
+];
+
+/// The abilities of the pool with one target that is or may be no creature
+/// and no player, and that target: whose it has to be.
+const AT_SOMETHING_ELSE: &[(&str, Has, Else, Option<bool>)] = &[
+    ("Angel of Flight Alabaster", Has::AtUpkeep, Else::Buried("Moon Heron"), Some(true)),
+    ("Blazing Torch", Has::OfItsBearer(1), Else::Permanent("Liliana of the Veil"), None),
+    ("Burning Vengeance", Has::OnAFlashback, Else::Permanent("Liliana of the Veil"), None),
+    ("Ghost Quarter", Has::Activated(1), Else::Permanent("Forest"), None),
+    ("Heretic's Punishment", Has::Activated(0), Else::Permanent("Liliana of the Veil"), None),
+    ("Pitchburn Devils", Has::Dies, Else::Permanent("Liliana of the Veil"), None),
+    ("Rage Thrower", Has::AsAnotherDies, Else::Permanent("Liliana of the Veil"), None),
+    ("Silverchase Fox", Has::Activated(0), Else::Permanent("Intangible Virtue"), None),
+    ("Skirsdag Cultist", Has::Activated(0), Else::Permanent("Liliana of the Veil"), None),
+    ("Snapcaster Mage", Has::Enters, Else::Buried("Divination"), Some(true)),
+    ("Stensia Bloodhall", Has::Activated(1), Else::Permanent("Liliana of the Veil"), None),
+];
+
+/// Whether a line of a card that is no spell is an ability with one target
+/// that may be something else than a creature or a player.
+fn at_something_else(line: &str) -> bool {
+    let line = line.to_lowercase();
+    ["any target", "target player or planeswalker", "target land", "target enchantment", "target spirit card", "target instant or sorcery card"].iter().any(|w| line.contains(w))
+}
+
+/// What is no creature and a spell or ability may be aimed at.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Else { Permanent(&'static str), Buried(&'static str), ASpell }
+
+/// Whether a line of a card that is no spell is an ability with one target
+/// that may be a creature.
+fn at_a_creature(line: &str) -> bool {
+    let line = line.to_lowercase();
+    ["any target", "target creature", "target non-human creature", "target non-demon creature", "target vampire"].iter().any(|w| line.contains(w))
+}
+
+impl Table {
+    /// `foe` has this permanent leave the battlefield, over what is on the
+    /// stack.
+    fn leaves(&mut self, it: ObjectId, foe: PlayerId) {
+        let height = self.stack().len();
+        if self.is_a(it, CardType::Creature) { self.play_through(foe, "Swords to Plowshares", &[obj(it)]); }
+        else if self.is_a(it, CardType::Planeswalker) { self.play_through(foe, "Lightning Bolt", &[obj(it)]); }
+        else if self.is_a(it, CardType::Land) {
+            let quarter = self.state.objects_in_zone(Zone::Battlefield, foe).iter().find(|o| o.name == "Ghost Quarter" && o.id != it).unwrap().id;
+            self.activate(foe, quarter, 1, &[obj(it)]);
+            self.resolve_top();
+            self.answer_all();
+        }
+        else { self.play_through(foe, "Naturalize", &[obj(it)]); }
+        // Such as the Fiend Hunter's other ability, that returns nothing.
+        while self.stack().len() > height { self.resolve_top(); }
+        assert!(!self.there(it), "{}", self.log());
+    }
+
+    /// `source`'s ability, aimed at `it`, alone on the stack but for what is
+    /// said to be under it: whose ability it is there, and what is under it.
+    fn aimed(&mut self, name: &str, way: Has, who: PlayerId, it: ObjectId) -> (ObjectId, On, Vec<On>) {
+        let mut under = vec![];
+        let source = match way {
+            Has::Enters => self.hand(name, who),
+            // She is there already.
+            Has::Activated(_) if name == "Olivia Voldaren" => self.state.objects_in_zone(Zone::Battlefield, who).iter().find(|o| o.name == name).unwrap().id,
+            Has::OfItsBearer(_) => { let bears = self.put("Grizzly Bears", who); self.put_on(name, who, bears); bears }
+            Has::OfACopy => enters_as_copy_of(&mut self.state, reg(), name, who, Some(it)),
+            _ => self.put(name, who),
+        };
+        if matches!(way, Has::OfTheBack(_)) { mtg_engine::cards::helpers::apply_transform(&mut self.state, source, reg()); }
+        self.start();
+        let activate = |t: &mut Self, index: usize| {
+            t.rich();
+            // Of the creatures to sacrifice for it, not the target.
+            t.act_on(who, name, |a| match a {
+                Action::ActivateAbility { object_id, ability_index, targets, sacrifice, .. } =>
+                    *object_id == source && *ability_index == index && *targets == [obj(it)] && sacrifice.is_none_or(|s| s != it),
+                Action::ActivateLoyaltyAbility { object_id, ability_index, targets } => *object_id == source && *ability_index == index && *targets == [obj(it)],
+                _ => false,
+            });
+        };
+        match way {
+            Has::Activated(n) | Has::OfTheBack(n) | Has::OfItsBearer(n) => activate(self, n),
+            Has::Equip | Has::OfACopy => activate(self, 0),
+            Has::Enters => {
+                self.state.creature_died_this_turn = true; // Morkrut Banshee's morbid
+                self.rich();
+                self.cast(who, source, &[]);
+                self.resolve_top();
+            }
+            Has::Dies => { self.play_through(who, if name == "Elder Cathar" { "Doom Blade" } else { "Lightning Bolt" }, &[obj(source)]); }
+            Has::AsAnotherDies => {
+                let bears = self.state.objects_in_zone(Zone::Battlefield, who).iter().find(|o| o.name == "Grizzly Bears").unwrap().id;
+                self.play_through(who, "Lightning Bolt", &[obj(bears)]);
+            }
+            Has::AtUpkeep => while (self.state.step, self.state.active_player) != (Step::Upkeep, who) { self.onward(&[], &[]); },
+            Has::Attacks => {
+                while self.state.awaiting_action.is_none() { self.pass(); }
+                self.attack(&[source]);
+            }
+            Has::AtTheEnd => {
+                self.state.creature_died_this_turn = true;
+                while self.state.step != Step::EndStep { self.onward(&[], &[]); }
+            }
+            Has::OnAFlashback => {
+                let twice = self.graveyard("Think Twice", who);
+                self.rich();
+                self.cast(who, twice, &[]);
+                under.push(On::Spell(twice));
+            }
+        }
+        while let Some(AwaitingAction::ResolutionChoice { choice, .. }) = &self.state.awaiting_action {
+            match choice {
+                ResolutionChoiceKind::ChooseTarget { options, .. } if options.contains(&obj(it)) => self.choose(&obj(it)),
+                _ => self.answer_somehow(),
+            }
+        }
+        let on = if matches!(way, Has::Activated(_) | Has::OfTheBack(_) | Has::OfItsBearer(_) | Has::Equip | Has::OfACopy) { On::Ability(source) } else { On::Trigger(source) };
+        assert_eq!(self.stack(), [&under[..], &[on]].concat(), "{name}\n{}", self.log());
+        (source, on, under)
+    }
+}
+
 /// CR 608.2b: "A target that's no longer in the zone it was in when it was
 /// targeted is illegal. Other changes to the game state may cause a target to
 /// no longer be legal; for example, its characteristics may have changed [...]
-/// If all its targets, for every instance of the word 'target,' are now
-/// illegal, the spell or ability doesn't resolve. It's removed from the stack
-/// and, if it's a spell, put into its owner's graveyard. Otherwise, the spell
-/// or ability will resolve normally." 608.2: this is seen to before anything
-/// it says is done, so nothing of it is.
+/// If the source of an ability has left the zone it was in, its last known
+/// information is used during this process. If all its targets, for every
+/// instance of the word 'target,' are now illegal, the spell or ability
+/// doesn't resolve. It's removed from the stack and, if it's a spell, put into
+/// its owner's graveyard. Otherwise, the spell or ability will resolve
+/// normally." 608.2: this is seen to before anything it says is done, so
+/// nothing of it is.
 #[test]
-fn every_spell_and_ability_whose_one_target_is_illegal_as_it_resolves_does_nothing() {
+fn every_spell_whose_one_target_is_illegal_as_it_resolves_does_nothing() {
     let cards = printed();
     let kindercatch = cards.iter().find(|c| c.name == "Kindercatch").unwrap();
-    // A 6/6 green Spirit is what each of these may be cast at, or used.
+    // A 6/6 green Spirit is what each of these may be cast at.
     let spells: Vec<(&Printed, &Aim)> = cards.iter().filter(|c| c.is("Instant") || c.is("Sorcery"))
         .filter_map(|c| Some((c, aim_of(c)?))).filter(|(_, aim)| (aim.1)(kindercatch)).collect();
-    // The ability's place among its source's, or `None` for the one that
-    // triggers as it enters.
-    let abilities = [("Skirsdag Cultist", false, Some(0)), ("Avacynian Priest", false, Some(0)), ("Olivia Voldaren", false, Some(0)), ("Daybreak Ranger", true, Some(1)),
-        ("Elder of Laurels", false, Some(0)), ("Kessig Wolf Run", false, Some(1)), ("Garruk Relentless", false, Some(0)),
-        ("Crossway Vampire", false, None), ("Morkrut Banshee", false, None), ("Fiend Hunter", false, None)];
     every(&format!("each of the {} instants and sorceries of the pool with one target that a Kindercatch may be, cast by either player from the \
-           hand and for its flashback cost if it prints one, and the abilities of Skirsdag Cultist, Avacynian Priest, Olivia Voldaren, \
-           Nightfall Predator, Elder of Laurels, Kessig Wolf Run, Garruk Relentless, Crossway Vampire, Morkrut Banshee and Fiend Hunter; at \
-           a Kindercatch of either player's, or their own if it must be; and in answer nothing, or the target is exiled, given hexproof or \
-           protection from non-Human creatures by its controller, made a Vampire or taken by an Olivia Voldaren, or has four less power",
-           spells.len()), |e| {
+           hand and for its flashback cost if it prints one, at a Kindercatch of either player's, or their own if it must be; and in answer \
+           nothing, or the target is exiled, given hexproof or protection from non-Human creatures by its controller, made a Vampire or \
+           taken by an Olivia Voldaren, or has four less power", spells.len()), |e| {
         let who = e.one(&[P0, P1]);
-        let n = e.of(spells.len() + abilities.len());
-        let (card, aim) = spells.get(n).map_or_else(|| (cards.iter().find(|c| c.name == abilities[n - spells.len()].0).unwrap(), None), |&(c, a)| (c, Some(a)));
-        let ability = aim.is_none().then(|| abilities[n - spells.len()]);
+        let (card, aim) = e.one(&spells);
         let back = card.flashback().is_some() && e.yes();
-        let holder = if aim.is_some_and(|a| a.2 == Some(true)) { who } else { e.one(&[who, other(who)]) };
-        let befalls = e.one(&[Befalls::Nothing, Befalls::Leaves, Befalls::Hexproof, Befalls::Protection, Befalls::MadeAVampire, Befalls::Taken, Befalls::Shrunk]);
+        let holder = if aim.2 == Some(true) { who } else { e.one(&[who, other(who)]) };
+        let befalls = e.one(&BEFALLS);
 
         let mut t = Table::new(Step::PrecombatMain, who);
-        for p in [P0, P1] {
-            t.library("Forest", p, 5);
-            t.put("Grizzly Bears", p);
-            for name in ["Grizzly Bears", "Walking Corpse", "Chapel Geist"] { t.graveyard(name, p); }
-        }
-        let olivia = [P0, P1].map(|p| t.put("Olivia Voldaren", p));
+        let olivia = t.a_board_for_targets();
         let it = t.put("Kindercatch", holder);
-        let source = match ability {
-            Some((name, _, None)) => t.hand(name, who),
-            Some((name, turned, _)) => {
-                let source = if name == "Olivia Voldaren" { olivia[at(who)] } else { t.put(name, who) };
-                if turned { mtg_engine::cards::helpers::apply_transform(&mut t.state, source, reg()); }
-                source
-            }
-            None if back => t.graveyard(&card.name, who),
-            None => t.hand(&card.name, who),
-        };
+        let spell = if back { t.graveyard(&card.name, who) } else { t.hand(&card.name, who) };
         t.start();
-        t.state.creature_died_this_turn = ability.is_some(); // Morkrut Banshee's morbid
         t.rich();
         // Of the ways to pay for it the last: what Harvest Pyre exiles.
-        let at_it = |targets: &[Target]| targets == [obj(it)];
-        let offered = t.legal().actions.into_iter().rev().find(|a| match a {
-            Action::CastSpell { object_id, targets, .. } => *object_id == source && (at_it(targets) || ability.is_some()),
-            Action::ActivateAbility { object_id, ability_index, targets, .. } | Action::ActivateLoyaltyAbility { object_id, ability_index, targets } =>
-                *object_id == source && ability.is_some_and(|a| a.2 == Some(*ability_index)) && at_it(targets),
-            _ => false,
-        }).unwrap_or_else(|| panic!("{} is not offered\n{}", card.name, t.log()));
+        let offered = t.legal().actions.into_iter().rev().find(|a| matches!(a, Action::CastSpell { object_id, targets, .. } if *object_id == spell && *targets == [obj(it)]))
+            .unwrap_or_else(|| panic!("{} is not offered\n{}", card.name, t.log()));
         t.act(who, &offered);
-        if matches!(ability, Some((_, _, None))) { t.answer_all(); t.resolve_top(); }
         while let Some(AwaitingAction::ResolutionChoice { choice, .. }) = &t.state.awaiting_action {
             match choice.clone() {
-                ResolutionChoiceKind::ChooseTarget { options, .. } if options.contains(&obj(it)) => t.choose(&obj(it)),
                 ResolutionChoiceKind::ChooseExileFromGraveyard { options, max, .. } => t.answer(ResolvedChoice::ChosenExileSet(options[..max.min(2)].to_vec())),
                 _ => t.answer_somehow(),
             }
         }
-        let on = if aim.is_some() { On::Spell(source) } else if ability.unwrap().2.is_some() { On::Ability(source) } else { On::Trigger(source) };
-        assert_eq!(t.stack(), [on], "{}\n{}", card.name, t.log());
-
-        let foe = other(holder);
-        match befalls {
-            Befalls::Nothing => {}
-            Befalls::Leaves => { t.play_through(foe, "Swords to Plowshares", &[obj(it)]); }
-            Befalls::Hexproof => { t.play_through(holder, "Ranger's Guile", &[obj(it)]); }
-            Befalls::Protection => { t.play_through(holder, "Spare from Evil", &[]); }
-            Befalls::MadeAVampire | Befalls::Taken => {
-                t.rich();
-                t.activate(foe, olivia[at(foe)], 0, &[obj(it)]);
-                t.resolve_top();
-                if befalls == Befalls::Taken { t.activate(foe, olivia[at(foe)], 1, &[obj(it)]); t.resolve_top(); }
-            }
-            Befalls::Shrunk => { t.play_through(foe, "Hysterical Blindness", &[]); }
-        }
-        assert_eq!(t.stack(), [on], "{}", t.log());
-        let controller = if befalls == Befalls::Taken { foe } else { holder };
-        let vampire = matches!(befalls, Befalls::MadeAVampire | Befalls::Taken);
-        let still_named = match aim.map_or("", |a| a.0) {
-            "target non-Vampire, non-Werewolf, non-Zombie creature" => !vampire,
+        assert_eq!(t.stack(), [On::Spell(spell)], "{}\n{}", card.name, t.log());
+        t.befall(it, holder, befalls, olivia);
+        assert_eq!(t.stack(), [On::Spell(spell)], "{}", t.log());
+        let controller = if befalls == Befalls::Taken { other(holder) } else { holder };
+        let still_named = match aim.0 {
+            "target non-Vampire, non-Werewolf, non-Zombie creature" => !matches!(befalls, Befalls::MadeAVampire | Befalls::Taken),
             "target creature with power 4 or greater" => befalls != Befalls::Shrunk,
             "target creature you control" => controller == who,
             _ => true, // a creature, a nonblack one, a Spirit, one that is no Human
         };
-        let from_a_creature_that_is_no_human = ability.is_some() && card.is("Creature")
-            && (ability.unwrap().1 || !card.subtypes.iter().any(|s| s == "Human"));
-        let legal = befalls != Befalls::Leaves && still_named
-            && !(befalls == Befalls::Hexproof && controller != who)
-            && !(befalls == Befalls::Protection && from_a_creature_that_is_no_human);
+        let legal = befalls != Befalls::Leaves && still_named && !(befalls == Befalls::Hexproof && controller != who);
 
         let mut nothing = all_but_the_stack(&t);
         t.resolve_top();
         t.answer_all();
-        if aim.is_some() {
-            if back { nothing.0.exile.insert(source); } else { nothing.0.graveyard[at(who)].push(source); }
-        }
+        if back { nothing.0.exile.insert(spell); } else { nothing.0.graveyard[at(who)].push(spell); }
+        let is = all_but_the_stack(&t);
+        assert!(!t.stack().contains(&On::Spell(spell)), "{}", t.log());
+        if legal { assert_ne!(is, nothing, "{} does what it says, {befalls:?}\n{}", card.name, t.log()); }
+        else { assert_eq!((is, t.stack()), (nothing, vec![]), "{} does nothing, {befalls:?}\n{}", card.name, t.log()); }
+    });
+}
+
+/// CR 608.2b of the abilities, whose source may be gone by then: "If the
+/// source of an ability has left the zone it was in, its last known
+/// information is used during this process." So a creature with protection
+/// from non-Human creatures (702.16b) is no legal target of the ability that
+/// a Pitchburn Devils had as it died, and one of an Evil Twin's name is one
+/// still of the Twin's that is gone. 113.7a: "Destruction or removal of the
+/// source after that time won't affect the ability."
+#[test]
+fn every_ability_whose_one_target_is_illegal_as_it_resolves_does_nothing_its_source_there_or_gone() {
+    let cards = printed();
+    let faces: Vec<(String, Printed)> = cards.iter().map(|c| (c.name.clone(), c.clone())).chain(printed_backs()).filter(|(_, c)| !c.is("Instant") && !c.is("Sorcery")).collect();
+    let found: BTreeMap<String, usize> = faces.iter().map(|(name, c)| (name, c.lines.iter().filter(|l| at_a_creature(l)).count())).filter(|(_, n)| *n > 0)
+        .fold(BTreeMap::new(), |mut all, (name, n)| { *all.entry(name.clone()).or_default() += n; all });
+    let table = AT_A_CREATURE.iter().fold(BTreeMap::new(), |mut all: BTreeMap<String, usize>, a| { *all.entry(a.0.to_string()).or_default() += 1; all });
+    assert_eq!(table, found, "every such ability of the pool");
+    let equips: Vec<&str> = cards.iter().filter(|c| c.lines.iter().any(|l| l.starts_with("Equip"))).map(|c| &c.name[..]).collect();
+    let all: Vec<(&str, Has, &str, Option<bool>, bool)> = AT_A_CREATURE.iter().copied().chain(equips.iter().map(|&n| (n, Has::Equip, "Kindercatch", Some(true), false))).collect();
+    every(&format!("each of the {} abilities of the pool, equip abilities among them, with one target that may be a creature, of either player's, aimed \
+           at a creature it may be aimed at, of either player's if its text lets it be; its source, if it is a permanent there but for \
+           Garruk Relentless, there still or gone in answer; and in answer besides nothing, or the target is exiled, given hexproof or \
+           protection from non-Human creatures by its controller, made a Vampire or taken by an Olivia Voldaren, or has four less power", all.len()), |e| {
+        let (name, way, at_what, whose, alone) = e.one(&all);
+        let who = e.one(&[P0, P1]);
+        let holder = match whose { Some(mine) => if mine { who } else { other(who) }, None => e.one(&[who, other(who)]) };
+        let befalls = e.one(&BEFALLS);
+
+        let mut t = Table::new(Step::PrecombatMain, who);
+        let olivia = t.a_board_for_targets();
+        let it = t.put(at_what, holder);
+        let (source, on, under) = t.aimed(name, way, who, it);
+        let stack = [&under[..], &[on]].concat();
+        t.befall(it, holder, befalls, olivia);
+        assert_eq!(t.stack(), stack, "{}", t.log());
+        // Its source goes after that, so that an Olivia Voldaren has done
+        // what she does.
+        let is_there = t.there(source);
+        let gone = is_there && name != "Garruk Relentless" && e.yes();
+        if gone { t.leaves(source, other(who)); }
+        assert_eq!(t.stack(), stack, "{}", t.log());
+
+        let foe = other(holder);
+        // For as long as that player controls the Olivia that took it.
+        let taken = befalls == Befalls::Taken && !(gone && source == olivia[at(foe)]);
+        let controller = if taken { foe } else { holder };
+        assert_eq!(t.zones().battlefield.get(&it), (befalls != Befalls::Leaves).then_some(&controller), "{}", t.log());
+        // What the text says of its target, but for what cannot change here:
+        // a creature, another, no Human, no Demon, one with flying, a Zombie.
+        let still_named = whose.is_none_or(|mine| mine == (controller == who)) || name == "Olivia Voldaren";
+        let face = match way {
+            Has::OfTheBack(_) => faces.iter().rfind(|(front, _)| front == name),
+            Has::OfItsBearer(_) => faces.iter().find(|(front, _)| front == "Grizzly Bears"),
+            Has::OfACopy => faces.iter().find(|(front, _)| front == at_what),
+            _ => faces.iter().find(|(front, _)| front == name),
+        }.map(|(_, c)| c).unwrap();
+        let of_a_creature_that_is_no_human = face.is("Creature") && !face.subtypes.iter().any(|s| s == "Human");
+        let legal = befalls != Befalls::Leaves && still_named
+            && !(befalls == Befalls::Hexproof && controller != who)
+            && !(befalls == Befalls::Protection && of_a_creature_that_is_no_human);
+        let does = legal && (is_there && !gone || alone) && !(name == "Olivia Voldaren" && way == Has::Activated(1) && controller == who);
+
+        let nothing = all_but_the_stack(&t);
+        t.resolve_top();
+        t.answer_all();
+        assert_eq!(t.stack()[..under.len()], under, "{}", t.log());
         let is = all_but_the_stack(&t);
         assert!(!t.stack().contains(&on), "{}", t.log());
-        if legal { assert_ne!(is, nothing, "{} does what it says, {befalls:?}\n{}", card.name, t.log()); }
-        else { assert_eq!(is, nothing, "{} does nothing, {befalls:?}\n{}", card.name, t.log()); }
-        if !legal { assert!(t.stack().is_empty()); }
+        if does { assert_ne!(is, nothing, "{name} {way:?} does what it says, {befalls:?}\n{}", t.log()); }
+        else { assert_eq!((is, t.stack()), (nothing, under), "{name} {way:?} does nothing, {befalls:?}, {gone}\n{}", t.log()); }
+    });
+}
+
+/// CR 608.2b of what is no creature: a spell whose one target is a permanent
+/// of another kind, a card in a graveyard or a spell, and which is gone from
+/// there as the spell would resolve: "A target that's no longer in the zone it
+/// was in when it was targeted is illegal."
+///
+/// Nothing the pool can do in answer to a Runic Repetition brings a card out
+/// of exile but a Fiend Hunter's leaving, and that is a creature card, which
+/// has no flashback.
+#[test]
+fn every_spell_whose_one_target_is_no_creature_and_is_gone_as_it_resolves_does_nothing() {
+    let cards = printed();
+    let mut all: Vec<(&Printed, Else)> = Vec::new();
+    for card in cards.iter().filter(|c| c.is("Instant") || c.is("Sorcery")) {
+        if let Some(aim) = aim_of(card) {
+            for name in ["Cobbled Wings", "Intangible Virtue", "Forest", "Liliana of the Veil"] {
+                if (aim.1)(cards.iter().find(|c| c.name == name).unwrap()) { all.push((card, Else::Permanent(name))); }
+            }
+        }
+        let says = |words: &str| card.lines.iter().any(|l| l.contains(words));
+        if card.lines.iter().any(|l| l.starts_with("Counter target spell") && !l.contains("target permanent")) { all.push((card, Else::ASpell)); }
+        if says("Return target creature card from your graveyard to the battlefield") { all.push((card, Else::Buried("Kindercatch"))); }
+        if says("target card from a graveyard") { all.push((card, Else::Buried("Divination"))); }
+    }
+    for name in ["Counterspell", "Dissipate", "Frightful Delusion", "Unburial Rites", "Purify the Grave", "Naturalize", "Lightning Bolt"] {
+        assert!(all.iter().any(|(c, _)| c.name == name), "{name}");
+    }
+    every(&format!("each of the {} ways to cast an instant or a sorcery of the pool with one target at one that is no creature: a Cobbled Wings, an \
+           Intangible Virtue, a Forest, a Liliana of the Veil, a card in a graveyard or a spell; by either player from the hand, and for its flashback cost \
+           if it prints one, the target either player's if it may be; and in answer nothing, or the target is destroyed, exiled from the \
+           graveyard or countered", all.len()), |e| {
+        let (card, it) = e.one(&all);
+        let who = e.one(&[P0, P1]);
+        let foe = other(who);
+        let back = card.flashback().is_some() && e.yes();
+        let holder = if it == Else::Buried("Kindercatch") { who } else { e.one(&[who, foe]) };
+        let mut t = Table::new(Step::PrecombatMain, who);
+        for p in [P0, P1] {
+            t.library("Forest", p, 5);
+            for name in ["Grizzly Bears", "Walking Corpse", "Chapel Geist"] { t.graveyard(name, p); }
+            t.put("Ghost Quarter", p);
+            t.put("Grizzly Bears", p);
+            t.hand("Divination", p); // to discard for a Frightful Delusion
+        }
+        let target = match it {
+            Else::Permanent(name) => t.put(name, holder),
+            Else::Buried(name) => t.graveyard(name, holder),
+            Else::ASpell => t.hand("Think Twice", holder),
+        };
+        let spell = if back { t.graveyard(&card.name, who) } else { t.hand(&card.name, who) };
+        t.start();
+        if it == Else::ASpell { t.rich(); t.cast(holder, target, &[]); }
+        t.rich();
+        t.give_priority(who);
+        let under = t.stack();
+        let offered = t.legal().actions.into_iter().rev().find(|a| matches!(a, Action::CastSpell { object_id, targets, .. } if *object_id == spell && *targets == [obj(target)]))
+            .unwrap_or_else(|| panic!("{} is not offered\n{}", card.name, t.log()));
+        t.act(who, &offered);
+        while let Some(AwaitingAction::ResolutionChoice { choice, .. }) = &t.state.awaiting_action {
+            match choice.clone() {
+                ResolutionChoiceKind::ChooseExileFromGraveyard { options, max, .. } => t.answer(ResolvedChoice::ChosenExileSet(options[..max.min(2)].to_vec())),
+                _ => t.answer_somehow(),
+            }
+        }
+        assert_eq!(t.stack(), [&under[..], &[On::Spell(spell)]].concat(), "{}\n{}", card.name, t.log());
+        let was = t.zone(target);
+        let gone = e.yes();
+        if gone {
+            match it {
+                Else::Permanent(_) => t.leaves(target, foe),
+                Else::Buried(_) => { t.play_through(foe, "Purify the Grave", &[obj(target)]); }
+                Else::ASpell => { t.play_through(foe, "Dissipate", &[obj(target)]); }
+            }
+            assert_ne!(t.zone(target), was, "{}", t.log());
+        }
+        let mut nothing = all_but_the_stack(&t);
+        t.resolve_top();
+        t.answer_all();
+        if back { nothing.0.exile.insert(spell); } else { nothing.0.graveyard[at(who)].push(spell); }
+        let is = all_but_the_stack(&t);
+        assert_ne!(t.zone(spell), Some(Zone::Stack), "{}", t.log());
+        if gone { assert_eq!((is, t.stack()), (nothing, vec![]), "{} at {it:?} does nothing\n{}", card.name, t.log()); }
+        else { assert_ne!(is, nothing, "{} at {it:?} does what it says\n{}", card.name, t.log()); }
+    });
+}
+
+/// CR 608.2b, and 113.7a, of the abilities aimed at what is no creature.
+#[test]
+fn every_ability_whose_one_target_is_no_creature_and_is_gone_as_it_resolves_does_nothing() {
+    let mut found: Vec<String> = printed().into_iter().filter(|c| !c.is("Instant") && !c.is("Sorcery") && c.lines.iter().any(|l| at_something_else(l))).map(|c| c.name).collect();
+    found.extend(printed_backs().into_iter().filter(|(_, c)| c.lines.iter().any(|l| at_something_else(l))).map(|(name, _)| name));
+    found.sort();
+    assert_eq!(found, AT_SOMETHING_ELSE.iter().map(|a| a.0).collect::<Vec<_>>(), "every such ability of the pool");
+    // The flashback that a card in a graveyard has too.
+    let all = |t: &Table| {
+        let view = GameView::for_player(&t.state, P0, reg());
+        (all_but_the_stack(t), view.graveyards.iter().flat_map(|(_, cards)| cards).map(|c| format!("{:?} {:?}", c.object_id, c.flashback_costs)).collect::<Vec<_>>())
+    };
+    every(&format!("each of the {} abilities of the pool with one target that may be something else than a creature or a player, of either player's, \
+           aimed at that: a Forest, an Intangible Virtue, a Liliana of the Veil or a card in a graveyard, either player's if its text lets it \
+           be; its source, if it is a permanent there, there still or gone in answer; and the target still there, or destroyed or exiled \
+           from the graveyard in answer", AT_SOMETHING_ELSE.len()), |e| {
+        let (name, way, at_what, whose) = e.one(AT_SOMETHING_ELSE);
+        let who = e.one(&[P0, P1]);
+        let foe = other(who);
+        let holder = match whose { Some(mine) => if mine { who } else { foe }, None => e.one(&[who, foe]) };
+        let mut t = Table::new(Step::PrecombatMain, who);
+        t.a_board_for_targets();
+        let it = match at_what { Else::Permanent(n) => t.put(n, holder), Else::Buried(n) => t.graveyard(n, holder), Else::ASpell => unreachable!() };
+        let (source, on, under) = t.aimed(name, way, who, it);
+        let stack = [&under[..], &[on]].concat();
+        if t.there(source) && e.yes() { t.leaves(source, foe); }
+        let gone = e.yes();
+        if gone {
+            if t.zone(it) == Some(Zone::Graveyard) { t.play_through(foe, "Purify the Grave", &[obj(it)]); } else { t.leaves(it, foe); }
+        }
+        assert_eq!(t.stack(), stack, "{}", t.log());
+        let nothing = all(&t);
+        t.resolve_top();
+        t.answer_all();
+        let is = all(&t);
+        assert_eq!(t.stack(), under, "{}", t.log());
+        if gone { assert_eq!(is, nothing, "{name} {way:?} does nothing\n{}", t.log()); }
+        else { assert_ne!(is, nothing, "{name} {way:?} does what it says\n{}", t.log()); }
+    });
+}
+
+/// What an attacking creature has gone through as a Rebuke at it resolves.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Since {
+    Nothing,
+    /// Swords to Plowshares exiles it.
+    Leaves,
+    /// Its controller's Ranger's Guile.
+    Hexproof,
+    /// It is a Vampire, and the other player's Olivia Voldaren takes it.
+    Taken,
+    /// Its controller regenerates it by the Skeletal Grimace it wears.
+    Regenerates,
+    /// The planeswalker it attacks is destroyed.
+    WalkerLeaves,
+}
+
+/// CR 608.2b of Rebuke, "Destroy target attacking creature": the target is
+/// one as long as it is attacking. 506.4: "A permanent is removed from combat
+/// if it leaves the battlefield, if its controller [...] changes [...] or if
+/// it's an attacking or blocking creature that regenerates [...]. A creature
+/// that's removed from combat stops being an attacking [...] creature." But
+/// 506.4c: "If a creature is attacking a planeswalker [...], removing that
+/// planeswalker [...] from combat doesn't remove that creature from combat.
+/// It continues to be an attacking creature".
+#[test]
+fn every_rebuke_destroys_a_creature_that_is_attacking_as_it_resolves_and_no_other() {
+    every("a Rebuke of either player's at a Crossway Vampire wearing a Skeletal Grimace, in either player's attack, at the player or at a Liliana of \
+           the Veil, blocked or not, in the declare attackers step, the declare blockers step, the combat damage step or the end of combat step; and in answer \
+           nothing, or the Vampire is exiled, given hexproof by its controller, taken by an Olivia Voldaren or regenerated, or the Liliana \
+           is dealt lethal damage, if she is there", |e| {
+        let (a, who) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
+        let d = other(a);
+        let at_walker = e.yes();
+        let step = e.one(&[Step::DeclareAttackers, Step::DeclareBlockers, Step::CombatDamage, Step::EndCombat]);
+        let blocked = step != Step::DeclareAttackers && e.yes();
+        let mut t = Table::new(Step::PrecombatMain, a);
+        for p in [P0, P1] { t.library("Forest", p, 3); }
+        let vampire = t.put("Crossway Vampire", a);
+        t.put_on("Skeletal Grimace", a, vampire);
+        let olivia = t.put("Olivia Voldaren", d);
+        let crab = t.put("Fortress Crab", d);
+        let liliana = t.put("Liliana of the Veil", d);
+        set_loyalty(&mut t.state, liliana, 9);
+        t.start();
+        while t.state.awaiting_action.is_none() { t.pass(); }
+        t.act(a, &Action::DeclareAttackers {
+            attackers: if at_walker { vec![] } else { vec![(vampire, d)] },
+            planeswalker_attacks: if at_walker { vec![(vampire, liliana)] } else { vec![] },
+        });
+        let blocks: &[(ObjectId, ObjectId)] = if blocked { &[(crab, vampire)] } else { &[] };
+        t.reach(step, &[], blocks);
+        let rebuke = t.play(who, "Rebuke", &[obj(vampire)]);
+        let left = t.counters(liliana, CounterType::Loyalty);
+        let since = e.one(&[&[Since::Nothing, Since::Leaves, Since::Hexproof, Since::Taken, Since::Regenerates][..], if at_walker { &[Since::WalkerLeaves] } else { &[] }].concat());
+        match since {
+            Since::Nothing => {}
+            Since::Leaves => { t.play_through(who, "Swords to Plowshares", &[obj(vampire)]); }
+            Since::Hexproof => { t.play_through(a, "Ranger's Guile", &[obj(vampire)]); }
+            Since::Taken => { t.rich(); t.activate(d, olivia, 1, &[obj(vampire)]); t.resolve_top(); }
+            Since::Regenerates => {
+                t.rich();
+                t.activate(a, vampire, 0, &[]);
+                t.resolve_top();
+                t.play_through(d, "Smite the Monstrous", &[obj(vampire)]);
+            }
+            Since::WalkerLeaves => {
+                for _ in 0..left.div_ceil(3) { t.play_through(a, "Lightning Bolt", &[obj(liliana)]); }
+                assert_eq!(t.zone(liliana), Some(Zone::Graveyard), "{}", t.log());
+            }
+        }
+        assert_eq!(t.stack(), [On::Spell(rebuke)], "{}", t.log());
+        let legal = matches!(since, Since::Nothing | Since::WalkerLeaves) || since == Since::Hexproof && who == a;
+        let mut nothing = all_but_the_stack(&t);
+        t.resolve_top();
+        nothing.0.graveyard[at(who)].push(rebuke);
+        if legal { assert_eq!((t.zone(vampire), t.stack()), (Some(Zone::Graveyard), vec![]), "{since:?}\n{}", t.log()); }
+        else { assert_eq!((all_but_the_stack(&t), t.stack()), (nothing, vec![]), "{since:?}\n{}", t.log()); }
     });
 }
 
