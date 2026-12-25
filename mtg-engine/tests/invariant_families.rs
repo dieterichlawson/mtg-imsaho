@@ -472,7 +472,7 @@ fn a_stashed_payment_that_names_the_wrong_permanents_is_flagged() {
         "which is not a creature the caster controls (CR 701.21a)");
 }
 
-/// CR 601.2h/608.2m: the shapes a mid-cast prompt has that are healthy —
+/// CR 601.2h/608.2n: the shapes a mid-cast prompt has that are healthy —
 /// an exile cost asking for an exact number of cards, a resolving spell
 /// that is on the stack, and one state-triggered ability in flight.
 #[test]
