@@ -1352,9 +1352,10 @@ card_proof! {
     /// and is no action (704.5). While a choice is waiting in the middle
     /// of a resolution, no pass is taken at all (608.2: nobody would
     /// receive priority), the choice of what a permanent enters as a copy of
-    /// being one too (614.12a, #1064). For no question waiting, an attack waiting to be declared, a "you may" in a
-    /// resolution and the choice of a copy, each pass's outcome any, and a
-    /// duration that ended before it or none.
+    /// being one too (614.12a, #1064). For no question waiting, an attack
+    /// waiting to be declared, a "you may" in a resolution and the choice of
+    /// a copy, each pass's outcome any, and a duration that ended before it
+    /// or none.
     fn state_based_actions_are_checked_until_none_applies_but_in_a_resolution() {
         use crate::sba::Pass;
         use crate::state::{AwaitingAction, ResolutionChoiceKind};
