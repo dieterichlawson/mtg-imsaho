@@ -83,7 +83,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | ranges of the rules of damage, life, counters, legends, control, size and of a permanent that comes back (CR 119-122, 205, 208, 301-306, 400.7) | `rules_in_force_15_2.rs` |
 | ranges of the mana of abilities and of an {X}, of a permanent that comes back beside one with no past, in combat too, of whose graveyard a creature goes to, and of creatures that die together (CR 117.5, 118.3, 400.7, 404.1) | `rules_in_force_15_3.rs` |
 | ranges of where every card is after any two ways of moving one, and of a stack a spell is countered out of (CR 121.1, 400-405) | `rules_in_force_15_4.rs` |
-| ranges of what may be a target, as it is chosen by a submitted action and as what is aimed at it resolves, for every spell and ability of the pool that has one (CR 109.2, 115, 601.2c, 608.2b) | `rules_in_force_19.rs` |
+| ranges of what may be a target, as it is chosen by a submitted action and as what is aimed at it resolves, for every spell and ability of the pool that has one (CR 109.2, 115, 601.2c, 608.2b), and of what an Evil Twin may enter as a copy of, which is no target (614.12a) | `rules_in_force_19.rs` |
 | ranges of what the proofs of the engine's functions take for granted of prevention, payments and enchant abilities: all damage to an Unbreathing Horde, every payment made as something resolves, Auras that ask a quality of a creature (`scripts/kani/standins.tsv`) | `rules_in_force_19_2.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 707.5) | `enters_as_copy.rs` |

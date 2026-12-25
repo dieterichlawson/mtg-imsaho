@@ -2383,3 +2383,81 @@ fn every_target_of_an_ability_is_looked_at_again_as_it_resolves() {
         "the target, or to the source if that is still there");
     assert!(t.sourceless > 0);
 }
+
+// ------------------------------------------------------ what is chosen, and is no target
+
+/// Evil Twin: "You may have this creature enter as a copy of any creature on
+/// the battlefield." It is a choice made before it enters (CR 614.12a) and no
+/// target (115.1), so neither hexproof nor protection keeps a creature from
+/// it. A creature is what its type line says is one, the face that is up of a
+/// double-faced one (712.6d), and a token is one.
+#[test]
+fn every_permanent_there_is_may_be_what_an_evil_twin_enters_as_exactly_if_it_is_a_creature() {
+    let reg = CARDS.with(Rc::clone);
+    let mut faces: Vec<(&str, Option<&Face>)> = vec![("", None)];
+    for (name, (front, back)) in printed() {
+        if reg.get_id_by_name(name).is_none() || ["Instant", "Sorcery"].iter().any(|t| front.types.iter().any(|x| x == t)) { continue; }
+        for face in [Some(front), back.as_ref()].into_iter().flatten() { faces.push((name.as_str(), Some(face))); }
+    }
+    let spirit = spirit_token();
+    let both = RefCell::new([0usize; 2]);
+    every("an Evil Twin cast by either player beside each permanent card of the pool, each double-faced one with either face up, and a \
+           Spirit token, either player's (but an Essence of the Wild of the caster's, as which it enters without a choice); each \
+           creature as it is, with hexproof, or with protection from creatures; a Grizzly Bears and a Glorious Anthem of each player", |e| {
+        let (who, whose) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
+        let of_the_other_cards = |&(card, _): &(&str, Option<&Face>)| card != "Essence of the Wild" || whose != who;
+        let may: Vec<(&str, Option<&Face>)> = faces.iter().copied().filter(of_the_other_cards).collect();
+        let (card, face) = e.one(&may);
+        let mut g = Game::new(Step::PrecombatMain, who);
+        let bears = [P0, P1].map(|p| g.put("Grizzly Bears", p));
+        for p in [P0, P1] { g.put("Glorious Anthem", p); }
+        let id = match face { None => token(&mut g, &spirit, whose), Some(_) => g.put(card, whose) };
+        let face = face.unwrap_or(&spirit);
+        {
+            let turned = printed().get(card).is_some_and(|(front, _)| front.name != face.name);
+            let o = g.state.get_object_mut(id).unwrap();
+            if turned { (o.is_transformed, o.name) = (true, face.name.clone()); }
+            if let Some(line) = face.lines.iter().find(|l| l.starts_with("Enchant ")) {
+                if line == "Enchant player" { o.attached_to_player = Some(other(whose)); } else { o.attached_to = Some(bears[usize::from(whose == P1)]); }
+            }
+        }
+        if face.types.iter().any(|t| t == "Planeswalker") { set_loyalty(&mut g.state, id, 7); }
+        let is_one = face.types.iter().any(|t| t == "Creature");
+        if is_one {
+            let change = e.one(&[Change::Nothing, Change::Hexproof, Change::Protected]);
+            do_it(&mut g.state, &reg, &obj(id), change, CardType::Creature, 'U');
+        }
+        let twin = g.hand("Evil Twin", who);
+        g.floats(who, 12);
+        g.start();
+        assert_eq!(g.state.get_object(id).unwrap().zone, Zone::Battlefield, "{} is there: {}", face.name, g.asked());
+        g.cast(who, twin, &[]);
+        g.pass();
+        g.pass();
+        let (asked, kind) = g.prompt();
+        let ResolutionChoiceKind::ChooseTarget { options, optional, .. } = kind else { panic!("{kind:?}: {}", g.asked()) };
+        assert_eq!((asked, optional), (who, true));
+        let mut want: Vec<Target> = bears.iter().map(|&b| obj(b)).collect();
+        if is_one { want.push(obj(id)); }
+        assert_eq!((options.len(), options.iter().all(|t| want.contains(t))), (want.len(), want.iter().all(|t| options.contains(t))),
+            "{} among {options:?}, and {want:?} are the creatures", face.name);
+        // Named all the same, what is no creature is no answer, and the
+        // question stands; the Twin does not enter until it has one.
+        let (at, open) = (|g: &Game| g.state.get_object(twin).unwrap().zone, format!("{:?}", g.state.awaiting_action));
+        assert_eq!(at(&g), Zone::Stack);
+        g.answer(ResolvedChoice::ChosenTarget(Some(obj(id))));
+        if !is_one {
+            assert_eq!((at(&g), format!("{:?}", g.state.awaiting_action)), (Zone::Stack, open), "{}", face.name);
+        } else if card == "Evil Twin" {
+            // One that chose nothing, and what it says is copied too: it is
+            // asked again (CR 707.5).
+            assert_eq!((at(&g), g.state.awaiting_action.is_some()), (Zone::Stack, true), "{}", g.asked());
+        } else {
+            assert_eq!((at(&g), g.state.name_of(twin, &reg).to_string()), (Zone::Battlefield, face.name.clone()), "{}", g.asked());
+        }
+        both.borrow_mut()[usize::from(is_one)] += 1;
+    });
+    let [no, yes] = both.into_inner();
+    println!("{no} no creature, {yes} creatures");
+    assert!(no > 0 && yes > 0);
+}
