@@ -168,7 +168,7 @@ pub enum TriggerEvent {
     /// A delayed triggered ability that exiles the tokens one effect created
     /// at end of combat (CR 603.7) — Geist of Saint Traft's Angel, or Angels.
     /// Fires even if the source permanent has since left the battlefield (CR
-    /// 603.7b).
+    /// 603.7a).
     DelayedTokenExile {
         #[serde(alias = "target_id", deserialize_with = "crate::state::tokens_from_save")]
         tokens: Vec<ObjectId>,

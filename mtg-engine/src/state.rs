@@ -132,8 +132,8 @@ pub struct EndOfCombatExileEntry {
     #[serde(alias = "target_id", deserialize_with = "tokens_from_save")]
     pub tokens: Vec<ObjectId>,
     /// The permanent whose ability created the delayed trigger. It may be gone
-    /// by end of combat — the delayed ability fires anyway (CR 603.7b) — but
-    /// the trigger still names it as its source on the stack.
+    /// by end of combat — the delayed ability triggers all the same (CR
+    /// 603.7a) — and the trigger names it as its source on the stack (603.7e).
     pub source_id: ObjectId,
     pub source_card_id: CardId,
     pub controller: PlayerId,
@@ -256,7 +256,7 @@ pub struct GameState {
     /// Delayed end-of-combat exile triggers (CR 603.7) created by earlier effects,
     /// e.g. Geist of Saint Traft's "exile that token at end of combat". Drained
     /// into the stack when the end of combat step begins; fires independently of
-    /// the source permanent's presence on the battlefield (CR 603.7b).
+    /// the source permanent's presence on the battlefield (CR 603.7a).
     pub end_of_combat_exiles: Vec<EndOfCombatExileEntry>,
 
     /// Whether the game is waiting for attackers/blockers declaration.
