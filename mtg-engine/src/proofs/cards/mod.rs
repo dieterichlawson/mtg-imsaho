@@ -1413,7 +1413,7 @@ impl Snapshot {
     }
 
     /// This snapshot with `id` as a permanent that has left the battlefield
-    /// is (CR 400.7): controlled by its owner `owner` (108.4), untapped,
+    /// is (CR 400.7): its owner `owner` its controller (108.4a), untapped,
     /// undamaged, with no counters, attached to nothing and on its front
     /// face (712.6a); nothing else changed.
     pub fn as_a_new_object(&self, id: ObjectId, owner: PlayerId) -> Self {

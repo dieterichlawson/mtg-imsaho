@@ -35,7 +35,7 @@
 //!
 //! A characteristic-defining ability works in every zone (CR 604.3), and
 //! "you" is the creature's controller, which off the battlefield is its
-//! owner (CR 108.4, and `move_object` sets it so). Each count is proved
+//! owner (CR 108.4a, and `move_object` sets it so). Each count is proved
 //! over the creature on the battlefield under either player or in its
 //! owner's graveyard, beside two cards, each either player's, a 1/1
 //! creature or not a creature (and with no power and toughness, CR 208.3),

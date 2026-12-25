@@ -638,7 +638,7 @@ fn a_deferred_entry_does_not_hand_the_card_to_the_new_controller_early() {
     let obj = state.get_object(twin).unwrap();
     assert_eq!(obj.zone, Zone::Graveyard);
     assert_eq!(obj.controller, P1,
-        "a card in a graveyard is controlled by its owner (CR 108.4)");
+        "a card in a graveyard has its owner for its controller (CR 108.4a)");
 
     // The control change is not lost, only held: it arrives with the entry.
     mtg_engine::replacement::record_entry_choice(

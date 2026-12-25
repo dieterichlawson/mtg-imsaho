@@ -20,7 +20,7 @@ use mtg_engine::types::*;
 /// would have, then remove the source and resolve.
 ///
 /// The source is given a different owner first. Leaving the battlefield resets
-/// `controller` to `owner` (CR 108.4), so a source whose two agree cannot tell
+/// `controller` to `owner` (CR 108.4a), so a source whose two agree cannot tell
 /// `helpers::ability_controller` — who controlled it as it triggered, CR
 /// 603.3a — from a raw read of the reset field. Every test in this file
 /// passed against code that read the raw field until this line existed.

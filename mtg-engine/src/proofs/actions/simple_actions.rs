@@ -440,7 +440,7 @@ fn arriving_tapped_taps_a_permanent_unannounced() {
 /// another player controls comes under the new controller's control, is
 /// summoning sick for them (302.6), and the change is announced once,
 /// naming both. One they control already, a card off the battlefield (whose
-/// owner is its controller, 108.4) and an object no longer in the game are
+/// owner stands in for one, 108.4a) and an object no longer in the game are
 /// left as they were, unannounced. Of the activated abilities on the stack
 /// exactly those of the permanent which the player who loses it activated
 /// are marked as having lost their source (611.2b); one that was marked

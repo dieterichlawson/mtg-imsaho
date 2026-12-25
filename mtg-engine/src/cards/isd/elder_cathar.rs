@@ -51,7 +51,7 @@ impl CardBehavior for ElderCathar {
     ///
     /// `caster` is the trigger's controller, which for a death trigger is the
     /// Cathar's as it died (CR 603.3a) — leaving the battlefield resets the
-    /// object's own `controller` to its owner (CR 108.4), so this must not be
+    /// object's own `controller` to its owner (CR 108.4a), so this must not be
     /// re-derived from the source here.
     ///
     /// There is no self-exclusion clause because none is needed: the Cathar is

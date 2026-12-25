@@ -300,8 +300,8 @@ fn arriving_tapped_off_the_battlefield_taps_nothing() {
     assert!(!state.get_object(c).unwrap().tapped, "a card in a graveyard has no tapped status to arrive with");
 }
 
-/// CR 108.4: a card off the battlefield is controlled by its owner, so an
-/// effect cannot hand it to another player. `change_control` did, for a
+/// CR 108.4a: a card off the battlefield has its owner for its controller, so
+/// an effect cannot hand it to another player. `change_control` did, for a
 /// card anywhere; every caller asks it about a permanent, so no game
 /// reached it, and the proof in `proofs::actions` holds for every object
 /// now that the function asks.

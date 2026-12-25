@@ -114,7 +114,7 @@ fn creatures_that_leave_spirits_behind_leave_the_right_number() {
 
 /// "Create two ... tokens" — under the ability's controller, who is whoever
 /// controlled the Guard as it died (CR 603.3a) rather than the owner its
-/// object reverts to on the way to the graveyard (CR 108.4).
+/// object reverts to on the way to the graveyard (CR 108.4a).
 ///
 /// The Guard is owned by P1 and controlled by P0, because with the two the
 /// same a test cannot tell those two reads apart. This is the reason the card

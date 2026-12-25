@@ -1941,7 +1941,7 @@ impl GameState {
             }
             // Planned as entering under the batch's controller, which the
             // move writes first; put back, the card not having moved yet
-            // (CR 108.4).
+            // (CR 108.4a).
             let was = self.objects.get(&id).map(|o| o.controller);
             if let (Some(obj), Some(c)) = (self.get_object_mut(id), controller) {
                 obj.controller = c;
@@ -2013,7 +2013,7 @@ impl GameState {
             }
             // The control change is part of the entry, so it waits with it.
             // Written now, it would sit on a card in a graveyard, where CR
-            // 108.4 says the owner is the controller.
+            // 108.4a has the owner stand in for a controller.
             if let Some(c) = under {
                 self.pending_entry_controllers.insert(id, c);
             }
@@ -3850,7 +3850,7 @@ impl GameState {
         }
     }
 
-    /// Change control of a battlefield permanent (CR 800.4a).
+    /// Change control of a battlefield permanent (CR 613.1b).
     ///
     /// The permanent becomes summoning-sick for the new controller: it hasn't
     /// been under their control continuously since their most recent turn began
@@ -3864,7 +3864,8 @@ impl GameState {
     pub fn change_control(&mut self, id: ObjectId, new_controller: PlayerId) {
         let changed = match self.get_object_mut(id) {
             // Only a permanent changes control: off the battlefield a card's
-            // owner is its controller (CR 108.4), whatever an effect says.
+            // owner stands in for its controller (CR 108.4a), whatever an
+            // effect says.
             Some(obj) if obj.zone == Zone::Battlefield && obj.controller != new_controller => {
                 let from = obj.controller;
                 obj.controller = new_controller;
@@ -5293,7 +5294,7 @@ pub struct GameObject {
     /// A triggered ability on the stack outlives its source (CR 113.7a), so a
     /// handler resolving after the permanent has died still has to know whose
     /// ability it is. `controller` is reset to the owner on the way out, per
-    /// CR 108.4, so it cannot answer that. The Curse pair
+    /// CR 108.4a, so it cannot answer that. The Curse pair
     /// `last_attached_to_player` exists for the same reason.
     pub last_controller: Option<PlayerId>,
     /// Whether this permanent was on its back face as it last left the
