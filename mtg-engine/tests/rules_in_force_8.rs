@@ -1778,6 +1778,52 @@ fn whoever_sees_a_double_faced_card_sees_both_its_sides() {
         });
 }
 
+/// A card Delver of Secrets reveals stays on top of the library, and one
+/// that Garruk, the Veil-Cursed finds goes to its owner's hand: nobody is
+/// asked anything while it is shown, and no view holds it for the other
+/// player after. The log is where they are shown it, both its sides.
+#[test]
+fn a_double_faced_card_revealed_and_put_away_was_shown_from_both_sides() {
+    every("each of the twenty double-faced cards on top of its owner's library as their Delver of Secrets looks at it, \
+        revealed or not, and each of the nineteen creature cards among them in the library their Garruk, the Veil-Cursed \
+        searches, found or not, for either player",
+        |e| {
+            let [front, back] = e.one(&DOUBLE_FACED);
+            let who = e.one(&[P0, P1]);
+            let delver = front == "Garruk Relentless" || e.yes();
+            let mut g = Game::new(if delver { Step::Untap } else { Step::PrecombatMain }, who);
+            let source = g.put(if delver { "Delver of Secrets" } else { "Garruk Relentless" }, who);
+            let card = g.library(front, who, 1)[0];
+            if delver {
+                g.state.priority_player = None;
+                g.start();
+            } else {
+                g.put("Silverchase Fox", who);
+                set_loyalty(&mut g.state, source, 2);
+                g.start();
+                g.resolve_top();
+                let minus = g.ways(source).into_iter().find(|a| matches!(a, Action::ActivateLoyaltyAbility { ability_index: 11, .. })).unwrap();
+                g.act(who, &minus);
+            }
+            g.resolve_top();
+            let lines = |g: &Game, p: PlayerId| GameView::for_player(&g.state, p, &g.reg).display_log;
+            let both = |g: &Game, p: PlayerId| lines(g, p).iter().filter(|l| l.contains(front) && l.contains(back)).count();
+            assert_eq!([P0, P1].map(|p| both(&g, p)), [0, 0], "{front}: not yet revealed");
+            assert_eq!(both_sides(&g, opponent(who), front).is_some(), delver && front == "Delver of Secrets", "nor seen");
+            let revealed = e.yes();
+            g.answer(match (delver, revealed) {
+                (true, yes) => ResolvedChoice::YesNoDecision(yes),
+                (false, true) => ResolvedChoice::ChosenCard(card),
+                (false, false) => ResolvedChoice::ChosenTarget(None),
+            });
+            assert_eq!(g.zone(card), Some(if revealed && !delver { Zone::Hand } else { Zone::Library }));
+            assert_eq!([P0, P1].map(|p| both(&g, p)), [usize::from(revealed); 2], "{front}\n{}", g.log());
+            // Kept hidden, neither side of it is named (but another Delver is).
+            assert_eq!(told(&g, back), revealed, "{front}\n{}", g.log());
+            if front != "Delver of Secrets" { assert_eq!(told(&g, front), revealed, "{front}\n{}", g.log()); }
+        });
+}
+
 /// What an object is: its name, supertypes, types, subtypes, colors, and
 /// printed power and toughness.
 fn characteristics(g: &Game, id: ObjectId) -> (String, Vec<Supertype>, Vec<CardType>, Vec<String>, Vec<Color>, Option<i32>, Option<i32>) {

@@ -135,7 +135,8 @@ impl CardBehavior for DelverOfSecrets {
         // Player reveals the top card. Only transform if it's an instant or sorcery.
         let controller = crate::cards::helpers::ability_controller(state, self_id);
         let top_card_id = state.get_player(controller).library_order.first().copied();
-        let top_card_name = top_card_id.map_or_else(|| "a card".into(), |id| state.name_of(id, registry));
+        let top_card_name = top_card_id.map_or_else(|| "a card".into(), |id|
+            state.name_of(id, registry) + &crate::cards::helpers::other_side_revealed(state, id, registry));
         let top_is_instant_or_sorcery = Self::top_card_is_instant_or_sorcery(state, controller, registry);
         if top_is_instant_or_sorcery {
             state.log(LogLevel::Event,

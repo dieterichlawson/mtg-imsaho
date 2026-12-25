@@ -1203,6 +1203,18 @@ pub fn search_library(
     });
 }
 
+/// What a line that reveals `card` says after its name: of a double-faced
+/// card the name of its other side, of any other card nothing. Whoever may
+/// look at a double-faced card may look at both its sides (CR 712.4), and of
+/// a card revealed and put out of sight again, which no view holds, the line
+/// is all that the other player is shown (CR 701.20a).
+#[must_use]
+pub fn other_side_revealed(state: &GameState, card: ObjectId, registry: &CardRegistry) -> String {
+    state.get_object(card)
+        .and_then(|o| registry.printed_back_name(o.card_id))
+        .map_or_else(String::new, |back| format!(" (other side: {back})"))
+}
+
 /// Move a found card out of the library to its destination, then shuffle.
 pub fn finish_library_search(
     state: &mut GameState,
@@ -1229,9 +1241,13 @@ pub fn finish_library_search(
     // card is named in the log every seat is sent; `card_semantics` holds
     // the pool to it (`every_search_into_a_hand_reveals_what_it_finds`). A
     // search that did not reveal would name its card at `Private`.
-    let found = if destination == Zone::Hand { "revealed" } else { "found" };
+    let (did, other_side) = if destination == Zone::Hand {
+        ("revealed", other_side_revealed(state, found, registry))
+    } else {
+        ("found", String::new())
+    };
     state.log(crate::state::LogLevel::Event,
-        format!("p{} searched their library and {found} {name}", searcher.0));
+        format!("p{} searched their library and {did} {name}{other_side}", searcher.0));
     shuffle_library(state, searcher);
 }
 
