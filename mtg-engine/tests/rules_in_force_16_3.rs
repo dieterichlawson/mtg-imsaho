@@ -455,20 +455,24 @@ fn every_ability_of_others_dying_triggers_on_a_death_and_on_no_other_move() {
 /// him gone. Transformed, he has no such ability.
 #[test]
 fn garruks_state_trigger_is_put_on_the_stack_once_for_as_long_as_it_waits() {
-    every("a Garruk Relentless of either player's in either player's turn with one to six loyalty counters, and four times over, one of: a \
-           Geistflame deals him one damage, a Lightning Bolt three, a Grizzly Bears two as his own first ability has it, if he may use that, or \
-           what is on top of the stack resolves", |e| {
+    every("a Garruk Relentless of either player's in either player's turn with one to six loyalty counters, with nothing on the stack or a \
+           Think Twice that waits there throughout, and four times over, one of: a Geistflame deals him one damage, a Lightning Bolt three, a Grizzly Bears \
+           two as his own first ability has it, if he may use that, or that ability resolves", |e| {
         let (who, active) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
         let mut loyalty = e.number(1..=6);
         let mut t = Table::new(Step::PrecombatMain, active);
         for p in [P0, P1] { t.library("Forest", p, 5); }
         let garruk = t.put("Garruk Relentless", who);
-        set_loyalty(&mut t.state, garruk, u32::try_from(loyalty).unwrap());
+        set_loyalty(&mut t.state, garruk, 9);
         let bears: Vec<ObjectId> = (0..2).map(|_| t.put("Grizzly Bears", other(who))).collect();
         t.start();
+        if e.yes() { t.play(active, "Think Twice", &[]); }
+        let below = t.stack();
+        set_loyalty(&mut t.state, garruk, u32::try_from(loyalty).unwrap());
+        t.settle();
         let (mut waits, mut turned, mut there, mut used) = (loyalty <= 2, false, true, false);
         let check = |t: &Table, waits: bool, turned: bool, there: bool, loyalty: i32| {
-            assert_eq!(t.stack(), vec![On::Trigger(garruk); usize::from(waits)], "{}", t.log());
+            assert_eq!(t.stack(), [&below[..], &vec![On::Trigger(garruk); usize::from(waits)]].concat(), "{}", t.log());
             assert_eq!(t.zone(garruk), Some(if there { Zone::Battlefield } else { Zone::Graveyard }), "{}", t.log());
             if there {
                 assert_eq!((t.counters(garruk, CounterType::Loyalty), t.state.get_object(garruk).unwrap().is_transformed), (u32::try_from(loyalty).unwrap(), turned), "{}", t.log());
@@ -476,7 +480,7 @@ fn garruks_state_trigger_is_put_on_the_stack_once_for_as_long_as_it_waits() {
         };
         check(&t, waits, turned, there, loyalty);
         for _ in 0..4 {
-            let may_fight = who == active && !waits && !turned && there && !used;
+            let may_fight = who == active && below.is_empty() && !waits && !turned && there && !used;
             let mut may = vec![];
             if there { may.extend(["Geistflame", "Lightning Bolt"]); }
             if may_fight { may.push("he fights"); }
