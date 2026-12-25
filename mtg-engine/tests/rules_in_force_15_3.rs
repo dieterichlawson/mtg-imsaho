@@ -1,4 +1,4 @@
-//! More ranges of the rules of costs (118 of the Comprehensive Rules in force, effective November 6, 2026),
+//! More ranges of the rules of costs and new objects (118 and 400.7 of the Comprehensive Rules in force, effective November 6, 2026),
 //! as `rules_in_force_15.rs` and `rules_in_force_15_2.rs` have theirs: what
 //! those two left out, each found by a change to the engine that nothing in
 //! them noticed.
@@ -10,7 +10,7 @@ mod table;
 
 use common::*;
 use every::every;
-use mtg_engine::actions::{Action, ResolvedChoice};
+use mtg_engine::actions::{Action, ResolvedChoice, Target};
 use mtg_engine::funding::FundingResponse;
 use mtg_engine::state::ResolutionChoiceKind;
 use mtg_engine::types::*;
@@ -263,3 +263,411 @@ fn every_x_is_as_much_as_there_is_mana_to_pay_for_and_takes_that_much() {
             }
         });
 }
+
+// ---------------------------------------------------------------------------
+// A new object: 400.7, 403.4
+// ---------------------------------------------------------------------------
+
+/// What has happened to a permanent, or what it has done, that the engine
+/// keeps a note of.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Past {
+    /// It attacked this turn.
+    Attacked,
+    /// Its ability, "Activate only once each turn", was activated.
+    UsedOnce,
+    /// Evil Twin entered as a copy of this.
+    ACopyOf(&'static str),
+    /// Moonmist: "Transform all Humans."
+    Transformed,
+    /// Grimoire of the Dead put it there, one of the "black Zombies in
+    /// addition to their other colors and types".
+    ABlackZombie,
+    /// Tree of Redemption: "Exchange your life total with this creature's
+    /// toughness."
+    Exchanged,
+    /// It dealt damage to a creature that lives.
+    Struck,
+    /// It was dealt damage by an Abattoir Ghoul and lives.
+    StruckByTheGhoul,
+    /// Olivia Voldaren: "Gain control of target Vampire for as long as you
+    /// control Olivia Voldaren."
+    Took,
+    /// Garruk Relentless: one of his loyalty abilities was activated.
+    UsedLoyalty,
+    /// Nevermore: a card name was chosen as it entered.
+    Named,
+    /// Bonds of Faith enchanted a Human.
+    OnAHuman,
+    /// Curse of Death's Hold enchanted the other player.
+    OnTheOther,
+    /// Butcher's Cleaver was attached to a creature.
+    Worn,
+}
+
+/// How a permanent leaves the battlefield and comes back.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Trip {
+    /// Lost in the Mist, and its owner casts it again.
+    Hand,
+    /// Altar's Reap sacrifices it, and Unburial Rites.
+    Graveyard,
+    /// Grasp of Phantoms, drawn, and cast again.
+    Library,
+    /// Fiend Hunter exiles it, and is destroyed.
+    Exile,
+}
+
+impl Table {
+    /// What each player is shown of `id`, and all the engine keeps of it but
+    /// what it was as it left the battlefield, which abilities about the one
+    /// that left look back at (CR 603.10a), and how often it changed zones and
+    /// was transformed, which are only ever compared with how often it had as
+    /// an ability was put on the stack.
+    fn all_about(&self, id: ObjectId) -> Vec<String> {
+        let mut kept = serde_json::to_value(self.state.get_object(id).unwrap()).unwrap();
+        let of = kept.as_object_mut().unwrap();
+        for past in ["last_controller", "last_transformed", "last_card_id", "last_attached_to_player", "zone_change_count", "transforms"] {
+            assert!(of.remove(past).is_some(), "{past}");
+        }
+        let mut all: Vec<String> = of.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+        for p in [P0, P1] {
+            let view = mtg_engine::view::GameView::for_player(&self.state, p, reg());
+            all.push(format!("{:?}", view.battlefield.iter().find(|x| x.object_id == id).expect("shown")));
+        }
+        all
+    }
+    fn name_a_card(&mut self, name: &str) {
+        let ResolutionChoiceKind::ChooseCardName { options, .. } = self.prompt().1 else { panic!("{:?}", self.prompt()) };
+        let at = options.iter().position(|o| o == name).unwrap();
+        self.answer(ResolvedChoice::ChosenIndex(at, name.to_string()));
+    }
+    fn named(&self, name: &str, who: PlayerId) -> ObjectId {
+        self.state.objects_in_zone(Zone::Battlefield, who).iter().find(|o| o.name == name).unwrap_or_else(|| panic!("no {name}\n{}", self.log())).id
+    }
+}
+
+/// CR 400.7: "An object that moves from one zone to another becomes a new
+/// object with no memory of, or relation to, its previous existence." 403.4:
+/// "Whenever a permanent enters the battlefield, it becomes a new object and
+/// has no relationship to any previous permanent represented by the same
+/// card, except for the cases listed in rule 400.7."
+///
+/// Of everything the pool can do to a permanent, or have it do, that is
+/// remembered of it: the one that comes back is in nothing unlike the same
+/// card come back the same way in a game in which that never happened, and
+/// what could be done only once can be done again.
+/// `every_permanent_that_comes_back_remembers_nothing_of_what_it_was` has
+/// damage, counters, attachments and the like in every set.
+#[test]
+fn every_permanent_that_comes_back_is_like_one_with_no_past() {
+    let pasts: [(Past, &str); 15] = [(Past::Attacked, "Grizzly Bears"), (Past::UsedOnce, "Darkthicket Wolf"),
+        (Past::ACopyOf("Manor Gargoyle"), "Evil Twin"), (Past::ACopyOf("Olivia Voldaren"), "Evil Twin"),
+        (Past::Transformed, "Village Ironsmith"), (Past::ABlackZombie, "Grizzly Bears"), (Past::Exchanged, "Tree of Redemption"),
+        (Past::Struck, "Abattoir Ghoul"), (Past::StruckByTheGhoul, "Fortress Crab"), (Past::Took, "Olivia Voldaren"),
+        (Past::UsedLoyalty, "Garruk Relentless"), (Past::Named, "Nevermore"), (Past::OnAHuman, "Bonds of Faith"),
+        (Past::OnTheOther, "Curse of Death's Hold"), (Past::Worn, "Butcher's Cleaver")];
+    every("a permanent of either player's that attacked this turn, used an ability that may be used once each turn, entered as a copy of an artifact or of a legend, was transformed, put there as a black Zombie or given another toughness, dealt or was dealt damage by an Abattoir Ghoul, took another creature, used a loyalty ability, had a name chosen, enchanted a Human or the other player, or equipped a creature; gone to its owner's hand and, if it is a creature, to their graveyard, library or into exile, and back on the battlefield in the same turn",
+        |e| {
+            let (past, name) = e.one(&pasts);
+            let owner = e.one(&[P0, P1]);
+            let foe = other(owner);
+            let creature = printed_types(name).contains("Creature");
+            let trip = if creature { e.one(&[Trip::Hand, Trip::Graveyard, Trip::Library, Trip::Exile]) } else { Trip::Hand };
+
+            // Evil Twin come back may be a copy again, and of something else.
+            let copies = matches!(past, Past::ACopyOf(_)) && e.yes();
+
+            let [(mut t, it), (control, same)] = [true, false].map(|happened| {
+                let mut t = Table::new(Step::PrecombatMain, owner);
+                for p in [P0, P1] { t.library("Forest", p, 9); t.put("Riot Devils", p); }
+                let it = if creature && !matches!(past, Past::ACopyOf(_)) && !(past == Past::ABlackZombie && happened) || past == Past::Worn { t.put(name, owner) }
+                    else if past == Past::ABlackZombie { t.graveyard(name, owner) }
+                    else { t.hand(name, owner) };
+                match past {
+                    Past::ACopyOf(whose) => { t.put(whose, foe); t.put("Glorious Anthem", owner); }
+                    Past::ABlackZombie => { let book = t.put("Grimoire of the Dead", owner); t.with(book, |b| { b.counters.insert(CounterType::Study, 3); }); }
+                    Past::Struck => { t.put("Fortress Crab", foe); }
+                    Past::StruckByTheGhoul => { t.put("Abattoir Ghoul", foe); }
+                    Past::OnAHuman => { t.put("Doomed Traveler", foe); }
+                    _ => {}
+                }
+                t.start();
+                t.rich();
+                match past {
+                    Past::Attacked => { let attacks: &[ObjectId] = if happened { &[it] } else { &[] }; t.reach(Step::PostcombatMain, attacks, &[]); }
+                    Past::Struck | Past::StruckByTheGhoul => {
+                        // The Ghoul's first strike deals three, the 1/6 one.
+                        let blocker = t.named(if past == Past::Struck { "Fortress Crab" } else { "Abattoir Ghoul" }, foe);
+                        if happened { t.reach(Step::PostcombatMain, &[it], &[(blocker, it)]); } else { t.reach(Step::PostcombatMain, &[], &[]); }
+                        let crab = if past == Past::Struck { blocker } else { it };
+                        assert_eq!(t.state.get_object(crab).unwrap().damage_marked, if happened { 3 } else { 0 });
+                    }
+                    Past::ACopyOf(whose) => {
+                        t.cast(owner, it, &[]);
+                        t.resolve_top();
+                        t.answer(ResolvedChoice::ChosenTarget(happened.then(|| obj(t.named(whose, foe)))));
+                        assert_eq!(t.name(it), if happened { whose } else { name });
+                    }
+                    Past::UsedOnce | Past::Exchanged if happened => { t.activate(owner, it, 0, &[]); t.resolve_top(); }
+                    Past::Transformed if happened => {
+                        t.play_through(owner, "Moonmist", &[]);
+                        assert_eq!(t.name(it), "Ironfang");
+                    }
+                    Past::ABlackZombie if happened => {
+                        let book = t.named("Grimoire of the Dead", owner);
+                        t.activate(owner, book, 1, &[]);
+                        t.resolve_top();
+                    }
+                    Past::Took if happened => {
+                        let devils = t.named("Riot Devils", foe);
+                        for index in [0, 1] { t.rich(); t.activate(owner, it, index, &[obj(devils)]); t.resolve_top(); }
+                        assert_eq!(t.state.get_object(devils).unwrap().controller, owner);
+                    }
+                    Past::Worn if happened => {
+                        let devils = t.named("Riot Devils", owner);
+                        t.activate(owner, it, 0, &[obj(devils)]);
+                        t.resolve_top();
+                        assert_eq!(t.pt(devils), (5, 3));
+                    }
+                    Past::UsedLoyalty => {
+                        t.cast(owner, it, &[]);
+                        t.resolve_top();
+                        if happened { t.activate(owner, it, 1, &[]); t.resolve_top(); assert_eq!(t.tokens().len(), 1); }
+                    }
+                    // Another name, another creature, another player.
+                    Past::Named => { t.cast(owner, it, &[]); t.resolve_top(); t.name_a_card(if happened { "Lightning Bolt" } else { "Grizzly Bears" }); }
+                    Past::OnAHuman => {
+                        let on = if happened { t.named("Doomed Traveler", foe) } else { t.named("Riot Devils", foe) };
+                        t.cast(owner, it, &[obj(on)]);
+                        t.resolve_top();
+                    }
+                    Past::OnTheOther => { t.cast(owner, it, &[Target::Player(if happened { foe } else { owner })]); t.resolve_top(); }
+                    _ => {}
+                }
+                assert!(t.there(it), "{}", t.log());
+
+                // There and back.
+                t.rich();
+                match trip {
+                    Trip::Hand => {
+                        let thought = t.play(owner, "Think Twice", &[]);
+                        t.play(owner, "Lost in the Mist", &[]);
+                        while t.state.awaiting_action.is_some() {
+                            // "Counter target spell. Return target permanent
+                            // to its owner's hand": one after the other.
+                            let of_the_spell = matches!(&t.prompt().1, ResolutionChoiceKind::ChooseTarget { options, .. } | ResolutionChoiceKind::ChooseTargetSet { options, .. } if options.contains(&obj(thought)));
+                            t.choose(&obj(if of_the_spell { thought } else { it }));
+                        }
+                        t.resolve_top();
+                        assert_eq!(t.zone(it), Some(Zone::Hand));
+                    }
+                    Trip::Graveyard => {
+                        let reap = t.hand("Altar's Reap", owner);
+                        t.act_on(owner, "Altar's Reap", |a| matches!(a, Action::CastSpell { object_id, sacrifice: Some(x), .. } if *object_id == reap && *x == it));
+                        t.resolve_top();
+                        assert_eq!(t.zone(it), Some(Zone::Graveyard));
+                        // What the Ghoul gains life for was resolved first.
+                        while !t.stack().is_empty() { t.resolve_top(); }
+                        t.play_through(owner, "Unburial Rites", &[obj(it)]);
+                    }
+                    Trip::Library => {
+                        t.play_through(owner, "Grasp of Phantoms", &[obj(it)]);
+                        assert_eq!(t.zones().library[at(owner)].first(), Some(&it));
+                        t.play_through(owner, "Divination", &[]);
+                        assert_eq!(t.zone(it), Some(Zone::Hand));
+                    }
+                    Trip::Exile => {
+                        let hunter = t.play_through(owner, "Fiend Hunter", &[]);
+                        t.choose(&obj(it));
+                        t.resolve_top();
+                        t.choose(&obj(it));
+                        assert_eq!(t.zone(it), Some(Zone::Exile), "{}", t.log());
+                        t.play_through(owner, "Doom Blade", &[obj(hunter)]);
+                        t.resolve_top();
+                    }
+                }
+                if matches!(trip, Trip::Hand | Trip::Library) {
+                    t.rich();
+                    let targets = match past {
+                        Past::OnAHuman => vec![obj(t.named("Riot Devils", foe))],
+                        Past::OnTheOther => vec![Target::Player(owner)],
+                        _ => vec![],
+                    };
+                    t.cast(owner, it, &targets);
+                    t.resolve_top();
+                }
+                match past {
+                    Past::ACopyOf(_) => t.answer(ResolvedChoice::ChosenTarget(copies.then(|| obj(t.named("Riot Devils", foe))))),
+                    Past::Named => t.name_a_card("Divination"),
+                    _ => {}
+                }
+                assert_eq!((t.stack(), t.there(it)), (vec![], true), "{}", t.log());
+                (t, it)
+            });
+            assert_eq!(it, same);
+            assert_eq!(t.all_about(it), control.all_about(it), "{past:?}\n{}", t.log());
+
+            // What is seen only in what can be done, and of others.
+            t.rich();
+            let can = |t: &Table, index: usize| t.legal().actions.iter().any(|a| matches!(a, Action::ActivateAbility { object_id, ability_index, .. }
+                | Action::ActivateLoyaltyAbility { object_id, ability_index, .. } if *object_id == it && *ability_index == index));
+            let devils = [owner, foe].map(|p| t.named("Riot Devils", p));
+            match past {
+                Past::UsedOnce => assert!(can(&t, 0)),
+                Past::UsedLoyalty => assert!(can(&t, 1)),
+                Past::Struck | Past::StruckByTheGhoul => {
+                    let crab = if past == Past::Struck { t.named("Fortress Crab", foe) } else { it };
+                    t.play_through(owner, "Doom Blade", &[obj(crab)]);
+                    assert_eq!((t.zone(crab), t.stack()), (Some(Zone::Graveyard), vec![]), "no Ghoul here dealt it damage\n{}", t.log());
+                }
+                Past::Took => assert_eq!(t.state.get_object(devils[1]).unwrap().controller, foe),
+                Past::Named => {
+                    let bolt = t.hand("Lightning Bolt", owner);
+                    assert!(t.legal().actions.iter().any(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == bolt)));
+                }
+                Past::OnTheOther => assert_eq!(devils.map(|d| t.pt(d)), [(1, 2), (2, 3)]),
+                Past::Worn => assert_eq!(t.pt(devils[0]), (2, 3)),
+                _ => {}
+            }
+        });
+}
+
+/// What is aimed at a creature.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Aimed {
+    /// An instant, a sorcery or an Aura.
+    ASpell,
+    /// This activated ability of a permanent.
+    AnAbility(usize),
+    /// What triggers as a creature enters.
+    ATrigger,
+}
+
+/// A board on which each card of the pool may be aimed at a Grizzly Bears of
+/// `owner`'s, and `name` there or in hand: aimed at it by `who`, if it can be
+/// aimed at it alone.
+fn aim(name: &str, as_a: Aimed, who: PlayerId, owner: PlayerId) -> Option<(Table, ObjectId, ObjectId)> {
+    let mut t = Table::new(Step::PrecombatMain, who);
+    let bears = t.put("Grizzly Bears", owner);
+    for p in [P0, P1] {
+        t.library("Forest", p, 5);
+        let book = t.put("Grimoire of the Dead", p);
+        t.with(book, |b| { b.counters.insert(CounterType::Study, 3); });
+        t.graveyard("Goblin Piker", p); // to exile for Corpse Lunge
+        t.graveyard("Divination", p);
+        t.put("Savannah Lions", p); // to sacrifice for Demonmail Hauberk
+    }
+    let it = if matches!(as_a, Aimed::AnAbility(_)) { t.put(name, who) } else { t.hand(name, who) };
+    t.start();
+    t.rich();
+    let at_it = |a: &Action| match a {
+        Action::CastSpell { object_id, targets, .. } => *object_id == it && match as_a { Aimed::ASpell => *targets == [obj(bears)], _ => targets.is_empty() },
+        Action::ActivateAbility { object_id, ability_index, targets, sacrifice, .. } =>
+            *object_id == it && as_a == Aimed::AnAbility(*ability_index) && *targets == [obj(bears)] && *sacrifice != Some(bears),
+        Action::ActivateLoyaltyAbility { object_id, ability_index, targets } => *object_id == it && as_a == Aimed::AnAbility(*ability_index) && *targets == [obj(bears)],
+        _ => false,
+    };
+    let action = t.legal().actions.into_iter().find(at_it)?;
+    t.act(who, &action);
+    if as_a == Aimed::ATrigger {
+        t.answer_all();
+        t.resolve_top();
+        match t.state.awaiting_action.is_some().then(|| t.prompt().1) {
+            Some(ResolutionChoiceKind::ChooseTarget { options, .. }) if options.contains(&obj(bears)) => t.choose(&obj(bears)),
+            Some(_) => return None,
+            None => {}
+        }
+        let Some(mtg_engine::state::StackEntry::Trigger(trigger)) = t.state.stack.last() else { return None };
+        if trigger.source.chosen_targets != [obj(bears)] { return None; }
+    } else {
+        t.answer_all();
+    }
+    assert!(t.there(bears), "{name} {as_a:?}\n{}", t.log());
+    (t.stack().len() == 1).then_some((t, bears, it))
+}
+
+/// CR 400.7: what was aimed at a creature was aimed at that object, and the
+/// one that comes back is another. 608.2b: "A target that's no longer in the
+/// zone it was in when it was targeted is illegal", and "If all its targets
+/// [...] are now illegal, the spell or ability doesn't resolve": nothing of
+/// it happens, to the creature that came back or to anybody.
+#[test]
+fn nothing_aimed_at_a_creature_does_anything_to_the_one_that_came_back() {
+    // Each with whether the creature is its controller's: "creature you
+    // control" is not the other player's.
+    let mut can: Vec<(String, Aimed, bool)> = Vec::new();
+    for card in printed() {
+        let ways: Vec<Aimed> = if card.is("Instant") || card.is("Sorcery") || card.subtypes.iter().any(|s| s == "Aura") { vec![Aimed::ASpell] }
+            else if card.is("Land") || card.lines.is_empty() { (0..2).map(Aimed::AnAbility).collect() }
+            else { [Aimed::ATrigger].into_iter().chain((0..3).map(Aimed::AnAbility)).collect() };
+        for way in ways {
+            for theirs in [true, false] {
+                if aim(&card.name, way, P0, if theirs { P0 } else { P1 }).is_some() { can.push((card.name.clone(), way, theirs)); }
+            }
+        }
+    }
+    let of = |way: fn(&Aimed) -> bool| can.iter().filter(|c| way(&c.1)).count();
+    // Fiend Hunter's and Crossway Vampire's are the two that trigger.
+    assert!(of(|w| *w == Aimed::ASpell) >= 50 && of(|w| matches!(w, Aimed::AnAbility(_))) >= 20 && of(|w| *w == Aimed::ATrigger) == 4, "{can:?}");
+    every("each spell, activated ability and ability that triggers as a creature enters, of a card of the pool, of either player's, that can be aimed in a main phase at a Grizzly Bears alone, their own or the other player's, which is destroyed in response and put back onto the battlefield by the Grimoire of the Dead of either player",
+        |e| {
+            let (name, way, theirs) = e.one(&can);
+            let (who, reader) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
+            let (mut t, bears, it) = aim(&name, way, who, if theirs { who } else { other(who) }).unwrap();
+            t.play(who, "Doom Blade", &[obj(bears)]);
+            t.resolve_top();
+            assert_eq!(t.zone(bears), Some(Zone::Graveyard), "{}", t.log());
+            t.rich();
+            let book = t.named("Grimoire of the Dead", reader);
+            t.activate(reader, book, 1, &[]);
+            t.resolve_top();
+            assert_eq!((t.zones().battlefield.get(&bears), t.stack().len()), (Some(&reader), 1), "{}", t.log());
+            let (as_it_came, lives, there) = (t.all_about(bears), t.lives(), t.zones().battlefield);
+            t.resolve_top();
+            assert_eq!(t.all_about(bears), as_it_came, "{name}\n{}", t.log());
+            assert_eq!((t.lives(), t.stack(), t.zones().battlefield), (lives, vec![], there), "{name}\n{}", t.log());
+            if way == Aimed::ASpell { assert_eq!(t.zone(it), Some(Zone::Graveyard), "{name} is put into the graveyard, not resolving"); }
+        });
+}
+
+/// CR 400.7 in combat: a creature that dies attacking or blocking and is put
+/// back onto the battlefield before the damage is dealt is no attacker and no
+/// blocker. "A permanent is removed from combat if it leaves the battlefield"
+/// (506.4), and the one that comes back was never in it: it deals no combat
+/// damage and is dealt none. What it had blocked "remains blocked even if all
+/// the creatures blocking it are removed from combat" (509.1h).
+/// The one way the pool has of bringing it back in time is Grimoire of the
+/// Dead's, whose controller then has it.
+#[test]
+fn every_creature_that_dies_in_combat_and_comes_back_is_in_it_no_longer() {
+    every("an attacker, blocked or not, or a blocker, destroyed by either player as the attackers or the blockers are declared and put back onto the battlefield there and then by the Grimoire of the Dead of either player, on either player's turn",
+        |e| {
+            let (active, reader, by) = (e.one(&[P0, P1]), e.one(&[P0, P1]), e.one(&[P0, P1]));
+            let foe = other(active);
+            let (blocked, the_blocker, step) = e.one(&[(false, false, Step::DeclareAttackers),
+                (false, false, Step::DeclareBlockers), (true, false, Step::DeclareBlockers), (true, true, Step::DeclareBlockers)]);
+            let mut t = Table::new(Step::PrecombatMain, active);
+            for p in [P0, P1] { t.library("Forest", p, 3); }
+            let attacker = t.put("Riot Devils", active);
+            let blocker = t.put("Riot Devils", foe);
+            let book = t.put("Grimoire of the Dead", reader);
+            t.with(book, |b| { b.counters.insert(CounterType::Study, 3); });
+            t.start();
+            let blocks: &[(ObjectId, ObjectId)] = if blocked { &[(blocker, attacker)] } else { &[] };
+            t.reach(step, &[attacker], blocks);
+            let it = if the_blocker { blocker } else { attacker };
+            t.play_through(by, "Doom Blade", &[obj(it)]);
+            assert_eq!(t.zone(it), Some(Zone::Graveyard));
+            t.rich();
+            t.activate(reader, book, 1, &[]);
+            t.resolve_top();
+            assert_eq!(t.zones().battlefield.get(&it), Some(&reader), "{}", t.log());
+            t.reach(Step::PostcombatMain, &[], &[]);
+            assert_eq!(t.lives(), [20, 20], "{}", t.log());
+            for one in [attacker, blocker] { assert_eq!((t.there(one), t.state.get_object(one).unwrap().damage_marked), (true, 0), "{}", t.log()); }
+        });
+}
+
+/// The words before the dash of a card's printed type line.
+fn printed_types(name: &str) -> String { printed().iter().find(|c| c.name == name).unwrap().types.join(" ") }
