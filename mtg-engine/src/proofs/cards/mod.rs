@@ -1099,6 +1099,15 @@ pub fn no_name(_: &GameState, _: crate::ids::ObjectId) -> String {
     String::new()
 }
 
+/// Stands in for `engine::card_list`, the names of the cards a log line says
+/// went to a graveyard, joined: the game log is for people, and no rule
+/// reads it. Joined, the names of three cards milled were most of what the
+/// solver was given, and past what it holds.
+#[allow(dead_code)] // named only by `kani::stub`
+pub fn no_list(_: &[String]) -> String {
+    String::new()
+}
+
 /// A card proof: `#[kani::proof]` with the stubs and bounds every card
 /// proof runs under (the module doc says why each).
 macro_rules! card_proof {

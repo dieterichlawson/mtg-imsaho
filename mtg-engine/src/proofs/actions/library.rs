@@ -180,6 +180,7 @@ macro_rules! each_size_and_player {
             #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
             #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
             #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+            #[kani::stub(crate::engine::card_list, crate::proofs::cards::no_list)]
             #[kani::stub(crate::state::GameState::move_object, $move)]
             #[kani::stub(crate::replacement::apply, super::record_empty_draw)]
             /// The proof above it, for a library of that many cards, the
@@ -194,6 +195,7 @@ macro_rules! each_size_and_player {
             #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
             #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
             #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
+            #[kani::stub(crate::engine::card_list, crate::proofs::cards::no_list)]
             #[kani::stub(crate::state::GameState::move_object, $move)]
             #[kani::stub(crate::replacement::apply, super::record_empty_draw)]
             /// The proof above it, for a library of that many cards, the
