@@ -263,7 +263,7 @@ fn sensory_deprivation_reduces_power() {
         "Toughness should be unchanged");
 }
 
-/// "-3/**-0**" cannot kill, and power really does go below zero (CR 208.3).
+/// "-3/**-0**" cannot kill, and power really does go below zero (CR 107.1b).
 ///
 /// The test above puts the Aura on a 3/3, where -3 lands exactly on 0 and a
 /// reading that clamped at zero would be indistinguishable from one that did
@@ -288,7 +288,7 @@ fn sensory_deprivation_takes_power_below_zero_without_killing() {
 }
 
 /// A creature with negative power deals no combat damage — not negative
-/// damage. CR 119.4: an effect that would deal 0 or less damage deals none, so
+/// damage. CR 510.1a: it would assign 0 or less, so it assigns none, and
 /// the defending player neither loses life nor gains any.
 #[test]
 fn sensory_deprivation_leaves_an_attacker_dealing_no_damage() {

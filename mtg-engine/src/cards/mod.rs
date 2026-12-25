@@ -1045,7 +1045,7 @@ pub trait CardBehavior: Send + Sync {
     ///
     /// Player protection is not the same restriction as hexproof: hexproof
     /// stops the player being targeted, protection additionally stops them
-    /// being enchanted by an Aura of that color (CR 702.16b), which is how a
+    /// being enchanted by an Aura of that color (CR 702.16c), which is how a
     /// Curse can fail to attach even to a player who was legally targeted.
     fn grants_player_protection_from(&self) -> Vec<crate::types::Color> { Vec::new() }
 

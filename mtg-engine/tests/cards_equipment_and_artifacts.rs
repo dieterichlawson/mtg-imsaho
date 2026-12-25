@@ -298,7 +298,7 @@ fn equip_does_not_attach_an_equipment_that_left_in_response() {
     let pike_obj = state.get_object(pike).unwrap();
     assert_eq!(pike_obj.zone, Zone::Graveyard);
     assert_eq!(pike_obj.attached_to, None,
-        "a dead Equipment attaches to nothing (CR 701.3c)");
+        "a dead Equipment attaches to nothing (CR 701.3d)");
 }
 
 // ══════════════════════════════════════════════════════════════════

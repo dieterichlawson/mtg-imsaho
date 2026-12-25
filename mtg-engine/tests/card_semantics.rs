@@ -820,7 +820,7 @@ struct CombatText {
     /// token at end of combat.]" (CR 508.4).
     on_attack_tokens: Option<AttackTokens>,
     /// "Whenever this creature blocks or becomes blocked by a creature,
-    /// this creature deals N damage to that creature." (CR 509.4)
+    /// this creature deals N damage to that creature." (CR 509.3b, 509.3d)
     block_damage: Option<u32>,
     /// "Whenever this creature attacks or blocks, other Humans you control
     /// get +1/+1 until end of turn." (CR 508.3a, 509.3a)
@@ -1379,7 +1379,7 @@ struct Trigger {
 #[derive(Debug, Clone)]
 enum Native {
     /// "Whenever this creature deals combat damage to a player, ...": the
-    /// attacker, as it was when it dealt the damage (CR 603.10a), and how
+    /// attacker, as it was when it dealt the damage (CR 608.2h), and how
     /// much it dealt.
     DamagedPlayer { attacker: ObjectId, as_it_was: Box<Model>, dealt: u32 },
     /// "... put a +1/+1 counter on it": on the creature that dealt the
@@ -2589,7 +2589,7 @@ fn read(card: &Printed) -> Result<Spec, String> {
 fn read_creature(card: &Printed) -> Result<Spec, String> {
     let mut text = without_reminders(&card.oracle_text).replace(&card.name, "~");
     // A legendary creature names itself by the name before its comma
-    // ("Mikaeus enters with ..."): this creature (CR 201.5).
+    // ("Mikaeus enters with ..."): this creature (CR 201.5c).
     if let Some((short, _)) = card.name.split_once(", ") {
         text = text.lines()
             .map(|l| {
@@ -11284,7 +11284,7 @@ fn combat_after_attacking(mut w: World, attacks: &[Attack], tokens_made: bool) -
             }
         }
     }
-    // Block triggers (CR 509.4): "blocks or becomes blocked by a creature,
+    // Block triggers (CR 509.3b, 509.3d): "blocks or becomes blocked by a creature,
     // this creature deals 1 damage to that creature", and a stake on
     // either destroying the other if it is the type the stake names, past
     // any shield. A creature blocked by two triggers once for each. They
@@ -12488,7 +12488,7 @@ fn every_protection_until_end_of_turn_reaches_the_combat_after_it() {
 
 /// Every enchantment the grammar reads that bans a name chosen as it
 /// enters (Nevermore), cast by the caster: the names it offers are every
-/// nonland card's in the pool, by its front face, in order (CR 201.3,
+/// nonland card's in the pool, by its front face, in order (CR 201.4a,
 /// 614.12); with Grizzly Bears chosen, and mana for anything, neither
 /// player may cast Grizzly Bears, and the caster may still cast Lightning
 /// Bolt (101.2).
@@ -13654,7 +13654,7 @@ fn every_creature_is_declared_as_its_text_says() {
 ///   haste, or the haste its text grants while an opponent controls a
 ///   creature of some type (302.6, 702.10b);
 /// - let each blocker block it alone exactly when evasion, restrictions,
-///   protection and menace allow (509.1b, 702.16f, 702.110b);
+///   protection and menace allow (509.1b, 702.16f, 702.111b);
 /// - end the combat every way the reference allows and no other, every
 ///   damage assignment the attacking player may choose tried, whether the
 ///   creature opposite blocks or not.
