@@ -1633,19 +1633,22 @@ fn every_ability_that_defines_a_size_is_copied_and_nothing_else_is() {
     assert_eq!(printing, ["Boneyard Wurm", "Geist-Honored Monk", "Gutter Grime", "Splinterfright", "Sturmgeist"]);
 
     every("each creature of the pool whose size an ability of its own defines (Boneyard Wurm, Splinterfright, Geist-Honored Monk, \
-           Sturmgeist, Gutter Grime's Ooze) and one of a printed size, with any of a +1/+1 counter, Spidery Grasp, Wreath of \
+           Sturmgeist, Gutter Grime's Ooze) and one of a printed size, its controller's own or, of the cards, the other player's, \
+           with any of a +1/+1 counter, Spidery Grasp, Wreath of \
            Geists, Runechanter's Pike and Bonds of Faith on it; copied by Cackling Counterpart or an Evil Twin of either \
            player's, or itself entering under Essence of the Wild; none or two of what it counts for its controller, one or three \
            for the other player", |e| {
         let who = e.one(&[P0, P1]);
         let name = e.one(&["Boneyard Wurm", "Splinterfright", "Geist-Honored Monk", "Sturmgeist", "Ooze", "Grizzly Bears"]);
         let way = e.one(&[("Cackling Counterpart", who), ("Evil Twin", P0), ("Evil Twin", P1), ("Essence of the Wild", who)]);
+        let foe = other(who);
+        // What enters under its own Essence is the controller's.
+        let owner = if name == "Ooze" || way.0 == "Essence of the Wild" { who } else { e.one(&[who, foe]) };
         let mine = 2 * e.of(2);
         let theirs = 1 + 2 * e.of(2);
         let on = e.some(&["+1/+1 counter", "Spidery Grasp", "Wreath of Geists", "Runechanter's Pike", "Bonds of Faith"]);
 
         let mut g = Game::new(&reg, Step::PrecombatMain, way.1);
-        let foe = other(who);
         for (p, n) in [(who, mine), (foe, theirs)] {
             for _ in 0..n {
                 match name {
@@ -1676,7 +1679,12 @@ fn every_ability_that_defines_a_size_is_copied_and_nothing_else_is() {
             g.cast_paid(who, it, &[]);
             g.resolve_all();
             it
-        } else { g.put(name, who) };
+        } else {
+            let it = g.put(name, owner);
+            let o = g.state.get_object_mut(it).unwrap();
+            (o.controller, o.base_controller) = (who, who);
+            it
+        };
         for what in &on {
             match *what {
                 "+1/+1 counter" => g.state.add_counters(it, CounterType::PlusOnePlusOne, 1),
