@@ -889,7 +889,7 @@ fn every_deathtouch_destroys_whatever_it_damages() {
 fn every_creature_enters_as_the_essence_its_controller_applies_last_and_as_nothing_else() {
     // The Twin asks what it is to be a copy of besides.
     let cards: Vec<Printed> = printed().into_iter().filter(|c| c.is("Creature") && c.name != "Evil Twin").collect();
-    every(&format!("each of the {} creature cards of the pool but Evil Twin, cast by either player who has a Dearly Departed in their graveyard and an Essence of the Wild, two of them, or one and \\
+    every(&format!("each of the {} creature cards of the pool but Evil Twin, cast by either player who has a Dearly Departed in their graveyard and an Essence of the Wild, two of them, or one and \
            an Evil Twin that is a copy of one, whichever of those two they choose, or while only the other player has one", cards.len()), |e| {
         let card = e.one(&cards);
         let who = e.one(&BOTH);
@@ -950,8 +950,8 @@ fn every_creature_that_says_it_enters_tapped_does_however_it_comes_and_no_other(
     #[derive(Clone, Copy, PartialEq, Debug)]
     enum Comes { Cast, Rites, Grimoire, TheirGraveyard, Brink, Counterpart, Twin, RaisedTwin, BrinkTwin }
     use Comes::*;
-    every(&format!("each of the {} creature cards of the pool but Evil Twin and Essence of the Wild, cast by either player, returned from their graveyard by Unburial Rites, put onto the \\
-           battlefield from either graveyard by a Grimoire of the Dead, or copied: by a token of Back from the Brink or Cackling Counterpart, or by an Evil Twin that was cast, came \\
+    every(&format!("each of the {} creature cards of the pool but Evil Twin and Essence of the Wild, cast by either player, returned from their graveyard by Unburial Rites, put onto the \
+           battlefield from either graveyard by a Grimoire of the Dead, or copied: by a token of Back from the Brink or Cackling Counterpart, or by an Evil Twin that was cast, came \
            back by Unburial Rites, or is itself such a token", cards.len()), |e| {
         let card = e.one(&cards);
         let who = e.one(&BOTH);
