@@ -771,11 +771,11 @@ card_proof! {
     }
 }
 
-/// Whether each object's state trigger condition holds: any answer.
-static mut CONDITION: Held<[Option<bool>; 3]> = Held::new([None; 3], (&raw const CONDITION).cast());
+/// Whether each object's state trigger condition holds.
+static mut CONDITION: Held<[bool; 3]> = Held::new([false; 3], (&raw const CONDITION).cast());
 
-/// A permanent with a state-triggered ability (CR 603.8) whose condition
-/// is any answer.
+/// A permanent with a state-triggered ability (CR 603.8) whose condition is
+/// as `CONDITION` has it.
 struct StateTriggered;
 
 impl CardBehavior for StateTriggered {
@@ -784,55 +784,97 @@ impl CardBehavior for StateTriggered {
     }
     fn state_trigger_condition(&self, _: &GameState, id: ObjectId, _: &CardRegistry) -> bool {
         // SAFETY: as in `is_creature`, for CONDITION.
-        let answers = unsafe { &mut *std::ptr::addr_of_mut!(CONDITION.value) };
-        *answers[index(id)].get_or_insert_with(kani::any::<bool>)
+        unsafe { (*std::ptr::addr_of!(CONDITION.value))[index(id)] }
     }
     fn state_trigger_description(&self) -> String {
         "When".into()
     }
 }
 
-card_proof! {
-    /// State-triggered abilities trigger (`raise_state_triggers`, CR
-    /// 603.8): every permanent on the battlefield whose ability is not on
-    /// the stack already and whose condition holds is marked as having it
-    /// there, and the abilities waiting are theirs, in the board's order,
-    /// each from its permanent, under its controller, with its card's
-    /// description, of no target and not yet ordered. No other is marked,
-    /// and none waits twice. For three such permanents, each either
-    /// player's, on the battlefield or in a graveyard, its ability on the
-    /// stack or not, and its condition any answer.
-    fn every_permanent_whose_state_trigger_condition_holds_triggers() {
-        let mut registry = CardRegistry::new();
-        let card = registry.register(Box::new(StateTriggered));
-        let mut state = crate::proofs::cards::new_game();
-        let (mut on, mut flagged, mut controller) = ([false; 3], [false; 3], [PlayerId(0); 3]);
-        for i in 0..3 {
-            on[i] = kani::any();
-            controller[i] = PlayerId(u8::from(kani::any::<bool>()));
-            let zone = if on[i] { Zone::Battlefield } else { Zone::Graveyard };
-            let id = state.create_object(card, controller[i], zone, None, None);
-            flagged[i] = kani::any();
-            state.get_object_mut(id).expect("just created").state_trigger_on_stack = flagged[i];
+/// An object with a state-triggered ability, as `raise_state_triggers`
+/// finds it: whether it is on the battlefield, whether its ability is on
+/// the stack already, and whether its condition holds.
+#[derive(Clone, Copy)]
+struct Watcher {
+    on: bool,
+    flagged: bool,
+    holds: bool,
+}
+
+/// One whose ability triggers, and the three ways not to be one.
+const TRIGGERS: Watcher = Watcher { on: true, flagged: false, holds: true };
+const UNMET: Watcher = Watcher { on: true, flagged: false, holds: false };
+const WAITING: Watcher = Watcher { on: true, flagged: true, holds: true };
+const GONE: Watcher = Watcher { on: false, flagged: false, holds: true };
+
+/// State-triggered abilities trigger (`raise_state_triggers`, CR 603.8):
+/// every permanent on the battlefield whose ability is not on the stack
+/// already and whose condition holds is marked as having it there, and the
+/// abilities waiting are theirs, in the board's order, each from its
+/// permanent, under its controller, with its card's description, of no
+/// target and not yet ordered. No other is marked, and none waits twice.
+/// For these objects, each either player's.
+///
+/// What each is, is said and not any: with it any answer, how many abilities
+/// wait was any number to the solver, and two objects ran out of memory.
+fn state_triggers<const N: usize>(watchers: [Watcher; N]) {
+    let controller: [bool; N] = kani::any();
+    let mut registry = CardRegistry::new();
+    let card = registry.register(Box::new(StateTriggered));
+    let mut state = crate::proofs::cards::new_game();
+    for (i, w) in watchers.iter().enumerate() {
+        let zone = if w.on { Zone::Battlefield } else { Zone::Graveyard };
+        let id = state.create_object(card, PlayerId(u8::from(controller[i])), zone, None, None);
+        state.get_object_mut(id).expect("just created").state_trigger_on_stack = w.flagged;
+        // SAFETY: as in `is_creature`, for CONDITION.
+        unsafe { (*std::ptr::addr_of_mut!(CONDITION.value))[i] = w.holds };
+    }
+
+    crate::sba::raise_state_triggers(&mut state, &registry);
+
+    let mut waiting = 0;
+    for (i, w) in watchers.iter().enumerate() {
+        let id = ObjectId(i as u64 + 1);
+        let triggers = w.on && !w.flagged && w.holds;
+        assert!(state.get_object(id).expect("on the board").state_trigger_on_stack == (w.flagged || triggers));
+        if triggers {
+            let t = &state.pending_triggers[waiting];
+            assert!(t.source.id == id && t.source.card_id == card);
+            assert!(t.source.controller == PlayerId(u8::from(controller[i])));
+            assert!(t.source.description == "When" && t.source.chosen_targets.is_empty() && !t.ordered);
+            assert!(matches!(t.event, crate::triggers::TriggerEvent::StateTriggered));
+            waiting += 1;
         }
+    }
+    assert!(state.pending_triggers.len() == waiting);
+    std::mem::forget((registry, state));
+}
 
-        crate::sba::raise_state_triggers(&mut state, &registry);
-
-        let mut waiting = 0;
-        for i in 0..3 {
-            let id = ObjectId(i as u64 + 1);
-            let triggers = on[i] && !flagged[i] && StateTriggered.state_trigger_condition(&state, id, &registry);
-            assert!(state.get_object(id).expect("on the board").state_trigger_on_stack == (flagged[i] || triggers));
-            if triggers {
-                let t = &state.pending_triggers[waiting];
-                assert!(t.source.id == id && t.source.card_id == card && t.source.controller == controller[i]);
-                assert!(t.source.description == "When" && t.source.chosen_targets.is_empty() && !t.ordered);
-                assert!(matches!(t.event, crate::triggers::TriggerEvent::StateTriggered));
-                waiting += 1;
+macro_rules! each_watcher {
+    ($($name:ident: $first:expr;)*) => {$(
+        card_proof! {
+            /// [`state_triggers`], for the object of its name beside one of
+            /// each kind.
+            fn $name() {
+                for second in [TRIGGERS, UNMET, WAITING, GONE] {
+                    state_triggers([$first, second]);
+                }
             }
         }
-        assert!(state.pending_triggers.len() == waiting);
-        std::mem::forget((registry, state));
+    )*};
+}
+
+each_watcher! {
+    a_permanent_whose_state_trigger_condition_holds_triggers: TRIGGERS;
+    a_permanent_whose_state_trigger_condition_does_not_hold_does_not_trigger: UNMET;
+    a_permanent_whose_state_trigger_is_on_the_stack_does_not_trigger_again: WAITING;
+    an_object_off_the_battlefield_has_no_state_trigger: GONE;
+}
+
+card_proof! {
+    /// [`state_triggers`], for three permanents whose conditions all hold.
+    fn three_permanents_whose_state_trigger_conditions_hold_all_trigger() {
+        state_triggers([TRIGGERS; 3]);
     }
 }
 
