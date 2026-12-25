@@ -53,9 +53,9 @@ pub fn resolve_equip(
     registry: &CardRegistry,
 ) -> bool {
     let Some(Target::Object(creature_id)) = targets.first() else { return false };
-    // CR 701.3c: attaching does nothing if the object to attach is no longer
-    // on the battlefield — an Equipment destroyed in response to its own
-    // equip ability must not become "attached" from its graveyard.
+    // CR 702.6a, 400.7: the ability attaches "this permanent", and an
+    // Equipment destroyed in response to it is a new object, which must not
+    // become "attached" from its graveyard.
     if !state.get_object(equipment_id).is_some_and(|o| o.zone == Zone::Battlefield) {
         return false;
     }

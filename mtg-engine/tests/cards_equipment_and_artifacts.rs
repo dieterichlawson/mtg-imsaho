@@ -273,10 +273,11 @@ fn equip_does_not_attach_to_a_creature_that_left_in_response() {
         "nothing to attach to, so the Pike stays where it is");
 }
 
-/// CR 701.3c: attaching does nothing if the object to attach has left the
-/// battlefield. An Equipment destroyed in response to its own equip ability
-/// must not end up "attached" from the graveyard — coverage-deck fuzzing
-/// found Blazing Torch equipped from its grave after an Ancient Grudge.
+/// CR 702.6a, 400.7: equip attaches "this permanent", and one that has left
+/// the battlefield is a new object. An Equipment destroyed in response to its
+/// own equip ability must not end up "attached" from the graveyard —
+/// coverage-deck fuzzing found Blazing Torch equipped from its grave after an
+/// Ancient Grudge.
 #[test]
 fn equip_does_not_attach_an_equipment_that_left_in_response() {
     let reg = registry();
@@ -298,7 +299,7 @@ fn equip_does_not_attach_an_equipment_that_left_in_response() {
     let pike_obj = state.get_object(pike).unwrap();
     assert_eq!(pike_obj.zone, Zone::Graveyard);
     assert_eq!(pike_obj.attached_to, None,
-        "a dead Equipment attaches to nothing (CR 701.3d)");
+        "a dead Equipment attaches to nothing (CR 400.7)");
 }
 
 // ══════════════════════════════════════════════════════════════════
