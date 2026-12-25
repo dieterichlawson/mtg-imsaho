@@ -11,6 +11,7 @@ mod table;
 use common::*;
 use every::every;
 use mtg_engine::actions::{Action, ResolvedChoice, Target};
+use mtg_engine::state::ResolutionChoiceKind;
 use mtg_engine::types::*;
 use std::collections::BTreeSet;
 use table::*;
@@ -472,6 +473,84 @@ fn every_two_moves_leave_every_other_card_where_and_in_the_order_it_was() {
                     if n == 1 { then.shows_no_order(); }
                     then
                 });
+            }
+        });
+}
+
+/// CR 400.5: "The order of objects in a library, in a graveyard, or on the
+/// stack can't be changed except when effects or rules allow it." A spell that
+/// is countered goes from its place on the stack, "removing it from the
+/// stack" (701.6a), and nothing else does: what was above it and what was
+/// below resolves in the order it would have, "the top (last-added) spell or
+/// ability" first (405.5).
+#[test]
+fn every_spell_countered_among_others_leaves_the_rest_of_the_stack_in_its_order() {
+    let way = Way::new();
+    every("one to three objects on the stack, each a spell or an activated ability of either player's, in every order of them, and each spell among them countered by Counterspell, Dissipate or Lost in the Mist, of either player's; and all that is left resolved, the top first",
+        |e| {
+            let mut on: Vec<(PlayerId, bool, ObjectId)> = Vec::new();
+            let mut t = way.at(0, (P0, 9), || {
+                let mut t = Table::new(Step::PrecombatMain, P0);
+                for p in [P0, P1] {
+                    t.library("Forest", p, 40);
+                    for _ in 0..4 { t.put("Ghoulcaller's Bell", p); }
+                    t.put("Island", p);
+                }
+                t.start();
+                (t, on.clone())
+            }).0;
+            for k in 0..1 + e.of(3) {
+                let (who, spell) = (e.one(&[P0, P1]), e.yes());
+                (t, on) = way.at(k + 1, (who, usize::from(spell)), || {
+                    let (mut t, mut on) = (t.clone(), on.clone());
+                    let it = if spell { t.play(who, "Think Twice", &[]) } else {
+                        let bell = t.state.objects_in_zone(Zone::Battlefield, who).iter().find(|o| o.name == "Ghoulcaller's Bell" && !o.tapped).expect("ready").id;
+                        t.activate(who, bell, 0, &[]);
+                        bell
+                    };
+                    on.push((who, spell, it));
+                    (t, on)
+                });
+            }
+            let as_on = |on: &[(PlayerId, bool, ObjectId)]| on.iter().map(|&(_, spell, it)| if spell { On::Spell(it) } else { On::Ability(it) }).collect::<Vec<_>>();
+            assert_eq!(t.stack(), as_on(&on));
+            let spells: Vec<usize> = (0..on.len()).filter(|&k| on[k].1).collect();
+            if spells.is_empty() { return; }
+            let k = e.one(&spells);
+            let (gone_from, _, gone) = on.remove(k);
+            let by = e.one(&[P0, P1]);
+            let with = e.one(&["Counterspell", "Dissipate", "Lost in the Mist"]);
+            if with == "Lost in the Mist" {
+                // "Return target permanent to its owner's hand" too: a land.
+                let land = t.state.objects_in_zone(Zone::Battlefield, gone_from).iter().find(|o| o.name == "Island").unwrap().id;
+                let mist = t.hand(with, by);
+                t.rich();
+                t.give_priority(by);
+                t.act_on(by, with, |a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == mist));
+                while t.state.awaiting_action.is_some() {
+                    let of_a_spell = matches!(&t.prompt().1, ResolutionChoiceKind::ChooseTarget { options, .. } | ResolutionChoiceKind::ChooseTargetSet { options, .. } if options.contains(&obj(gone)));
+                    t.choose(&obj(if of_a_spell { gone } else { land }));
+                }
+                t.resolve_top();
+                assert_eq!(t.zone(land), Some(Zone::Hand));
+            } else {
+                t.play_through(by, with, &[obj(gone)]);
+            }
+            assert_eq!(t.zone(gone), Some(if with == "Dissipate" { Zone::Exile } else { Zone::Graveyard }), "{}", t.log());
+            assert_eq!(t.stack(), as_on(&on), "what is left, in the order it was\n{}", t.log());
+            while let Some((who, spell, it)) = on.pop() {
+                let before = t.zones();
+                t.resolve_top();
+                let now = t.zones();
+                if spell {
+                    assert_eq!(t.zone(it), Some(Zone::Graveyard));
+                    let drawn = before.library[at(who)][0];
+                    assert!(now.hand[at(who)].contains(&drawn) && now.library[at(who)].len() + 1 == before.library[at(who)].len(), "{}", t.log());
+                    assert_eq!(now.library[at(other(who))], before.library[at(other(who))]);
+                } else {
+                    for p in [0, 1] { assert_eq!(now.library[p][..], before.library[p][1..], "each player mills a card\n{}", t.log()); }
+                }
+                assert_eq!(t.stack(), as_on(&on));
             }
         });
 }
