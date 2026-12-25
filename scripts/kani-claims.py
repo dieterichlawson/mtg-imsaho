@@ -341,12 +341,14 @@ def numbers(rows=None, of=None):
     lines = [(m, c) for m, _, _, c in rows if c != ['reminder']]
     claimed = [(m, c) for m, c in lines if c != ['-']]
     by_rule = rules(of)
+    # A row of two cards is among the first one's and may claim the other's line.
+    paths = {name: path for rows_of_a_card in of.values() for name, path in rows_of_a_card.items()}
 
     def is_proved(module, claim):
         if claim.startswith('rule:'):
             of_it = by_rule.get(claim[len('rule:'):], [])
             return bool(of_it) and all(last.get(p) == 'SUCCESSFUL' for p in of_it)
-        return last.get(of.get(module, {}).get(claim)) == 'SUCCESSFUL'
+        return last.get(of.get(module, {}).get(claim, paths.get(claim))) == 'SUCCESSFUL'
 
     proved = [c for m, c in claimed if all(is_proved(m, h) for h in c)]
     return len(lines), len(claimed), len(proved)

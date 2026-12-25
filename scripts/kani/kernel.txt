@@ -1,0 +1,4 @@
+# What Verus printed of mtg-kernel (scripts/prove.sh verus), and the sources it was of.
+on:c75d324c17374d32000605818c25926dce01ba672fd632a9c6b64b2dd26cd88e
+verification results:: 2060 verified, 0 errors
+verification results:: 142 verified, 0 errors

@@ -941,13 +941,6 @@ SUCCESSFUL     281s  proofs::actions::tokens::a_token_whose_ability_defines_its_
 SUCCESSFUL     350s  proofs::actions::tokens::a_token_whose_ability_defines_its_size_knows_whose_it_is::when_they_say_two
 SUCCESSFUL     408s  proofs::actions::transforming::transforming_turns_over_exactly_a_double_faced_permanent
 SUCCESSFUL     533s  proofs::actions::transforming::a_permanents_own_trigger_does_not_transform_it_again
-OOM           7248s  proofs::actions::trigger_order::the_order_given_is_the_order_the_triggers_go_on
-OOM           4906s  proofs::actions::trigger_order::the_order_given_reversed_is_the_order_the_triggers_go_on
-OOM           4104s  proofs::actions::trigger_order::an_order_naming_a_trigger_twice_is_refused
-OOM           4782s  proofs::actions::trigger_order::an_order_leaving_a_trigger_out_is_refused
-OOM            958s  proofs::actions::trigger_order::the_first_trigger_chosen_goes_on_now
-OOM            991s  proofs::actions::trigger_order::the_second_trigger_chosen_goes_on_now
-OOM            984s  proofs::actions::trigger_order::a_trigger_past_those_offered_is_refused
 SUCCESSFUL      40s  proofs::actions::trigger_order::two_triggers_of_the_active_player_from_two_sources_are_asked_their_order
 SUCCESSFUL      40s  proofs::actions::trigger_order::two_triggers_of_one_ability_of_one_source_go_on_unasked
 SUCCESSFUL      43s  proofs::actions::trigger_order::the_active_players_trigger_goes_on_before_the_other_players
