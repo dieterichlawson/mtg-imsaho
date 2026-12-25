@@ -4166,6 +4166,15 @@ fn an_objects_identity_survives_every_transition() {
     ghost.is_token = true;
     s.objects.insert(recycled, ghost);
     flags_transition(&p, None, &s, &reg, "reuses an id below the allocator's");
+
+    // Unless it is one that waited on what it enters as (CR 614.12a), an
+    // Evil Twin's from Back from the Brink: it had its number already.
+    p.arriving_tokens = vec![mtg_engine::state::ArrivingTokens {
+        tokens: vec![s.get_object(recycled).unwrap().clone()],
+        owner: P0,
+        enter: mtg_engine::state::TokensEnter::AsTheyAre,
+    }];
+    quiet_transition_about(&p, None, &s, &reg, "reuses an id below the allocator's");
 }
 
 /// The records that only ever move one way: the allocators, the counts, the

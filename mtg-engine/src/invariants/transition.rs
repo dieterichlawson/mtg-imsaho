@@ -94,7 +94,9 @@ fn identity(prev: &GameState, cur: &GameState, v: &mut Violations) {
             if !b.is_token {
                 v.push(format!("card #{} ({}) appeared mid-game (CR 108.3)", b.id.0, b.name));
             }
-            if b.id.0 < prev.next_object_id {
+            // One that waited on what it enters as has had its number since
+            // it was made (`GameState::arriving_tokens`).
+            if b.id.0 < prev.next_object_id && prev.entering_object(b.id).is_none() {
                 v.push(format!("new object #{} reuses an id below the allocator's {}", b.id.0, prev.next_object_id));
             }
         }
