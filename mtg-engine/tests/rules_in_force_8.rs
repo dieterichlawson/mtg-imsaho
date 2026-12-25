@@ -515,6 +515,54 @@ fn a_loop_a_player_makes_alone_is_ended_by_them_and_no_other() {
         });
 }
 
+/// The same Ghoulraiser beside a Selhoff Occultist with no card left to mill:
+/// the loop then has choices in it that nobody may decline, which player mills
+/// and, both abilities being one player's, which goes on the stack first. Of
+/// these too what led back is taken from the player whose loop it is, and from
+/// nobody else, there is always something left to answer, and the loop ends.
+#[test]
+fn a_choice_in_a_loop_that_cannot_be_declined_is_made_otherwise() {
+    let taken = std::cell::Cell::new(0);
+    every("a Ghoulraiser cast for nothing that dies and returns itself, beside a Selhoff Occultist of either player's, with no \
+        card in either library; for either player; each order of the two abilities, and each player to mill a card, each time",
+        |e| {
+            let (who, theirs) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
+            let mut g = Game::new(Step::PrecombatMain, who);
+            let raiser = g.hand("Ghoulraiser", who);
+            for _ in 0..2 { g.put("Heartless Summoning", who); }
+            g.put("Rooftop Storm", who);
+            let occultist = g.put("Selhoff Occultist", theirs);
+            g.state.add_counters(occultist, CounterType::PlusOnePlusOne, 4);
+            g.hand("Geistflame", who);
+            g.lands("Mountain", who, 1);
+            g.start();
+            g.state.observe_every_submit = false;
+            let (mut casts, mut ended) = (0, false);
+            let Game { state, reg } = &mut g;
+            engine::resume_game_loop(state, reg, |s, p, legal| {
+                let out = offered_but(s, reg, legal);
+                assert!(out.is_empty() || p == who, "p{} has made no loop: {out:?}", p.0);
+                if s.awaiting_action.is_some() {
+                    assert_eq!(p, theirs);
+                    taken.set(taken.get() + out.len());
+                    return e.one(&legal.actions);
+                }
+                if p != who || !s.stack.is_empty() {
+                    assert!(out.is_empty(), "{out:?}");
+                    return Action::PassPriority;
+                }
+                let cast = legal.actions.iter().find(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == raiser));
+                assert_eq!(cast.is_some(), out.is_empty(), "{out:?}");
+                assert!(casts < 9, "the loop goes on");
+                casts += 1;
+                cast.cloned().unwrap_or_else(|| { ended = true; Action::AbandonGame })
+            });
+            assert!(ended && casts > 3, "{casts} casts\n{}", g.log());
+        });
+    println!("{} answers taken from the player whose loop it is", taken.get());
+    assert!(taken.get() > 0, "no such choice led back to itself");
+}
+
 // ---------------------------------------------------------------------------
 // CR 734.2: "When reversing illegal spells and abilities, the player who had
 // priority retains it and may take another action or pass. The player may
