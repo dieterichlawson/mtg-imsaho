@@ -1131,15 +1131,18 @@ fn every_equipment_stays_its_controllers_whoever_has_the_creature() {
 /// attack takes, how much damage it bears, and what Swords to Plowshares
 /// gives for it; and in a graveyard as Corpse Lunge shows, which "deals
 /// damage equal to the exiled card's power". It counts what "you" have, who
-/// controls it, and in a graveyard who owns it (CR 109.5).
+/// controls it, and in a graveyard who owns it (CR 109.5). "Creatures you
+/// control get +1/+1" makes a permanent larger than its count, and a card in
+/// a graveyard no larger: that is no creature (109.2, 403.3).
 #[test]
 fn every_star_is_what_its_ability_counts_wherever_the_creature_is() {
-    every("each creature card of the pool with a star for its size (Boneyard Wurm, Splinterfright, Sturmgeist, Geist-Honored Monk), of either player's, its controller having none to five of what it counts besides and the other player one to three; attacking alone, dealt one damage less than its size or as much, exiled by Swords to Plowshares, or in its owner's graveyard exiled for Corpse Lunge",
+    every("each creature card of the pool with a star for its size (Boneyard Wurm, Splinterfright, Sturmgeist, Geist-Honored Monk), of either player's, its controller having none to five of what it counts besides and the other player one to three, and a Glorious Anthem or none; attacking alone, dealt one damage less than its size or as much, exiled by Swords to Plowshares, or in its owner's graveyard exiled for Corpse Lunge",
         |e| {
             let name = e.one(&["Boneyard Wurm", "Splinterfright", "Sturmgeist", "Geist-Honored Monk"]);
             let who = e.one(&[P0, P1]);
             let foe = other(who);
             let (n, theirs) = (e.of(6), 1 + e.of(3));
+            let anthem = e.yes();
             let read = e.of(4);
             let mut t = Table::new(if read == 0 { Step::BeginCombat } else { Step::PrecombatMain }, who);
             for p in [P0, P1] { t.library("Forest", p, 4); }
@@ -1158,7 +1161,8 @@ fn every_star_is_what_its_ability_counts_wherever_the_creature_is() {
                 "Geist-Honored Monk" => n + usize::from(read != 3),
                 "Sturmgeist" => n,
                 _ => n + usize::from(read == 3),
-            };
+            } + usize::from(anthem && read != 3);
+            if anthem { t.put("Glorious Anthem", who); }
             let size = i32::try_from(size).unwrap();
             t.start();
             if read != 3 && size == 0 { assert_eq!(t.zone(star), Some(Zone::Graveyard), "a toughness of 0 (704.5f)"); return; }
