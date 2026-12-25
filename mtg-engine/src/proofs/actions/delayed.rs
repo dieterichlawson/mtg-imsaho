@@ -96,10 +96,10 @@ fn exile_resolving((controller, two): (PlayerId, bool)) {
     assert!(crate::triggers::resolve_next_trigger(&mut state, &registry));
     assert!(state.stack.is_empty());
     match there {
-        [true, true] => assert!(asked_for(&[Act::Move(ids[0], Zone::Exile), Act::Move(ids[1], Zone::Exile)])),
-        [true, false] => assert!(asked_for(&[Act::Move(ids[0], Zone::Exile)])),
-        [false, true] => assert!(asked_for(&[Act::Move(ids[1], Zone::Exile)])),
-        [false, false] => assert!(acted() == 0),
+        [true, true] => { assert!(asked_for(&[Act::Move(ids[0], Zone::Exile), Act::Move(ids[1], Zone::Exile)])); }
+        [true, false] => { assert!(asked_for(&[Act::Move(ids[0], Zone::Exile)])); }
+        [false, true] => { assert!(asked_for(&[Act::Move(ids[1], Zone::Exile)])); }
+        [false, false] => { assert!(acted() == 0); }
     }
     std::mem::forget((registry, state));
 }
