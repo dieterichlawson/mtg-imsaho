@@ -1923,6 +1923,35 @@ fn every_additional_cost_of_a_spell_given_flashback_must_be_paid() {
 
 // ------------------- a creature card exiled, a creature sacrificed, to cast it
 
+/// What a creature a player controls may be: a card of their own, a token,
+/// or a card that another player owns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Whose { Own, Token, Anothers }
+
+impl Whose {
+    const ALL: [Whose; 3] = [Whose::Own, Whose::Token, Whose::Anothers];
+    /// One of these on the battlefield, `me` controlling it: the card named,
+    /// or a 2/2 Zombie token.
+    fn put(self, g: &mut Game, name: &str, me: PlayerId) -> ObjectId {
+        match self {
+            Whose::Own => g.put(name, me),
+            Whose::Token => {
+                let id = g.state.create_token_with_subtypes("", me, 2, 2, vec![Color::Black], vec![CardType::Creature], vec![],
+                    vec!["Zombie".into()], g.reg)[0];
+                g.state.get_object_mut(id).unwrap().summoning_sick = false;
+                id
+            }
+            Whose::Anothers => {
+                // As one that Grimoire of the Dead put there under their control.
+                let id = g.put(name, other(me));
+                let it = g.state.get_object_mut(id).unwrap();
+                (it.controller, it.base_controller) = (me, me);
+                id
+            }
+        }
+    }
+}
+
 /// How a spell with an additional cost is cast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum How {
@@ -1944,14 +1973,21 @@ impl How {
             vec![FromTheHand, Given(Snapcaster), Given(PastInFlames)]
         }
     }
-    /// The game with the card where it is cast from, begun: the card, and
-    /// the cost that replaces its mana cost.
+    /// Whose turn it may be cast in this way, `me` its caster: an instant in
+    /// either player's, but where Past in Flames, a sorcery, gives it
+    /// flashback; a sorcery or a creature in its caster's own.
+    fn turns(self, card: &Printed, me: PlayerId) -> Vec<PlayerId> {
+        if card.instant() && self != Given(PastInFlames) { vec![me, other(me)] } else { vec![me] }
+    }
+    /// The game with the card where it is cast from, begun, `me` having
+    /// priority: the card, and the cost that replaces its mana cost.
     fn begin(self, g: &mut Game, me: PlayerId, card: &Printed) -> (ObjectId, Option<Cost>, Option<ObjectId>) {
         let id = if matches!(self, Given(_)) { g.graveyard(&card.name, me) } else { g.hand(&card.name, me) };
         if self == ForNothing { g.put("Rooftop Storm", me); }
         let by = if let Given(giver) = self { Some(g.hand(giver.name(), me)) } else { None };
         g.start();
         if let Given(giver) = self { give(g, me, giver, by.unwrap(), id); }
+        g.give_priority(me);
         let instead = match self {
             FromTheHand => None,
             ForNothing => Some(Cost { x: 0, any: 0, of: [0; 5] }),
@@ -1977,14 +2013,14 @@ impl How {
 fn every_spell_that_exiles_a_creature_card_exiles_exactly_one() {
     let its: Vec<Printed> = cards_of("You must exile exactly one creature card from your graveyard").iter().map(|n| printed(n)).collect();
     assert_eq!(its.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Corpse Lunge", "Makeshift Mauler", "Stitched Drake"]);
-    every("each of the three cards that exile a creature card, cast by either player each way the pool allows, beside \
-        none to three creature cards and none to two others in their graveyard and none to two creature cards in the \
-        other's, exiling each of them", |e| {
+    every("each of the three cards that exile a creature card, cast by either player each way the pool allows, the \
+        instant in either's turn, beside none to three creature cards and none to two others in their graveyard and none \
+        to two creature cards in the other's, exiling each of them", |e| {
         let card = e.one(&its);
         let how = e.one(&How::of(&card));
         let me = e.one(&[P0, P1]);
         let (mine, others, theirs) = (e.of(4), e.of(3), e.of(3));
-        let mut g = Game::new(Step::PrecombatMain, me);
+        let mut g = Game::new(Step::PrecombatMain, e.one(&how.turns(&card, me)));
         let bodies: Vec<ObjectId> = ["Grizzly Bears", "Kalonian Tusker", "Fortress Crab"][..mine].iter().map(|n| g.graveyard(n, me)).collect();
         let rest: Vec<ObjectId> = ["Lightning Bolt", "Sol Ring"][..others].iter().map(|n| g.graveyard(n, me)).collect();
         let their: Vec<ObjectId> = (0..theirs).map(|_| g.graveyard("Goblin Piker", other(me))).collect();
@@ -2058,15 +2094,15 @@ fn every_answer_to_a_spell_that_exiled_a_creature_card_comes_too_late() {
     let its: Vec<Printed> = cards_of("Players can only respond once this spell has been cast and all its costs have been paid. No one can try to otherwise remove")
         .iter().map(|n| printed(n)).collect();
     assert_eq!(its.len(), 3);
-    every("each of the three cards that exile a creature card, cast by either player each way the pool allows, from a \
-        graveyard with one to three creature cards and none or one other, exiling each; the other player answering \
-        with nothing, a Purify the Grave at each card it may be aimed at, or a Memory's Journey for up to three", |e| {
+    every("each of the three cards that exile a creature card, cast by either player each way the pool allows, the \
+        instant in either's turn, from a graveyard with one to three creature cards and none or one other, exiling each; \
+        the other player answering with nothing, a Purify the Grave at each card it may be aimed at, or a Memory's Journey for up to three", |e| {
         let card = e.one(&its);
         let how = e.one(&How::of(&card));
         let me = e.one(&[P0, P1]);
         let you = other(me);
         let (mine, others) = (1 + e.of(3), e.of(2));
-        let mut g = Game::new(Step::PrecombatMain, me);
+        let mut g = Game::new(Step::PrecombatMain, e.one(&how.turns(&card, me)));
         let bodies: Vec<ObjectId> = ["Grizzly Bears", "Kalonian Tusker", "Fortress Crab"][..mine].iter().map(|n| g.graveyard(n, me)).collect();
         if others > 0 { g.graveyard("Lightning Bolt", me); }
         g.graveyard("Goblin Piker", you);
@@ -2114,25 +2150,27 @@ fn every_answer_to_a_spell_that_exiled_a_creature_card_comes_too_late() {
 /// additional creatures." (CR 118.8, 601.2h)
 ///
 /// Altar's Reap and Infernal Plunge, from the hand and by flashback given
-/// them, beside none to three creatures of their caster's, none to two of
-/// the other player's and an artifact: they may be cast exactly when their
-/// caster has a creature, once for each, naming that one; no cast without
-/// one, with the other player's or with the artifact is taken; and the one
-/// named is sacrificed, and nothing else.
+/// them, beside each set of a creature card of their caster's, a token and a
+/// creature that the other player owns and they control, none to two
+/// creatures the other player controls, the second of them owned by the
+/// caster, and an artifact: they may be cast exactly when their caster
+/// controls a creature, once for each, naming that one; no cast without one,
+/// with the other player's or with the artifact is taken; and the one named
+/// is sacrificed, to its owner's graveyard, and nothing else.
 #[test]
 fn every_spell_that_sacrifices_a_creature_sacrifices_exactly_one() {
     let its: Vec<Printed> = cards_of("You must sacrifice exactly one creature to cast this spell").iter().map(|n| printed(n)).collect();
     assert_eq!(its.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Altar's Reap", "Infernal Plunge"]);
     every("each of the two cards that sacrifice a creature, cast by either player from the hand or by flashback given by \
-        Snapcaster Mage or Past in Flames, beside none to three creatures of theirs and none to two of the other \
-        player's, sacrificing each", |e| {
+        Snapcaster Mage or Past in Flames, the instant in either's turn, beside each set of a creature card of theirs, a \
+        token and a creature the other player owns, and none to two creatures the other player controls, sacrificing each", |e| {
         let card = e.one(&its);
         let how = e.one(&How::of(&card));
         let me = e.one(&[P0, P1]);
-        let (mine, theirs) = (e.of(4), e.of(3));
-        let mut g = Game::new(Step::PrecombatMain, me);
-        let mut bodies: Vec<ObjectId> = ["Grizzly Bears", "Kalonian Tusker", "Fortress Crab"][..mine].iter().map(|n| g.put(n, me)).collect();
-        let their: Vec<ObjectId> = (0..theirs).map(|_| g.put("Goblin Piker", other(me))).collect();
+        let (mine, theirs) = (e.some(&Whose::ALL), e.of(3));
+        let mut g = Game::new(Step::PrecombatMain, e.one(&how.turns(&card, me)));
+        let mut bodies: Vec<ObjectId> = mine.iter().map(|w| w.put(&mut g, "Grizzly Bears", me)).collect();
+        let their: Vec<ObjectId> = [Whose::Own, Whose::Anothers][..theirs].iter().map(|w| w.put(&mut g, "Goblin Piker", other(me))).collect();
         let cleaver = g.put("Butcher's Cleaver", me);
         let library: Vec<ObjectId> = (0..4).map(|_| g.library("Forest", me)).collect();
         let (spell, instead, by) = how.begin(&mut g, me, &card);
@@ -2148,10 +2186,12 @@ fn every_spell_that_sacrifices_a_creature_sacrifices_exactly_one() {
             assert!(!g.legal().permits(&cast), "{wrong:?}");
         }
         let one = e.one(&bodies);
+        let (token, owner) = { let it = g.state.get_object(one).unwrap(); (it.is_token, it.owner) };
         let mut after: BTreeMap<ObjectId, Zone> = g.state.each_object().map(|o| (o.id, o.zone)).collect();
         g.cast_for(me, spell, instead.as_ref(), Some(&[]), 0, &[one]);
         after.insert(spell, Zone::Stack);
-        after.insert(one, Zone::Graveyard);
+        if token { after.remove(&one); } else { after.insert(one, Zone::Graveyard); }
+        assert_eq!(g.state.objects_in_zone(Zone::Graveyard, owner).iter().any(|o| o.id == one), !token, "its owner's graveyard");
         let zones = |g: &Game| g.state.each_object().map(|o| (o.id, o.zone)).collect::<BTreeMap<_, _>>();
         assert_eq!((zones(&g), g.pool(me)), (after.clone(), [0; 6]), "{}", g.log());
         g.resolve_all();
@@ -2178,14 +2218,14 @@ fn every_answer_to_a_spell_that_sacrificed_a_creature_comes_too_late() {
         .iter().map(|n| printed(n)).collect();
     assert_eq!(its.len(), 2);
     every("each of the two cards that sacrifice a creature, cast by either player from the hand or by flashback given by \
-        Snapcaster Mage or Past in Flames, beside one to three creatures of theirs, sacrificing each; the other player \
-        answering with nothing, or with a Lightning Bolt, a Doom Blade or a Swords to Plowshares at each creature there is", |e| {
+        Snapcaster Mage or Past in Flames, the instant in either's turn, beside one to three creatures of theirs, \
+        sacrificing each; the other player answering with nothing, or with a Lightning Bolt, a Doom Blade or a Swords to Plowshares at each creature there is", |e| {
         let card = e.one(&its);
         let how = e.one(&How::of(&card));
         let me = e.one(&[P0, P1]);
         let you = other(me);
         let mine = 1 + e.of(3);
-        let mut g = Game::new(Step::PrecombatMain, me);
+        let mut g = Game::new(Step::PrecombatMain, e.one(&how.turns(&card, me)));
         let bodies: Vec<ObjectId> = ["Grizzly Bears", "Kalonian Tusker", "Fortress Crab"][..mine].iter().map(|n| g.put(n, me)).collect();
         g.put("Goblin Piker", you);
         let answers = ["Lightning Bolt", "Doom Blade", "Swords to Plowshares"].map(|n| g.hand(n, you));
@@ -2491,8 +2531,9 @@ use Together::*;
 /// saved by the +1/+1 counter that would have been put on it." (CR 603.10a,
 /// 704.3)
 ///
-/// An Unruly Mob with none or one counter on it already and one to three
-/// other creatures of its controller's, dying at once in an attack, in a
+/// An Unruly Mob with none or one counter on it already and each set of
+/// other creatures its controller controls, a card of theirs, a token and a
+/// card the other player owns, dying at once in an attack, in a
 /// block, to a Rolling Temblor or a Blasphemous Act of either player's, or
 /// to a Divine Reckoning that spares another: the Mob's ability triggers for
 /// each other creature that died, and is on the stack with the Mob in the
@@ -2501,18 +2542,21 @@ use Together::*;
 #[test]
 fn every_unruly_mob_that_dies_with_others_is_past_saving() {
     assert_eq!(cards_of("If Unruly Mob and another creature you control die simultaneously"), ["Unruly Mob"]);
-    every("an Unruly Mob with no or one +1/+1 counter and one to three other creatures of either player's, dying at once \
-        attacking, blocking, or to a Rolling Temblor, a Blasphemous Act or a Divine Reckoning of either player's", |e| {
+    every("an Unruly Mob of either player's with no or one +1/+1 counter and each set of a creature card of theirs, a token \
+        and a creature the other player owns, but the empty one, dying at once attacking, blocking, or to a Rolling \
+        Temblor, a Blasphemous Act or a Divine Reckoning of either player's", |e| {
         let me = e.one(&[P0, P1]);
         let you = other(me);
         let counters = e.of(2) as u32;
-        let others = 1 + e.of(3);
+        let with = 1 + e.of(7);
+        let with: Vec<Whose> = (0..3).filter(|i| with >> i & 1 == 1).map(|i| Whose::ALL[i]).collect();
+        let others = with.len();
         let how = e.one(&[Attacking, Blocking, Dealt("Rolling Temblor"), Dealt("Blasphemous Act"), Destroyed]);
         let active = match how { Attacking => me, Blocking => you, _ => e.one(&[P0, P1]) };
         let mut g = Game::new(Step::PrecombatMain, active);
         let mob = g.put("Unruly Mob", me);
         if counters > 0 { g.state.add_counters(mob, CounterType::PlusOnePlusOne, counters); }
-        let mut dying: Vec<ObjectId> = ["Grizzly Bears", "Goblin Piker", "Walking Corpse"][..others].iter().map(|n| g.put(n, me)).collect();
+        let mut dying: Vec<ObjectId> = with.iter().map(|w| w.put(&mut g, "Grizzly Bears", me)).collect();
         dying.push(mob);
         let foes: Vec<ObjectId> = dying.iter().map(|_| g.put("Kalonian Tusker", you)).collect();
         let theirs = g.put("Coral Merfolk", you);
@@ -2537,7 +2581,11 @@ fn every_unruly_mob_that_dies_with_others_is_past_saving() {
         while g.zone(mob) == Some(Zone::Battlefield) {
             if g.asking() { g.answer_all(); } else { g.pass(); }
         }
-        for &d in &dying { assert_eq!(g.zone(d), Some(Zone::Graveyard), "{} died too\n{}", g.name(d), g.log()); }
+        // A token is no more: it ceases to exist where a card stays.
+        let gone = |g: &Game| for (&d, w) in dying.iter().zip(with.iter().chain([&Whose::Own])) {
+            assert_eq!(g.zone(d), if *w == Whose::Token { None } else { Some(Zone::Graveyard) }, "{w:?} died too\n{}", g.log());
+        };
+        gone(&g);
         while g.asking() { g.answer_all(); }
         assert_eq!(g.state.stack.len(), others, "one for each other creature\n{}", g.log());
         if matches!(how, Dealt(_) | Destroyed) { assert_eq!(g.zone(theirs), Some(Zone::Graveyard)); }
@@ -2547,7 +2595,7 @@ fn every_unruly_mob_that_dies_with_others_is_past_saving() {
             assert_eq!(g.state.stack.len(), left);
             assert_eq!((g.zone(mob), g.state.get_counter_count(mob, CounterType::PlusOnePlusOne)), (Some(Zone::Graveyard), 0), "{}", g.log());
         }
-        for &d in &dying { assert_eq!(g.zone(d), Some(Zone::Graveyard)); }
+        gone(&g);
     });
 }
 
