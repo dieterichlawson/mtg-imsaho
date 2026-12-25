@@ -940,6 +940,116 @@ fn every_static_ability_gives_what_it_says_to_what_it_speaks_of_then_and_while_i
 }
 
 // ---------------------------------------------------------------------------
+// CR 611.3b: "The effect applies at all times that the permanent generating it
+// is on the battlefield or the object generating it is in the appropriate
+// zone."
+// ---------------------------------------------------------------------------
+
+/// What each player may do and what comes of it, while this many of `name`
+/// are on the battlefield, `who`'s, whose main phase it is.
+fn rules_are(g: &Table, name: &str, who: PlayerId, there: u32, mauler: ObjectId, how: &str) {
+    let of = |n: &str, p: PlayerId| if n == name && p == who { there } else { 0 };
+    for p in BOTH {
+        let (foe, mut g) = (other(p), g.clone());
+        g.give_priority(p);
+        let its = |zone: Zone, n: &str| g.state.objects_in_zone(zone, p).iter().find(|o| o.name == n).unwrap().id;
+        let casts = |n: &str, mana: &[(ManaType, u32)], at: &[Target]| {
+            let (card, mut g) = (its(Zone::Hand, n), g.clone());
+            g.mana(p, mana);
+            g.legal().actions.iter().any(|a| matches!(a, Action::CastSpell { object_id, targets, .. } if *object_id == card && targets.as_slice() == at))
+        };
+        let said = format!("{there} {name} of p{}, {how}: p{}", who.0, p.0);
+        // "Creature spells you cast cost {2} less to cast": a {1}{G}, with flash.
+        assert_eq!(casts("Ambush Viper", &[(ManaType::Green, 1)], &[]), of("Heartless Summoning", p) > 0, "{said}\n{}", g.log());
+        // "You may pay {0} rather than pay the mana cost for Zombie creature
+        // spells you cast."
+        assert_eq!(casts("Walking Corpse", &[], &[]), of("Rooftop Storm", p) > 0 && g.state.stack.is_empty(), "{said}\n{}", g.log());
+        // "Spells with the chosen name can't be cast", whoever would; "You have
+        // hexproof", which their own spells do not mind.
+        let banned = name == "Nevermore" && there > 0;
+        assert_eq!(casts("Geistflame", &[(ManaType::Red, 1)], &[Target::Player(p)]), !banned, "{said}\n{}", g.log());
+        assert_eq!(casts("Geistflame", &[(ManaType::Red, 1)], &[Target::Player(foe)]), !banned && of("Witchbane Orb", foe) == 0, "{said}\n{}", g.log());
+        // "Activated abilities of artifacts can't be activated."
+        let (amulet, mut paying) = (its(Zone::Battlefield, "Traveler's Amulet"), g.clone());
+        paying.mana(p, &[(ManaType::Colorless, 1)]);
+        assert_eq!(paying.legal().actions.iter().any(|a| matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == amulet)),
+            !(name == "Stony Silence" && there > 0), "{said}\n{}", g.log());
+        // "it creates twice that many of those tokens instead", for each. A
+        // 1/1 of a player whose creatures "get -1/-1" is there no longer.
+        let mut t = g.clone();
+        t.play_through(p, "Midnight Haunting", &[]);
+        t.answer_all();
+        assert_eq!(t.tokens().len(), if of("Heartless Summoning", p) > 0 { 0 } else { 2 << of("Parallel Lives", p) }, "{said}\n{}", t.log());
+        // "If you would draw a card while your library has no cards in it, you
+        // win the game instead", and otherwise they lose (704.5b).
+        let mut t = g.clone();
+        t.play_through(p, "Dream Twist", &[Target::Player(p)]);
+        t.play_through(p, "Think Twice", &[]);
+        t.answer_all();
+        assert_eq!(t.winner(), Some(if of("Laboratory Maniac", p) > 0 { p } else { foe }), "{said}\n{}", t.log());
+        // "If a Zombie you control would deal combat damage to a player,
+        // instead that player mills that many cards."
+        if p == who && g.state.stack.is_empty() {
+            let (life, yard) = (g.life(foe), g.zones().graveyard[at(foe)].len());
+            let mut t = g.clone();
+            t.reach(Step::PostcombatMain, &[mauler], &[]);
+            let alchemist = of("Undead Alchemist", p) > 0;
+            let power = 4 - i32::try_from(of("Heartless Summoning", p)).unwrap(); // "Creatures you control get -1/-1."
+            assert_eq!((life - t.life(foe), t.zones().graveyard[at(foe)].len() - yard), if alchemist { (0, 3) } else { (power, 0) }, "{said}\n{}", t.log());
+        }
+    }
+}
+
+/// The permanents of the pool whose static abilities change what a player may
+/// do or what comes of it, and not what a creature is: nothing is changed
+/// before one is there, on the stack included, everything as long as one is,
+/// and nothing once the last is in the graveyard.
+#[test]
+fn every_rule_a_permanent_changes_is_changed_exactly_while_it_is_there() {
+    const CHANGERS: [&str; 8] = ["Heartless Summoning", "Rooftop Storm", "Stony Silence", "Witchbane Orb", "Nevermore", "Parallel Lives", "Laboratory Maniac", "Undead Alchemist"];
+    every("one or two of Heartless Summoning, Rooftop Storm, Stony Silence, Witchbane Orb, Nevermore naming Geistflame, Parallel Lives, Laboratory Maniac or Undead Alchemist, \
+           cast by either player and then destroyed one after the other by either; before the first, with each on the stack, there, with what destroys it on the stack and gone: \
+           what each player may cast for less, for nothing, at a player and at all, whether they may activate an artifact's ability, how many tokens they create, whether they win \
+           or lose by a draw from no library, and what a Zombie's attack does", |e| {
+        let (who, name, copies, by) = (e.one(&BOTH), e.one(&CHANGERS), e.one(&[1, 2]), e.one(&BOTH));
+        let mut g = Table::new(Step::PrecombatMain, who);
+        for p in BOTH {
+            g.library("Forest", p, 3);
+            for card in ["Ambush Viper", "Walking Corpse", "Geistflame"] { g.hand(card, p); }
+            g.put("Traveler's Amulet", p);
+        }
+        let mauler = g.put("Makeshift Mauler", who);
+        g.start();
+        rules_are(&g, name, who, 0, mauler, "before it is cast");
+        let mut those = Vec::new();
+        for n in 1..=copies {
+            let it = g.play(who, name, &[]);
+            rules_are(&g, name, who, n - 1, mauler, "one more on the stack");
+            g.resolve_top();
+            if name == "Nevermore" {
+                let mtg_engine::state::ResolutionChoiceKind::ChooseCardName { options, .. } = g.prompt().1 else { panic!("{:?}", g.prompt()) };
+                let i = options.iter().position(|o| o == "Geistflame").unwrap();
+                g.answer(ResolvedChoice::ChosenIndex(i, "Geistflame".into()));
+            }
+            assert!(g.there(it), "{}", g.log());
+            // The Orb's "When this artifact enters" waits on the stack.
+            assert_eq!(g.state.stack.len(), usize::from(name == "Witchbane Orb"));
+            rules_are(&g, name, who, n, mauler, "as it is there");
+            g.resolve_to(0);
+            those.push(it);
+        }
+        for (n, it) in (0..copies).rev().zip(those) {
+            let creature = g.is_a(it, CardType::Creature);
+            g.play(by, if creature { "Doom Blade" } else { "Naturalize" }, &[obj(it)]);
+            rules_are(&g, name, who, n + 1, mauler, "about to be destroyed");
+            g.resolve_top();
+            assert_eq!(g.zone(it), Some(Zone::Graveyard), "{}", g.log());
+            rules_are(&g, name, who, n, mauler, "one destroyed");
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
 // CR 614.1d: "Continuous effects that read '[This permanent] enters . . .' or
 // '[Objects] enter [the battlefield] . . .' are replacement effects."
 // ---------------------------------------------------------------------------
