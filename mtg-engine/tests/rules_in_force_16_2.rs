@@ -604,8 +604,9 @@ fn every_activated_ability_is_no_card_on_top_of_the_stack_and_its_activators_unt
     let boards = [P0, P1].map(|active| { let mut t = board_for_any_card(Step::PrecombatMain, active); t.start(); t });
     let all: usize = having.iter().map(|h| h.4.len()).sum();
     every(&format!("each of the {all} activated abilities the cards of the pool print that is no mana ability, on either face, those an Aura, an \
-           Equipment or a copy effect gives and loyalty abilities among them, activated by either player in their main phase, and, if it is not \
-           for a sorcery's time only, in the other player's too, then on top of a Think Twice; a Think Twice of the other player's cast and \
+           Equipment or a copy effect gives and loyalty abilities among them, activated by either player, of a permanent of their own or one of the other \
+           player's that they have taken, in their main phase, and, if it is not for a sorcery's time only, in the other player's too, then \
+           on top of a Think Twice; a Think Twice of the other player's cast and \
            resolved over it before it resolves"), |e| {
         let (front, back, face, quoted, lines) = &having[e.of(having.len())];
         let nth = e.of(lines.len());
@@ -623,6 +624,8 @@ fn every_activated_ability_is_no_card_on_top_of_the_stack_and_its_activators_unt
             if face.is("Creature") { enters_as_copy_of(&mut t.state, reg(), front, who, Some(bears)) } else { t.put_on(front, who, bears); bears }
         } else { t.put(front, who) };
         if *back { mtg_engine::cards::helpers::apply_transform(&mut t.state, source, reg()); }
+        // One the other player owns, and `who` has long since taken.
+        if e.yes() { t.with(source, |o| { o.owner = other(who); }); }
         if face.is("Planeswalker") { set_loyalty(&mut t.state, source, 9); }
         if front.starts_with("Mikaeus") { t.state.add_counters(source, CounterType::PlusOnePlusOne, 2); }
         if front.starts_with("Grimoire") { t.state.add_counters(source, CounterType::Study, 3); }
