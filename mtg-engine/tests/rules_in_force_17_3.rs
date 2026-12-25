@@ -251,11 +251,12 @@ fn every_check_is_repeated_until_nothing_dies_and_only_then_is_anybody_asked() {
     const KINDS: [&str; 8] = ["Mayor of Avabruck", "Villagers of Estwald", "Gallows Warden", "Chapel Geist", "Geist-Honored Monk", "Boneyard Wurm", "Falkenrath Noble", "Lumberknot"];
     /// The creatures one player has, each with the damage on it.
     type Side = Vec<(&'static str, i32)>;
-    fn toughness(name: &str, side: &Side, yard: usize, curse: i32) -> i32 {
+    fn toughness(name: &str, side: &Side, yard: usize, curse: i32, grown: i32) -> i32 {
         let has = |n: &str| side.iter().any(|(x, _)| *x == n);
         let human = matches!(name, "Mayor of Avabruck" | "Villagers of Estwald" | "Geist-Honored Monk");
         let base = match name {
-            "Mayor of Avabruck" | "Lumberknot" => 1,
+            "Mayor of Avabruck" => 1,
+            "Lumberknot" => 1 + grown,
             "Villagers of Estwald" | "Gallows Warden" | "Chapel Geist" => 3,
             "Geist-Honored Monk" => i32::try_from(side.len()).unwrap(),
             "Boneyard Wurm" => i32::try_from(yard).unwrap(),
@@ -273,8 +274,13 @@ fn every_check_is_repeated_until_nothing_dies_and_only_then_is_anybody_asked() {
         let foe = other(whose);
         let mut yard = e.of(3);
         let may: Vec<&str> = set.iter().copied().filter(|n| *n != "Lumberknot").collect();
-        let harm = e.one(&["Rolling Temblor", "Blasphemous Act", "Curse of Death's Hold", "Lightning Bolt"]);
-        let at_one = if harm == "Lightning Bolt" { if may.is_empty() { return; } Some(e.one(&may)) } else { None };
+        // The 3 damage to one of them: to one that can be aimed at, and that is
+        // there, which a Wurm with an empty graveyard is not. With a Lumberknot
+        // to see it go there are the harms to them all.
+        let aimed: Vec<&str> = may.iter().copied().filter(|n| *n != "Boneyard Wurm" || yard > 0).collect();
+        let harm = e.one(if aimed.is_empty() { &["Rolling Temblor", "Blasphemous Act", "Curse of Death's Hold"][..] }
+            else { &["Rolling Temblor", "Blasphemous Act", "Curse of Death's Hold", "Lightning Bolt"][..] });
+        let at_one = if harm == "Lightning Bolt" { Some(e.one(&aimed)) } else { None };
         let mut g = Table::new(Step::PrecombatMain, foe);
         for _ in 0..yard { g.graveyard("Grizzly Bears", whose); }
         let ids: BTreeMap<&str, ObjectId> = set.iter().map(|&n| (n, g.put(n, whose))).collect();
@@ -286,8 +292,8 @@ fn every_check_is_repeated_until_nothing_dies_and_only_then_is_anybody_asked() {
         let mut seen: BTreeMap<ObjectId, usize> = BTreeMap::new();
         let mut round = 0;
         let mut theirs = true;
-        let mut settle = |side: &mut Side, yard: &mut usize, theirs: &mut bool, noble_hurt: i32, curse: i32, seen: &mut BTreeMap<ObjectId, usize>| loop {
-            let dead: Vec<&'static str> = side.iter().filter(|(n, d)| { let t = toughness(n, side, *yard, curse); t <= 0 || *d >= t }).map(|(n, _)| *n).collect();
+        let mut settle = |side: &mut Side, yard: &mut usize, theirs: &mut bool, noble_hurt: i32, curse: i32, grown: i32, seen: &mut BTreeMap<ObjectId, usize>| loop {
+            let dead: Vec<&'static str> = side.iter().filter(|(n, d)| { let t = toughness(n, side, *yard, curse, grown); t <= 0 || *d >= t }).map(|(n, _)| *n).collect();
             let noble_dies = *theirs && noble_hurt >= 2;
             let deaths = dead.len() + usize::from(noble_dies);
             if deaths == 0 { break; }
@@ -301,15 +307,13 @@ fn every_check_is_repeated_until_nothing_dies_and_only_then_is_anybody_asked() {
             *yard += dead.len();
             *theirs &= !noble_dies;
         };
-        settle(&mut side, &mut yard, &mut theirs, 0, 0, &mut seen);
+        settle(&mut side, &mut yard, &mut theirs, 0, 0, 0, &mut seen);
         let there = |g: &Table| set.iter().copied().filter(|n| g.there(ids[n])).collect::<Vec<_>>();
         assert_eq!(there(&g), side.iter().map(|(n, _)| *n).collect::<Vec<_>>(), "before\n{}", g.log());
         while g.state.awaiting_action.is_some() { g.answer_somehow(); }
         while !g.state.stack.is_empty() { g.resolve_top(); }
-        if at_one.is_some_and(|n| !g.there(ids[n])) { return; }
         // A Lumberknot has grown by what it saw.
         let grown = i32::try_from(seen.get(&ids.get("Lumberknot").copied().unwrap_or(ObjectId(0))).copied().unwrap_or(0)).unwrap();
-        if grown > 0 { return; } // no 1/1 any longer: another board of this range
         seen.clear();
         let life = g.lives();
 
@@ -327,7 +331,7 @@ fn every_check_is_repeated_until_nothing_dies_and_only_then_is_anybody_asked() {
             };
         }
         let curse = i32::from(harm == "Curse of Death's Hold");
-        settle(&mut side, &mut yard, &mut theirs, if harm == "Blasphemous Act" { 13 } else { 0 }, curse, &mut seen);
+        settle(&mut side, &mut yard, &mut theirs, if harm == "Blasphemous Act" { 13 } else { 0 }, curse, grown, &mut seen);
         rounds.borrow_mut().insert(round);
         let how = format!("{set:?} of p{}, {harm} {at_one:?}, {yard} in the graveyard", whose.0);
         // The first decision there is, whatever it is about.
@@ -553,12 +557,13 @@ fn every_second_legend_of_a_name_has_its_controller_keep_one_of_them() {
     let names: Vec<&str> = legends.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["Garruk Relentless", "Geist of Saint Traft", "Grimgrin, Corpse-Born", "Grimoire of the Dead", "Liliana of the Veil", "Mikaeus, the Lunarch", "Olivia Voldaren"]);
     every("each of the 7 legendary cards of the pool, one of either player's and one or none of the other's; a second one of its name cast by its controller, a token copy of it, or the \
-           other player's taken with Traitorous Blood, where it is a creature; a Garruk Relentless beside a Garruk, the Veil-Cursed; whichever is kept", |e| {
+           other player's taken with Traitorous Blood, where it is a creature without hexproof; a Garruk Relentless beside a Garruk, the Veil-Cursed; whichever is kept", |e| {
         let name = e.one(&names);
         let who = e.one(&BOTH);
         let foe = other(who);
         let creature = legends.iter().any(|c| c.name == name && c.is("Creature"));
-        let how = e.one(if creature { &["cast", "copied", "taken"][..] } else if name.starts_with("Garruk") { &["cast", "cast beside the other face"][..] } else { &["cast"][..] });
+        // The other player's Geist of Saint Traft has hexproof.
+        let how = e.one(if name == "Geist of Saint Traft" { &["cast", "copied"][..] } else if creature { &["cast", "copied", "taken"][..] } else if name.starts_with("Garruk") { &["cast", "cast beside the other face"][..] } else { &["cast"][..] });
         let mut g = Table::new(Step::PrecombatMain, who);
         for p in BOTH { g.library("Forest", p, 5); }
         let settled = |g: &mut Table, p: PlayerId| {
@@ -575,7 +580,6 @@ fn every_second_legend_of_a_name_has_its_controller_keep_one_of_them() {
             "copied" => { g.play_through(who, "Cackling Counterpart", &[obj(first)]); *g.tokens().last().unwrap() }
             // Hexproof is no matter of its controller's own spell.
             "taken" => {
-                if name == "Geist of Saint Traft" { return; } // the other player's has hexproof
                 let theirs = theirs.unwrap();
                 g.play_through(who, "Traitorous Blood", &[obj(theirs)]);
                 theirs

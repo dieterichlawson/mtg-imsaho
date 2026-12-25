@@ -415,11 +415,9 @@ fn every_land_is_played_once_in_its_players_main_phase_and_a_land_put_there_is_n
                 empty = false;
             }
         }
-        if g.holder() != who {
-            // A pass with nothing on the stack gives it to the other player.
-            g.pass();
-            if g.state.awaiting_action.is_some() || g.state.step != step || g.holder() != who { return; }
-        }
+        // A pass gives it to the other player, with nothing on the stack too.
+        g.give_priority(who);
+        assert_eq!(g.state.step, step, "{}", g.log());
         let may = who == active && matches!(step, Step::PrecombatMain | Step::PostcombatMain) && empty && !played;
         let how = format!("p{} in p{}'s {step:?}, stack empty {empty}, {had}", who.0, active.0);
         for land in hands[at(who)] {
@@ -452,10 +450,10 @@ fn every_land_is_played_once_in_its_players_main_phase_and_a_land_put_there_is_n
 fn every_shuffle_leaves_the_library_in_any_order_and_nobody_shown_it() {
     const LEFT: [&str; 3] = ["Grizzly Bears", "Lightning Bolt", "Glorious Anthem"];
     let orders: RefCell<BTreeMap<(&str, PlayerId), BTreeSet<Vec<ObjectId>>>> = RefCell::default();
-    every("Memory's Journey, Caravan Vigil, Traveler's Amulet, Ghost Quarter, Bitterheart Witch, Garruk, the Veil-Cursed and Mirror-Mad Phantasm, either player's, each having a \
-           library of three different cards and the one it looks for shuffled; 60 seeds", |e| {
+    every("Memory's Journey at its caster or at the other player, Caravan Vigil, Traveler's Amulet, Ghost Quarter, Bitterheart Witch, Garruk, the Veil-Cursed and Mirror-Mad Phantasm, \
+           each having either player's library of three different cards and the one it looks for shuffled; 60 seeds", |e| {
         let who = e.one(&BOTH);
-        let how = e.one(&["Memory's Journey", "Caravan Vigil", "Traveler's Amulet", "Ghost Quarter", "Bitterheart Witch", "Garruk Relentless", "Mirror-Mad Phantasm"]);
+        let how = e.one(&["Memory's Journey", "Memory's Journey at another", "Caravan Vigil", "Traveler's Amulet", "Ghost Quarter", "Bitterheart Witch", "Garruk Relentless", "Mirror-Mad Phantasm"]);
         let seed = e.of(60) as u64;
         let mut g = Table::new(Step::PrecombatMain, who);
         g.state.rng_state = 0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed + 1);
@@ -468,7 +466,7 @@ fn every_shuffle_leaves_the_library_in_any_order_and_nobody_shown_it() {
             _ => {}
         }
         let source = match how {
-            "Memory's Journey" | "Caravan Vigil" => None,
+            "Memory's Journey" | "Memory's Journey at another" | "Caravan Vigil" => None,
             _ => Some(g.put(how, who)),
         };
         let quarter = g.put("Ghost Quarter", other(who));
@@ -477,10 +475,11 @@ fn every_shuffle_leaves_the_library_in_any_order_and_nobody_shown_it() {
         g.start();
         g.rich();
         match how {
-            "Memory's Journey" => {
-                let j = g.hand(how, who);
-                g.give_priority(who);
-                g.act_on(who, how, |a| matches!(a, Action::CastSpell { object_id, targets, .. } if *object_id == j && targets.first() == Some(&Target::Player(who))));
+            "Memory's Journey" | "Memory's Journey at another" => {
+                let by = if how == "Memory's Journey" { who } else { other(who) };
+                let j = g.hand("Memory's Journey", by);
+                g.give_priority(by);
+                g.act_on(by, how, |a| matches!(a, Action::CastSpell { object_id, targets, .. } if *object_id == j && targets.first() == Some(&Target::Player(who))));
                 g.answer_all();
                 g.resolve_top();
             }
@@ -806,10 +805,8 @@ fn every_card_with_flash_and_no_other_may_be_cast_whenever_an_instant_may_be() {
         let who = e.one(&BOTH);
         let under = match e.of(3) { 0 => None, n => Some(BOTH[n - 1]) };
         if let Some(p) = under { g.rich(); g.cast(p, *hands[at(p)].last().unwrap(), &[]); }
-        if g.holder() != who {
-            g.pass();
-            if g.state.awaiting_action.is_some() || g.state.step != step || g.holder() != who { return; }
-        }
+        g.give_priority(who);
+        assert_eq!(g.state.step, step, "{}", g.log());
         g.rich();
         let sorcery = who == active && matches!(step, Step::PrecombatMain | Step::PostcombatMain) && under.is_none();
         // By name: of two cards of one name in a hand one is offered.
