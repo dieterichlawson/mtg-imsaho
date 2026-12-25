@@ -951,13 +951,16 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
         ("intimidate, by Moonmist", "Gatstaf Shepherd", "Fortress Crab", "blocker"),
         ("Blazing Torch, once Olivia has made the blocker a Vampire", "Kalonian Tusker", "Fortress Crab", "blocker"),
         ("Crossway Vampire, by Grimoire of the Dead", "Kalonian Tusker", "Fortress Crab", "blocker"),
+        ("menace, by Moonmist, of the Werewolf beside it", "Villagers of Estwald", "Fortress Crab", "blocker"),
+        ("flying, by Moonmist", "Delver of Secrets", "Fortress Crab", "blocker"),
         ("protection, by Spare from Evil", "Kalonian Tusker", "Fortress Crab", "blocker"),
+        ("Elite Inquisitor's protection, once Olivia has made the blocker a Vampire", "Elite Inquisitor", "Fortress Crab", "blocker"),
         ("tapped, by Feeling of Dread", "Kalonian Tusker", "Fortress Crab", "attacker"),
         ("tapped, by Feeling of Dread", "Kalonian Tusker", "Fortress Crab", "blocker"),
     ];
     every("each effect of the pool that can come in the middle of combat and keeps a creature from attacking or from blocking (the \
-           Bonds of Faith a transformed Human wears, menace, intimidate, Blazing Torch on what a Vampire blocks, Crossway Vampire, \
-           protection, being tapped), by either player who can bring it, in each player's turn: before the declaration, and after \
+           Bonds of Faith a transformed Human wears, menace of its own or from a Werewolf beside it, intimidate, flying, Blazing Torch or \
+           protection from Vampires on what a Vampire blocks, Crossway Vampire, Spare from Evil, being tapped), by either player who can bring it, in each player's turn: before the declaration, and after \
            it with the attack blocked or, where it is the attacker's, unblocked, in the declare attackers or the declare blockers step", |e| {
         let (what, attacker, blocker, keeps) = e.one(&ways);
         let active = e.one(&[P0, P1]);
@@ -975,12 +978,14 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
         for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { g.lands(land, by, 2); }
         if what.starts_with("Bonds") { let who = if keeps == "attacker" { a } else { b }; g.attach("Bonds of Faith", by, who); }
         if what.starts_with("Blazing") { g.attach("Blazing Torch", active, a); }
+        if what.contains("beside") { g.put("Kruin Outlaw", active); }
+        let bites = what.contains("Olivia");
         let source = if what.starts_with("Crossway") {
             g.graveyard("Crossway Vampire", by);
             let book = g.put("Grimoire of the Dead", by);
             g.state.add_counters(book, CounterType::Study, 3);
             book
-        } else if what.starts_with("Blazing") { g.put("Olivia Voldaren", by) } else {
+        } else if bites { g.put("Olivia Voldaren", by) } else {
             g.hand(if what.contains("Moonmist") { "Moonmist" } else if what.starts_with("protection") { "Spare from Evil" } else { "Feeling of Dread" }, by)
         };
         g.start();
@@ -991,7 +996,7 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
                 g.resolve_top();
                 g.choose(obj(b));
                 g.resolve_all();
-            } else if what.starts_with("Blazing") {
+            } else if bites {
                 g.activate(by, source, 0, &[obj(b)]);
                 g.resolve_top();
             } else {
@@ -1040,6 +1045,8 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
             (_, "Villagers of Estwald") => (4, 0),          // Howlpack of Estwald, 4/6, no Human
             (_, "Kruin Outlaw") => (6, 0),                  // Terror of Kruin Pass, 3/3 with double strike
             (_, "Gatstaf Shepherd") => (3, 0),              // Gatstaf Howler, 3/3
+            (_, "Delver of Secrets") => (0, 0),             // Insectile Aberration, 3/2, no Werewolf
+            (_, "Elite Inquisitor") => (2, 0),              // 2/2, and the Crab a Vampire
             _ if blocker == "Villagers of Estwald" => (0, 4),
             _ if what.starts_with("protection") => (3, 0),
             _ => (3, 1),                                    // the Tusker, 3/3, and the Crab, 1/6
@@ -1051,9 +1058,9 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
             assert_eq!((o.zone, if o.zone == Zone::Battlefield { i64::from(o.damage_marked) } else { 0 }),
                 if by >= toughness { (Zone::Graveyard, 0) } else { (Zone::Battlefield, i64::from(by)) }, "{what}\n{}", g.log());
         };
-        damaged(&g, a, if blocked { takes } else { 0 }, match attacker { "Villagers of Estwald" => 6, _ => 3 });
+        damaged(&g, a, if blocked { takes } else { 0 }, match attacker { "Villagers of Estwald" => 6, "Delver of Secrets" | "Elite Inquisitor" => 2, _ => 3 });
         // Olivia's bite is 1 damage besides.
-        damaged(&g, b, if blocked { hits } else { 0 } + i32::from(what.starts_with("Blazing")), 6);
+        damaged(&g, b, if blocked { hits } else { 0 } + i32::from(bites), 6);
     });
 }
 
