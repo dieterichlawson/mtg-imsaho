@@ -5,7 +5,10 @@
 //! counts them.
 
 mod common;
+#[path = "common/every.rs"]
+mod every;
 use common::*;
+use every::every;
 use mtg_engine::actions::{Action, ResolvedChoice, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, Decklist, GameConfig, LegalActions};
@@ -1060,47 +1063,47 @@ fn every_draw_from_too_small_a_library_loses_or_wins_beside_the_drawers_maniac()
     // The way, how many cards it draws, and how many of the hand go after.
     let ways = [("Divination", 2, 0), ("Altar's Reap", 2, 0), ("Think Twice", 1, 0),
         ("Desperate Ravings", 2, 1), ("Civilized Scholar", 1, 1), ("the draw step", 1, 0)];
-    let mut games = 0;
-    for (who, maniac) in [P0, P1].into_iter().flat_map(|w| [None, Some(w), Some(other(w))].map(|m| (w, m))) {
-        for ((way, draws, discards), library) in ways.iter().flat_map(|&w| (0..=3).map(move |l| (w, l))) {
-            games += 1;
-            let turn = way == "the draw step";
-            let mut g = Game::new(&reg, if turn { Step::Upkeep } else { Step::PrecombatMain }, who);
-            if let Some(m) = maniac { g.put("Laboratory Maniac", m); }
-            let deck = g.library("Forest", who, library);
-            g.library("Forest", other(who), 3);
-            for land in ["Island", "Swamp", "Mountain"] { g.lands(land, who, 2); }
-            let source = match way {
-                "the draw step" => None,
-                "Civilized Scholar" => Some(g.put(way, who)),
-                _ => Some(g.hand(way, who)),
-            };
-            let fodder = (way == "Altar's Reap").then(|| g.put("Grizzly Bears", who));
-            g.start();
-            match source {
-                None => { while !g.over() && g.state.step == Step::Upkeep { g.pass(); } }
-                Some(s) if way == "Civilized Scholar" => { g.activate(who, s, &[]); g.resolve_all(); }
-                Some(s) => { g.cast_sacrificing(who, s, fodder); g.resolve_all(); }
-            }
-            let short = library < draws;
-            let said = format!("{way} for p{}, {library} in the library, Maniac {maniac:?}\n{}", who.0, g.log());
-            assert_eq!((g.over(), g.winner()), match (short, maniac == Some(who)) {
-                (false, _) => (false, None),
-                (true, true) => (true, Some(who)),
-                (true, false) => (true, Some(other(who))),
-            }, "{said}");
-            // The cards that were there were drawn, the top ones.
-            let drawn = library.min(draws);
-            assert_eq!(g.state.get_player(who).library_order, deck[drawn..], "{said}");
-            if !(short && maniac == Some(who)) {
-                let left: Vec<Zone> = deck[..drawn].iter().map(|&c| g.zone(c).unwrap()).collect();
-                let gone = left.iter().filter(|&&z| z == Zone::Graveyard).count();
-                assert_eq!(gone, discards.min(drawn), "{said}");
-                assert_eq!(left.iter().filter(|&&z| z == Zone::Hand).count(), drawn - gone, "{said}");
-            }
+    every("each of six ways the pool has a player draw without choosing to, of one or two cards, for either player, from a library of \
+           none to three cards, beside a Laboratory Maniac of their own, of the other player's, or none", |e| {
+        let who = e.one(&[P0, P1]);
+        let maniac = e.one(&[None, Some(who), Some(other(who))]);
+        let (way, draws, discards) = e.one(&ways);
+        let library = e.of(4);
+        let turn = way == "the draw step";
+        let mut g = Game::new(&reg, if turn { Step::Upkeep } else { Step::PrecombatMain }, who);
+        if let Some(m) = maniac { g.put("Laboratory Maniac", m); }
+        let deck = g.library("Forest", who, library);
+        g.library("Forest", other(who), 3);
+        for land in ["Island", "Swamp", "Mountain"] { g.lands(land, who, 2); }
+        let source = match way {
+            "the draw step" => None,
+            "Civilized Scholar" => Some(g.put(way, who)),
+            _ => Some(g.hand(way, who)),
+        };
+        let fodder = (way == "Altar's Reap").then(|| g.put("Grizzly Bears", who));
+        g.start();
+        match source {
+            None => { while !g.over() && g.state.step == Step::Upkeep { g.pass(); } }
+            Some(s) if way == "Civilized Scholar" => { g.activate(who, s, &[]); g.resolve_all(); }
+            Some(s) => { g.cast_sacrificing(who, s, fodder); g.resolve_all(); }
         }
-    }
-    assert_eq!(games, 2 * 3 * 6 * 4);
+        let short = library < draws;
+        let said = format!("{way} for p{}, {library} in the library, Maniac {maniac:?}\n{}", who.0, g.log());
+        assert_eq!((g.over(), g.winner()), match (short, maniac == Some(who)) {
+            (false, _) => (false, None),
+            (true, true) => (true, Some(who)),
+            (true, false) => (true, Some(other(who))),
+        }, "{said}");
+        // The cards that were there were drawn, the top ones.
+        let drawn = library.min(draws);
+        assert_eq!(g.state.get_player(who).library_order, deck[drawn..], "{said}");
+        if !(short && maniac == Some(who)) {
+            let left: Vec<Zone> = deck[..drawn].iter().map(|&c| g.zone(c).unwrap()).collect();
+            let gone = left.iter().filter(|&&z| z == Zone::Graveyard).count();
+            assert_eq!(gone, discards.min(drawn), "{said}");
+            assert_eq!(left.iter().filter(|&&z| z == Zone::Hand).count(), drawn - gone, "{said}");
+        }
+    });
 }
 
 /// CR 121.3: "If there are no cards in a player's library and an effect
