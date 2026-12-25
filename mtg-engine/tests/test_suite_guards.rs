@@ -484,6 +484,12 @@ fn no_test_ends_the_turn_by_hand() {
         "regeneration_shields = 0",
         "damage_marked = 0",
     ];
+    // Three games of a card and its two copies are played side by side from
+    // one position, and these two make it: what came of making each copy is
+    // taken off so that the three begin alike. What is said of the games is
+    // that they go on alike, and nothing of the end of a turn.
+    const MAKES_A_POSITION: [(&str, &str); 2] = [("rules_in_force_10.rs", "seats"), ("rules_in_force_10.rs", "position")];
+    let mut made = BTreeSet::new();
     let mut offenders = Vec::new();
     for path in test_files() {
         let file = path.file_name().unwrap().to_string_lossy().to_string();
@@ -494,15 +500,24 @@ fn no_test_ends_the_turn_by_hand() {
             continue;
         }
         let Ok(text) = fs::read_to_string(&path) else { continue };
+        let mut inside = "";
         for (n, line) in text.lines().enumerate() {
             if line.trim_start().starts_with("//") {
                 continue;
             }
+            if let Some(name) = line.trim_start().strip_prefix("fn ") {
+                inside = name.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
+            }
             if let Some(pat) = ENGINE_BOOKKEEPING.iter().find(|p| line.contains(**p)) {
+                if let Some(known) = MAKES_A_POSITION.iter().find(|k| **k == (file.as_str(), inside)) {
+                    made.insert(*known);
+                    continue;
+                }
                 offenders.push(format!("{file}:{}: {pat}", n + 1));
             }
         }
     }
+    assert_eq!(made, BTreeSet::from(MAKES_A_POSITION), "a function named here no longer does what it is named for");
     assert!(offenders.is_empty(),
         "{} test(s) do a step's own bookkeeping instead of running the step \
          (use common::advance_to_cleanup / advance_to_next_turn):\n  {}",
