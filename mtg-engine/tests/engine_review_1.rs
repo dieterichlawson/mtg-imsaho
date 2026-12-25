@@ -288,3 +288,80 @@ fn a_fiend_hunter_dead_as_it_entered_returns_what_it_exiled_if_that_came_first()
             "leaves resolves last: {leaves_resolves_last}, exiles: {exiles}\n{}", g.log());
     }
 }
+
+/// "Objects that copy the object will use the new copiable values" (CR
+/// 707.3): a copy of a copy of a Zombie Token is a 2/2 black Zombie, and an
+/// effect that has since made that copy a Vampire is not copied (707.2).
+///
+/// The first copy is an Evil Twin, as the card and as the token Back from
+/// the Brink makes of it: "you may have this creature enter as a copy of any
+/// creature on the battlefield, except it has '{U}{B}, {T}: Destroy target
+/// creature with the same name as this creature.'" The second is Cackling
+/// Counterpart's: "Create a token that's a copy of target creature you
+/// control." Between them Olivia Voldaren: "deals 1 damage to another target
+/// creature. That creature becomes a Vampire in addition to its other types."
+#[test]
+fn a_copy_of_a_copy_of_a_token_is_the_token_that_was_copied() {
+    for (twin_is_a_token, olivia) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut g = Game::new(P0);
+        let moan = g.hand("Moan of the Unhallowed", P0);
+        let counterpart = g.hand("Cackling Counterpart", P0);
+        let olivias = olivia.then(|| g.put("Olivia Voldaren", P0));
+        let (brink, twin) = if twin_is_a_token {
+            (Some(g.put("Back from the Brink", P0)), named_card_in_graveyard(&mut g.state, &g.reg, "Evil Twin", P0))
+        } else {
+            (None, g.hand("Evil Twin", P0))
+        };
+        g.start();
+
+        g.cast(P0, moan, &[]);
+        g.resolve_top();
+        let zombies: Vec<ObjectId> = g.creatures(P0).into_iter().filter(|&id| Some(id) != olivias).collect();
+        assert_eq!(zombies.len(), 2, "{}", g.log());
+        match brink {
+            // One ability for each creature card in the graveyard: the Twin.
+            Some(brink) => {
+                let action = g.legal().actions.into_iter().find(|a| matches!(a,
+                    Action::ActivateAbility { object_id, .. } if *object_id == brink)).expect("the Brink at the Twin");
+                g.act(P0, &action);
+            }
+            None => g.cast(P0, twin, &[]),
+        }
+        g.resolve_top();
+        g.choose(zombies[0]);
+        let new = |g: &Game, known: &[ObjectId]| -> ObjectId {
+            let found: Vec<ObjectId> = g.creatures(P0).into_iter().filter(|id| !known.contains(id) && Some(*id) != olivias).collect();
+            assert_eq!(found.len(), 1, "{}", g.log());
+            found[0]
+        };
+        let first = new(&g, &zombies);
+        assert_eq!(g.state.get_object(first).unwrap().is_token, twin_is_a_token);
+        if let Some(olivia) = olivias {
+            let action = g.legal().actions.into_iter().find(|a| matches!(a,
+                Action::ActivateAbility { object_id, targets, .. } if *object_id == olivia && targets.as_slice() == [obj(first)]))
+                .expect("Olivia's first ability at the copy");
+            g.act(P0, &action);
+            g.resolve_top();
+        }
+        g.cast(P0, counterpart, &[obj(first)]);
+        g.resolve_top();
+        let second = new(&g, &[zombies[0], zombies[1], first]);
+
+        let is = |id: ObjectId| {
+            let s = &g.state;
+            let mut subtypes = s.subtypes_of(id, &g.reg);
+            subtypes.sort();
+            (s.name_of(id, &g.reg), s.effective_power(id, &g.reg), s.effective_toughness(id, &g.reg),
+                s.colors_of(id, &g.reg), s.card_types_of(id, &g.reg), subtypes)
+        };
+        let zombie = |subtypes: &[&str]| ("Zombie Token".to_string(), Some(2), Some(2), vec![Color::Black],
+            vec![CardType::Creature], subtypes.iter().map(ToString::to_string).collect::<Vec<_>>());
+        let case = format!("the Twin a token: {twin_is_a_token}, Olivia: {olivia}\n{}", g.log());
+        assert_eq!(is(zombies[0]), zombie(&["Zombie"]), "{case}");
+        assert_eq!(is(first), zombie(if olivia { &["Vampire", "Zombie"] } else { &["Zombie"] }), "{case}");
+        assert_eq!(is(second), zombie(&["Zombie"]), "{case}");
+        let gives = g.reg.get_id_by_name("Evil Twin");
+        assert!(gives.is_some() && [first, second].iter().all(|&id| g.state.get_object(id).unwrap().copied_ability == gives),
+            "\"except it has\" is copied with the rest (707.9a)");
+    }
+}

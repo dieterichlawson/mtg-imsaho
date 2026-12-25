@@ -2230,6 +2230,7 @@ impl GameState {
                         obj.card_state.remove(crate::cards::PT_DEFINED_BY);
                     }
                     obj.copied_ability = None;
+                    obj.token_face = None;
                 }
                 // CR 712.8a: a DFC off the battlefield has only its front
                 // face. Clearing `is_transformed` does most of it — every
@@ -2503,6 +2504,13 @@ impl GameState {
         let subtypes = self.printed_subtypes_of(source, registry);
         let colors = self.printed_colors_of(source, registry);
         let oracle_text = self.face_data(source, registry).map(|d| d.oracle_text.clone());
+        // A token of no card has no face in the registry, and what it is
+        // printed as is on it: on what copies it too, or what copies the
+        // copy found the face the copy was made with (CR 707.3).
+        let token_face = self.face_data(source, registry).is_none().then(|| TokenFace {
+            name: name.clone(), power, toughness, colors: colors.clone(), keywords: keywords.clone(),
+            card_types: card_types.clone(), subtypes: subtypes.clone(),
+        });
 
         let old_name = self.get_object(dest).map(|o| o.name.clone()).unwrap_or_default();
         if let Some(obj) = self.get_object_mut(dest) {
@@ -2532,6 +2540,9 @@ impl GameState {
             obj.keywords = keywords;
             obj.is_legendary = legendary;
             obj.is_transformed = transformed;
+            if token_face.is_some() {
+                obj.token_face = token_face;
+            }
             // The copy has no instance effects of its own: whatever the
             // pre-copy object was given is gone, and the copied card's static
             // abilities come from its face (CR 706.2).
@@ -5351,7 +5362,8 @@ pub struct GameObject {
     pub entering_copy_choice: EnterAsCopyChoice,
 
     /// A token's printed characteristics, as the effect that created it set
-    /// them. `None` for anything that is not a token.
+    /// them, or those of the token that this entered as a copy of (CR 707.2).
+    /// `None` for anything else.
     ///
     /// The characteristics layer above splits an object into a printed half
     /// (its active face) and a granted half (the object-level vectors). A
@@ -5364,7 +5376,8 @@ pub struct GameObject {
     /// violation — and `printed_subtypes_of` handed that granted Vampire to
     /// copy effects, which take only copiable values (CR 707.2).
     ///
-    /// Written once at creation and never again: it is the token's face.
+    /// Written at creation, or as it enters as a copy of a token, and never
+    /// again: no other effect changes what it is printed as.
     #[serde(default)]
     pub token_face: Option<TokenFace>,
 }
