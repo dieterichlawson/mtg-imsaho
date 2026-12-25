@@ -6602,7 +6602,7 @@ return",
     /// (issue #259).
     fn stack_entry_headline(view: &GameView, item: &mtg_engine::view::StackItemView) -> String {
         let who = if item.controller == view.you { "you" } else { "opp" };
-        // Which permanent or card this entry is for. CR 405.1 makes the
+        // Which permanent or card this entry is for. CR 400.2 makes the
         // stack public IN FULL, and this was the one public zone printing no
         // ids: five simultaneous triggers from five same-named permanents
         // were five byte-identical rows, on a board where exactly one of
@@ -6713,7 +6713,7 @@ return",
     /// The STACK panel is a third of the pane tall and used to render into it
     /// until it ran out of rows and then stop — no count, no marker, and the
     /// last entry cut off mid-entry, so a 94-object stack looked like a
-    /// two-and-a-half object one. CR 405.1 makes the stack public in full,
+    /// two-and-a-half object one. CR 400.2 makes the stack public in full,
     /// and there was no other view in the CLI that showed it (issue #247).
     fn show_stack(view: &GameView) {
         let mut lines: Vec<InfoLine> = Vec::new();
@@ -12547,7 +12547,7 @@ Wolves or Werewolves is prevented".into()];
         }
     }
 
-    /// Issue #555: CR 405.1 makes the stack public IN FULL, and it was the
+    /// Issue #555: CR 400.2 makes the stack public IN FULL, and it was the
     /// one public zone printing no object ids. Five simultaneous triggers
     /// from five same-named permanents were five byte-identical rows, on a
     /// board where exactly one of them would do anything — while the

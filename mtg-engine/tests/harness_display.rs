@@ -954,7 +954,7 @@ fn a_granted_ability_on_the_stack_is_named_after_the_object_that_has_it() {
         "the name and the id beside it must be the same object");
 }
 
-/// CR 400.2/405.1: the stack is public, and so is everything a spell on it
+/// CR 400.2: the stack is public, and so is everything a spell on it
 /// says. The stack view carried a name and nothing a person could read the
 /// spell by, so on the page — the one surface with no card reference to
 /// fall back on — hovering the opponent's spell showed its name and "In

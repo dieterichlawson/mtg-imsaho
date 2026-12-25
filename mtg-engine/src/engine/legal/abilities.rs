@@ -350,7 +350,7 @@ pub(crate) fn activated_abilities_of(
     }
 
     // Two Skeletal Grimaces on one Walking Corpse really do grant two
-    // separate "{B}: Regenerate this creature" abilities (CR 113.8) — but
+    // separate "{B}: Regenerate this creature" abilities (CR 113.2c) — but
     // they are one *offer*. An `ActivateAbility` names the permanent, the
     // ability index and the granting card, and nothing else, so both
     // grants build the byte-identical action and the menu carried it

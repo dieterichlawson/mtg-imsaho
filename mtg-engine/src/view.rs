@@ -404,8 +404,7 @@ pub struct StackItemView {
     ///
     /// `object_id` is the stack object's own id and is `ObjectId(0)` for a
     /// trigger, which is not an object — so the stack was the one public
-    /// zone (CR 400.2, and CR 405.1 makes it public in full) that could not
-    /// name what it was showing. Five simultaneous triggers from five
+    /// zone (CR 400.2) that could not name what it was showing. Five simultaneous triggers from five
     /// same-named permanents were five byte-identical rows, on a board where
     /// exactly one of them would do anything, while the ordering prompt one
     /// keystroke earlier told all five apart by id (#116) and the log after
@@ -419,8 +418,8 @@ pub struct StackItemView {
     /// no view could show it, so a Devil's Play for 12 and one for 0 were
     /// character-for-character identical on screen (issue #259).
     pub x_value: Option<u32>,
-    /// A spell's characteristics, which are public on the stack (CR 400.2,
-    /// CR 405.1) as they are in hand: mana cost, type line, P/T. `None` and
+    /// A spell's characteristics, which are public on the stack (CR 400.2):
+    /// mana cost, type line, P/T. `None` and
     /// empty for an ability, which has none (CR 405.4).
     pub cost: Option<ManaCost>,
     pub supertypes: Vec<Supertype>,

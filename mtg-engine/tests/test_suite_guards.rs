@@ -738,7 +738,7 @@ fn only_the_library_helper_puts_a_card_into_a_library() {
     }
     assert!(offenders.is_empty(),
         "a card entering a library goes through `GameState::put_into_library`, \
-         which does the zone change and the position together (CR 401.1), and \
+         which does the zone change and the position together (CR 401.2), and \
          one leaving it is taken out of the order by `move_object`; editing \
          `library_order` at the call site leaves the two halves free to \
          disagree:\n  {}",

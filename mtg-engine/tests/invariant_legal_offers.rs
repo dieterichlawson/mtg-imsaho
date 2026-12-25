@@ -421,7 +421,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
     l.actions.retain(|a| !matches!(a, Action::CastSpell { .. }));
     flags(&s, P0, &l, &reg, "activates only as a sorcery");
 
-    // CR 602.2: Stony Silence shuts off an artifact's activated abilities.
+    // CR 602.5: Stony Silence shuts off an artifact's activated abilities.
     let mut s = state.clone();
     named_permanent(&mut s, &reg, "Stony Silence", P1);
     flags(&s, P0, &legal, &reg, "on an artifact under Stony Silence");
@@ -1204,7 +1204,7 @@ fn the_blockers_prompt_is_the_board_read_back() {
     flags(&state, P1, &l, &reg, "requires 1 blockers for #");
 }
 
-/// Stony Silence turns off artifacts' activated abilities (CR 613.1),
+/// Stony Silence turns off artifacts' activated abilities (CR 602.5),
 /// mana abilities and tap plans included — an offer that ignores it is an
 /// offer of a game the rules do not allow.
 #[test]

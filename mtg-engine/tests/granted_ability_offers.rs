@@ -1,6 +1,6 @@
 //! Two copies of one aura on one creature are two abilities and one offer.
 //!
-//! CR 113.8 is clear that two Skeletal Grimaces on one Walking Corpse grant
+//! By CR 113.2c two Skeletal Grimaces on one Walking Corpse grant
 //! it two separate "{B}: Regenerate this creature" abilities. Nothing tells
 //! them apart, though: an `ActivateAbility` names the permanent, the ability
 //! index and the granting card, so both grants built the byte-identical
@@ -73,7 +73,7 @@ fn two_grimaces_on_one_creature_offer_regenerate_once() {
     let (state, reg, corpse) = corpse_under_grimaces(2);
     let offers = offers_granted_by(&state, &reg, corpse, grimace_id(&reg));
     assert_eq!(offers.len(), 1,
-        "two Grimaces grant two abilities (CR 113.8) but one indistinguishable offer; got {offers:#?}");
+        "two Grimaces grant two abilities (CR 113.2c) but one indistinguishable offer; got {offers:#?}");
 }
 
 /// And the invariant that caught it in the fuzzer stays quiet — over the

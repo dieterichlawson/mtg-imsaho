@@ -1754,7 +1754,7 @@ impl GameState {
         }
     }
 
-    /// Put an object into its owner's library (CR 401.1).
+    /// Put an object into its owner's library (CR 401.2).
     ///
     /// A library is the one zone whose order the game tracks, and that order
     /// lives in `PlayerState::library_order` beside the objects themselves.
