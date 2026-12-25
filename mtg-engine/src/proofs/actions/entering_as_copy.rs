@@ -147,9 +147,10 @@ fn asked(
 fn a_permanent_that_may_enter_as_a_copy_is_asked_among_the_creatures_there() {
     let mut registry = CardRegistry::new();
     let blank = registry.register(Box::new(Blank));
+    let twin = registry.register(Box::new(super::tokens::Twin));
     let mut state = crate::proofs::cards::new_game();
     let controller = PlayerId(u8::from(kani::any::<bool>()));
-    let entering = state.create_object(blank, controller, Zone::Stack, Some(0), Some(0));
+    let entering = state.create_object(twin, controller, Zone::Stack, Some(0), Some(0));
     let mut on = [false; 2];
     for o in &mut on {
         *o = kani::any();

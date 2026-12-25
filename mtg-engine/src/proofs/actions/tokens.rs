@@ -198,7 +198,12 @@ fn copying(token: bool) {
         let t = state.get_object(*id).expect("made");
         assert!(t.is_token && t.card_id == card && t.zone == Zone::Battlefield && t.controller == owner && t.owner == owner);
         assert!(t.name == name && t.power == Some(2) && t.toughness == Some(2));
-        assert!(t.colors == [colour] && t.card_types == [CardType::Creature] && t.subtypes.len() == 1 && t.subtypes[0] == subtype);
+        // As the game reads them: a copy of a card has them from the card's
+        // face, a copy of a token from what the token was made with.
+        assert!(state.colors_of(*id, &registry) == [colour] && state.card_types_of(*id, &registry) == [CardType::Creature]);
+        let subtypes = state.subtypes_of(*id, &registry);
+        assert!(subtypes.len() == 1 && subtypes[0] == subtype);
+        std::mem::forget(subtypes);
         assert!(t.keywords.is_empty() && !t.is_legendary && !t.is_transformed);
     }
     assert!(Snapshot::of(&state).without_events() == before.with_new_permanents(&ids[..made], owner).without_events());
@@ -238,7 +243,7 @@ fn defining_its_size() {
 
 /// A 0/0 Shapeshifter that may enter as a copy of a creature, {2}{U}{B}:
 /// what Evil Twin is to the copy rules (CR 614.12b).
-struct Twin;
+pub(super) struct Twin;
 
 impl crate::cards::CardBehavior for Twin {
     fn card_data(&self) -> crate::cards::CardData {
