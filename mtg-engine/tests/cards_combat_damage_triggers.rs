@@ -494,11 +494,10 @@ fn rakish_heir_counters_itself_as_one_of_the_vampires_you_control() {
     assert_eq!(counters_of(&state, heir, CounterType::PlusOnePlusOne), 1);
 }
 
-/// CR 122.6: a counter can only be put on a permanent that is there to take
-/// it. A Vampire that traded with a blocker in the same combat damage step is
-/// in the graveyard by the time the trigger resolves, and gets nothing — which
-/// is a different thing from the *Heir* dying, where CR 113.7a means the
-/// trigger resolves anyway.
+/// A Vampire that traded with a blocker in the same combat damage step is in
+/// the graveyard by the time the trigger resolves, a new object the trigger
+/// does not find (CR 400.7), and gets nothing — which is a different thing
+/// from the *Heir* dying, where CR 113.7a means the trigger resolves anyway.
 #[test]
 fn rakish_heir_gives_nothing_to_a_vampire_that_died_dealing_the_damage() {
     let reg = registry();

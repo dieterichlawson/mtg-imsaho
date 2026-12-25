@@ -4233,10 +4233,11 @@ impl GameState {
     /// one event ("enters with 2 +1/+1 counters", issue #299) and not an
     /// entry followed by a placement. Returns whether the counters landed.
     pub fn add_counters_quiet(&mut self, id: ObjectId, counter_type: crate::types::CounterType, count: u32) -> bool {
-        // CR 122.6: counters go on permanents. A permanent that has left the
-        // battlefield is a different object, so a counter aimed at it lands
-        // nowhere — an ability that resolves after its source was destroyed
-        // simply fails to put the counter on.
+        // CR 122.6: to put a counter on a permanent is to do it while it is
+        // on the battlefield. One that has left is a new object the ability
+        // does not find (CR 400.7), so a counter aimed at it lands nowhere —
+        // an ability that resolves after its source was destroyed simply
+        // fails to put the counter on.
         //
         // Without this, Gutter Grime destroyed in response to its own trigger
         // still gained a slime counter in the graveyard, and since P/T reads

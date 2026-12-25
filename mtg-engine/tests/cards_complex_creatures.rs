@@ -130,9 +130,9 @@ fn curse_of_stalked_prey_triggers_for_any_creature_whoever_controls_it() {
          creature you control'");
 }
 
-/// CR 122.6: a counter goes only on a permanent still on the battlefield. A
-/// creature that dealt its combat damage and died in the same step gets
-/// nothing, even though the ability did trigger.
+/// CR 400.7: a creature that dealt its combat damage and died in the same
+/// step is a new object in the graveyard, and gets nothing, even though the
+/// ability did trigger.
 #[test]
 fn curse_of_stalked_prey_puts_no_counter_on_a_creature_that_already_died() {
     let reg = registry();
