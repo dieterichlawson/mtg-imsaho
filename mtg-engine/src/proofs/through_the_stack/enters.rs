@@ -1069,7 +1069,7 @@ enum Either {
 /// type; in the other player's turn as in their own. Neither went on
 /// the stack, priority is still theirs, and nothing else of the game
 /// has changed. Once the land is tapped neither is played, the other of
-/// the two after one of them among that (602.5b).
+/// the two after one of them among that (107.5).
 fn taps_for_either((card, mana, how): (Box<dyn CardBehavior>, [ManaType; 2], Either)) {
     let (mut registry, mut state, card) = board(card);
     let you = PlayerId(0);

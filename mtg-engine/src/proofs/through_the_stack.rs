@@ -3829,7 +3829,7 @@ enum Tap {
 /// the game has changed.
 ///
 /// The same action is not played, and the whole game is as it was, once
-/// the permanent is tapped (602.5b), or, of a creature, in the turn it
+/// the permanent is tapped (107.5), or, of a creature, in the turn it
 /// came under its controller's control (302.6).
 fn taps_for((card, mana, how): (Box<dyn CardBehavior>, &'static [(ManaType, u32)], Tap)) {
     let (mut registry, mut state, card) = board(card);
