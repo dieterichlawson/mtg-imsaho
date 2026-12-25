@@ -771,7 +771,7 @@ fn a_resize_below_the_card_search_width_closes_it_and_says_so() {
 }
 
 /// Issue #357: no pane in the game ever printed a permanent's color, and
-/// intimidate (CR 702.13a) is decided entirely by it.
+/// intimidate (CR 702.13b) is decided entirely by it.
 ///
 /// The `i` inspector's detail page is where a player looks at one
 /// permanent's characteristics, and it listed type, keywords, P/T,

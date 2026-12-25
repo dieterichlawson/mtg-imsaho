@@ -1139,7 +1139,7 @@ export function inspectorFacts(state: LiveState, e: IndexEntry): string[] {
   if (e.zone === "battlefield" && o.owner !== undefined && o.controller !== undefined && o.owner !== o.controller) {
     out.push(`Owner: ${playerLabel(state, o.owner)}`);
   }
-  // Colour (CR 105.2) is what intimidate reads (CR 702.13a), and a
+  // Colour (CR 105.2) is what intimidate reads (CR 702.13b), and a
   // transformed face has no mana cost, so without this line it is
   // obtainable from nothing on screen. "Colorless" is the whole answer for
   // Galvanic Juggernaut (CR 105.2c), so it is said out loud (issue #525,

@@ -148,7 +148,7 @@ contradict the CR.
 - C22 non-combat damage and life drain attrition: win without combat
   damage. Verify every life transition, "loses life" vs "is dealt
   damage", simultaneous drain triggers ordered by their controller
-  (CR 603.3b), lifelink as part of the damage event (CR 702.15a), and
+  (CR 603.3b), lifelink as part of the damage event (CR 702.15b), and
   the game ending at exactly 0 on the next SBA check (CR 704.5a)
 - C23 play/draw and opening-procedure fairness: play the same pairing
   twice with the seats swapped; verify the starting player skips their
@@ -244,7 +244,7 @@ contradict the CR.
   and Paraselene, and reconcile every life transition against the log. Verify
   lifelink is part of the damage event and not a trigger — no stack object, life
   gained in the same event as the damage, including for a lifelinker that dies to
-  that same combat damage (CR 702.15a, 510.2) — and that damage to a creature
+  that same combat damage (CR 702.15b, 510.2) — and that damage to a creature
   counts. Butcher's Cleaver is the sharpest probe: equip it to a non-Human and
   then to a Human and compare, and reach a type change (Moonmist on a Human
   Werewolf) to see the grant drop and come back. Then close on life as a clock:
@@ -404,7 +404,7 @@ contradict the CR.
   set up a death first), and a haste grant that ENDS mid-turn on a creature that
   already attacked
 - C40 [tried 2026-09-08 → #357; every CR claim held] intimidate as an evasion clock
-  (CR 702.13a): push damage through a board that ought to block. One-off decks —
+  (CR 702.13b): push damage through a board that ought to block. One-off decks —
   Spectral Rider (W), Brain Weevil (B), Gruesome Deformity on a Galvanic Juggernaut
   (the only colourless attacker in the pool) and Gatstaf Shepherd, whose back face
   Gatstaf Howler is green by COLOUR INDICATOR (CR 204.2) and not by a cost —

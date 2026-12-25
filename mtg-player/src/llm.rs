@@ -3682,7 +3682,7 @@ impl LlmPlayer {
             let mut words: Vec<String> = Vec::new();
             if Self::is_legendary(c) { words.push("legendary".into()); }
             // Color (CR 105.2), which intimidate is decided entirely by
-            // (CR 702.13a) and which no seat was ever told — the CLI could
+            // (CR 702.13b) and which no seat was ever told — the CLI could
             // not show it either, and for a face with no mana cost it was
             // unobtainable from anything on screen (issue #357).
             // "colorless" is stated, not left out: it is what makes a

@@ -41,7 +41,7 @@ impl std::fmt::Display for Color {
 /// what intimidate asks).
 ///
 /// No pane in the game printed a permanent's color at all, and intimidate
-/// (CR 702.13a) is decided entirely by it. For most permanents a player
+/// (CR 702.13b) is decided entirely by it. For most permanents a player
 /// could infer it from the mana cost in the CARDS panel; for a face with no
 /// mana cost they could not infer it from anything, because CR 204.2 gives
 /// that face its color with an indicator instead. A defender facing a

@@ -3521,7 +3521,7 @@ impl CliPlayer {
         // indicator exists: a transformed Gatstaf Howler is green, and
         // with neither a cost nor an indicator on screen its color was
         // unobtainable — which is the whole of what intimidate asks
-        // (CR 702.13a, issue #357).
+        // (CR 702.13b, issue #357).
         let cost_str = match data.cost.as_ref() {
             Some(c) => format!(" {c}"),
             None if !data.color_indicator.is_empty() =>
@@ -3562,7 +3562,7 @@ impl CliPlayer {
         // indicator exists: a transformed Gatstaf Howler is green, and
         // with neither a cost nor an indicator on screen its color was
         // unobtainable — which is the whole of what intimidate asks
-        // (CR 702.13a, issue #357).
+        // (CR 702.13b, issue #357).
         let [name_rows, type_rows, kw_rows] = Self::card_face_header(data, star_pt, prefix, content_w);
         for line in &name_rows {
             let _ = execute!(out, cursor::MoveTo(right_col, *row), SetAttribute(Attribute::Bold));
@@ -5885,7 +5885,7 @@ impl CliPlayer {
             d.push((None, format!("  Named card: {n}")));
         }
 
-        // Color (CR 105.2). Intimidate (CR 702.13a) is decided
+        // Color (CR 105.2). Intimidate (CR 702.13b) is decided
         // entirely by it and no pane printed it: for most
         // permanents a player could infer it from the mana cost
         // in the CARDS panel, and for a face with no mana cost —

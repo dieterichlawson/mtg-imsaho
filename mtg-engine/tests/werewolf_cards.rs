@@ -1299,7 +1299,7 @@ fn a_fight_deals_no_damage_when_the_target_has_left_the_battlefield() {
 /// Issue #357: the engine knew the Howler was green and no seat could find
 /// out.
 ///
-/// Intimidate (CR 702.13a) is decided entirely by color, and `GameView`
+/// Intimidate (CR 702.13b) is decided entirely by color, and `GameView`
 /// carried no color at all. For most permanents a player could infer it
 /// from the mana cost the CARDS panel prints; for a face with no mana cost
 /// — whose color CR 204.2 states with an indicator instead — there was

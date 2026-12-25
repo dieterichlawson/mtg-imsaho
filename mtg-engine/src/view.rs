@@ -242,7 +242,7 @@ pub struct PermanentView {
     pub keywords: Vec<Keyword>,
     /// The permanent's colors (CR 105.2), read through `colors_of` so a face
     /// with no mana cost is the color of its indicator (CR 204.2) and not
-    /// colorless. Nothing carried it, and intimidate (CR 702.13a) is decided
+    /// colorless. Nothing carried it, and intimidate (CR 702.13b) is decided
     /// entirely by it (issue #357).
     pub colors: Vec<crate::types::Color>,
     /// The permanent's live subtypes (CR 205.3): the active face's, plus
