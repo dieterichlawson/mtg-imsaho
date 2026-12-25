@@ -3833,7 +3833,7 @@ impl LlmPlayer {
             if o.once_per_turn_used {
                 flag_parts.push("once-per-turn ability used".into());
             }
-            // A Curse's entire identity is whom it enchants (CR 702.5c).
+            // A Curse's entire identity is whom it enchants (CR 702.5d).
             // It attaches to a *player*, so it is not in `aura_map` (keyed on
             // attached_to, an object) and falls through to here — where the
             // line used to print "enchanted player" with no antecedent
@@ -10393,7 +10393,7 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
             "got {output}");
     }
 
-    /// A Curse's whole identity is whom it enchants (CR 702.5c), and the
+    /// A Curse's whole identity is whom it enchants (CR 702.5d), and the
     /// prompt never said. It attaches to a player, so it is not in the aura
     /// map (keyed on objects) and fell through to the plain "other
     /// permanents" line; `short_effect_summary` drops the "Enchant player"

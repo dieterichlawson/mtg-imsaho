@@ -235,7 +235,7 @@ pub struct PermanentView {
     /// enforces it.
     pub affected_by_summoning_sickness: bool,
     pub attached_to: Option<ObjectId>,
-    /// The player this Aura enchants (Curses, CR 702.5c). A Curse's entire
+    /// The player this Aura enchants (Curses, CR 702.5d). A Curse's entire
     /// identity is whom it curses, and the display had nowhere to read it —
     /// two curses on opposite players rendered identically (issue #81).
     pub attached_to_player: Option<PlayerId>,

@@ -3073,7 +3073,7 @@ impl CliPlayer {
     /// One standalone enchantment's battlefield row, in `elide_middle`'s
     /// three regions.
     ///
-    /// Whom a Curse enchants (CR 702.5c, issue #81) and the card a Nevermore
+    /// Whom a Curse enchants (CR 702.5d, issue #81) and the card a Nevermore
     /// names (issue #130) are the whole of such a permanent's identity — two
     /// Curses are otherwise the same row — so they ride in the protected
     /// tail and the name is what gives way when the row does not fit. The
@@ -6050,7 +6050,7 @@ impl CliPlayer {
                 .map_or("?", |p| p.name.as_str());
             d.push((None, format!("  Attached to: {att_name}")));
         }
-        // A Curse names its player (CR 702.5c) — issue #81.
+        // A Curse names its player (CR 702.5d) — issue #81.
         if let Some(p) = perm.attached_to_player {
             let who = if p == view.you { "You" } else { "Opponent" };
             d.push((None, format!("  Enchanting: {who}")));
@@ -14289,7 +14289,7 @@ Wolves or Werewolves is prevented".into()];
     }
 
     /// Issue #507, the half that is not just width: a Curse's identity is
-    /// whom it enchants (CR 702.5c, #81) and a Nevermore's is the card it
+    /// whom it enchants (CR 702.5d, #81) and a Nevermore's is the card it
     /// names (#130). Clipping the row's tail would have fitted the pane and
     /// silently dropped exactly those, so they are the part that survives
     /// and the name is what gives way.
