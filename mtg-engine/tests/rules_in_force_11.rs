@@ -109,6 +109,23 @@ impl Game {
         self.act(who, &action);
     }
 
+    /// Cast `spell` at `targets`, naming them as the cast asks for them.
+    fn cast_naming(&mut self, who: PlayerId, spell: ObjectId, targets: &[Target]) {
+        self.give_priority(who);
+        let cast = self.legal().actions.into_iter().find(|a| matches!(a,
+            Action::CastSpell { object_id, targets: t, .. } if *object_id == spell && targets.starts_with(t)))
+            .expect("the spell is offered");
+        self.act(who, &cast);
+        let mut left = match &cast { Action::CastSpell { targets: t, .. } => &targets[t.len()..], _ => unreachable!() };
+        while let Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseTargetSet { max, .. }, .. }) = &self.state.awaiting_action {
+            let (these, rest) = left.split_at(left.len().min(*max));
+            left = rest;
+            self.answer(who, ResolvedChoice::ChosenTargetSet(these.to_vec()));
+        }
+        assert_eq!(self.zone(spell), Some(Zone::Stack), "{}", self.log());
+        assert_eq!(self.state.get_object(spell).unwrap().targets, targets);
+    }
+
     /// The next decision of a turn in which nothing is done: a pass, or no
     /// attacker, or no blocker declared.
     fn idle(&mut self) {
@@ -913,6 +930,962 @@ fn every_ability_is_its_first_controllers_whoever_has_its_source_as_it_resolves(
                     assert_eq!((o.zone, o.controller), (if there { Zone::Battlefield } else { Zone::Exile }, you), "under its owner's control");
                 }
                 _ => {}
+            }
+        });
+}
+
+// ------------------------------------- 107: negative and unknown numbers, X
+
+/// CR 107.1b: "it's possible for a game value, such as a creature's power,
+/// to be less than zero. If a calculation or comparison needs to use a
+/// negative value, it does so. If a calculation that would determine the
+/// result of an effect yields a negative number, zero is used instead".
+///
+/// A Grizzly Bears of power from -4 to 5: each thing of the pool that reads
+/// a creature's power as an amount.
+#[test]
+fn every_power_below_none_is_kept_and_deals_and_gains_none() {
+    let reg = cards();
+    every("a creature of either player with none to two Sensory Deprivations and none to three +1/+1 counters, so of each power from -4 to 5, read by Swords to Plowshares, by a fight, by Garruk Relentless, by the damage of an attack unblocked and blocked, by the damage of a block and by Smite the Monstrous",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let less = e.of(3);
+            let more = e.of(4);
+            let reader = e.of(7);
+            let foe = other(who);
+            let active = if matches!(reader, 5) { foe } else { who };
+            let mut g = Game::new(&reg, if (3..=5).contains(&reader) { Step::BeginCombat } else { Step::PrecombatMain }, active);
+            let bears = g.put("Grizzly Bears", who);
+            // 0/13, which deals nothing in a fight or a block; 6/6 to attack.
+            let tree = g.put("Tree of Redemption", foe);
+            let big = g.put("Kindercatch", foe);
+            let garruk = g.put("Garruk Relentless", foe);
+            for _ in 0..less {
+                let aura = g.put("Sensory Deprivation", foe);
+                g.state.get_object_mut(aura).unwrap().attached_to = Some(bears);
+            }
+            g.state.add_counters(bears, CounterType::PlusOnePlusOne, u32::try_from(more).unwrap());
+            let swords = g.hand("Swords to Plowshares", foe);
+            let smite = g.hand("Smite the Monstrous", foe);
+            let prey = g.hand("Prey Upon", who);
+            g.lands("Plains", foe, 4);
+            g.lands("Forest", who, 1);
+            g.library("Forest", P0, 3);
+            g.library("Forest", P1, 3);
+            g.start();
+            let power = 2 - 3 * i32::try_from(less).unwrap() + i32::try_from(more).unwrap();
+            let dealt = power.max(0);
+            assert_eq!(g.power(bears), power, "the calculation goes below none and back");
+            let marked = |g: &Game, c: ObjectId| i32::try_from(g.state.get_object(c).map_or(0, |o| o.damage_marked)).unwrap();
+            let life = |g: &Game| [who, foe].map(|p| g.state.get_player(p).life);
+            match reader {
+                0 => {
+                    g.cast(foe, swords, &[obj(bears)]);
+                    g.resolve_top();
+                    assert_eq!(life(&g), [20 + dealt, 20], "life gained equal to a power of {power}");
+                }
+                1 => {
+                    g.cast_naming(who, prey, &[obj(bears), obj(tree)]);
+                    g.resolve_top();
+                    assert_eq!((marked(&g, tree), marked(&g, bears)), (dealt, 0));
+                }
+                2 => {
+                    // The other player's Garruk, in their own main phase.
+                    g.reach(Step::EndStep, &[]);
+                    g.reach(Step::PrecombatMain, &[]);
+                    let action = g.legal().actions.iter().find(|a| matches!(a, Action::ActivateLoyaltyAbility { object_id, targets, .. }
+                        if *object_id == garruk && targets.as_slice() == [obj(bears)])).expect("0: 3 damage to target creature").clone();
+                    g.act(foe, &action);
+                    g.resolve_top();
+                    let left = 3 - dealt;
+                    let loyalty = g.state.get_object(garruk).filter(|o| o.zone == Zone::Battlefield).map(|o| o.counters.get(&CounterType::Loyalty).copied().unwrap_or(0));
+                    assert_eq!(loyalty, u32::try_from(left).ok().filter(|&n| n > 0), "loyalty of three, dealt a power of {power}\n{}", g.log());
+                }
+                3 => {
+                    g.reach(Step::CombatDamage, &[bears]);
+                    assert_eq!(life(&g), [20, 20 - dealt], "damage to the player attacked");
+                }
+                4 | 5 => {
+                    let (attacker, blocker) = if reader == 4 { (bears, tree) } else { (big, bears) };
+                    g.pass();
+                    g.pass();
+                    g.attack(&[attacker]);
+                    g.pass();
+                    g.pass();
+                    g.act(other(active), &Action::DeclareBlockers { assignments: vec![(blocker, attacker)] });
+                    g.reach(Step::CombatDamage, &[]);
+                    assert_eq!(marked(&g, if reader == 4 { tree } else { big }), dealt, "damage of a power of {power}\n{}", g.log());
+                    assert_eq!(life(&g), [20, 20]);
+                }
+                _ => {
+                    // "Destroy target creature with power 4 or greater."
+                    g.give_priority(foe);
+                    let offered = g.legal().actions.iter().any(|a| matches!(a, Action::CastSpell { object_id, targets, .. }
+                        if *object_id == smite && targets.as_slice() == [obj(bears)]));
+                    assert_eq!(offered, power >= 4, "a power of {power} is compared as it is");
+                }
+            }
+        });
+}
+
+/// CR 107.2: "If anything needs to use a number that can't be determined,
+/// either as a result or in a calculation, it uses 0 instead."
+///
+/// The mana value of a card milled, with none milled: Mindshrieker ("Target
+/// player mills a card. This creature gets +X/+X until end of turn, where X
+/// is the milled card's mana value") and Heretic's Punishment ("mill three
+/// cards. This enchantment deals damage [...] equal to the greatest mana
+/// value among the milled cards").
+#[test]
+fn every_number_with_nothing_to_read_it_from_is_none() {
+    let reg = cards();
+    let kinds = [("Forest", 0), ("Grizzly Bears", 2), ("Kindercatch", 6)];
+    every("a library of none to three cards, each a land, a Grizzly Bears or a Kindercatch, with a Kindercatch under three or not, milled by either player's Mindshrieker or Heretic's Punishment",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let shrieker = e.yes();
+            let many = e.of(4);
+            let there: Vec<(&str, i32)> = (0..many).map(|_| e.one(&kinds)).collect();
+            let deeper = there.len() == 3 && e.yes();
+            let foe = other(who);
+            let mut g = Game::new(&reg, Step::PrecombatMain, who);
+            let source = g.put(if shrieker { "Mindshrieker" } else { "Heretic's Punishment" }, who);
+            g.lands("Mountain", who, 4);
+            for (name, _) in &there { g.library(name, who, 1); }
+            if deeper { g.library("Kindercatch", who, 1); }
+            g.library("Forest", foe, 3);
+            g.start();
+            if shrieker {
+                g.activate(who, source, 0, &[Target::Player(who)]);
+                g.resolve_top();
+                let x = there.first().map_or(0, |c| c.1);
+                assert_eq!((g.power(source), g.toughness(source)), (1 + x, 1 + x), "{there:?}\n{}", g.log());
+                assert_eq!(g.state.objects_in_zone(Zone::Graveyard, who).len(), there.len().min(1));
+            } else {
+                g.activate(who, source, 0, &[Target::Player(foe)]);
+                g.resolve_top();
+                let x = there.iter().map(|c| c.1).max().unwrap_or(0);
+                assert_eq!(g.state.get_player(foe).life, 20 - x, "{there:?}\n{}", g.log());
+                assert_eq!(g.state.objects_in_zone(Zone::Graveyard, who).len(), there.len());
+            }
+            assert_eq!(g.state.get_player(who).life, 20);
+            assert!(!g.over(), "a card not there to be milled loses nobody the game");
+        });
+}
+
+impl Game {
+    /// Resolve the top of the stack until this many are left on it.
+    fn resolve_down_to(&mut self, left: usize) {
+        while self.state.stack.len() > left { self.resolve_top(); }
+    }
+}
+
+/// CR 107.3c: "If a spell or activated ability has an {X}, [-X], or X in its
+/// cost and/or its text, and the value of X is defined by the text of that
+/// spell or ability, then that's the value of X while that spell or ability
+/// is on the stack. [...] Note that the value of X may change while that
+/// spell or ability is on the stack."
+///
+/// Elder of Laurels ("X is the number of creatures you control") and Garruk,
+/// the Veil-Cursed ("X is the number of creature cards in your graveyard"):
+/// one more or one fewer to count in response, and one fewer once it has
+/// resolved, which changes the bonus no more.
+#[test]
+fn every_x_a_text_defines_is_what_it_counts_as_the_ability_resolves() {
+    let reg = cards();
+    every("Elder of Laurels beside none to three other creatures and Garruk, the Veil-Cursed with none to three creature cards in the graveyard, of either player, with one more, one fewer or as many to count once the ability is on the stack, and one fewer or as many after",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let elder = e.yes();
+            let n = e.of(4);
+            let then = e.one(&[0, 1, -1]);
+            let after = e.yes();
+            let foe = other(who);
+            let mut g = Game::new(&reg, Step::PrecombatMain, who);
+            // The creature that gets the bonus, which no one kills.
+            let target = g.put("Tree of Redemption", who);
+            let source = g.put(if elder { "Elder of Laurels" } else { "Garruk Relentless" }, who);
+            if !elder {
+                mtg_engine::cards::helpers::apply_transform(&mut g.state, source, &reg);
+                set_loyalty(&mut g.state, source, 5);
+            }
+            let counted: Vec<ObjectId> = (0..n).map(|_| if elder { g.put("Grizzly Bears", who) } else { g.graveyard("Grizzly Bears", who) }).collect();
+            // The other player's are never counted.
+            g.put("Grizzly Bears", foe);
+            g.graveyard("Grizzly Bears", foe);
+            g.lands("Forest", who, 7);
+            g.lands("Plains", who, 7);
+            let ringer = g.hand("Village Bell-Ringer", who);
+            let walking = if elder { None } else { Some(g.put("Doomed Traveler", who)) };
+            g.lands("Mountain", foe, 3);
+            g.lands("Plains", foe, 3);
+            let bolts = [0, 1].map(|_| g.hand("Lightning Bolt", foe));
+            let purify = [0, 1].map(|_| g.hand("Purify the Grave", foe));
+            g.library("Forest", P0, 3);
+            g.library("Forest", P1, 3);
+            g.start();
+            let offers = g.legal().actions;
+            let action = offers.iter().rfind(|a| match a {
+                Action::ActivateAbility { object_id, targets, .. } => elder && *object_id == source && targets.as_slice() == [obj(target)],
+                // The -3 is the last ability of Garruk, the Veil-Cursed.
+                Action::ActivateLoyaltyAbility { object_id, .. } => !elder && *object_id == source,
+                _ => false,
+            }).unwrap_or_else(|| panic!("offered: {offers:?}")).clone();
+            g.act(who, &action);
+            assert_eq!(g.state.stack.len(), 1);
+            let mut count = i32::try_from(n).unwrap() + if elder { 2 } else { 0 };
+            let fewer = |g: &mut Game, k: usize| -> bool {
+                let Some(&c) = counted.get(k) else { return false };
+                g.cast(foe, if elder { bolts[k] } else { purify[k] }, &[obj(c)]);
+                g.resolve_top();
+                true
+            };
+            match then {
+                1 => {
+                    if elder { g.cast(who, ringer, &[]); g.resolve_down_to(1); } else { g.cast(foe, bolts[0], &[obj(walking.unwrap())]); g.resolve_down_to(1); }
+                    count += 1;
+                }
+                -1 => if fewer(&mut g, 0) { count -= 1; },
+                _ => {}
+            }
+            g.resolve_top();
+            assert!(g.state.stack.is_empty());
+            let bonus = |g: &Game| (g.power(target), g.toughness(target) - 13);
+            assert_eq!(bonus(&g), (count, count), "counted as it resolves\n{}", g.log());
+            if after && fewer(&mut g, 1) {
+                assert_eq!(bonus(&g), (count, count), "and no more after");
+            }
+        });
+}
+
+// --------------------------------------------- 113.2c: each by itself
+
+/// CR 113.2c: "If an object has multiple instances of the same ability, each
+/// instance functions independently." 109.5: "your" is the Aura's controller.
+///
+/// Curiosity ("Whenever enchanted creature deals damage to an opponent, you
+/// may draw a card"), as many as four times on one creature, each player
+/// controlling some: each of the attacker's triggers for itself and is
+/// answered for itself, and none of the player who is hit does.
+#[test]
+fn every_curiosity_on_a_creature_triggers_and_is_answered_by_itself() {
+    let reg = cards();
+    every("none to three Curiosities of the attacker's controller and none or one of the player it hits, each taken up or not, with either player attacking",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let mine = e.of(4);
+            let theirs = e.of(2);
+            let foe = other(who);
+            let mut g = Game::new(&reg, Step::BeginCombat, who);
+            let bears = g.put("Grizzly Bears", who);
+            for p in std::iter::repeat_n(who, mine).chain(std::iter::repeat_n(foe, theirs)) {
+                let aura = g.put("Curiosity", p);
+                g.state.get_object_mut(aura).unwrap().attached_to = Some(bears);
+            }
+            g.library("Forest", P0, 6);
+            g.library("Forest", P1, 6);
+            g.start();
+            g.reach(Step::DeclareBlockers, &[bears]);
+            g.pass();
+            g.pass();
+            // The order of abilities that are the same is no matter.
+            while let Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTriggerOrder { options, .. }, .. }) = &g.state.awaiting_action {
+                let (player, all) = (*player, (0..options.len()).collect());
+                g.answer(player, ResolvedChoice::ChosenOrder(all));
+            }
+            assert_eq!((g.state.step, g.state.stack.len()), (Step::CombatDamage, mine), "one ability for each of its controller's\n{}", g.log());
+            let mut drawn = 0;
+            for _ in 0..mine {
+                g.resolve_top();
+                let yes = e.yes();
+                g.answer(who, ResolvedChoice::YesNoDecision(yes));
+                drawn += usize::from(yes);
+                assert_eq!(g.state.objects_in_zone(Zone::Hand, who).len(), drawn);
+            }
+            assert!(g.state.stack.is_empty() && g.state.awaiting_action.is_none());
+            assert_eq!(g.state.objects_in_zone(Zone::Hand, foe).len(), 0);
+        });
+}
+
+// ----------------------------------------------------------- 115: targets
+
+/// CR 115.3: "The same target can't be chosen multiple times for any one
+/// instance of the word 'target' on a spell or ability."
+///
+/// Every spell of the pool with more than one target in one instance of the
+/// word: with none to four things to choose from, every list of as many as
+/// it may name and one more, repeats among them, is taken exactly when it
+/// names different ones and no more of them than the text allows.
+#[test]
+fn every_list_of_targets_that_names_one_twice_is_refused() {
+    let reg = cards();
+    // How many it names at the least and the most.
+    let spells: [(&str, usize, usize); 5] = [("Travel Preparations", 0, 2), ("Feeling of Dread", 0, 2),
+        ("Nightbird's Clutches", 0, 2), ("Memory's Journey", 0, 3), ("Ghoulcaller's Chant", 1, 2)];
+    every("each spell of the pool with several targets of one kind, cast by either player with none to four to choose from, and every list of one to four of them, one named twice or not",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let (name, least, most) = e.one(&spells);
+            let there = e.of(5);
+            let mut g = Game::new(&reg, Step::PrecombatMain, who);
+            let spell = g.hand(name, who);
+            for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { g.lands(land, who, 2); }
+            let cards_in_graveyard = matches!(name, "Memory's Journey" | "Ghoulcaller's Chant");
+            let choices: Vec<ObjectId> = (0..there).map(|_| if cards_in_graveyard { g.graveyard("Walking Corpse", who) } else { g.put("Walking Corpse", who) }).collect();
+            g.library("Forest", P0, 3);
+            g.library("Forest", P1, 3);
+            g.start();
+            // The player whose graveyard it is comes first for the Journey.
+            let fixed: Vec<Target> = if name == "Memory's Journey" { vec![Target::Player(who)] } else { vec![] };
+            let long = 1 + e.of(4);
+            let list: Vec<Target> = if there == 0 { return } else { (0..long).map(|_| obj(e.one(&choices))).collect() };
+            let distinct = list.iter().enumerate().all(|(i, t)| !list[..i].contains(t));
+            let fits = distinct && (least..=most).contains(&list.len());
+            let casts: Vec<Action> = g.legal().actions.into_iter().filter(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == spell)).collect();
+            for a in &casts {
+                let Action::CastSpell { targets, .. } = a else { unreachable!() };
+                assert!(targets.iter().enumerate().all(|(i, t)| !targets[..i].contains(t)), "{name} is offered {targets:?}");
+            }
+            // Named outright.
+            let whole: Vec<Target> = fixed.iter().cloned().chain(list.iter().cloned()).collect();
+            let outright = casts.iter().any(|a| matches!(a, Action::CastSpell { targets, .. } if *targets == whole));
+            // Or as the answer to the question the cast asks.
+            let mut taken = false;
+            if let Some(cast) = casts.iter().find(|a| matches!(a, Action::CastSpell { targets, .. } if *targets == fixed)) {
+                let mut h = g.clone();
+                h.act(who, cast);
+                if matches!(h.state.awaiting_action, Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseTargetSet { .. }, .. })) {
+                    h.answer(who, ResolvedChoice::ChosenTargetSet(list.clone()));
+                    taken = h.zone(spell) == Some(Zone::Stack);
+                    if taken {
+                        assert_eq!(h.state.get_object(spell).unwrap().targets, whole);
+                    } else {
+                        // The whole cast is taken back (CR 734.1).
+                        assert_eq!((h.zone(spell), h.state.awaiting_action.is_none()), (Some(Zone::Hand), true));
+                        assert!(h.state.objects.values().all(|o| !o.tapped), "nothing is paid for it");
+                    }
+                }
+            }
+            assert_eq!(outright || taken, fits, "{name} at {list:?} of {there}");
+        });
+}
+
+/// CR 115.10: "Spells and abilities can affect objects and players they
+/// don't target." 115.10a: "Just because an object or player is being
+/// affected by a spell or ability doesn't make that object or player a
+/// target of that spell or ability."
+///
+/// Each creature of the pool with hexproof, of either player, under each
+/// spell and ability of the pool that reaches creatures it does not target.
+#[test]
+fn every_creature_with_hexproof_is_reached_by_what_does_not_target_it() {
+    let reg = cards();
+    let hexproof: Vec<String> = reg.all_names().into_iter().filter_map(|n| reg.face_data_by_name(n))
+        .filter(|d| d.toughness.is_some() && d.keywords.contains(&Keyword::Hexproof)).map(|d| d.name).collect();
+    assert!(hexproof.len() >= 3, "{hexproof:?}");
+    every("each creature of the pool with hexproof, of either player, and Rolling Temblor, Blasphemous Act, Divine Reckoning, Tribute to Hunger, Liliana of the Veil's sacrifice, Sever the Bloodline at another of its name and Curse of Death's Hold, each of the other player",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let name = e.one(&hexproof);
+            let by = e.of(7);
+            let foe = other(who);
+            let mut g = Game::new(&reg, Step::PrecombatMain, foe);
+            let it = g.put(&name, who);
+            let toughness = g.toughness(it);
+            for land in ["Plains", "Swamp", "Mountain"] { g.lands(land, foe, 4); }
+            g.library("Forest", P0, 3);
+            g.library("Forest", P1, 3);
+            let gone = |g: &Game| g.zone(it) != Some(Zone::Battlefield);
+            let spell = |g: &mut Game, name: &str, targets: &[Target]| {
+                let s = g.hand(name, foe);
+                g.start();
+                assert!(!g.legal().actions.iter().any(|a| matches!(a, Action::CastSpell { targets, .. } if targets.contains(&obj(it)))),
+                    "it is no target of the other player's");
+                g.cast(foe, s, targets);
+                g.resolve_top();
+            };
+            match by {
+                0 => { spell(&mut g, "Rolling Temblor", &[]); assert_eq!(gone(&g), toughness <= 2, "2 damage to each creature without flying"); }
+                1 => { spell(&mut g, "Blasphemous Act", &[]); assert!(gone(&g), "13 damage to each creature"); }
+                2 => {
+                    // Its controller keeps the other of their two.
+                    let other_one = g.put("Grizzly Bears", who);
+                    spell(&mut g, "Divine Reckoning", &[]);
+                    g.act(who, &Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(obj(other_one))) });
+                    assert!(gone(&g) && g.zone(other_one) == Some(Zone::Battlefield), "destroy the rest");
+                }
+                3 => { spell(&mut g, "Tribute to Hunger", &[Target::Player(who)]); assert!(gone(&g)); assert_eq!(g.state.get_player(foe).life, 20 + toughness); }
+                4 => {
+                    let liliana = g.put("Liliana of the Veil", foe);
+                    g.start();
+                    let action = g.legal().actions.iter().find(|a| matches!(a, Action::ActivateLoyaltyAbility { object_id, ability_index: 1, targets }
+                        if *object_id == liliana && targets.as_slice() == [Target::Player(who)])).expect("-2 at the player").clone();
+                    g.act(foe, &action);
+                    g.resolve_top();
+                    assert!(gone(&g), "the player sacrifices it");
+                }
+                5 => {
+                    // The caster's own of that name, which they may target.
+                    let own = g.put(&name, foe);
+                    spell(&mut g, "Sever the Bloodline", &[obj(own)]);
+                    assert_eq!([own, it].map(|c| g.zone(c)), [Some(Zone::Exile); 2], "and all other creatures with the same name");
+                }
+                _ => {
+                    // Creatures enchanted player controls get -1/-1.
+                    let curse = g.put("Curse of Death's Hold", foe);
+                    g.state.get_object_mut(curse).unwrap().attached_to_player = Some(who);
+                    g.start();
+                    assert_eq!(gone(&g), toughness <= 1, "{name}");
+                    if toughness > 1 { assert_eq!(g.toughness(it), toughness - 1); }
+                }
+            }
+        });
+}
+
+// ------------------------------------------- 110.5, 120.6, 122.2: what stays
+
+/// CR 110.5c: "A permanent retains its status until a spell, ability, or
+/// turn-based action changes it". 110.5b: "Permanents enter the battlefield
+/// untapped". 110.5d: "cards not on the battlefield are neither tapped nor
+/// untapped". 120.6: "Damage marked on a creature remains until the cleanup
+/// step". 122.2: "Counters on an object are not retained if that object
+/// moves from one zone to another."
+///
+/// A tapped or an untapped creature, with counters and damage, through each
+/// thing of the pool that changes what it is or whose, and each way it can
+/// leave and come back.
+#[test]
+fn every_tapped_creature_stays_tapped_until_it_leaves_and_comes_back_untapped() {
+    let reg = cards();
+    every("a Villagers of Estwald of either player, tapped or not, with none to two counters and damage or none, transformed by Moonmist, taken by Olivia Voldaren, or exiled by Fiend Hunter and returned, killed and returned by Unburial Rites, or returned to the hand by Silent Departure and cast again",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let tapped = e.yes();
+            let counters = u32::try_from(e.of(3)).unwrap();
+            let hurt = e.yes();
+            let by = e.of(5);
+            let foe = other(who);
+            let mut g = Game::new(&reg, Step::PrecombatMain, who);
+            let it = g.put("Villagers of Estwald", who);
+            g.state.get_object_mut(it).unwrap().tapped = tapped;
+            g.state.add_counters(it, CounterType::PlusOnePlusOne, counters);
+            for land in ["Swamp", "Mountain", "Forest", "Plains", "Island"] { g.lands(land, who, 5); }
+            g.lands("Swamp", foe, 6);
+            g.lands("Mountain", foe, 2);
+            let olivia = g.put("Olivia Voldaren", foe);
+            let fire = g.hand("Geistflame", who);
+            let mist = g.hand("Moonmist", who);
+            let hunter = g.hand("Fiend Hunter", who);
+            let blade = g.hand("Doom Blade", who);
+            let rites = g.hand("Unburial Rites", who);
+            let departure = g.hand("Silent Departure", who);
+            g.library("Forest", P0, 3);
+            g.library("Forest", P1, 3);
+            g.start();
+            if hurt { g.cast(who, fire, &[obj(it)]); g.resolve_top(); }
+            let status = |g: &Game| {
+                let o = g.state.get_object(it).unwrap();
+                (o.zone, o.controller, o.tapped, o.damage_marked, o.counters.get(&CounterType::PlusOnePlusOne).copied().unwrap_or(0))
+            };
+            let damage = u32::from(hurt);
+            assert_eq!(status(&g), (Zone::Battlefield, who, tapped, damage, counters));
+            match by {
+                0 => {
+                    g.cast(who, mist, &[]);
+                    g.resolve_top();
+                    assert!(g.state.get_object(it).unwrap().is_transformed);
+                    assert_eq!(status(&g), (Zone::Battlefield, who, tapped, damage, counters), "turned over, and as it was");
+                }
+                1 => {
+                    g.take(foe, olivia, it);
+                    assert_eq!(status(&g), (Zone::Battlefield, foe, tapped, damage + 1, counters), "another's, and as it was");
+                }
+                2 => {
+                    g.cast(who, hunter, &[]);
+                    g.resolve_top();
+                    while g.state.awaiting_action.is_some() || !g.state.stack.is_empty() {
+                        match g.state.awaiting_action.clone() {
+                            Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget { .. }, .. }) =>
+                                g.answer(player, ResolvedChoice::ChosenTarget(Some(obj(it)))),
+                            Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::YesNo { .. }, .. }) =>
+                                g.answer(player, ResolvedChoice::YesNoDecision(true)),
+                            Some(asked) => panic!("{asked:?}"),
+                            None => g.resolve_top(),
+                        }
+                    }
+                    assert_eq!(status(&g), (Zone::Exile, who, false, 0, 0), "in exile it has none of it\n{}", g.log());
+                    g.cast(who, blade, &[obj(hunter)]);
+                    g.resolve_all();
+                }
+                3 => {
+                    g.cast(who, blade, &[obj(it)]);
+                    g.resolve_top();
+                    assert_eq!(status(&g), (Zone::Graveyard, who, false, 0, 0));
+                    g.cast(who, rites, &[obj(it)]);
+                    g.resolve_top();
+                }
+                _ => {
+                    g.cast(who, departure, &[obj(it)]);
+                    g.resolve_top();
+                    assert_eq!(status(&g), (Zone::Hand, who, false, 0, 0));
+                    g.cast(who, it, &[]);
+                    g.resolve_top();
+                }
+            }
+            if by >= 2 {
+                assert_eq!(status(&g), (Zone::Battlefield, who, false, 0, 0), "and it comes back a new one\n{}", g.log());
+            }
+        });
+}
+
+/// CR 120.6: "Damage marked on a creature remains until the cleanup step
+/// [...]. If the total damage marked on a creature is greater than or equal
+/// to its toughness, that creature has been dealt lethal damage and is
+/// destroyed [...]. All damage marked on a permanent is removed when it
+/// regenerates [...] and during the cleanup step".
+///
+/// A Manor Skeleton with two to five counters, dealt 3 damage in one step
+/// and none or 3 more in the same or a later one, regenerating or not: at
+/// every decision to the end of the turn what is marked on it is what was
+/// dealt since it last regenerated, and in the next turn it is none.
+#[test]
+fn every_mark_of_damage_lasts_to_the_cleanup_step_or_a_regeneration() {
+    let reg = cards();
+    every("3 damage in each step in which there is priority, 3 more in each later step, the same one or never, at a creature of toughness 3 to 6 with a regeneration shield or none, on either player's turn",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let active = e.one(&[P0, P1]);
+            let first = e.of(STEPS.len());
+            let second = first + e.of(STEPS.len() - first + 1);
+            let more = 2 + u32::try_from(e.of(4)).unwrap();
+            let shield = e.yes();
+            let mut g = Game::new(&reg, Step::Upkeep, active);
+            let it = g.put("Manor Skeleton", who);
+            g.state.add_counters(it, CounterType::PlusOnePlusOne, more);
+            // Something attacks, so that every step of combat is played.
+            let attacker = g.put("Invisible Stalker", active);
+            g.lands("Swamp", who, 2);
+            g.lands("Mountain", other(who), 2);
+            let bolts = [g.hand("Lightning Bolt", other(who)), g.hand("Lightning Bolt", other(who))];
+            g.library("Forest", P0, 3);
+            g.library("Forest", P1, 3);
+            g.start();
+            let toughness = 1 + more;
+            let mut marked = 0;
+            let mut shielded = false;
+            if shield {
+                g.activate(who, it, 0, &[]);
+                g.resolve_top();
+                shielded = true;
+            }
+            let mut there = true;
+            let on = |g: &Game| g.state.get_object(it).filter(|o| o.zone == Zone::Battlefield).map(|o| o.damage_marked);
+            for (n, step) in STEPS.into_iter().enumerate() {
+                g.reach(step, &[attacker]);
+                assert_eq!(on(&g), there.then_some(marked), "as {step:?} begins\n{}", g.log());
+                for (k, at) in [first, second].into_iter().enumerate() {
+                    if at != n || !there { continue; }
+                    g.cast(other(who), bolts[k], &[obj(it)]);
+                    g.resolve_top();
+                    marked += 3;
+                    if marked >= toughness {
+                        if shielded { shielded = false; marked = 0; } else { there = false; }
+                    }
+                    assert_eq!(on(&g), there.then_some(marked), "after 3 damage in {step:?}\n{}", g.log());
+                }
+            }
+            let turn = g.state.turn_number;
+            while g.state.turn_number == turn { g.idle(); }
+            assert_eq!(on(&g), there.then_some(0), "the cleanup step took it off\n{}", g.log());
+        });
+}
+
+/// CR 107.5: "A creature's activated ability with the tap symbol in its
+/// activation cost can't be activated unless the creature has been under
+/// its controller's control continuously since their most recent turn
+/// began."
+///
+/// An Avacynian Priest taken by the other player's Olivia Voldaren and, some
+/// turns later or never, given back as she is exiled: through six turns, who
+/// controls it may use it exactly from the first turn of theirs that begins
+/// with it theirs.
+#[test]
+fn every_creature_that_changes_hands_waits_for_a_turn_of_its_new_controllers() {
+    let reg = cards();
+    every("an Avacynian Priest of either player taken in the first or second of six turns and given back none to three turns later or never, looked at in every step of them, with either player's turn first",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let active = e.one(&[P0, P1]);
+            let taken = 1 + e.of(2);
+            let back = [None, Some(taken), Some(taken + 1), Some(taken + 2), Some(taken + 3)][e.of(5)];
+            let foe = other(who);
+            let mut g = Game::new(&reg, Step::Upkeep, active);
+            let priest = g.put("Avacynian Priest", who);
+            g.state.add_counters(priest, CounterType::PlusOnePlusOne, 1);
+            let olivia = g.put("Olivia Voldaren", foe);
+            g.put("Kindercatch", foe);
+            g.lands("Swamp", foe, 7);
+            g.lands("Mountain", foe, 3);
+            g.lands("Plains", who, 3);
+            let swords = g.hand("Swords to Plowshares", who);
+            g.library("Forest", P0, 8);
+            g.library("Forest", P1, 8);
+            g.start();
+            let begins = g.state.turn_number;
+            // The turn, counted from 1, in which its controller came to have
+            // it; long ago at first.
+            let mut since = -9i32;
+            let mut holder = who;
+            for turn in 1..=6usize {
+                let now = if turn % 2 == 1 { active } else { other(active) };
+                for step in STEPS {
+                    if matches!(step, Step::DeclareBlockers | Step::CombatDamage) { continue; }
+                    g.reach(step, &[]);
+                    assert_eq!(usize::try_from(g.state.turn_number - begins).unwrap() + 1, turn);
+                    if step == Step::PrecombatMain && turn == taken {
+                        g.take(foe, olivia, priest);
+                        (holder, since) = (foe, i32::try_from(turn).unwrap());
+                    }
+                    if step == Step::PostcombatMain && back == Some(turn) {
+                        g.cast(who, swords, &[obj(olivia)]);
+                        g.resolve_top();
+                        (holder, since) = (who, i32::try_from(turn).unwrap());
+                    }
+                    assert_eq!(g.state.get_object(priest).unwrap().controller, holder);
+                    // Its controller's most recent turn began this turn or last.
+                    let began = i32::try_from(turn).unwrap() - i32::from(now != holder);
+                    let mut h = g.clone();
+                    h.give_priority(holder);
+                    let offered = h.legal().actions.iter().any(|a| matches!(a, Action::ActivateAbility { object_id, .. } if *object_id == priest));
+                    assert_eq!(offered, began > since, "turn {turn} of p{}, {step:?}, held by p{} since turn {since}\n{}", now.0, holder.0, g.log());
+                }
+            }
+        });
+}
+
+// --------------------------------------- 101.3: as much of it as can be done
+
+/// CR 101.3: "Any part of an instruction that's impossible to perform is
+/// ignored."
+///
+/// Each instruction of the pool that asks for a number of cards or creatures
+/// of a player, with none of them there to one more than it asks for: as
+/// many as there are, and no more than it asks for, are moved where it says,
+/// nothing else of either player's is, and nobody has lost.
+#[test]
+fn every_instruction_is_carried_out_as_far_as_there_is_anything_to_carry_it_out_on() {
+    let reg = cards();
+    // The card, how many it asks for, where from and where to.
+    let asks: &[(&str, usize, Zone, Zone)] = &[
+        ("Make a Wish", 2, Zone::Graveyard, Zone::Hand),
+        ("Moldgraf Monstrosity", 2, Zone::Graveyard, Zone::Battlefield),
+        ("Ghoulraiser", 1, Zone::Graveyard, Zone::Hand),
+        ("Charmbreaker Devils", 1, Zone::Graveyard, Zone::Hand),
+        ("Curse of Oblivion", 2, Zone::Graveyard, Zone::Exile),
+        ("Graveyard Shovel", 1, Zone::Graveyard, Zone::Exile),
+        ("Brain Weevil", 2, Zone::Hand, Zone::Graveyard),
+        ("Night Terrors", 1, Zone::Hand, Zone::Exile),
+        ("Curse of the Bloody Tome", 2, Zone::Library, Zone::Graveyard),
+        ("Splinterfright", 2, Zone::Library, Zone::Graveyard),
+        ("Dream Twist", 3, Zone::Library, Zone::Graveyard),
+        ("Nephalia Drownyard", 3, Zone::Library, Zone::Graveyard),
+        ("Armored Skaab", 4, Zone::Library, Zone::Graveyard),
+        ("Ghoulcaller's Bell", 1, Zone::Library, Zone::Graveyard),
+        ("Mulch", 4, Zone::Library, Zone::Hand),
+        ("Forbidden Alchemy", 4, Zone::Library, Zone::Graveyard),
+        ("Liliana of the Veil", 1, Zone::Battlefield, Zone::Graveyard),
+    ];
+    every("seventeen cards of the pool that have a player return, exile, discard, mill, reveal, look at or sacrifice one to four things, each with none of them there to one more than it asks for, for either player and at every choice of which it leaves",
+        |e| {
+            let (name, ask, from, to) = e.one(asks);
+            let who = e.one(&[P0, P1]);
+            let there = e.of(ask + 2);
+            // Whose card it is: one that says "you" is the player's own.
+            let own = matches!(name, "Make a Wish" | "Moldgraf Monstrosity" | "Ghoulraiser" | "Charmbreaker Devils" | "Splinterfright"
+                | "Armored Skaab" | "Mulch" | "Forbidden Alchemy");
+            let by = if own { who } else { other(who) };
+            let upkeep = matches!(name, "Charmbreaker Devils" | "Curse of Oblivion" | "Curse of the Bloody Tome" | "Splinterfright");
+            let mut g = Game::new(&reg, if upkeep { Step::Untap } else { Step::PrecombatMain }, if upkeep { who } else { by });
+            if upkeep { g.state.priority_player = None; }
+            let one = match name {
+                "Charmbreaker Devils" => "Think Twice",
+                "Mulch" => "Forest",
+                _ => "Walking Corpse",
+            };
+            let things: Vec<ObjectId> = (0..there).map(|_| match from {
+                Zone::Graveyard => g.graveyard(one, who),
+                Zone::Hand => g.hand(one, who),
+                Zone::Library => g.library(one, who, 1)[0],
+                _ => g.put(one, who),
+            }).collect();
+            g.library("Forest", other(who), 5);
+            for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { g.lands(land, by, 3); }
+            let spell = !upkeep && !matches!(name, "Moldgraf Monstrosity" | "Graveyard Shovel" | "Brain Weevil" | "Nephalia Drownyard"
+                | "Ghoulcaller's Bell" | "Liliana of the Veil");
+            let source = if spell { g.hand(name, by) } else { g.put(name, by) };
+            if name.starts_with("Curse") { g.state.get_object_mut(source).unwrap().attached_to_player = Some(who); }
+            if name == "Splinterfright" { g.state.add_counters(source, CounterType::PlusOnePlusOne, 1); }
+            let blade = g.hand("Doom Blade", by);
+            g.start();
+            let choose = |g: &mut Game, e: &mut every::Every| while let Some(AwaitingAction::ResolutionChoice { player, choice, .. }) = g.state.awaiting_action.clone() {
+                let reply = match choice {
+                    ResolutionChoiceKind::ChooseCardFromHand { cards, .. } => ResolvedChoice::ChosenCard(e.one(&cards)),
+                    ResolutionChoiceKind::ChooseTarget { options, .. } => ResolvedChoice::ChosenTarget(Some(e.one(&options))),
+                    ResolutionChoiceKind::ChooseFromLookedAt { looked_at, .. } => ResolvedChoice::ChosenCard(e.one(&looked_at)),
+                    ResolutionChoiceKind::ChooseObjectSet { options, min, max, .. } => {
+                        assert_eq!((min, max), (ask, ask));
+                        let left_out = e.of(options.len());
+                        ResolvedChoice::ChosenObjectSet(options.iter().enumerate().filter(|(i, _)| *i != left_out).map(|(_, &c)| c).collect())
+                    }
+                    asked => panic!("{name}: {asked:?}"),
+                };
+                g.answer(player, reply);
+            };
+            if spell {
+                let at: Vec<Target> = if matches!(name, "Dream Twist" | "Night Terrors") { vec![Target::Player(who)] } else { vec![] };
+                g.cast(by, source, &at);
+            } else if name == "Moldgraf Monstrosity" {
+                g.cast(by, blade, &[obj(source)]);
+            } else if !upkeep {
+                let offers = g.legal().actions;
+                let action = offers.iter().find(|a| match a {
+                    Action::ActivateAbility { object_id, targets, .. } => *object_id == source
+                        && (targets.is_empty() || targets.as_slice() == [Target::Player(who)]),
+                    Action::ActivateLoyaltyAbility { object_id, ability_index: 1, targets } => *object_id == source
+                        && targets.as_slice() == [Target::Player(who)],
+                    _ => false,
+                }).unwrap_or_else(|| panic!("{name}: {offers:?}")).clone();
+                g.act(by, &action);
+            }
+            // The creatures whose abilities these are resolve first.
+            if matches!(name, "Moldgraf Monstrosity" | "Ghoulraiser" | "Armored Skaab") { g.resolve_top(); }
+            let zones = |g: &Game| g.state.objects_in_id_order().iter().filter(|o| o.owner != who && o.id != source)
+                .map(|o| (o.id, o.zone)).collect::<Vec<_>>();
+            let (life, others) = ([P0, P1].map(|p| g.state.get_player(p).life), zones(&g));
+            g.resolve_top();
+            choose(&mut g, e);
+            assert!(g.state.stack.is_empty(), "{name}\n{}", g.log());
+
+            let done = there.min(ask);
+            let moved = |z: Zone| things.iter().filter(|&&c| g.zone(c) == Some(z)).count();
+            assert_eq!(moved(from), there - done, "{name}: of {there} it takes {done} from the {from:?}\n{}", g.log());
+            // Forbidden Alchemy has one of them kept in the hand.
+            let kept = usize::from(name == "Forbidden Alchemy" && done > 0);
+            assert_eq!((moved(to), moved(Zone::Hand)), (done - kept, if to == Zone::Hand { done } else if from == Zone::Hand { there - done } else { kept }));
+            assert!(!g.over(), "nobody has lost");
+            // Graveyard Shovel: "If it's a creature card, you gain 2 life."
+            let gain = if name == "Graveyard Shovel" && done > 0 { 2 } else { 0 };
+            for p in [P0, P1] {
+                assert_eq!(g.state.get_player(p).life, life[at(p)] + if p == by { gain } else { 0 });
+            }
+            // The Bell has each player mill a card.
+            if name != "Ghoulcaller's Bell" { assert_eq!(zones(&g), others, "nothing of the other player's is touched by {name}\n{}", g.log()); }
+        });
+}
+
+// ------------------------------------ 113.6: where an ability functions from
+
+/// The game two turns run through: a Human cast from the hand and an instant
+/// from the graveyard, an attack with a Zombie that is blocked by a Human,
+/// who dies of it, and a Vampire that is not, a second attack, damage dealt
+/// to each player, and the beginning and end of each player's turn. `extra` is
+/// put where it says beside it all, one of it for each player. `seen` is
+/// handed what every player can see at each decision, the extra cards left
+/// out, until it says to stop, and a line that says so if a move of these
+/// turns is not offered.
+fn two_eventful_turns(reg: &std::rc::Rc<CardRegistry>, extra: Option<(&str, Zone)>, mut seen: impl FnMut(&GameState, &str) -> bool) {
+    let mut g = Game::new(reg, Step::Untap, P0);
+    g.state.priority_player = None;
+    g.lands("Plains", P0, 2);
+    g.lands("Mountain", P0, 4);
+    g.lands("Swamp", P1, 2);
+    let vampire = g.put("Vampire Interloper", P0);
+    let corpse = g.put("Walking Corpse", P0);
+    let blocker = g.put("Selfless Cathar", P1);
+    let flyer = g.put("Chapel Geist", P1);
+    g.graveyard("Think Twice", P0);
+    g.graveyard("Grizzly Bears", P1);
+    let inquisitor = g.hand("Elite Inquisitor", P0);
+    let flame = g.graveyard("Geistflame", P0);
+    let bump = g.hand("Bump in the Night", P1);
+    g.library("Forest", P0, 5);
+    g.library("Forest", P1, 5);
+    let others: Vec<ObjectId> = extra.iter().flat_map(|&(name, zone)| [P0, P1].map(|owner| {
+        let id = match zone {
+            Zone::Battlefield => g.put(name, owner),
+            Zone::Hand => g.hand(name, owner),
+            Zone::Library => g.library(name, owner, 1)[0],
+            _ => g.graveyard(name, owner),
+        };
+        if zone == Zone::Exile { g.state.move_object(id, zone, reg); }
+        assert_eq!(g.zone(id), Some(zone));
+        id
+    })).collect();
+    g.state.forget_events();
+    g.state.pending_triggers.clear();
+    g.state.creature_died_this_turn = false;
+    let mut turn_of_p1 = false;
+    engine::resume_game_loop(&mut g.state, reg, |s, who, legal| {
+        turn_of_p1 |= s.active_player == P1;
+        let what = |id: ObjectId| {
+            let o = s.get_object(id).unwrap();
+            format!("{}{:?}{:?}{}{}{:?}", o.name, s.effective_power(id, reg), s.effective_toughness(id, reg),
+                if o.tapped { "T" } else { "" }, o.damage_marked, o.counters.iter().filter(|(_, &n)| n > 0).map(|(k, n)| format!("{k:?}{n}")).collect::<Vec<_>>())
+        };
+        let mut line = format!("turn {} {:?}, p{} to act{}, {} on the stack, life {} and {}:", s.turn_number, s.step, who.0,
+            if s.awaiting_action.is_some() { " on a question" } else { "" }, s.stack.len(), s.get_player(P0).life, s.get_player(P1).life);
+        for o in s.objects_in_id_order().iter().filter(|o| !others.contains(&o.id)) {
+            // A card elsewhere has no more to it than its name.
+            let is = if o.zone == Zone::Battlefield { what(o.id) } else { o.name.clone() };
+            line.push_str(&format!(" {:?} p{} {is};", o.zone, o.controller.0));
+        }
+        if !seen(s, &line) || turn_of_p1 && s.active_player == P0 { return Action::AbandonGame; }
+        // The moves of the game, each at the first decision it can be made.
+        let zone = |c: ObjectId| s.get_object(c).map(|o| o.zone);
+        let cast = |c: ObjectId, at: &[Target]| legal.actions.iter().find(|a| matches!(a, Action::CastSpell { object_id, targets, .. }
+            if *object_id == c && targets.as_slice() == at)).cloned();
+        let action = match (s.step, &s.awaiting_action) {
+            (_, Some(AwaitingAction::DeclareAttackers)) => Some(Action::DeclareAttackers {
+                attackers: if turn_of_p1 { vec![(flyer, P0)] } else { vec![(vampire, P1), (corpse, P1)] }, planeswalker_attacks: vec![] }),
+            (_, Some(AwaitingAction::DeclareBlockers { .. })) =>
+                Some(Action::DeclareBlockers { assignments: if turn_of_p1 { vec![] } else { vec![(blocker, corpse)] } }),
+            (Step::PrecombatMain, None) if who == P0 && !turn_of_p1 && zone(inquisitor) == Some(Zone::Hand) => cast(inquisitor, &[]),
+            (Step::PrecombatMain, None) if who == P0 && zone(flame) == Some(Zone::Graveyard) && s.stack.is_empty() => cast(flame, &[Target::Player(P1)]),
+            (Step::PostcombatMain, None) if turn_of_p1 && who == P1 && zone(bump) == Some(Zone::Hand) => cast(bump, &[Target::Player(P0)]),
+            _ => Some(Action::PassPriority),
+        };
+        match action.filter(|a| legal.permits(a)) {
+            Some(action) => action,
+            None => { seen(s, "a move of these turns is not offered"); Action::AbandonGame }
+        }
+    });
+}
+
+/// CR 113.6: "Abilities of an instant or sorcery spell usually function only
+/// while that object is on the stack. Abilities of all other objects usually
+/// function only while that object is on the battlefield."
+///
+/// Two turns in which creatures enter, attack, block, are dealt damage and
+/// die, a spell is cast from a graveyard and each step begins, played beside
+/// every card of the pool in each zone but the battlefield and the stack,
+/// one of each player's: at every decision everything a player can see is
+/// as it is without them. But for Dearly Departed, whose text says it works from the
+/// graveyard (113.6b). And on the battlefield permanents that watch each of
+/// those events do change the turns, or the turns would show nothing.
+#[test]
+fn every_card_that_is_not_on_the_battlefield_changes_nothing_that_happens() {
+    let reg = cards();
+    let mut plain = Vec::new();
+    two_eventful_turns(&reg, None, |_, line| { plain.push(line.to_string()); true });
+    assert!(plain.len() > 40, "{} decisions", plain.len());
+    let names: Vec<String> = reg.all_names().into_iter().map(String::from).collect();
+    let changes = |name: &str, zone: Zone| {
+        let mut at = 0;
+        let mut change = None;
+        two_eventful_turns(&reg, Some((name, zone)), |s, line| {
+            if change.is_none() && plain.get(at).is_none_or(|p| p != line) {
+                change = Some(format!("{:?}\n is not\n{line}\n{:?}", plain.get(at), s.game_log.iter().rev().take(12).rev().map(|e| &e.message).collect::<Vec<_>>()));
+            }
+            at += 1;
+            change.is_none()
+        });
+        if at < plain.len() && change.is_none() { change = Some(format!("the turns end after {at} decisions of {}", plain.len())); }
+        change
+    };
+    every("each card of the pool in the hand, the graveyard, the library or the exile of each player, beside two turns with a Human cast, a flashback, two attacks, a block, a death, and damage to each player",
+        |e| {
+            let name = e.one(&names);
+            let zone = e.one(&[Zone::Hand, Zone::Graveyard, Zone::Library, Zone::Exile]);
+            let change = changes(&name, zone);
+            // The Human P0 casts enters with a +1/+1 counter.
+            let works = name == "Dearly Departed" && zone == Zone::Graveyard;
+            assert_eq!(change.is_some(), works, "{name} in the {zone:?}: {}", change.unwrap_or_default());
+        });
+    // One for each event, on the battlefield, where its ability functions.
+    for name in ["Glorious Anthem", "Champion of the Parish", "Mentor of the Meek", "Falkenrath Noble", "Village Cannibals",
+        "Rakish Heir", "Burning Vengeance", "Splinterfright", "Reaper from the Abyss", "Village Ironsmith", "Bloodcrazed Neonate"] {
+        assert!(changes(name, Zone::Battlefield).is_some(), "the turns show nothing of {name}");
+    }
+}
+
+/// CR 113.6e-f, 113.6m: a card may be played or cast from where its own text
+/// or its type lets it be, and "An ability whose cost or effect specifies
+/// that it moves the object it's on out of a particular zone functions only
+/// in that zone".
+///
+/// Every card of the pool in the hand, graveyard, library and exile of either
+/// player, with mana for anything and something for each target: all that is
+/// ever offered with it is its owner's playing or casting it from their
+/// hand, and from the graveyard with flashback or Skaab Ruinator's own words.
+#[test]
+fn every_card_that_is_not_on_the_battlefield_is_offered_for_nothing_but_a_cast_its_text_allows() {
+    let reg = cards();
+    let names: Vec<String> = reg.all_names().into_iter().map(String::from).collect();
+    every("each card of the pool in the hand, the graveyard, the library or the exile of either player, looked at with each player holding priority in either player's main phase, with nothing on the stack and with a spell there",
+        |e| {
+            let name = e.one(&names);
+            let zone = e.one(&[Zone::Hand, Zone::Graveyard, Zone::Library, Zone::Exile]);
+            let owner = e.one(&[P0, P1]);
+            let active = e.one(&[P0, P1]);
+            let d = reg.face_data_by_name(&name).unwrap();
+            let text = d.oracle_text.clone();
+            let mut g = Game::new(&reg, Step::PrecombatMain, active);
+            for p in [P0, P1] {
+                for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { g.lands(land, p, 2); }
+                // Something for each kind of target, cost and count.
+                for permanent in ["Grizzly Bears", "Vampire Interloper", "Traveler's Amulet", "Intangible Virtue"] { g.put(permanent, p); }
+                for _ in 0..3 { g.graveyard("Walking Corpse", p); }
+                for t in [ManaType::White, ManaType::Blue, ManaType::Black, ManaType::Red, ManaType::Green] {
+                    g.state.get_player_mut(p).mana_pool.add(t, 4);
+                }
+                g.library("Forest", p, 2);
+            }
+            // Of two that are the same one alone is offered.
+            let first = g.hand(if name == "Think Twice" { "Moonmist" } else { "Think Twice" }, active);
+            let flashed = g.graveyard("Bump in the Night", owner);
+            g.state.move_object(flashed, Zone::Exile, &reg);
+            let card = match zone {
+                Zone::Graveyard => g.graveyard(&name, owner),
+                Zone::Hand => g.hand(&name, owner),
+                Zone::Library => g.library(&name, owner, 1)[0],
+                _ => { let id = g.graveyard(&name, owner); g.state.move_object(id, zone, &reg); id }
+            };
+            g.start();
+            let land = d.card_types.contains(&CardType::Land);
+            let instant = d.card_types.contains(&CardType::Instant) || text.starts_with("Flash\n") || text.starts_with("Flash (");
+            for respond in [false, true] {
+                let mut g = g.clone();
+                if respond { g.cast(active, first, &[]); }
+                for holder in [active, other(active)] {
+                    g.give_priority(holder);
+                    let own_main = holder == active && !respond;
+                    let from_here = match zone {
+                        Zone::Hand => true,
+                        Zone::Graveyard => d.flashback_cost.is_some() || text.contains("You may cast this card from your graveyard."),
+                        _ => false,
+                    };
+                    let may = holder == owner && from_here && (own_main || instant && !land);
+                    let mut cast = false;
+                    for a in &g.legal().actions {
+                        let (id, plays) = match a {
+                            Action::CastSpell { object_id, .. } => (*object_id, !land),
+                            Action::PlayLand { object_id } => (*object_id, land),
+                            Action::ActivateAbility { object_id, .. } | Action::ActivateManaAbility { object_id, .. }
+                            | Action::ActivateLoyaltyAbility { object_id, .. } => (*object_id, false),
+                            _ => continue,
+                        };
+                        if id != card { continue; }
+                        assert!(plays && may, "{name} in the {zone:?} of p{}, p{} to act: {a:?}", owner.0, holder.0);
+                        cast = true;
+                    }
+                    // Counterspells want a spell, Smite the Monstrous a creature
+                    // of power 4, Rebuke one that attacks: what has no target
+                    // there is not offered.
+                    let no_target = text.contains("target creature with power 4 or greater") || text.contains("target attacking creature")
+                        || !respond && text.contains("target spell");
+                    assert_eq!(cast, may && !no_target, "{name} in the {zone:?} of p{}, p{} to act, on p{}'s turn, a spell on the stack: {respond}",
+                        owner.0, holder.0, active.0);
+                }
             }
         });
 }
