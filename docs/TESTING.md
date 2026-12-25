@@ -76,6 +76,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | every combination of a stated range of the rules of activating, revealing, searching and shuffling, of haste, lifelink and protection, of double-faced cards, of loops and of actions undone | `rules_in_force_8.rs` |
 | copies and linked abilities: each creature copied in each way the cards have, and a copy beside the card it copies through every ability | `rules_in_force_10.rs` |
 | ranges of the rules of priority, costs and zones: who is asked in a turn, what may be done when, what is dealt with before priority, each cost of the pool, and where every card is after any two ways of moving one (CR 117, 118, 400-405); played on the table of `common` (`table.rs`) | `rules_in_force_15.rs` |
+| ranges of the rules of damage, life, counters, legends, control, size and of a permanent that comes back (CR 119-122, 205, 208, 301-306, 400.7) | `rules_in_force_15_2.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
 | entering as a copy (CR 614.12b) | `enters_as_copy.rs` |
 | transform / DFCs (CR 712) | `transform_dfc.rs`, `dfc_zone_cleanup.rs`, `transformed_display.rs`, `werewolf_cards.rs`, `werewolf_subtype_after_transform.rs` |
