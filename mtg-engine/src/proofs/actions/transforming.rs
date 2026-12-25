@@ -38,7 +38,7 @@ impl CardBehavior for TwoFaced {
 /// (701.27d), nor can one that is a copy by way of a card with one (Evil
 /// Twin copying a werewolf); nor
 /// one that has transformed since its own ability resolving now was put on
-/// the stack (701.28f); nor one that has left the battlefield and come
+/// the stack (701.27g); nor one that has left the battlefield and come
 /// back since then, which is a new object the ability does not act on and
 /// so no permanent of its (400.7). For a card of either face up, either
 /// card, either player's.
@@ -107,9 +107,9 @@ fn transforming_turns_over_exactly_a_double_faced_permanent() {
 #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-/// CR 701.28f for a triggered ability: "If an activated or triggered
+/// CR 701.27g for a triggered ability: "If an activated or triggered
 /// ability of a permanent that isn't a delayed triggered ability of that
-/// permanent tries to transform it, the permanent transforms only if it
+/// permanent tries to transform it, the permanent does so only if it
 /// hasn't transformed or converted since the ability was put onto the
 /// stack." A double-faced permanent, either face up, with a trigger
 /// resolving that is its own or another permanent's, delayed or not, put

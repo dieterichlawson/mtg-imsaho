@@ -693,7 +693,7 @@ pub(crate) fn in_zone_of(obj: &GameObject, zone: Zone, player: PlayerId) -> bool
 impl GameState {
     /// Put an entry on top of the stack (CR 405.1), counting it.
     pub fn put_on_stack(&mut self, mut entry: StackEntry) {
-        // CR 701.28f: "since the ability was put onto the stack" is measured
+        // CR 701.27g: "since the ability was put onto the stack" is measured
         // from here, so the source's transform count is recorded here, and
         // so is its zone change count: one that leaves and comes back is a
         // new object the ability does not act on (CR 400.7).
@@ -5438,7 +5438,7 @@ pub struct GameObject {
 
     /// How many times this object has transformed. It only ever counts up.
     ///
-    /// CR 701.28f: an ability of a permanent that tries to transform it does
+    /// CR 701.27g: an ability of a permanent that tries to transform it does
     /// so only if the permanent hasn't transformed since the ability was put
     /// onto the stack. The stack entry records this count as it goes on
     /// ([`GameState::put_on_stack`]), and `transform_quietly` compares (#987).

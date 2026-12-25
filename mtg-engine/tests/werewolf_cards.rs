@@ -1136,9 +1136,9 @@ fn howlpack_alphas_wolf_arrives_even_if_the_alpha_dies_in_response() {
         "under the player who controlled the Alpha when it triggered");
 }
 
-/// CR 701.28f, #987: "If an activated or triggered ability of a permanent
+/// CR 701.27g, #987: "If an activated or triggered ability of a permanent
 /// that isn't a delayed triggered ability of that permanent tries to transform
-/// it, the permanent transforms only if it hasn't transformed or converted
+/// it, the permanent does so only if it hasn't transformed or converted
 /// since the ability was put onto the stack."
 ///
 /// Moonmist ("Transform all Humans") in response to a front-face Werewolf's
@@ -1503,7 +1503,7 @@ fn daybreak_rangers_two_damage_stays_two_damage_when_it_transforms_in_response()
         state.game_log.iter().rev().take(8).map(|l| &l.message).collect::<Vec<_>>());
 }
 
-/// CR 701.28f names whose ability it is: an ability "of a permanent that
+/// CR 701.27g names whose ability it is: an ability "of a permanent that
 /// isn't a delayed triggered ability of that permanent". Another
 /// permanent's ability, or a delayed trigger of this one, transforms it
 /// however often it has flipped since that ability went on the stack. No

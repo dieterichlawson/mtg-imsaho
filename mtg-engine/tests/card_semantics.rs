@@ -3632,7 +3632,7 @@ struct World {
     x: u32,
     /// Whether each double-faced permanent was transformed when the
     /// triggers resolving were put on the stack, which a transform of its
-    /// own asks (CR 701.28f); empty for an ability resolving as it was
+    /// own asks (CR 701.27g); empty for an ability resolving as it was
     /// activated, nothing between.
     faces_put: BTreeMap<ObjectId, bool>,
     /// "Prevent all combat damage that would be dealt this turn by creatures
@@ -3804,7 +3804,7 @@ impl World {
     }
 
     /// This world as triggers are put on the stack from it, each
-    /// double-faced permanent's face recorded (CR 701.28f).
+    /// double-faced permanent's face recorded (CR 701.27g).
     /// Card `m`'s power where it lies in its owner's graveyard: printed, or
     /// as its characteristic-defining ability counts it there (CR 604.3).
     fn power_in_graveyard(&self, m: &Model) -> Option<i32> {

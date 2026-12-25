@@ -630,7 +630,7 @@ pub enum TransformResult {
     /// CR 400.7: there is nothing on the battlefield to transform. The
     /// ability still resolves (CR 113.7a); it just has no permanent.
     NotAPermanent,
-    /// CR 701.28f: the permanent's own ability tried to transform it, and it
+    /// CR 701.27g: the permanent's own ability tried to transform it, and it
     /// has transformed since that ability was put onto the stack: Moonmist
     /// in response to a werewolf's upkeep trigger, or a second activation of
     /// Bloodline Keeper's transform held under the first.
@@ -660,7 +660,7 @@ pub fn transform_line(name: &str, result: TransformResult, new_name: &str) -> St
         TransformResult::NotAPermanent =>
             format!("{name} does not transform — it is no longer on the battlefield (CR 400.7)"),
         TransformResult::AlreadyTransformed =>
-            format!("{name} does not transform — it has transformed since this ability was put on the stack (CR 701.28f)"),
+            format!("{name} does not transform — it has transformed since this ability was put on the stack (CR 701.27g)"),
     }
 }
 
@@ -781,9 +781,9 @@ pub fn transform_quietly(
     TransformResult::Transformed
 }
 
-/// CR 701.28f: "If an activated or triggered ability of a permanent that
+/// CR 701.27g: "If an activated or triggered ability of a permanent that
 /// isn't a delayed triggered ability of that permanent tries to transform it,
-/// the permanent transforms only if it hasn't transformed or converted since
+/// the permanent does so only if it hasn't transformed or converted since
 /// the ability was put onto the stack."
 ///
 /// The ability asking is the one resolving, and its stack entry carries the
@@ -1027,7 +1027,7 @@ pub fn werewolf_should_transform(state: &GameState, object_id: ObjectId) -> bool
     // re-checked, and it is still true ("no spells were cast last turn" is
     // unchanged by anything cast this turn) — but the transform it asks for
     // then does nothing, because the permanent has transformed since the
-    // ability went on the stack (CR 701.28f, `transform_quietly`; #987).
+    // ability went on the stack (CR 701.27g, `transform_quietly`; #987).
     if trigger_face_is_back(state, object_id) {
         state.num_spells_cast_last_turn.values().any(|&count| count >= 2)
     } else {

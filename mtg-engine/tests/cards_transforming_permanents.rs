@@ -81,7 +81,7 @@ fn delver_transforms_when_player_reveals_instant() {
     assert_eq!(state.players[0].library_order.first().copied(), Some(bolt));
 }
 
-/// CR 113.7a, CR 701.28f: a front-face Delver flipped in response to its own
+/// CR 113.7a, CR 701.27g: a front-face Delver flipped in response to its own
 /// upkeep trigger still has that trigger resolve: its controller looks at the
 /// top card and may reveal it. Only the transform does nothing, since the
 /// Delver has transformed since the trigger went on the stack. The trigger
@@ -112,7 +112,7 @@ fn a_delver_flipped_in_response_still_looks_and_does_not_flip_back() {
         &reg,
     );
     assert_eq!(state.name_of(delver, &reg), "Insectile Aberration",
-        "revealing an instant does not flip it back (CR 701.28f)");
+        "revealing an instant does not flip it back (CR 701.27g)");
 }
 
 /// #996: a trigger is named after the face it triggered from, not the face
@@ -749,13 +749,13 @@ fn ludevics_abomination_offers_no_activated_ability() {
 /// which face is up, so activations held on the stack from before the flip
 /// land their counters on Ludevic's Abomination, and at five remove them. Their
 /// "transform it" does nothing: the permanent has transformed since they went
-/// on the stack (CR 701.28f).
+/// on the stack (CR 701.27g).
 ///
 /// The card used to open its resolution with `if is_transformed { return }`,
 /// reasoning that the back face has no activated abilities — which is true and
 /// beside the point, since the ability is no longer on the permanent. This test
 /// then said the fifth surplus activation flips it back, and simulated "held"
-/// activations by activating them after the flip, where 701.28f has nothing to
+/// activations by activating them after the flip, where 701.27g has nothing to
 /// say; all six are on the stack at once here.
 #[test]
 fn surplus_activations_keep_working_after_the_flip() {
@@ -788,7 +788,7 @@ fn surplus_activations_keep_working_after_the_flip() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
     assert!(state.stack.is_empty());
     let obj = state.get_object(subject).unwrap();
-    assert!(obj.is_transformed, "\"transform it\" is ignored after a transform since it was activated (CR 701.28f)");
+    assert!(obj.is_transformed, "\"transform it\" is ignored after a transform since it was activated (CR 701.27g)");
     assert_eq!(state.name_of(subject, &reg), "Ludevic's Abomination");
     assert_eq!(state.get_counter_count(subject, CounterType::Hatchling), 0, "\"remove all of them\" still happens");
 }
@@ -951,7 +951,7 @@ fn bloodline_keeper_creates_vampire_token() {
     assert_eq!(obj.toughness, Some(2));
 }
 
-/// CR 701.28f, #987: an activated ability of a permanent that transforms it
+/// CR 701.27g, #987: an activated ability of a permanent that transforms it
 /// does nothing if the permanent has transformed since the ability went on
 /// the stack. Two Bloodline Keeper "{B}: Transform" activations on the stack
 /// at once flip it once: the second resolves against a Lord of Lineage and
@@ -1564,7 +1564,7 @@ fn a_brute_flipped_in_response_is_still_tapped_and_does_not_flip_back() {
     let obj = state.get_object(scholar).unwrap();
     assert!(obj.tapped, "the trigger still taps the permanent");
     assert_eq!(state.name_of(scholar, &registry), "Civilized Scholar",
-        "it has transformed since the ability went on the stack, so it stays (CR 701.28f)");
+        "it has transformed since the ability went on the stack, so it stays (CR 701.27g)");
 }
 
 // -------------------------------------------------------------------------

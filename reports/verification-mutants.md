@@ -479,7 +479,7 @@ equivalent.
 | | Lord of Lineage pumps itself | a flip in response |
 | | Lord of Lineage pumps the opponent's Vampires | **only** the opponent's Vampire on the board |
 | | Lord of Lineage offers the Keeper's transform | **only** nothing beyond its text, with either face's conditions met |
-| | the engine drops CR 701.27f | a flip in response |
+| | the engine drops CR 701.27g | a flip in response |
 
 Six mutants survived when first run, and each became a check or a board
 that every card read now passes through: a "you may" taken every time and
@@ -491,7 +491,7 @@ face asks for met; an "if you control N" tried one short; and a Vampire
 on the opponent's side. None was written for its card.
 
 Two engine defects were found in the round, both by the reference
-reading a rule the engine did not: CR 701.27f, under which an ability
+reading a rule the engine did not: CR 701.27g, under which an ability
 does not transform its source if it has transformed since the ability
 went on the stack (a test asserted the opposite), and CR 113.7a, under
 which Daybreak Ranger's ability is the face's it was activated from.
