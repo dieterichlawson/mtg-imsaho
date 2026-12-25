@@ -3565,7 +3565,7 @@ enum Enchants {
 
 /// An Aura card cast by `cast` for the Oracle's cost at what its first
 /// line says it enchants, the other player or a 2/6 creature of theirs,
-/// and resolved (CR 303.4a, 303.4f): the cast is accepted, and the Aura
+/// and resolved (CR 303.4a, 608.3c): the cast is accepted, and the Aura
 /// is on the battlefield under its caster as its type line prints,
 /// attached to what it was cast at. A creature it enchants has the power
 /// and toughness its text gives it and each keyword its text gives it

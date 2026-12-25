@@ -452,7 +452,7 @@ const AS_IT_WAS: Enchanted = Enchanted { pt: (0, 0), keyword: None, cant_attack:
 /// An Aura with "enchant creature" resolving at a creature, the engine's
 /// own zone change, attachment and continuous effects under the card's
 /// `on_resolve`: the Aura is on the battlefield under its controller,
-/// attached to that creature (CR 303.4f, 608.3c), and the creature, read
+/// attached to that creature (CR 608.3c), and the creature, read
 /// back through the engine's own layers, is what the Aura's text `says` of
 /// it (613.4c, 613.1f) and otherwise as it was. For either player's Aura
 /// at the second player's creature (`what` it is) under either player,
@@ -499,7 +499,7 @@ enum Cursed {
 /// An Aura with "enchant player" (a Curse) resolving at a player, either
 /// one, beside a creature under either player: the Aura is on the
 /// battlefield under its controller, attached to that player and to no
-/// object (CR 303.4f, 608.3c), and the creature, read back through the
+/// object (CR 608.3c), and the creature, read back through the
 /// engine's own layers, is what the Curse's text `says` of it if the
 /// enchanted player controls it, and as it was if the other player does.
 fn curses((card, says): (Box<dyn CardBehavior>, Cursed)) {
@@ -1015,7 +1015,7 @@ fn paraselene(indestructible: bool) {
 /// of creature cards in your graveyard.") resolving for the first player
 /// at a creature, `creatures` creature cards and one other card in their
 /// graveyard and a creature card in the other player's: the Aura is
-/// attached to the creature (CR 303.4f), which has that much more power
+/// attached to the creature (CR 608.3c), which has that much more power
 /// and toughness, read back through the engine's own layers (613.4c), and
 /// is otherwise as it was.
 fn wreath_of_geists(creatures: usize) {

@@ -25,7 +25,7 @@
 //!
 //! Each is "Enchant player": its requirement is "target player" (CR
 //! 303.4a, 115.1), and it resolves by entering attached to that player
-//! (303.4f). Each upkeep trigger is its enchanted player's (503.1a), which
+//! (608.3c). Each upkeep trigger is its enchanted player's (503.1a), which
 //! its trigger scope says, and resolves for the player it enchants, or
 //! enchanted last if it has since left the battlefield (113.7a).
 

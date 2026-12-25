@@ -540,7 +540,7 @@ enum Effect {
     /// instead ... if a creature died this turn" (CR 701.23).
     SearchForBasicLand { of: Option<usize>, to_battlefield: bool, morbid_battlefield: bool },
     /// "Search your library for a Curse card, put it onto the battlefield
-    /// attached to target player, then shuffle" (CR 701.23b, 303.4f): any
+    /// attached to target player, then shuffle" (CR 701.23b, 303.4): any
     /// Curse card there, by name, or none, a search for a card of a stated
     /// quality being free to fail; it enters attached to that player, and
     /// the library is shuffled either way.
@@ -6655,7 +6655,7 @@ fn resolve(spec: &Spec, world: &World, targets: &[Target], caster: PlayerId, car
     let mut w = apply(spec, world, targets, caster);
     if spec.permanent {
         // An enchantment: it enters, an Aura attached to what its spell
-        // targeted (CR 303.4f), and its static abilities apply from then on.
+        // targeted (CR 608.3c), and its static abilities apply from then on.
         let attached = spec.enchants.then(|| targets[0].clone());
         w.permanents.insert(id, Model { attached, statics: spec.statics.clone(), ..Model::printed(card, caster) });
         // Its enters trigger, on the board it entered (CR 603.6a); one with
@@ -13075,7 +13075,7 @@ fn every_shuffle_and_reveal_is_what_its_text_says() {
 /// attached to that player, the library shuffled either way; declined,
 /// nothing is searched or shuffled. Each "may" taken, each declined, and
 /// every way. Death's Hold shrinks the creatures of the player it curses as
-/// it arrives (303.4f), the state-based actions after.
+/// it arrives (611.3b), the state-based actions after.
 #[test]
 fn every_search_for_a_curse_is_what_its_text_says() {
     let registry = registry();
