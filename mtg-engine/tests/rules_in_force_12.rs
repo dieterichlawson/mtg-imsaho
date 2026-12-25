@@ -15,7 +15,8 @@ use every::every;
 use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, Decklist, GameConfig, LegalActions};
-use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind};
+use mtg_engine::funding::FundingResponse;
+use mtg_engine::state::{AwaitingAction, LogLevel, ResolutionChoiceKind};
 use mtg_engine::types::*;
 use mtg_engine::view::{AttackTarget, GameView, PermanentView};
 
@@ -996,6 +997,13 @@ hand", |e| {
     assert_eq!(games, 2 * 4 * (8 + 8 + 36 + 3 * 2));
 }
 
+/// The names of the pool's cards, in order.
+fn pool(reg: &CardRegistry) -> Vec<String> {
+    let mut pool: Vec<String> = reg.all_names().into_iter().map(ToString::to_string).collect();
+    pool.sort_unstable();
+    pool
+}
+
 /// CR 400.2, 401.2, 402.3: "Hidden zones are zones in which not all players
 /// can be expected to see the cards' faces. Library and hand are hidden
 /// zones". Whatever card of the pool the other player holds or has in their
@@ -1004,8 +1012,7 @@ hand", |e| {
 #[test]
 fn no_card_of_the_pool_is_seen_in_a_hidden_zone() {
     let reg = registry();
-    let mut pool: Vec<String> = reg.all_names().into_iter().map(ToString::to_string).collect();
-    pool.sort_unstable();
+    let pool = pool(&reg);
     let mut cards = 0;
     let shown = |name: &str, at: usize, seat: PlayerId| {
         let mut g = Game::new(Step::PrecombatMain, P0);
@@ -1044,6 +1051,56 @@ fn no_card_of_the_pool_is_seen_in_a_hidden_zone() {
 their library, and on the top and at the bottom of a player's own library, as each player is shown the game | games {}",
         pool.len(), 4 * cards);
     assert!(cards >= 2 * 270);
+}
+
+/// CR 400.2, 402.3: nor is a card seen as it is drawn, or once it is held.
+/// A turn of the other player's, who draws the card and casts nothing, is
+/// the same at every decision a player makes in it, in what they are shown,
+/// what they may do, and what the log says to them.
+#[test]
+fn nothing_shows_which_card_the_other_player_drew() {
+    let turn = |name: &str, seat: PlayerId| {
+        let them = other(seat);
+        let mut g = Game::new(Step::Upkeep, them);
+        for p in [P0, P1] {
+            g.put("Olivia Voldaren", p);
+            for land in ["Island", "Island", "Mountain", "Swamp", "Forest", "Plains", "Forest", "Swamp"] { g.put(land, p); }
+            g.hand("Lightning Bolt", p);
+        }
+        g.library(name, them, 1);
+        for p in [P0, P1] { g.library("Forest", p, 3); }
+        g.start();
+        let mut seen: Vec<String> = vec![];
+        let (state, reg) = (&mut g.state, &g.reg);
+        engine::resume_game_loop(state, reg, |s, p, legal| {
+            if s.active_player == seat && s.step == Step::PrecombatMain { return Action::AbandonGame; }
+            assert!(s.awaiting_action.is_none() || legal.combat_prompt.is_some(), "no question on the way: {:?}", s.awaiting_action);
+            if p == seat { seen.push(format!("{} {:?}", serde_json::to_value(GameView::for_player(s, seat, reg)).unwrap(), legal.actions)); }
+            match legal.combat_prompt {
+                Some(CombatPrompt::ChooseAttackers { .. }) => Action::DeclareAttackers { attackers: vec![], planeswalker_attacks: vec![] },
+                Some(CombatPrompt::ChooseBlockers { .. }) => Action::DeclareBlockers { assignments: vec![] },
+                None => Action::PassPriority,
+            }
+        });
+        assert_eq!((g.state.active_player, g.state.objects_in_zone(Zone::Hand, them).len()), (seat, 2), "drawn and kept");
+        seen.extend(g.state.game_log.iter().filter(|x| x.level != LogLevel::Private).map(|x| x.message.clone()));
+        seen
+    };
+    let mut games = 0;
+    for seat in [P0, P1] {
+        let as_shown = turn("Grizzly Bears", seat);
+        for name in &pool(&registry()) {
+            games += 1;
+            let shown = turn(name, seat);
+            for (now, was) in shown.iter().zip(&as_shown) {
+                assert_eq!(now, was, "p{} is shown that the other player has drawn {name}", seat.0);
+            }
+            assert_eq!(shown.len(), as_shown.len());
+        }
+    }
+    println!("every: nothing_shows_which_card_the_other_player_drew | each of the pool's cards drawn by the other player, and \
+either player asked, shown and told the same through that turn | games {games}");
+    assert!(games >= 2 * 270);
 }
 
 // ------------------- 301.5d, 303.4e: whose an attachment is
@@ -1418,4 +1475,127 @@ attack", |e| {
     // each token m; the active player's own planeswalkers are four boards.
     let boards = |t: u32| [1usize, 2, 2, 3].iter().map(|m| m.pow(t + 1)).sum::<usize>();
     assert_eq!(games, 2 * 4 * (boards(1) + boards(1) + boards(2)));
+}
+
+// ------------------------ 400.7g: what gives a card flashback on the stack
+
+impl Game {
+    /// Answer whatever is asked, with the first thing offered that is not
+    /// nothing, until somebody has priority.
+    fn answer_all(&mut self) {
+        while self.state.awaiting_action.is_some() {
+            let first = |max: usize| max.min(1);
+            let choice = match self.prompt().1 {
+                ResolutionChoiceKind::ChooseTarget { options, .. } => ResolvedChoice::ChosenTarget(Some(options[0].clone())),
+                ResolutionChoiceKind::ChooseTargetSet { options, min, max, .. } =>
+                    ResolvedChoice::ChosenTargetSet(options[..min.max(first(max))].to_vec()),
+                ResolutionChoiceKind::ChooseObjectSet { options, min, max, .. } =>
+                    ResolvedChoice::ChosenObjectSet(options[..min.max(first(max))].to_vec()),
+                ResolutionChoiceKind::ChooseExileFromGraveyard { options, min, max, .. } =>
+                    ResolvedChoice::ChosenExileSet(options[..min.max(first(max))].to_vec()),
+                ResolutionChoiceKind::ChooseXFunding { options, .. } => {
+                    let (&mana, _) = options.pool.iter().find(|(_, n)| **n > 0).expect("mana for an X of one");
+                    ResolvedChoice::XFunding(FundingResponse { pool: [(mana, 1)].into(), x: Some(1), ..Default::default() })
+                }
+                _ => {
+                    let legal = self.legal();
+                    legal.actions.iter().find_map(|a| match a { Action::ResolveChoice { choice } => Some(choice.clone()), _ => None })
+                        .unwrap_or_else(|| panic!("no answer offered: {:?}", self.state.awaiting_action))
+                }
+            };
+            self.answer(choice);
+        }
+    }
+}
+
+/// CR 400.7g: "If an effect grants a nonland card an ability that allows it
+/// to be cast, that ability will continue to apply to the new object that
+/// card became after it moved to the stack as a result of being cast this
+/// way." The flashback Snapcaster Mage or Past in Flames gives a card is
+/// the spell's while it is on the stack, so the spell is exiled as it leaves
+/// it (702.34a), done or countered. The card in exile is another object
+/// again (400.7) and has the flashback it prints alone, which is what Runic
+/// Repetition may return.
+#[test]
+fn a_card_cast_by_flashback_it_was_given_is_exiled_as_it_leaves_the_stack() {
+    let reg = registry();
+    let card = |name: &str| reg.card_data(reg.get_id_by_name(name).unwrap()).unwrap();
+    let mut spells: Vec<String> = reg.all_names().into_iter()
+        .filter(|name| card(name).card_types.iter().any(|t| matches!(t, CardType::Instant | CardType::Sorcery)))
+        .map(ToString::to_string).collect();
+    spells.sort_unstable();
+    let names: Vec<&str> = spells.iter().map(String::as_str).collect();
+    let games = every("each instant and sorcery card of the pool given flashback by Snapcaster Mage or by Past in Flames, cast \
+by it for its mana cost by either player in their own turn, a sorcery in their main phase and an instant in answer to a spell \
+as attackers are declared, and countered or let resolve", |e| {
+        let who = e.one(&[P0, P1]);
+        let name = e.one(&names);
+        let giver = e.one(&["Snapcaster Mage", "Past in Flames"]);
+        let countered = e.yes();
+        let instant = card(name).card_types.contains(&CardType::Instant);
+        let mut g = Game::new(Step::PrecombatMain, who);
+        for p in [P0, P1] {
+            for on_board in ["Stromkirk Patrol", "Grizzly Bears", "Sol Ring", "Nevermore", "Forest"] { g.put(on_board, p); }
+            for buried in ["Grizzly Bears", "Walking Corpse", "Walking Corpse", "Forest"] { g.graveyard(buried, p); }
+            for held in ["Grizzly Bears", "Counterspell", "Lightning Bolt"] { g.hand(held, p); }
+            g.library("Forest", p, 4);
+            g.library("Grizzly Bears", p, 4);
+        }
+        let attacker = g.named("Grizzly Bears", who)[0];
+        // Two, as Runic Repetition is one of the cards cast.
+        let exiled = ["Think Twice", "Geistflame"].map(|name| {
+            let id = g.graveyard(name, who);
+            g.state.move_object(id, Zone::Exile, &g.reg);
+            id
+        });
+        let spell = g.graveyard(name, who);
+        let (giver_card, runic) = (g.hand(giver, who), g.hand("Runic Repetition", who));
+        let answer = |g: &Game, held: &str, p: PlayerId| g.state.objects_in_id_order().iter()
+            .find(|o| o.zone == Zone::Hand && o.owner == p && o.name == held).expect(held).id;
+        let (counter, bolt) = (answer(&g, "Counterspell", other(who)), answer(&g, "Lightning Bolt", other(who)));
+        g.start();
+        g.cast(who, giver_card, &[]);
+        g.resolve_top();
+        if giver == "Snapcaster Mage" {
+            // Its trigger's one target is the card.
+            g.answer_all();
+            g.resolve_top();
+        }
+        assert!(g.state.stack.is_empty() && g.state.awaiting_action.is_none(), "{}", g.log());
+        if instant {
+            g.attack(&[attacker], &[]);
+            g.cast(other(who), bolt, &[Target::Player(who)]);
+        }
+        g.give_priority(who);
+        let under = g.state.stack.len();
+        for mana in [ManaType::White, ManaType::Blue, ManaType::Black, ManaType::Red, ManaType::Green, ManaType::Colorless] {
+            add_mana(&mut g.state, who, &[(mana, 6)]);
+        }
+        // By the flashback it was given, not the one it may print (Blasphemous
+        // Act's, for its mana cost, is offered for less with the creatures here).
+        let (cost, printed) = (card(name).cost, card(name).flashback_cost);
+        let cast = g.legal().actions.iter().find(|a| matches!(a, Action::CastSpell { object_id, alternative_cost: Some(by), .. }
+            if *object_id == spell && (Some(by) == cost.as_ref() || Some(by) != printed.as_ref()))).cloned();
+        let cast = cast.unwrap_or_else(|| panic!("{name} is not offered\n{}", g.log()));
+        g.act(who, &cast);
+        g.answer_all();
+        assert_eq!((g.zone(spell), g.state.stack.len()), (Zone::Stack, under + 1), "{name}\n{}", g.log());
+        if countered { g.cast(other(who), counter, &[obj(spell)]); }
+        while g.zone(spell) == Zone::Stack {
+            g.resolve_top();
+            g.answer_all();
+        }
+        assert_eq!(g.zone(spell), Zone::Exile, "{name}, countered: {countered}\n{}", g.log());
+        if countered { assert_eq!(g.zone(counter), Zone::Graveyard); }
+
+        g.advance_to(if instant { Step::PostcombatMain } else { Step::PrecombatMain });
+        while !g.state.stack.is_empty() { g.resolve_top(); g.answer_all(); }
+        g.give_priority(who);
+        add_mana(&mut g.state, who, &[(ManaType::Blue, 3)]);
+        let may_return = |id: ObjectId| g.legal().actions.iter().any(|a| matches!(a,
+            Action::CastSpell { object_id, targets, .. } if *object_id == runic && targets[..] == [obj(id)]));
+        assert!(exiled.iter().any(|&id| may_return(id)));
+        assert_eq!(may_return(spell), card(name).flashback_cost.is_some(), "{name} in exile has the flashback it prints and no other");
+    });
+    assert_eq!(games, 2 * names.len() * 2 * 2);
 }
