@@ -869,9 +869,10 @@ fn every_symbol_of_every_activation_cost_is_paid_with_the_mana_it_asks_for() {
 /// 113.4: "Some activated abilities [...] are mana abilities. Mana abilities
 /// follow special rules: They don't use the stack". CR 109.4a: "The
 /// controller of a mana ability is determined as though it were on the
-/// stack": the player who activated it, whose pool the mana goes to. Every
-/// permanent card of the pool with one, by what its text adds, and the one
-/// spell that adds mana, Infernal Plunge.
+/// stack": the player who activated it, whose pool the mana goes to, though
+/// the permanent is another player's card. Every permanent card of the pool
+/// with one, by what its text adds, and the one spell that adds mana,
+/// Infernal Plunge.
 #[test]
 fn every_mana_made_goes_to_its_maker_s_pool_and_stays_there_until_it_is_spent_or_the_step_ends() {
     use ManaType::*;
@@ -895,10 +896,10 @@ fn every_mana_made_goes_to_its_maker_s_pool_and_stays_there_until_it_is_spent_or
     let options: Vec<(&str, Vec<(ManaType, u32)>)> = sources.iter().flat_map(|(n, all)| all.iter().map(move |o| (*n, o.clone()))).collect();
     // The game as it comes to each step, played there once.
     let at_step = std::cell::RefCell::new(std::collections::HashMap::new());
-    every("each option of each of the 19 permanent cards of the pool with a mana ability, under either player, tapped for mana by them \
-           in each step in which a player has priority of either player's turn, the stack empty or with a spell of either player's on \
-           it, and Infernal Plunge cast by either player in each of their main phases; the mana spent at once, or once that spell has \
-           resolved, or left there as the step ends", |e| {
+    every("each option of each of the 19 permanent cards of the pool with a mana ability, under either player, the one creature among \
+           them their own or taken from the other player, tapped for mana by them in each step in which a player has priority of either \
+           player's turn, the stack empty or with a spell of either player's on it, and Infernal Plunge cast by either player in each of \
+           their main phases; the mana spent at once, or once that spell has resolved, or left there as the step ends", |e| {
         let who = e.one(&[P0, P1]);
         let (name, made) = e.one(&options);
         let plunge = name == "Infernal Plunge";
@@ -920,8 +921,16 @@ fn every_mana_made_goes_to_its_maker_s_pool_and_stays_there_until_it_is_spent_or
             (g, amulets, bolts)
         });
         let (mut g, amulet, bolts) = (g.clone(), amulets[at(who)], *bolts);
-        let source = if plunge { g.hand(name, who) } else { g.put(name, who) };
+        let taken = name == "Avacyn's Pilgrim" && e.yes();
+        let source = if plunge { g.hand(name, who) } else { g.put(name, if taken { other(who) } else { who }) };
+        if taken {
+            // By an Olivia Voldaren, some turns ago.
+            let olivia = g.put("Olivia Voldaren", who);
+            g.state.gain_control_while_source_controlled(source, olivia, &reg);
+            g.state.get_object_mut(source).unwrap().summoning_sick = false;
+        }
         g.start();
+        assert_eq!((g.owner(source), g.state.get_object(source).unwrap().controller), (if taken { other(who) } else { who }, who));
         if let Some(p) = spell { g.cast_paid(p, bolts[at(p)], &[Target::Player(other(p))]); }
         g.give_priority(who);
         let below = g.state.stack.len();
