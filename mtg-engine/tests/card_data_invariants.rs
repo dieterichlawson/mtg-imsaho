@@ -908,14 +908,14 @@ fn no_card_conflates_its_controller_with_still_being_on_the_battlefield() {
 /// A card resolving one of its own abilities must not read `o.controller` off
 /// its source.
 ///
-/// Two rules say so, and they agree. CR 608.2g: an ability that resolves after
-/// its source has left the battlefield uses the source's *last known*
-/// controller — and leaving the battlefield resets `controller` to `owner`, so
-/// the field being read is not that. CR 602.2a: an *activated* ability's
-/// controller is the player who activated it, which is not the source's
-/// controller either if someone took the permanent in response.
-/// `helpers::controller_of` answers the first, `helpers::ability_controller`
-/// the second (and falls through to the first).
+/// An activated ability's controller is the player who activated it (CR
+/// 602.2a), and a triggered ability's the player who controlled its source as
+/// it triggered (603.3a). Neither is the source's controller if someone took
+/// the permanent in response, nor its owner, which is what `controller` says
+/// once it has left the battlefield. `helpers::ability_controller` answers
+/// for both; `helpers::controller_of` is for a spell, and asks who last had
+/// the source, as Unholy Fiend, Howlpack Alpha and Curse of the Pierced Heart
+/// did by `last_known_controller` itself.
 ///
 /// Twenty-five sites read the raw field. Most carried a comment saying exactly
 /// the rule they were breaking — "triggered ability resolves even if source
@@ -944,6 +944,9 @@ fn no_card_reads_its_controller_off_its_own_source_while_resolving() {
         // run as the land itself enters (CR 614.1c).
         "controller_has_matching_land",
     ];
+    // Two sorceries that ask something as they resolve, and Nevermore, whose
+    // name is chosen as it enters: a spell's controller, or the permanent's.
+    const NO_ABILITY: &[&str] = &["caravan_vigil.rs", "creeping_renaissance.rs", "nevermore.rs"];
 
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cards");
     let mut files = Vec::new();
@@ -972,7 +975,20 @@ fn no_card_reads_its_controller_off_its_own_source_while_resolving() {
             if let Some(rest) = code.strip_prefix("fn ") {
                 current_fn = rest.split('(').next().unwrap_or("").to_string();
             }
-            if code.starts_with("//") || !code.contains("o.controller") {
+            if code.starts_with("//") {
+                continue;
+            }
+            // The two ways round `ability_controller` that ask who has the
+            // source now, or had it last (CR 603.3a: not who has the
+            // ability).
+            let source_s = |call: &str| ["self_id", "object_id"].iter()
+                .any(|id| code.contains(&format!("{call}{id})")));
+            let resolves = current_fn == "resolve_activated_ability"
+                || (current_fn.starts_with("on_") && current_fn != "on_resolve" && !NO_ABILITY.contains(&name.as_str()));
+            if source_s("last_known_controller(") || (resolves && source_s("controller_of(state, ")) {
+                offenders.push(format!("{name}:{}: fn {current_fn}: {code}", n + 1));
+            }
+            if !code.contains("o.controller") {
                 continue;
             }
             scanned += 1;
@@ -1000,10 +1016,10 @@ fn no_card_reads_its_controller_off_its_own_source_while_resolving() {
         "only {scanned} controller read(s) in src/cards — this invariant has \
          stopped covering anything");
     assert!(offenders.is_empty(),
-        "{} site(s) read the source's own `controller` field while resolving:\n  {}\n\n\
-         Use `helpers::ability_controller` for an activated ability (CR 602.2a) \
-         and `helpers::controller_of` everywhere else (CR 608.2g). Neither \
-         needs a `None => return`, which CR 113.7a forbids anyway.",
+        "{} site(s) ask for the source's own controller while resolving:\n  {}\n\n\
+         Use `helpers::ability_controller` for an ability (CR 602.2a, 603.3a) \
+         and `helpers::controller_of` for a spell. Neither needs a \
+         `None => return`, which CR 113.7a forbids anyway.",
         offenders.len(), offenders.join("\n  "));
 }
 
