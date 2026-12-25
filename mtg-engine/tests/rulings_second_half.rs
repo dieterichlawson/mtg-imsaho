@@ -4396,6 +4396,7 @@ fn every_thraben_sentry_triggers_for_each_death_and_is_transformed_by_the_first_
             }
             g.resolve_top();
             if g.state.awaiting_action.is_some() {
+                assert!(!back, "a Thraben Militia is asked nothing\n{}", g.log());
                 assert_eq!(g.prompt().0, who);
                 let yes = e.yes();
                 g.answer(ResolvedChoice::YesNoDecision(yes));
