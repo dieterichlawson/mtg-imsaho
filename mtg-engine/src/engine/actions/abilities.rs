@@ -59,12 +59,6 @@ pub(crate) fn put_ability_on_stack(
     crate::cards::push_ability(state, object_id, ability_index, behavior_card_id, targets, target_requirement, activator);
 }
 
-/// CR 601.2a-b via 602.2b: the activation and its announced X, said out loud
-/// before any cost is paid.
-///
-/// `x` is `Some` for an X-cost ability. It used to be absent from this line
-/// because the line was written before X was chosen, which made the ability
-/// public in a state CR 601.2b says cannot exist (issue #290).
 /// " targeting p1, Grizzly Bears (#5)", or nothing for an untargeted ability.
 ///
 /// The ability's targets are logged the way a spell's are — they were
@@ -83,6 +77,12 @@ fn targeting_suffix(state: &GameState, targets: &[Target]) -> String {
     format!(" targeting {}", names.join(", "))
 }
 
+/// CR 602.2a, 601.2b: the activation and its announced X, said out loud
+/// before anything is tapped, sacrificed or paid for it but X's own mana.
+///
+/// `x` is `Some` for an X-cost ability. It used to be absent from this line
+/// because the line was written before X was chosen, which made the ability
+/// public in a state CR 601.2b says cannot exist (issue #290).
 pub(crate) fn announce_activation(
     state: &mut GameState,
     player: crate::ids::PlayerId,
@@ -262,10 +262,9 @@ pub(crate) fn activate_ability(state: &mut GameState, object_id: ObjectId, abili
                 return Applied::ReturnNow;
             }
 
-            // Pay mana cost (with X-cost support). For X-cost abilities
-            // we pay only the non-X portion here; the X generic is paid
-            // later via the ChooseXFunding flow (CR 602.1: the cost is
-            // announced & paid before the ability resolves).
+            // Can the mana cost be paid? For X-cost abilities only the
+            // non-X portion is asked about here; X is announced, and paid,
+            // by the ChooseXFunding flow (CR 601.2b via 602.2b).
             //
             // Same offer/submit rule as the cast path: the pool has to prove
             // it can pay before anything is deducted — `auto_pay` drains as
@@ -447,8 +446,8 @@ pub(crate) fn finish_activation(
         // choice, and the activation proceeds below as any other.
     }
 
-    // CR 601.2a via 602.2b: the activation is announced before its
-    // costs are paid — so a sacrifice cost reads "activated, then
+    // CR 602.2a: the activation is announced before its costs are
+    // paid (601.2h) — so a sacrifice cost reads "activated, then
     // died", not a creature dying on its own and then somehow
     // activating from the graveyard.
     announce_activation(&mut *state, player, object_id, &a.description, targets,
@@ -497,7 +496,7 @@ pub(crate) fn activate_loyalty_ability(state: &mut GameState, object_id: ObjectI
                         "loyalty activation refused, illegal targets {targets:?} (CR 601.2c)"));
                     return Applied::ReturnNow;
                 }
-                // CR 601.2a via 602.2b: announced, with its targets, before
+                // CR 602.2a-b: announced, with its targets, before
                 // its cost is paid — the loyalty line used to follow the
                 // counter change it paid for and name no target, so a -2
                 // that may target either player never said which (#628).
