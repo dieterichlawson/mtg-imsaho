@@ -928,3 +928,86 @@ fn every_garruk_that_turns_beside_a_turned_one_is_chosen_between_as_he_has() {
         g.settled();
     });
 }
+
+// ------------------- 616.1, 704.5j: a legend that waits for what it enters as
+
+/// Whether `id` is offered "{U}{B}, {T}: Destroy target creature with the same
+/// name as this creature." of Evil Twin's copy effect, and nothing else, in a
+/// copy of the game in which its controller has the mana and has had it since
+/// the turn began.
+fn has_the_twins_ability(g: &Game, id: ObjectId) -> bool {
+    let mut g = g.clone();
+    let who = g.controller(id);
+    g.state.get_object_mut(id).unwrap().summoning_sick = false;
+    g.rich(who);
+    g.give_priority(who);
+    let twin = g.reg.get_id_by_name("Evil Twin").unwrap();
+    let all = g.activations_of(id);
+    assert!(all.iter().all(|a| matches!(a, Action::ActivateAbility { source_card_id: Some(c), .. } if *c == twin)), "{all:?}");
+    !all.is_empty()
+}
+
+/// CR 616.1c: "If any of the replacement and/or prevention effects would
+/// cause an object to become a copy of another object as it enters the
+/// battlefield, one of them must be chosen", and 616.1: "the
+/// affected object's controller [...] chooses one to apply". An Essence of
+/// the Wild and an Evil Twin that is a copy of it both say what the creature
+/// enters as, and differ. The choice is made before it enters (614.12a), so
+/// a legendary creature that waits for it is nowhere on the battlefield, and
+/// what it then is, is what it copies (707.2): no legend, untapped, with no
+/// counters.
+#[test]
+fn every_legend_that_waits_for_what_it_enters_as_is_no_legend_and_two_stay() {
+    every("each legendary creature of the pool, Mikaeus with an X of 0 and of 2, cast by either player and then another of it, \
+           with an Essence of the Wild and an Evil Twin that is a copy of it, or with the Essence alone, and each answer to \
+           what each of the two enters as", |e| {
+        let who = player(e);
+        let (name, x) = e.one(&[(LEGENDS[0], 0), (LEGENDS[1], 0), (LEGENDS[2], 0), (LEGENDS[2], 2), (LEGENDS[3], 0)]);
+        let twin = e.yes();
+        let mut g = Game::new(Step::PrecombatMain, who);
+        let essence = g.put("Essence of the Wild", if twin { other(who) } else { who });
+        g.start();
+        let twin = twin.then(|| {
+            // His Essence copied, and then taken for the turn.
+            let twin = g.hand("Evil Twin", who);
+            g.cast_for(who, twin, &[], 0);
+            g.resolve_top();
+            g.choose(who, obj(essence));
+            let blood = g.hand("Traitorous Blood", who);
+            g.cast_for(who, blood, &[obj(essence)], 0);
+            g.resolve_top();
+            assert_eq!((g.controller(essence), g.name(twin).as_str()), (who, "Essence of the Wild"), "{}", g.log());
+            twin
+        });
+        for _ in 0..2 {
+            let card = g.hand(name, who);
+            let mut wanted = g.table();
+            wanted.hands[at(who)].retain(|&id| id != card);
+            g.cast_for(who, card, &[], x);
+            g.resolve_top();
+            let mut like = essence;
+            if let Some(twin) = twin {
+                let (asked, ResolutionChoiceKind::ChooseTarget { mut options, optional, effect: PendingEffect::EnterAsCopy { object }, .. }) = g.prompt()
+                    else { panic!("{:?}", g.prompt()) };
+                options.sort();
+                let mut both = vec![obj(essence), obj(twin)];
+                both.sort();
+                assert_eq!((asked, options, optional, object), (who, both, false, card));
+                same(g.table(), wanted.clone(), "it has not entered yet");
+                assert!(!g.here(card));
+                if e.yes() { like = twin; }
+                g.choose(who, obj(like));
+            }
+            assert!(!g.asked() && g.state.stack.is_empty(), "{name}: {:?}\n{}", g.state.awaiting_action, g.log());
+            wanted.battlefield.insert(card, Thing {
+                name: "Essence of the Wild".into(), controller: who, pt: Some((6, 6)), damage: 0, tapped: false, counters: vec![], on: None, on_player: None });
+            same(g.table(), wanted, &g.log());
+            let o = g.state.get_object(card).unwrap();
+            assert!(!o.is_legendary && !g.state.is_legendary(card, &g.reg), "{name}");
+            assert_eq!((g.state.colors_of(card, &g.reg), g.state.subtypes_of(card, &g.reg)), (vec![Color::Green], vec!["Avatar".to_string()]));
+            assert!(![Keyword::Hexproof, Keyword::Flying].iter().any(|&k| g.has(card, k)), "{name}");
+            assert_eq!(has_the_twins_ability(&g, card), like != essence, "{name}\n{}", g.log());
+            g.settled();
+        }
+    });
+}
