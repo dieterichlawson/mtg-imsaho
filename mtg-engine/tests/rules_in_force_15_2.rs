@@ -38,8 +38,8 @@ enum By {
     Ability,
 }
 
-/// What it is dealt to: the other player at this much life, a planeswalker
-/// of theirs, or a creature.
+/// What it is dealt to: a player at this much life, a planeswalker of
+/// theirs, or a creature.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum To { Player(i32), Planeswalker(u32), Creature(Kind, u32) }
 
@@ -132,15 +132,17 @@ impl Table {
 /// wither, infect or toxic, is a battle, or deals excess damage elsewhere.
 #[test]
 fn every_amount_of_damage_becomes_what_its_source_and_its_recipient_make_of_it() {
-    every("damage by either player's source to the other player at 1, 4 or 20 life, to a planeswalker of theirs with 1 to 4 loyalty, or to a creature with none to two damage marked on it, a 2/3, an indestructible or a regenerating one, one with protection from non-Human creatures, or an Unbreathing Horde with one or three counters: in combat by a creature of power -1 to 4 with none to two Inquisitor's Flails and a Ghostly Possession or none, by a fight with a creature of such power, each with lifelink or not and to a creature with deathtouch or not, that which fights with a Flail and a Ghostly Possession or neither, and by the ability of Heretic's Punishment for none to four",
+    every("damage by either player's source to the other player, or by an ability to its own controller, at 1, 4 or 20 life, to a planeswalker of theirs with 1 to 4 loyalty, or to a creature with none to two damage marked on it, a 2/3, an indestructible or a regenerating one, one with protection from non-Human creatures, or an Unbreathing Horde with one or three counters: in combat by a creature of power -1 to 4 with none to two Inquisitor's Flails and a Ghostly Possession or none, by a fight with a creature of such power, each with lifelink or not and to a creature with deathtouch or not, that which fights with a Flail and a Ghostly Possession or neither, and by the ability of Heretic's Punishment for none to four",
         |e| {
             let who = e.one(&[P0, P1]);
-            let foe = other(who);
             let by = match e.of(3) {
                 0 => By::Combat { flails: u32::try_from(e.of(3)).unwrap(), possessed: e.yes() },
                 1 => By::Fight { geared: e.yes() },
                 _ => By::Ability,
             };
+            // Nobody attacks themselves or has their own creatures fight;
+            // "any target" may be the player whose ability it is, or theirs.
+            let foe = if by == By::Ability && e.yes() { who } else { other(who) };
             let to = match if matches!(by, By::Fight { .. }) { 2 } else { e.of(3) } {
                 0 => To::Player(e.one(&[1, 4, 20])),
                 1 => To::Planeswalker(1 + u32::try_from(e.of(4)).unwrap()),
@@ -237,7 +239,7 @@ fn every_amount_of_damage_becomes_what_its_source_and_its_recipient_make_of_it()
             }
             assert_eq!(t.lives(), lives, "{}", t.log());
             assert_eq!(t.over(), lives[at(foe)] <= 0);
-            if t.over() { assert_eq!(t.winner(), Some(who)); return; }
+            if t.over() { assert_eq!(t.winner(), Some(other(foe))); return; }
             if creature { t.is_left(source, source_left); }
             assert_eq!(t.stack(), if combat && hit_player { vec![On::Trigger(curse)] } else { vec![] }, "{}", t.log());
             if t.state.stack.is_empty() { return; }
@@ -254,8 +256,8 @@ enum Life {
     /// "Target opponent loses 3 life."
     Bump,
     /// "Exile target creature. Its controller gains life equal to its
-    /// power."
-    Swords(i32),
+    /// power." Whose it is, and its power.
+    Swords(PlayerId, i32),
     /// "Target opponent sacrifices a creature of their choice. You gain life
     /// equal to that creature's toughness."
     Tribute(i32),
@@ -266,8 +268,8 @@ enum Life {
     /// destroyed this way."
     Paraselene(usize),
     /// "target player loses 1 life and you gain 1 life", once for the Noble
-    /// itself.
-    Noble,
+    /// itself. The target may be you.
+    Noble(PlayerId),
     /// "Destroy target land. You gain 4 life."
     Maw,
     /// "Whenever a creature dealt damage by this creature this turn dies, you
@@ -299,11 +301,11 @@ fn every_gain_and_loss_of_life_moves_that_players_total_by_that_much_and_no_othe
             let what = match e.of(13) {
                 0 => Life::Gnaw(e.of(3)),
                 1 => Life::Bump,
-                2 => Life::Swords(e.number(-1..=4)),
+                2 => Life::Swords(e.one(&[P0, P1]), e.number(-1..=4)),
                 3 => Life::Tribute(e.number(1..=4)),
                 4 => Life::Disciple(e.number(1..=4)),
                 5 => Life::Paraselene(e.of(5)),
-                6 => Life::Noble,
+                6 => Life::Noble(e.one(&[P0, P1])),
                 7 => Life::Maw,
                 8 => Life::Ghoul(e.number(1..=4)),
                 9 => Life::Demon(e.one(&[P0, P1])),
@@ -333,12 +335,12 @@ fn every_gain_and_loss_of_life_moves_that_players_total_by_that_much_and_no_othe
                     gains[at(who)] = 2 * i32::try_from(n).unwrap();
                 }
                 Life::Bump => { t.start(); t.play_through(who, "Bump in the Night", &[Target::Player(foe)]); gains[at(foe)] = -3; }
-                Life::Swords(power) => {
-                    let c = sized(&mut t, foe, power, 1);
+                Life::Swords(whose, power) => {
+                    let c = sized(&mut t, whose, power, 1);
                     t.start();
                     t.play_through(who, "Swords to Plowshares", &[obj(c)]);
                     // A power below none counts as none (CR 107.1b).
-                    gains[at(foe)] = power.max(0);
+                    gains[at(whose)] = power.max(0);
                 }
                 Life::Tribute(toughness) => {
                     sized(&mut t, foe, 2, toughness);
@@ -362,15 +364,17 @@ fn every_gain_and_loss_of_life_moves_that_players_total_by_that_much_and_no_othe
                     t.play_through(who, "Paraselene", &[]);
                     gains[at(who)] = i32::try_from(n).unwrap();
                 }
-                Life::Noble => {
+                Life::Noble(target) => {
                     let noble = t.put("Falkenrath Noble", who);
                     t.start();
                     t.play_through(who, "Lightning Bolt", &[obj(noble)]);
-                    t.choose(&Target::Player(foe));
+                    t.choose(&Target::Player(target));
                     assert_eq!(t.lives(), had, "nothing is lost before it resolves");
                     t.resolve_top();
-                    gains = [1, 1];
-                    gains[at(foe)] = -1;
+                    // A player at 1 who loses it and gains it lives: nobody
+                    // loses in the middle of a resolution (704.4).
+                    gains[at(target)] -= 1;
+                    gains[at(who)] += 1;
                 }
                 Life::Maw => {
                     let land = t.put("Forest", foe);
