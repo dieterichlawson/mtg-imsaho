@@ -2680,7 +2680,7 @@ fn every_creature_that_dies_before_an_unruly_mob_counts_for_it() {
 // counters, what applies to it, whether it is tapped, attacks or blocks and
 // how long it has been there are as they were; some transform back and most
 // do not; and an ability of its own transforms it only if it has not
-// transformed since that ability was put onto the stack. The six tests
+// transformed since that ability was put onto the stack. The seven tests
 // below hold the engine to each of these, of each of the thirteen cards.
 //
 // It says two things more that are true and that nothing here can ask. The
@@ -3224,6 +3224,92 @@ fn every_double_faced_card_that_transforms_is_as_able_to_attack_as_before() {
         let Some(CombatPrompt::ChooseAttackers { eligible, .. }) = g.legal().combat_prompt else { panic!("{:?}", g.state.awaiting_action) };
         assert!(eligible.contains(&other_one.unwrap()));
         assert_eq!(eligible.contains(&t.id), !new && !is.text.starts_with("Defender"), "{}, new: {new}", is.name);
+    });
+}
+
+/// Each face has its own abilities, and a permanent has those of the face
+/// that is up and no others (CR 712.6c, 712.6d). What makes them transform
+/// is played by the tests around this one; the rest is played here, of each
+/// of the cards with its front face up since it came, or turned each way it
+/// can be from either: the abilities it may be told to use are those its
+/// text prints, each for the cost it prints; another Vampire has what a Lord
+/// of Lineage gives it, and another creature attacking what an Instigator
+/// Gang or a Wildblood Pack does; it must attack where its text says so; and
+/// its controller loses 1 life at their own end step to an Unholy Fiend and
+/// to nothing else.
+#[test]
+fn every_double_faced_card_has_the_abilities_of_the_face_that_is_up_alone() {
+    let mut each: Vec<Option<(TwoFaces, bool, Turns, bool)>> = turns(&double_faced()).into_iter().map(Some).collect();
+    each.insert(0, None);
+    let all = double_faced();
+    every("each of the thirteen double-faced cards with its front face up, or turned from either face each way the pool \
+        has, its abilities looked at through the rest of that turn, either player's, its controller either player", |e| {
+        let me = e.one(&[P0, P1]);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let mut others = None;
+        let mut more = |g: &mut Game| {
+            // Something for a Daybreak Ranger's ability, and for its back's.
+            g.put("Moon Heron", other(me));
+            others = Some((g.put("Vampire Interloper", me), g.put("Grizzly Bears", me)));
+        };
+        let (id, is, own_turn) = match e.one(&each) {
+            None => {
+                let (card, own_turn) = (e.one(&all), e.yes());
+                let id = g.put(&card.front.name, me);
+                if card.front.name == "Bloodline Keeper" { for _ in 0..4 { g.put("Vampire Interloper", me); } }
+                more(&mut g);
+                g.state.active_player = if own_turn { me } else { other(me) };
+                g.state.priority_player = Some(g.state.active_player);
+                g.start();
+                (id, card.front, own_turn)
+            }
+            Some((card, back, how, own_turn)) => {
+                let t = Turning::ready(&mut g, &card, back, me, how, own_turn, |g, _| more(g));
+                t.turn(&mut g);
+                g.advance_to(Step::PrecombatMain);
+                (t.id, if back { card.front } else { card.back }, own_turn)
+            }
+        };
+        let (vampire, bears) = others.unwrap();
+        let of = |what: &str| -> i32 { is.text.split_once(what).map_or(0, |(_, n)| n[..1].parse().unwrap()) };
+        assert_eq!((g.name(id), g.state.active_player == me), (is.name.clone(), own_turn), "{}", g.log());
+
+        // "[Cost]: [Effect.]" (CR 602.1a)
+        g.give_priority(me);
+        g.mana(me, [12; 6]);
+        let mut offered: Vec<String> = g.legal().activatable_abilities.iter().filter(|a| a.object_id == id)
+            .map(|a| a.description.split_once(": ").unwrap().0.to_string()).collect();
+        let mut printed: Vec<String> = is.text.lines().filter(|l| l.starts_with('{')).map(|l| l.split_once(": ").unwrap().0.to_string()).collect();
+        offered.sort();
+        printed.sort();
+        assert_eq!(offered, printed, "{}", is.name);
+        g.mana(me, [0; 6]);
+
+        let life = [P0, P1].map(|p| g.state.get_player(p).life);
+        // "Other Vampire creatures you control get +2/+2."
+        let more = of("Other Vampire creatures you control get +");
+        assert_eq!((g.size(vampire), g.size(bears), g.size(id)), ((2 + more, 1 + more), (2, 2), is.size), "{}", is.name);
+        if own_turn {
+            // "This creature attacks each combat if able."
+            g.advance_to(Step::DeclareAttackers);
+            let Some(CombatPrompt::ChooseAttackers { must_attack, .. }) = g.legal().combat_prompt else { panic!("{:?}", g.state.awaiting_action) };
+            let must = is.text.contains("This creature attacks each combat if able.");
+            assert_eq!(must_attack, if must { vec![id] } else { vec![] }, "{}", is.name);
+            g.attack(&if must { vec![bears, id] } else { vec![bears] });
+            // "Attacking creatures you control get +1/+0", or "+3/+0".
+            let more_yet = of("Attacking creatures you control get +");
+            assert_eq!((g.size(bears), g.size(vampire).0), ((2 + more_yet, 2), 2 + more), "{}\n{}", is.name, g.log());
+            assert_eq!(g.size(id), (is.size.0 + if must { more_yet } else { 0 }, is.size.1), "{}", is.name);
+        }
+        // "At the beginning of your end step, you lose 1 life."
+        g.advance_to(Step::PostcombatMain);
+        let mut expected = [P0, P1].map(|p| g.state.get_player(p).life);
+        assert_eq!(expected[seat(me)], life[seat(me)], "{}\n{}", is.name, g.log());
+        g.advance_to(Step::EndStep);
+        g.resolve_all();
+        expected[seat(me)] -= if own_turn { of("At the beginning of your end step, you lose ") } else { 0 };
+        assert_eq!([P0, P1].map(|p| g.state.get_player(p).life), expected, "{}\n{}", is.name, g.log());
+        assert_eq!(g.name(id), is.name);
     });
 }
 
