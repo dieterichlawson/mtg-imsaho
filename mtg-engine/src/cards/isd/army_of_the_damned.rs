@@ -34,7 +34,7 @@ impl CardBehavior for ArmyOfTheDamned {
     fn on_resolve(&self, state: &mut GameState, object_id: ObjectId, _targets: &[Target], registry: &CardRegistry) {
         let controller = crate::cards::helpers::controller_of(state, object_id);
         {
-            // "Create thirteen ... tokens" is one event (CR 614.1b), so it
+            // "Create thirteen ... tokens" is one event (CR 700.1), so it
             // meets a doubler once and is reported once.
             state.create_tokens_entering(
                 crate::state::TokensEnter::Tapped,

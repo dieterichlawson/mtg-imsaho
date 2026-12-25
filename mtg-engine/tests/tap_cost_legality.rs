@@ -3,7 +3,7 @@
 //! A `{T}` symbol in a cost has three requirements that are identical for
 //! every permanent in the game — on the battlefield, untapped, and (for a
 //! creature) past summoning sickness unless it has haste, CR 302.6 — and a
-//! fourth that follows from CR 602.2h: the tap that pays a `{T}` cost cannot
+//! fourth that follows from CR 118.3: the tap that pays a `{T}` cost cannot
 //! also be the tap that produces mana for the same activation.
 //!
 //! The first three used to be re-derived by hand in each card's
@@ -15,7 +15,7 @@
 //! `engine::available_mana_abilities` and by `legal_actions`.
 //!
 //! Paying the cost is the other half, and it is the same act as any other
-//! tapping: `GameState::tap`, which applies CR 701.21a and emits `Tapped`.
+//! tapping: `GameState::tap`, which applies CR 701.26a and emits `Tapped`.
 //! The rules for that verb are at the end of this file.
 
 mod common;
@@ -234,7 +234,7 @@ fn a_tapped_permanent_offers_none_of_its_tap_abilities() {
 }
 
 // ---------------------------------------------------------------------------
-// CR 602.2h: one tap pays one cost.
+// CR 118.3: one tap pays one cost.
 // ---------------------------------------------------------------------------
 
 /// Gavony Township is "{2}{G}{W}, {T}: ..." on top of "{T}: Add {C}". Paying
@@ -253,7 +253,7 @@ fn a_tap_ability_cannot_fund_itself_from_its_own_mana_ability() {
 
     assert!(!offers_ability_of(&state, &reg, township),
         "{{2}}{{G}}{{W}},{{T}} needs four other mana sources — the Township's own \
-         {{T}}: Add {{C}} is unavailable because that tap pays the ability's {{T}} (CR 602.2h)");
+         {{T}}: Add {{C}} is unavailable because that tap pays the ability's {{T}} (CR 118.3)");
 
     // A fourth land makes the cost genuinely payable.
     named_permanent(&mut state, &reg, "Plains", P0);
@@ -292,7 +292,7 @@ fn the_isd_utility_lands_do_not_fund_their_own_tap_abilities() {
         }
         assert!(!offers_ability_of(&state, &reg, land),
             "{name}: one mana short, and its own {{T}}: Add {{C}} must not close \
-             the gap — that tap is already paying the ability's {{T}} (CR 602.2h)");
+             the gap — that tap is already paying the ability's {{T}} (CR 118.3)");
 
         // The missing land, and only that, makes it payable.
         named_permanent(&mut state, &reg, exact[exact.len() - 1], P0);
@@ -342,7 +342,7 @@ fn activating_a_mana_ability_re_checks_the_tap_cost() {
         "a land in the graveyard has no mana ability to activate");
 }
 
-// ── What tapping is (CR 701.21a) ──────────────────────────────────
+// ── What tapping is (CR 701.26a) ──────────────────────────────────
 
 /// "Only untapped permanents can be tapped." So tapping one that is already
 /// tapped is not a smaller event — it is no event at all, and the field it
@@ -390,7 +390,7 @@ fn a_permanent_that_arrives_tapped_is_not_tapped_by_anything() {
 /// A reported board: Plains, Forest, Gavony Township and an untapped
 /// Avacyn's Pilgrim, at upkeep, with a Mayor of Avabruck just transformed.
 /// The three sources besides the Township make three mana, the Township's
-/// own {C} cannot pay the {T} it is already paying (CR 602.2h), and
+/// own {C} cannot pay the {T} it is already paying (CR 118.3), and
 /// {2}{G}{W} is four — so the ability is not offered, in any creation
 /// order, at upkeep or main, with the werewolf on either face. A creature
 /// mana source is the one shape the land-only rows above do not cover.

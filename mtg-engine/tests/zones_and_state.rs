@@ -182,7 +182,7 @@ fn full_cast_and_resolve_sequence() {
 /// Bug: Mirror-Mad Phantasm's ability uses `draw_top_card` for the reveal loop,
 /// which sets `has_drawn_from_empty=true` if library runs out. This causes the
 /// player to lose via SBA even though they didn't actually draw from empty.
-/// CR 701.15a: revealing is not drawing. `reveal_top_card` must not set
+/// CR 701.20a: revealing is not drawing. `reveal_top_card` must not set
 /// `has_drawn_from_empty`, or a reveal loop that runs the library out — the
 /// shape Mirror-Mad Phantasm and Trepanation Blade both use — would lose its
 /// controller the game to SBA (CR 704.5b).
@@ -209,7 +209,7 @@ fn revealing_past_the_end_of_a_library_is_not_drawing_from_it() {
 
 // ── Mutation-motivated guards (reports/mutants-backlog.txt) ──────────────
 
-/// CR 701.20a: only a tapped permanent untaps. `untap` on an untapped
+/// CR 701.26b: only a tapped permanent untaps. `untap` on an untapped
 /// permanent is a complete no-op — no `Untapped` event — mirroring what
 /// `tap` already documents for the reverse.
 #[test]
@@ -249,7 +249,7 @@ fn untapping_a_card_off_the_battlefield_does_nothing() {
     assert!(state.events.is_empty(), "nothing untapped, nothing announced");
 }
 
-/// CR 701.8a: a discard moves a card from its owner's hand to their
+/// CR 701.9a: a discard moves a card from its owner's hand to their
 /// graveyard. Asked of a permanent, `discard_card` put it into the
 /// graveyard and announced a discard; every caller offers only a hand's
 /// cards, so no game reached it, and the discard proof in
@@ -285,7 +285,7 @@ fn attaching_takes_it_off_the_player_it_was_on() {
     assert_eq!(o.attached_to_player, None, "taken from where it was, a player");
 }
 
-/// CR 614.1c: "enters tapped" is a permanent's state as it arrives.
+/// CR 614.1d: "enters tapped" is a permanent's state as it arrives.
 /// `arrives_tapped` tapped whatever it was given, a card in a graveyard
 /// included; every caller hands it a permanent that has just entered, so no
 /// game reached it, and the proof in `proofs::actions` holds for every
@@ -300,8 +300,8 @@ fn arriving_tapped_off_the_battlefield_taps_nothing() {
     assert!(!state.get_object(c).unwrap().tapped, "a card in a graveyard has no tapped status to arrive with");
 }
 
-/// CR 108.4: a card off the battlefield is controlled by its owner, so an
-/// effect cannot hand it to another player. `change_control` did, for a
+/// CR 108.4a: a card off the battlefield has its owner for its controller, so
+/// an effect cannot hand it to another player. `change_control` did, for a
 /// card anywhere; every caller asks it about a permanent, so no game
 /// reached it, and the proof in `proofs::actions` holds for every object
 /// now that the function asks.
@@ -421,7 +421,7 @@ fn leaving_the_battlefield_resets_runtime_grants_but_not_a_tokens_print() {
     let obj = state.get_object(bear).unwrap();
     assert!(obj.subtypes.is_empty(), "a granted subtype does not follow a card to the graveyard");
     assert!(obj.colors.is_empty(), "nor a granted color");
-    assert_eq!(obj.x_value, None, "X was chosen for one cast (CR 107.3b)");
+    assert_eq!(obj.x_value, None, "X was chosen for one cast (CR 107.3a)");
 
     let token = *state.create_token_with_subtypes(
         "Wolf", P0, 2, 2, vec![Color::Green], vec![CardType::Creature],

@@ -316,7 +316,7 @@ fn a_creature_that_should_be_dead_is_flagged() {
     assert_flags(&state, &reg, "deathtouch damage");
 }
 
-/// CR 614.12b: a permanent whose enters-as-a-copy choice is still queued has
+/// CR 614.12a: a permanent whose enters-as-a-copy choice is still queued has
 /// not entered. There is no exemption to leak any more — being on the
 /// battlefield in that state is itself the violation.
 #[test]
@@ -534,7 +534,7 @@ fn _use(_: CardId) {}
 
 // ── The 2026-09-02 batch's oracle additions ─────────────────────────
 
-/// CR 508.1a/508.2: a repeated id in AttackersDeclared fires the attack
+/// CR 508.1a: a repeated id in AttackersDeclared fires the attack
 /// trigger once per repeat (issue #108's shape). The event buffer is the
 /// only place this is visible — combat's own maps dedupe.
 #[test]
@@ -548,7 +548,7 @@ fn duplicate_attackers_in_the_declared_event_are_flagged() {
     assert_flags(&state, &reg, "more than once");
 }
 
-/// CR 509.1b: one blocker, one block. A blocker listed under two attackers
+/// CR 509.1a: one blocker, one block. A blocker listed under two attackers
 /// (or twice under one) is flagged.
 #[test]
 fn a_double_assigned_blocker_is_flagged() {
@@ -563,7 +563,7 @@ fn a_double_assigned_blocker_is_flagged() {
     combat.blocker_assignments.insert(a1, vec![b]);
     combat.blocker_assignments.insert(a2, vec![b]);
     state.combat = Some(combat);
-    assert_flags(&state, &reg, "at once (CR 509.1b)");
+    assert_flags(&state, &reg, "at once (CR 509.1a)");
 
     let mut combat = CombatState::default();
     combat.attackers.insert(a1, P1);
@@ -1021,7 +1021,7 @@ fn combats_maps_only_name_declared_attackers() {
     s.combat.as_mut().unwrap().planeswalker_defenders.insert(bystander, attacker);
     assert_flags(&s, &reg, "planeswalker_defenders holds");
 
-    // CR 508.1a: combat exists only in the combat steps.
+    // CR 506.1: combat exists only in the combat steps.
     let mut s = state.clone();
     s.step = Step::PrecombatMain;
     assert_flags(&s, &reg, "combat state present in step PrecombatMain");

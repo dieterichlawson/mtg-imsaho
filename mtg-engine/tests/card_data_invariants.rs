@@ -192,7 +192,7 @@ fn flashback_is_only_on_instants_and_sorceries_and_says_so() {
         if !d.oracle_text.to_lowercase().contains("flashback") {
             offenders.push(format!("{}: has a flashback cost but its text never mentions it", d.name));
         }
-        // CR 702.33a: flashback is an alternative cost, so there has to be one
+        // CR 702.34a: flashback is an alternative cost, so there has to be one
         // to pay. A free flashback is the "no mana cost" bug in disguise.
         if cost.mana_value() == 0 && cost.symbols.is_empty() {
             offenders.push(format!("{}: flashback for nothing", d.name));
@@ -653,10 +653,10 @@ fn nothing_iterates_the_object_map_in_map_order() {
 /// is where the flip happens and where both names are known.
 ///
 /// Nineteen cards used to write it themselves around that call. They said it
-/// on the paths where `apply_transform` refuses to flip (a token copy of a
-/// double-faced card, CR 111.7), several hardcoded both face names so a rename
-/// would leave the log lying, and one said only "Transforms into Stalking
-/// Vampire" without naming the permanent at all.
+/// on the paths where `apply_transform` refuses to flip (a single-faced clone
+/// of a double-faced card, CR 701.27d), several hardcoded both face names so a
+/// rename would leave the log lying, and one said only "Transforms into
+/// Stalking Vampire" without naming the permanent at all.
 #[test]
 fn no_card_announces_its_own_transform() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cards");
@@ -693,9 +693,9 @@ fn no_card_announces_its_own_transform() {
         offenders.len(), offenders.join("\n  "));
 }
 
-/// An ability's "you" is its source's controller, and CR 608.2g says that is
-/// the *last known* controller once the source has left the battlefield —
-/// which `helpers::controller_of` answers.
+/// An ability's "you" is who activated it, or who controlled its source as it
+/// triggered (CR 109.5), whatever has become of the source since — which
+/// `helpers::ability_controller` answers.
 ///
 /// Reading `o.controller` off the source instead is wrong in exactly the case
 /// cards keep commenting about (CR 113.7a, "the ability still resolves if the
@@ -742,7 +742,7 @@ fn no_card_reads_its_sources_controller_by_hand() {
     }
     assert!(offenders.is_empty(),
         "{} site(s) read a source's controller by hand:\n  {}\n\n\
-         Use `helpers::controller_of`, which answers CR 608.2g.",
+         Use `helpers::ability_controller`, which answers CR 109.5.",
         offenders.len(), offenders.join("\n  "));
 }
 
@@ -752,7 +752,7 @@ fn no_card_reads_its_sources_controller_by_hand() {
 ///
 /// Four cards used to reach into `obj.counters` directly, and the shortcuts
 /// were not free. `add_counters` refuses to put a counter on a permanent that
-/// has left the battlefield (CR 121.1) — a hand-rolled `entry().or_insert(0)`
+/// has left the battlefield (CR 122.6) — a hand-rolled `entry().or_insert(0)`
 /// does not, and it also leaves a zero-valued entry behind where the pipeline
 /// drops the key. Worse, a card that removes a counter by hand at resolution
 /// is almost always removing it on the wrong side of the priority window: if
@@ -816,9 +816,9 @@ fn no_card_reaches_into_the_counter_map_by_hand() {
 /// Hamlet Captain stopped pumping the rest of the team; Ghoulraiser stopped
 /// returning a Zombie, so removal in response ate the card advantage as well
 /// as the body. And once the source *has* left, `o.controller` is reset to
-/// `o.owner`, so the read is wrong on its own terms too (CR 608.2g).
+/// `o.owner`, so the read is wrong on its own terms too (CR 603.3a).
 ///
-/// Ask them separately: `helpers::controller_of` for the first,
+/// Ask them separately: `helpers::ability_controller` for the first,
 /// `helpers::still_on_battlefield` for the second. Most effects need neither
 /// guard — `add_counters` and `apply_transform` already decline on a permanent
 /// that is not there.
@@ -899,7 +899,7 @@ fn no_card_conflates_its_controller_with_still_being_on_the_battlefield() {
         "only {scanned} battlefield-guarded match arm(s) in src/cards — this invariant has stopped covering anything");
     assert!(offenders.is_empty(),
         "{} site(s) read a controller through a battlefield guard:\n  {}\n\n\
-         Split them: `helpers::controller_of` for who \"you\" is (CR 608.2g), \
+         Split them: `helpers::ability_controller` for who \"you\" is (CR 109.5), \
          and `helpers::still_on_battlefield` only if the effect genuinely \
          needs the permanent to be there.",
         offenders.len(), offenders.join("\n  "));
@@ -908,14 +908,14 @@ fn no_card_conflates_its_controller_with_still_being_on_the_battlefield() {
 /// A card resolving one of its own abilities must not read `o.controller` off
 /// its source.
 ///
-/// Two rules say so, and they agree. CR 608.2g: an ability that resolves after
-/// its source has left the battlefield uses the source's *last known*
-/// controller — and leaving the battlefield resets `controller` to `owner`, so
-/// the field being read is not that. CR 602.2a: an *activated* ability's
-/// controller is the player who activated it, which is not the source's
-/// controller either if someone took the permanent in response.
-/// `helpers::controller_of` answers the first, `helpers::ability_controller`
-/// the second (and falls through to the first).
+/// An activated ability's controller is the player who activated it (CR
+/// 602.2a), and a triggered ability's the player who controlled its source as
+/// it triggered (603.3a). Neither is the source's controller if someone took
+/// the permanent in response, nor its owner, which is what `controller` says
+/// once it has left the battlefield. `helpers::ability_controller` answers
+/// for both; `helpers::controller_of` is for a spell, and asks who last had
+/// the source, as Unholy Fiend, Howlpack Alpha and Curse of the Pierced Heart
+/// did by `last_known_controller` itself.
 ///
 /// Twenty-five sites read the raw field. Most carried a comment saying exactly
 /// the rule they were breaking — "triggered ability resolves even if source
@@ -941,9 +941,12 @@ fn no_card_reads_its_controller_off_its_own_source_while_resolving() {
         "should_transform", "pay_activation_cost", "mana_abilities",
         "card_data", "back_face_data", "step_trigger_scope", "loyalty_abilities",
         // The dual lands' "unless you control a Mountain or a Plains" check,
-        // run as the land itself enters (CR 614.1c).
+        // run as the land itself enters (CR 614.1d).
         "controller_has_matching_land",
     ];
+    // Two sorceries that ask something as they resolve, and Nevermore, whose
+    // name is chosen as it enters: a spell's controller, or the permanent's.
+    const NO_ABILITY: &[&str] = &["caravan_vigil.rs", "creeping_renaissance.rs", "nevermore.rs"];
 
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cards");
     let mut files = Vec::new();
@@ -972,7 +975,20 @@ fn no_card_reads_its_controller_off_its_own_source_while_resolving() {
             if let Some(rest) = code.strip_prefix("fn ") {
                 current_fn = rest.split('(').next().unwrap_or("").to_string();
             }
-            if code.starts_with("//") || !code.contains("o.controller") {
+            if code.starts_with("//") {
+                continue;
+            }
+            // The two ways round `ability_controller` that ask who has the
+            // source now, or had it last (CR 603.3a: not who has the
+            // ability).
+            let source_s = |call: &str| ["self_id", "object_id"].iter()
+                .any(|id| code.contains(&format!("{call}{id})")));
+            let resolves = current_fn == "resolve_activated_ability"
+                || (current_fn.starts_with("on_") && current_fn != "on_resolve" && !NO_ABILITY.contains(&name.as_str()));
+            if source_s("last_known_controller(") || (resolves && source_s("controller_of(state, ")) {
+                offenders.push(format!("{name}:{}: fn {current_fn}: {code}", n + 1));
+            }
+            if !code.contains("o.controller") {
                 continue;
             }
             scanned += 1;
@@ -1000,14 +1016,14 @@ fn no_card_reads_its_controller_off_its_own_source_while_resolving() {
         "only {scanned} controller read(s) in src/cards — this invariant has \
          stopped covering anything");
     assert!(offenders.is_empty(),
-        "{} site(s) read the source's own `controller` field while resolving:\n  {}\n\n\
-         Use `helpers::ability_controller` for an activated ability (CR 602.2a) \
-         and `helpers::controller_of` everywhere else (CR 608.2g). Neither \
-         needs a `None => return`, which CR 113.7a forbids anyway.",
+        "{} site(s) ask for the source's own controller while resolving:\n  {}\n\n\
+         Use `helpers::ability_controller` for an ability (CR 602.2a, 603.3a) \
+         and `helpers::controller_of` for a spell. Neither needs a \
+         `None => return`, which CR 113.7a forbids anyway.",
         offenders.len(), offenders.join("\n  "));
 }
 
-/// Equip is one rules action (CR 702.6b) and it was written out eleven times,
+/// Equip is one rules action (CR 702.6a) and it was written out eleven times,
 /// once per Equipment in the set: four identical lines to set `attached_to`,
 /// and above them a byte-identical `is_valid_target` in ten of them.
 ///
@@ -1048,7 +1064,7 @@ fn no_equipment_attaches_itself_by_hand() {
             }
             // Player attachment is a different question: Bitterheart Witch
             // puts a Curse onto the battlefield attached to a player straight
-            // out of a library, which is CR 303.4h rather than a curse spell
+            // out of a library, which is CR 303.4i rather than a curse spell
             // resolving, and has its own "can this player be enchanted" check.
             if code.contains("attached_to = Some") {
                 offenders.push(format!("{name}:{}: {}", n + 1, code));
@@ -1057,7 +1073,7 @@ fn no_equipment_attaches_itself_by_hand() {
     }
     assert!(offenders.is_empty(),
         "{} card(s) attach a permanent to a creature by hand:\n  {}\n\n\
-         Use `helpers::resolve_equip` (CR 702.6b) or `helpers::resolve_aura`, \
+         Use `helpers::resolve_equip` (CR 702.6a) or `helpers::resolve_aura`, \
          which check the target is still legal where the attachment happens.",
         offenders.len(), offenders.join("\n  "));
 }
@@ -1111,7 +1127,7 @@ fn no_card_spends_mana_out_of_the_pool_by_hand() {
 }
 
 /// Creating a regeneration shield is `state.add_regeneration_shield`, which
-/// refuses a permanent that is not on the battlefield (CR 701.15 — the shield
+/// refuses a permanent that is not on the battlefield (CR 701.19 — the shield
 /// replaces a destruction, and a permanent that has left is a different object
 /// that cannot be destroyed).
 ///
@@ -1524,9 +1540,8 @@ fn oracle_text_says_what_scryfall_says() {
         offenders.len(), offenders.join("\n\n"));
 }
 
-/// "at random" is a rules instruction, not flavour: CR 104.3c and the shuffle
-/// rules treat a random choice as genuinely random, and a player may not be
-/// able to know or influence it. An implementation that picks the first
+/// "at random" is an instruction, not flavour: a player may not know or
+/// influence what it picks. An implementation that picks the first
 /// eligible object satisfies every ordinary test for the card — the tests set
 /// up one candidate, so a fixed choice and a random one are indistinguishable
 /// — and only shows up as a game that always makes the same "random" pick.
@@ -1562,7 +1577,7 @@ fn a_card_that_says_at_random_actually_randomizes() {
             continue;
         }
         // `choose_at_random` is where five of these cards' RNG went when it was
-        // centralised (CR 104.3, one place to seed); calling it is reaching for
+        // centralised (one place to seed); calling it is reaching for
         // an RNG just as much as `shuffle(` was.
         let randomizes = ["choose_at_random", "flip_coin",
                           "shuffle(", "choose(", "choose_multiple(", "gen_range", "gen_bool"]
@@ -1586,7 +1601,7 @@ fn a_card_that_says_at_random_actually_randomizes() {
 
 /// Countering goes through the pipeline, not through `state.stack` directly.
 ///
-/// CR 701.5a makes countering two steps — remove the spell from the stack, and
+/// CR 701.6a makes countering two steps — remove the spell from the stack, and
 /// put it into its owner's graveyard (or exile, if it was cast with flashback)
 /// — and they must not come apart. Four places wrote both out by hand, and one
 /// of them, Dissipate, had already reached its destination without the second:
@@ -1625,7 +1640,7 @@ fn no_card_removes_a_spell_from_the_stack_itself() {
 
     assert!(offenders.is_empty(),
         "{} card(s) edit `state.stack` directly:\n  {}\n\n\
-         Countering is `helpers::counter_spell` (CR 701.5a), which removes the \
+         Countering is `helpers::counter_spell` (CR 701.6a), which removes the \
          stack entry AND disposes of the card — including exiling a spell cast \
          with flashback. Use `counter_spell_exiling` for a card that replaces \
          the destination.",
@@ -2211,7 +2226,7 @@ fn flashback_costs_are_the_costs_the_oracle_text_prints() {
 /// A spell whose text says "any target" declares `TargetRequirement::AnyTarget`,
 /// and one that declares it says so.
 ///
-/// CR 115.4a: "any target" means any creature, player, planeswalker or battle.
+/// CR 115.4: "any target" means any creature, player, planeswalker or battle.
 /// `damage_helper.rs::every_any_target_spell_can_point_at_a_planeswalker`
 /// sweeps the registry for cards declaring `AnyTarget` and checks each one
 /// offers a planeswalker — but a card that *stopped* declaring it simply drops
@@ -2338,7 +2353,7 @@ fn printed_colors_come_from_cost_or_color_indicator() {
 
 /// Every Aura's enchant ability is one the attachment rules can decide about.
 ///
-/// CR 704.5n sweeps an Aura off a host its enchant ability does not allow,
+/// CR 704.5m sweeps an Aura off a host its enchant ability does not allow,
 /// and the engine decides "allows" from the card's `target_requirement`
 /// (`attachment::host_is_eligible`). That match ends in a catch-all which
 /// errs towards legal — an enchant ability the engine does not model as a
@@ -2450,7 +2465,7 @@ fn the_kept_faces_say_what_face_data_says() {
     assert_none(&offenders, "keep a face that differs from face_data");
 }
 
-/// CR 113.7a and CR 712.8: an ability on the stack is the ability that was
+/// CR 113.7a and CR 712.6: an ability on the stack is the ability that was
 /// activated, whichever face is up when it resolves and whether or not its
 /// source is still there. The stack entry names that ability by
 /// `ability_index` alone, so a double-faced card whose two faces both call

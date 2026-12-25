@@ -1,6 +1,6 @@
 //! The actions that leave something to chance, which a card proof's
 //! `record_random` and `record_shuffle` stand in for: `choose_at_random`,
-//! `GameState::shuffle` and `helpers::shuffle_library` (CR 701.20a), all of
+//! `GameState::shuffle` and `helpers::shuffle_library` (CR 701.24a), all of
 //! them by way of `random_below`.
 //!
 //! What "at random" promises a player is that any of the candidates may be
@@ -57,7 +57,7 @@ fn a_random_number_is_below_its_bound() {
 #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::random_below, any_below)]
-/// A shuffle (CR 701.20a) puts the same items in an order: each once, none
+/// A shuffle (CR 701.24a) puts the same items in an order: each once, none
 /// lost, none added; and any of them may come first. For up to four items.
 fn a_shuffle_reorders_and_keeps_every_item() {
     let mut state = new_game();
@@ -111,7 +111,7 @@ choosing_at_random! {
     choosing_at_random_from_four: 4,
 }
 
-/// "Shuffle your library" (CR 701.20a): that player's library holds the
+/// "Shuffle your library" (CR 701.24a): that player's library holds the
 /// same cards in an order, the other's is untouched, and the shuffle is
 /// announced, once. For `who`'s library of `SIZE` cards, the other's empty.
 fn shuffling<const SIZE: usize>(who: PlayerId) {

@@ -189,8 +189,8 @@ fn moorland_haunt_creates_spirit_token() {
 
     state = resolve_activated(engine::submit_action(&state, activate.unwrap(), &reg), &reg);
 
-    // Check a Spirit token was created (Moorland Haunt creates a token named
-    // "Spirit" — CR 111.4 derives the name from the subtype).
+    // Check a Spirit token was created (its name is its subtype and the word
+    // "Token", CR 111.4).
     assert_eq!(count_tokens_named(&state, "Spirit Token"), 1, "Should create one Spirit token");
     let spirit = find_token_named(&state, "Spirit Token").unwrap();
     let obj = state.get_object(spirit).unwrap();
@@ -662,7 +662,7 @@ fn make_a_wish_returns_what_is_there_when_the_graveyard_is_short() {
     }
 }
 
-/// "from **your** graveyard" — a card goes to its owner's (CR 404.3), and an
+/// "from **your** graveyard" — a card goes to its owner's (CR 400.3), and an
 /// opponent's is not yours.
 #[test]
 fn make_a_wish_does_not_reach_an_opponents_graveyard() {
@@ -1021,7 +1021,7 @@ fn witchbane_orb_destroys_the_curses_on_you_and_leaves_the_others() {
 }
 
 /// "**Destroy** all Curses" — destroy, not exile and not sacrifice, so an
-/// indestructible Curse stays put (CR 701.7b via 702.12b).
+/// indestructible Curse stays put (CR 702.12b).
 #[test]
 fn witchbane_orb_cannot_destroy_an_indestructible_curse() {
     let reg = registry();
@@ -1268,7 +1268,7 @@ fn kessig_wolf_run_can_pump_an_opponents_creature() {
 }
 
 /// CR 608.2b: a target that has left the battlefield is illegal, and the
-/// ability is countered by game rules — no pump, no trample.
+/// ability does not resolve — no pump, no trample.
 #[test]
 fn kessig_wolf_run_does_nothing_when_its_target_is_gone() {
     let reg = registry();
@@ -1298,7 +1298,7 @@ fn kessig_wolf_run_does_nothing_when_its_target_is_gone() {
         mtg_engine::state::TemporaryEffect::ModifyPT { target, .. }
         | mtg_engine::state::TemporaryEffect::GrantKeyword { target, .. }
         if *target == creature)),
-        "the ability is countered, so neither the pump nor the trample is \
+        "the ability does not resolve, so neither the pump nor the trample is \
          applied to a creature that is no longer there");
 }
 
@@ -1340,7 +1340,7 @@ fn a_life_gain_is_logged_as_a_gain_with_the_resulting_total() {
         "and never as a loss; got: {:?}",
         state.game_log.iter().map(|e| &e.message).collect::<Vec<_>>());
 
-    // Zero is not a transition and writes nothing at all (CR 118.4).
+    // Zero is not a transition and writes nothing at all (CR 119.9).
     let before = state.game_log.len();
     state.change_life(P0, 0);
     assert_eq!(state.game_log.len(), before, "a zero change is not an event");

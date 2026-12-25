@@ -50,19 +50,19 @@ fn no_copy(_: &mut GameState, _: crate::ids::ObjectId, _: crate::replacement::En
 /// a card moved within the library is put back where it goes by
 /// `put_into_library`), and its owner's graveyard lists it on top if it
 /// arrived there (404.2) and no longer if it left. A permanent that leaves
-/// the battlefield is a new object (400.7): its owner controls it (108.4),
-/// it is untapped and undamaged, with no counters, attached to nothing, and
-/// for a card no longer has what effects gave it (colors, types,
-/// legendary, power and toughness) while a token keeps what it was made
-/// with (111.1); that it left is announced, with who controlled it last
-/// (603.10c), what it was is kept for its abilities that ask later
-/// (113.7a), and the control and set-power-and-toughness effects on it
-/// end. A creature card put from a library into a graveyard is a mill
-/// (701.17a) and is announced as one. A permanent that enters is summoning
+/// the battlefield is a new object (400.7): its owner stands in for its
+/// controller (108.4a), it is untapped and undamaged, with no counters,
+/// attached to nothing, and for a card no longer has what effects gave it
+/// (colors, types, legendary, power and toughness) while a token keeps
+/// what it was made with (111.3); that it left is announced, with who
+/// controlled it last (603.3a), what it was is kept for its abilities that
+/// ask later (113.7a), and the control and set-power-and-toughness effects
+/// on it end. A creature card put from a library into a graveyard is announced
+/// (`CreatureCardMilled`), milled or not. A permanent that enters is summoning
 /// sick (302.6), controlled by whoever put it there (110.2a) and announced.
 /// A card put into a hand or a library forgets how it was cast; one put
-/// anywhere but the battlefield or the stack forgets its X (107.3b), and
-/// anywhere but the battlefield what it chose to enter as (614.12b). A
+/// anywhere but the battlefield or the stack forgets its X (107.3g), and
+/// anywhere but the battlefield what it chose to enter as (614.12a). A
 /// spell that leaves the stack is no longer the one resolving. Through
 /// `move_object`, and `move_object_under_control` for a card put onto the
 /// battlefield from elsewhere under either player's control. Nothing else

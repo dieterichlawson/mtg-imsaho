@@ -203,7 +203,7 @@ fn entry_recorded(_: &mut GameState, object: ObjectId, choice: crate::state::Ent
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
 #[kani::stub(crate::replacement::record_entry_choice, entry_recorded)]
 /// What a permanent entering as a copy copies, answered (`engine::
-/// apply_pending_effect` of `EnterAsCopy`, CR 614.12b, 707.9): the creature
+/// apply_pending_effect` of `EnterAsCopy`, CR 614.12a, 707.5): the creature
 /// chosen, if it is still on the battlefield; otherwise, a choice no longer
 /// legal, the permanent enters as itself, as if declined. For the creature
 /// chosen on the battlefield or gone to a graveyard.
@@ -739,7 +739,7 @@ each_set_reply! {
 }
 
 /// A library search answered (`resolve_choice` of `ChooseFromLibrary`, CR
-/// 701.19a-b, 701.20a): with one of the cards it offered, that card is
+/// 701.23a-b, 701.24a): with one of the cards it offered, that card is
 /// found, put where the search puts it, and the library shuffled
 /// (`finish_library_search`, proved in `searching`, its moves recorded
 /// here); with none, nothing is found and the library is shuffled all the

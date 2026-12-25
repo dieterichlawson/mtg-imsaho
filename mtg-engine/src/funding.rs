@@ -7,9 +7,10 @@
 //! full control over which sources go into X (preserving color for other
 //! spells, avoiding mana dorks they want to attack with, etc.).
 //!
-//! The cast-flow ordering is also now rules-correct: X is announced (via
-//! this funding choice) before the spell is moved to the stack (CR 601.2b
-//! announce X → 601.2i spell becomes cast).
+//! X is announced (CR 601.2b) by this funding choice, and nothing is paid
+//! (601.2h) and no `SpellCast` fires (601.2i) until it is answered. The spell
+//! waits for the answer in the zone it is cast from, and goes on the stack
+//! after it: the engine's own order, where CR 601.2a puts it there first.
 
 use std::collections::BTreeMap;
 

@@ -132,7 +132,7 @@ fn angel_exiled_even_if_geist_dies() {
 }
 
 // -------------------------------------------------------------------------
-// Delayed end-of-combat exile (CR 603.7d)
+// Delayed end-of-combat exile (CR 603.7)
 // -------------------------------------------------------------------------
 
 fn setup_geist_attacking(state: &mut mtg_engine::state::GameState, reg: &CardRegistry) -> (mtg_engine::ids::ObjectId, mtg_engine::ids::ObjectId) {

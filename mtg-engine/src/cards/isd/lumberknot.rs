@@ -31,7 +31,7 @@ impl CardBehavior for Lumberknot {
             // "this creature or another creature dies".
             //
             // Nothing on any board changes for it: the counter would go on a
-            // Lumberknot that is already in the graveyard, and CR 121.1 puts it
+            // Lumberknot that is already in the graveyard, and CR 122.6 puts it
             // nowhere. What changes is that the ability triggers at all — a
             // stack object, with a priority window around it, that the rules
             // say is there.
@@ -57,7 +57,7 @@ impl CardBehavior for Lumberknot {
     }
 
     fn on_any_creature_dies(&self, state: &mut GameState, self_id: ObjectId, _dead_id: ObjectId, _dead_controller: PlayerId, _dead_damaged_by: &[ObjectId], _dead_toughness: i32, _dead_is_token: bool, _chosen_targets: &[Target], _registry: &CardRegistry) {
-        // `add_counters` is where CR 121.1 says a Lumberknot that has left the
+        // `add_counters` is where CR 122.6 says a Lumberknot that has left the
         // battlefield is not there to take one.
         state.add_counters(self_id, CounterType::PlusOnePlusOne, 1);
     }

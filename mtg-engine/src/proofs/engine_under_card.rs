@@ -110,10 +110,10 @@ fn a_permanent(state: &mut GameState, blank: CardId, what: Permanent) -> ObjectI
 /// "Destroy target <permanent>." resolving at a permanent its text names,
 /// the engine's own destruction and zone change under the card's
 /// `on_resolve`: the permanent is put into its owner's graveyard (CR
-/// 701.7a, 400.3) and is no longer in combat (506.4), unless it is
+/// 701.8a, 400.3) and is no longer in combat (506.4), unless it is
 /// indestructible and nothing happens to it (702.12b), or it has a
 /// regeneration shield and is tapped, its damage removed, out of combat
-/// and the shield used up instead (701.15a). For the second player's
+/// and the shield used up instead (701.19a). For the second player's
 /// permanent under either player, tapped or not, shielded or not,
 /// indestructible or not; a creature damaged or not, of toughness 2 or 3.
 fn destroys((card, what): (Box<dyn CardBehavior>, Permanent)) {
@@ -156,7 +156,7 @@ fn destroys((card, what): (Box<dyn CardBehavior>, Permanent)) {
 /// resolving at a creature, read back through the engine's own power,
 /// toughness and keywords (CR 613.4c, 613.1f): that much more of each than
 /// before, the keyword if the text gives one, untapped if the text untaps
-/// it (701.21a) and otherwise tapped as it was, and nothing else about
+/// it (701.26b) and otherwise tapped as it was, and nothing else about
 /// the creature changed.
 fn pumps((card, (power_up, toughness_up), keyword, untaps): (Box<dyn CardBehavior>, (i32, i32), Option<Keyword>, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(card);
@@ -194,7 +194,7 @@ enum ToEach {
 /// two creatures on the battlefield as its targets, the first `targets` of
 /// them: each one targeted has had `does` done to it, read back through
 /// the engine (a counter and the +1/+1 it gives, CR 122.1a, 613.4c; tapped,
-/// 701.21a; unable to block), and each not targeted is as it was.
+/// 701.26a; unable to block), and each not targeted is as it was.
 fn does_to_each_of_up_to_two((card, does, targets): (Box<dyn CardBehavior>, ToEach, usize)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(card);
     let creatures = [a_permanent(&mut state, blank, Permanent::Creature), a_permanent(&mut state, blank, Permanent::Creature)];
@@ -452,7 +452,7 @@ const AS_IT_WAS: Enchanted = Enchanted { pt: (0, 0), keyword: None, cant_attack:
 /// An Aura with "enchant creature" resolving at a creature, the engine's
 /// own zone change, attachment and continuous effects under the card's
 /// `on_resolve`: the Aura is on the battlefield under its controller,
-/// attached to that creature (CR 303.4f, 608.3), and the creature, read
+/// attached to that creature (CR 608.3c), and the creature, read
 /// back through the engine's own layers, is what the Aura's text `says` of
 /// it (613.4c, 613.1f) and otherwise as it was. For either player's Aura
 /// at the second player's creature (`what` it is) under either player,
@@ -499,7 +499,7 @@ enum Cursed {
 /// An Aura with "enchant player" (a Curse) resolving at a player, either
 /// one, beside a creature under either player: the Aura is on the
 /// battlefield under its controller, attached to that player and to no
-/// object (CR 303.4f, 608.3), and the creature, read back through the
+/// object (CR 608.3c), and the creature, read back through the
 /// engine's own layers, is what the Curse's text `says` of it if the
 /// enchanted player controls it, and as it was if the other player does.
 fn curses((card, says): (Box<dyn CardBehavior>, Cursed)) {
@@ -526,7 +526,7 @@ fn curses((card, says): (Box<dyn CardBehavior>, Cursed)) {
 /// "Counter target spell." resolving at another spell on the stack, the
 /// player `whose` names its owner, the engine's own stack and zone change
 /// under the card's `on_resolve`: the spell countered is off the stack and
-/// in its owner's graveyard (CR 701.5a), or in exile if the text says
+/// in its owner's graveyard (CR 701.6a), or in exile if the text says
 /// "exile it instead" (614.1a), and the counterspell is what is left on
 /// the stack.
 fn counters((card, exiled, whose): (Box<dyn CardBehavior>, bool, u8)) {
@@ -709,7 +709,7 @@ fn gnaw_to_the_bone(creatures: usize) {
 /// Grasp of Phantoms ("Put target creature on top of its owner's
 /// library.") resolving at the second player's creature under either
 /// player, their library of `cards` cards: the creature is the top card
-/// of its owner's library (CR 401.4), a card there and no longer a
+/// of its owner's library (CR 400.3), a card there and no longer a
 /// permanent, and the cards that were there are under it in the order
 /// they were.
 fn grasp_of_phantoms(cards: usize) {
@@ -887,7 +887,7 @@ fn corpse_lunge(power: u32) {
 /// Lost in the Mist ("Counter target spell. Return target permanent to
 /// its owner's hand.") resolving at the second player's spell on the stack
 /// and their creature on the battlefield under either player: the spell
-/// is off the stack and in its owner's graveyard (CR 701.5a), and the
+/// is off the stack and in its owner's graveyard (CR 701.6a), and the
 /// permanent is in its owner's hand (400.3).
 fn lost_in_the_mist(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::lost_in_the_mist::LostInTheMist));
@@ -910,7 +910,7 @@ fn lost_in_the_mist(_: ()) {
 /// Traitorous Blood ("Gain control of target creature until end of turn.
 /// Untap it. It gains trample and haste until end of turn.") resolving
 /// for the first player at a creature under either player, tapped or
-/// not: they control it (CR 613.1b), it is untapped (701.21a) and has
+/// not: they control it (CR 613.1b), it is untapped (701.26b) and has
 /// trample and haste, read back through the engine's own keywords, and
 /// it is otherwise as it was.
 fn traitorous_blood(_: ()) {
@@ -950,7 +950,7 @@ fn harvest_pyre(exiled: u32) {
 
 /// Into the Maw of Hell ("Destroy target land. Into the Maw of Hell deals
 /// 13 damage to target creature.") resolving at a land and a creature:
-/// the land is in its owner's graveyard (CR 701.7a) and the creature has
+/// the land is in its owner's graveyard (CR 701.8a) and the creature has
 /// 13 more damage marked on it than before (120.3e).
 fn into_the_maw_of_hell(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::into_the_maw_of_hell::IntoTheMawOfHell));
@@ -970,7 +970,7 @@ fn into_the_maw_of_hell(_: ()) {
 
 /// Maw of the Mire ("Destroy target land. You gain 4 life.") resolving
 /// for the first player at a land: the land is in its owner's graveyard
-/// (CR 701.7a), and they have 4 life more (119.3), the other player as
+/// (CR 701.8a), and they have 4 life more (119.3), the other player as
 /// much as before.
 fn maw_of_the_mire(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::maw_of_the_mire::MawOfTheMire));
@@ -991,7 +991,7 @@ fn maw_of_the_mire(_: ()) {
 /// board of two enchantments, each under either player, and a creature;
 /// the second enchantment indestructible or not as `indestructible` says:
 /// each enchantment that is not indestructible is in its owner's
-/// graveyard (CR 701.7a, 702.12b), the creature is where it was, and they
+/// graveyard (CR 701.8a, 702.12b), the creature is where it was, and they
 /// have 1 life more for each one destroyed (119.3).
 fn paraselene(indestructible: bool) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::paraselene::Paraselene));
@@ -1015,7 +1015,7 @@ fn paraselene(indestructible: bool) {
 /// of creature cards in your graveyard.") resolving for the first player
 /// at a creature, `creatures` creature cards and one other card in their
 /// graveyard and a creature card in the other player's: the Aura is
-/// attached to the creature (CR 303.4f), which has that much more power
+/// attached to the creature (CR 608.3c), which has that much more power
 /// and toughness, read back through the engine's own layers (613.4c), and
 /// is otherwise as it was.
 fn wreath_of_geists(creatures: usize) {
@@ -1181,7 +1181,7 @@ fn armored_skaab((cards, who): (usize, u8)) {
 
 /// Claustrophobia ("When this Aura enters, tap enchanted creature.")
 /// entered attached to a creature, tapped or not: the creature is tapped
-/// (CR 701.21a), and otherwise as it was.
+/// (CR 701.26a), and otherwise as it was.
 fn claustrophobia_enters(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::claustrophobia::Claustrophobia));
     let creature = a_permanent(&mut state, blank, Permanent::Creature);
@@ -1330,7 +1330,7 @@ fn may_do_to_its_target(card: Box<dyn CardBehavior>, what: Permanent, holds: &dy
 /// target Vampire, Werewolf, or Zombie.") entered, its trigger resolving
 /// at a creature: its controller is asked, and the destruction the
 /// question holds puts the creature into its owner's graveyard (CR
-/// 701.7a).
+/// 701.8a).
 fn slayer_of_the_wicked(_: ()) {
     use crate::state::PendingEffect;
     let (registry, state, target, _) = may_do_to_its_target(Box::new(crate::cards::isd::slayer_of_the_wicked::SlayerOfTheWicked), Permanent::Creature,
@@ -1412,7 +1412,7 @@ fn fire(state: &mut GameState, registry: &crate::cards::CardRegistry, source: Ob
 /// graveyard since by the engine's own zone change: there, it has N
 /// counters more and that much more power and toughness, read back
 /// through the engine's layers (CR 122.1a, 613.4c), and is otherwise as it
-/// was; gone, it is a new object that no counter is put on (121.1,
+/// was; gone, it is a new object that no counter is put on (122.6,
 /// 400.7). The other creature on the board is as it was either way.
 fn counters_itself((card, n, fired, there): (Box<dyn CardBehavior>, u32, Fired, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(card);
@@ -1448,7 +1448,7 @@ fn counters_itself((card, n, fired, there): (Box<dyn CardBehavior>, u32, Fired, 
 /// not the trigger's source: that creature, still on the battlefield
 /// (`there`), has one counter more and one more power and toughness (CR
 /// 122.1a); put into its graveyard since, no counter is put on it
-/// (121.1). The source has none either way.
+/// (122.6). The source has none either way.
 fn counters_what_dealt((card, there): (Box<dyn CardBehavior>, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(card);
     let dealt = a_permanent(&mut state, blank, Permanent::Creature);
@@ -1684,7 +1684,7 @@ fn abattoir_ghoul(there: bool) {
 /// Galvanic Juggernaut ("Whenever another creature dies, untap this
 /// creature.") one player's card under either player, tapped or not, on
 /// the battlefield or gone from it by then
-/// (`there`): there, it is untapped (CR 701.21b) and otherwise as it was;
+/// (`there`): there, it is untapped (CR 701.26b) and otherwise as it was;
 /// gone, it is the card in the graveyard and nothing is done to it
 /// (400.7).
 fn galvanic_juggernaut(there: bool) {
@@ -1713,7 +1713,7 @@ fn galvanic_juggernaut(there: bool) {
 /// battlefield or gone from it by then (`there`):
 /// there, it has one slime counter more and its controller a new token, a
 /// green Ooze creature whose power and toughness the engine reads as
-/// that many (CR 604.3, 111.2); gone, no counter is put on it (121.1)
+/// that many (CR 604.3, 111.2); gone, no counter is put on it (122.6)
 /// and the Ooze is made all the same, a 0/0 (the card's ruling of
 /// 2011-09-22).
 fn gutter_grime(there: bool) {
@@ -1793,8 +1793,8 @@ fn sturmgeist((cards, who, there): (usize, u8, bool)) {
 /// resolving, the creature showing its front face or its back (`back`)
 /// under either player, each player having cast none, one or two spells
 /// last turn: it has transformed if that face's condition holds as the
-/// trigger resolves (CR 603.4, 701.28a) and not otherwise, and the engine
-/// reads the power and toughness of the face it then shows (712.8). It is
+/// trigger resolves (CR 603.4, 701.27a) and not otherwise, and the engine
+/// reads the power and toughness of the face it then shows (712.6). It is
 /// otherwise as it was.
 fn werewolf((card, back): (Box<dyn CardBehavior>, bool)) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(card);
@@ -2149,7 +2149,7 @@ fn unholy_fiend(there: bool) {
 /// if a creature died this turn, destroy target non-Demon creature.")
 /// its trigger resolving at a creature, a creature having died this turn
 /// or not (`died`): with one dead the target is put into its owner's
-/// graveyard by the engine's own destruction (CR 701.7a), and with none
+/// graveyard by the engine's own destruction (CR 701.8a), and with none
 /// it is where it was and as it was (603.4).
 fn reaper_from_the_abyss(died: bool) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::reaper_from_the_abyss::ReaperFromTheAbyss));
@@ -2224,8 +2224,8 @@ fn ashmouth_hound(blocks: bool) {
 /// by a Vampire, destroy that creature. It can't be regenerated.") its
 /// trigger resolving for the Vampire, the creature it equips blocking
 /// (`blocks`) or blocked: the Vampire is put into its owner's graveyard
-/// by the engine's own destruction (CR 701.7a), a regeneration shield on
-/// it left unused (701.15c), unless it is indestructible and nothing
+/// by the engine's own destruction (CR 701.8a), a regeneration shield on
+/// it left unused (701.19c), unless it is indestructible and nothing
 /// happens to it (702.12b).
 fn wooden_stake(blocks: bool) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::wooden_stake::WoodenStake));
@@ -2344,7 +2344,7 @@ fn kessig_cagebreakers(creatures: u64) {
 /// creature defending player controls, then put a +1/+1 counter on
 /// Grimgrin.") attacking, its trigger resolving at a creature: the
 /// creature is put into its owner's graveyard by the engine's own
-/// destruction (CR 701.7a), unless it is indestructible and nothing
+/// destruction (CR 701.8a), unless it is indestructible and nothing
 /// happens to it, or it has a regeneration shield, which is used
 /// instead; and Grimgrin has a +1/+1 counter whichever of those it was
 /// (the card's ruling of 2013-07-01).
@@ -2412,7 +2412,7 @@ fn pumps_itself((card, (power_up, toughness_up), keyword): (Box<dyn CardBehavior
 
 /// Avacynian Priest ("{1}, {T}: Tap target non-Human creature.") its
 /// ability resolving at a creature, tapped or not: the creature is
-/// tapped (CR 701.21a) and otherwise as it was.
+/// tapped (CR 701.26a) and otherwise as it was.
 fn avacynian_priest(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::avacynian_priest::AvacynianPriest));
     let target = a_permanent(&mut state, blank, Permanent::Creature);
@@ -2453,8 +2453,8 @@ fn makes_a_flier((card, (power, toughness), subtype): (Box<dyn CardBehavior>, (i
 /// Bloodline Keeper ("{B}: Transform this creature. Activate only if you
 /// control five or more Vampires.") its second ability resolving, the
 /// engine's own transform under it: it shows its other face, Lord of
-/// Lineage, whose power and toughness the engine then reads (CR 701.28a,
-/// 712.8), and is otherwise as it was.
+/// Lineage, whose power and toughness the engine then reads (CR 701.27a,
+/// 712.6d), and is otherwise as it was.
 fn bloodline_keeper_transforms(_: ()) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::bloodline_keeper::BloodlineKeeper));
     let you = PlayerId(u8::from(kani::any::<bool>()));
@@ -2905,7 +2905,7 @@ fn disciple_of_griselbrand(_: ()) {
 /// Tree of Redemption ("{T}: Exchange your life total with this
 /// creature's toughness.") a 0/13 under either player, who has from 1 to
 /// 30 life: its controller's life total is 13 and its toughness, read
-/// back through the engine's layers, is the life they had (CR 701.12c,
+/// back through the engine's layers, is the life they had (CR 701.12g,
 /// 613.4b); the other player's life is as it was.
 fn tree_of_redemption(_: ()) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::tree_of_redemption::TreeOfRedemption));
@@ -2951,7 +2951,7 @@ fn asked_yes_or_no(state: &mut GameState, source: ObjectId, you: PlayerId) {
 /// (Thraben Sentry) or, `at_upkeep`, by its controller's upkeep
 /// (Cloistered Youth): its controller is asked, and answering yes it
 /// shows its other face, whose power and toughness the engine then
-/// reads (CR 701.28a, 712.8); answering no it is as it was.
+/// reads (CR 701.27a, 712.6d); answering no it is as it was.
 fn may_transform((card, at_upkeep, yes): (Box<dyn CardBehavior>, bool, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(card);
     let you = PlayerId(u8::from(kani::any::<bool>()));
@@ -3046,7 +3046,7 @@ fn curiosity((cards, who, yes): (usize, u8, bool)) {
 /// controller (a harness for each: `draws` says why), their hand empty
 /// and their library of `cards` cards: they are asked; answering yes
 /// with a card to draw, it is drawn and, the only card in their hand,
-/// discarded, so that it is in their graveyard (CR 701.8a) and the rest
+/// discarded, so that it is in their graveyard (CR 701.9a) and the rest
 /// of the library as it was; with none to draw there is nothing in
 /// their hand to discard, and they have drawn from an empty library
 /// (704.5b); answering no nothing moves.
@@ -3084,7 +3084,7 @@ fn murder_of_crows((cards, who, yes): (usize, u8, bool)) {
 /// Village Bell-Ringer ("When this creature enters, untap all creatures
 /// you control.") entered under the first player beside a creature of
 /// theirs and one of the other player's, each tapped or not: theirs is
-/// untapped (CR 701.21b), the other player's is as it was, and each is
+/// untapped (CR 701.26b), the other player's is as it was, and each is
 /// otherwise unchanged.
 fn village_bell_ringer(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::village_bell_ringer::VillageBellRinger));
@@ -3133,15 +3133,15 @@ fn undead_alchemist(there: bool) {
     std::mem::forget((registry, state));
 }
 
-/// Cellar Door ("{3}, {T}: Target player mills a card from the bottom of
-/// their library. If it's a creature card, you create a 2/2 black Zombie
-/// creature token.") under the first player, its ability resolving at
-/// the player `who` names (a harness for each: `draws` says why), their
-/// library of `cards` cards, the bottom one a creature card or not
-/// (`creature`): the bottom card is in its owner's graveyard and the
-/// rest their library in the order they were (CR 701.17a); for a
-/// creature card the Door's controller, not the player milled, has a new
-/// 2/2 black Zombie creature token (111.2), and otherwise none.
+/// Cellar Door ("{3}, {T}: Target player puts the bottom card of their
+/// library into their graveyard. If it's a creature card, you create a
+/// 2/2 black Zombie creature token.") under the first player, its ability
+/// resolving at the player `who` names (a harness for each: `draws` says
+/// why), their library of `cards` cards, the bottom one a creature card
+/// or not (`creature`): the bottom card is in its owner's graveyard and
+/// the rest their library in the order they were (CR 401.2); for a
+/// creature card the Door's controller, not that player, has a new 2/2
+/// black Zombie creature token (111.2), and otherwise none.
 fn cellar_door((cards, who, creature): (usize, u8, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::cellar_door::CellarDoor));
     let library = a_library(&mut state, blank, who, cards);
@@ -3188,7 +3188,7 @@ fn cellar_door((cards, who, creature): (usize, u8, bool)) {
 /// its ability resolving: short of five it has one more and shows the
 /// face it showed; at five it has none and shows its other face,
 /// Ludevic's Abomination, whose power and toughness the engine then
-/// reads (CR 122.1, 701.28a, 712.8).
+/// reads (CR 122.1, 701.27a, 712.6d).
 fn ludevics_test_subject(had: u32) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::ludevics_test_subject::LudevicsTestSubject));
     let you = PlayerId(u8::from(kani::any::<bool>()));
@@ -3236,9 +3236,9 @@ fn full_moons_rise(_: ()) {
 
 /// Grimgrin, Corpse-Born ("Sacrifice another creature: Untap Grimgrin and
 /// put a +1/+1 counter on it.") tapped or not, on the battlefield or
-/// gone from it by then (`there`): there, it is untapped (CR 701.21b)
+/// gone from it by then (`there`): there, it is untapped (CR 701.26b)
 /// with one +1/+1 counter more; gone, the card in the graveyard has no
-/// counter (121.1).
+/// counter (122.6).
 fn grimgrin_untaps(there: bool) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::grimgrin_corpse_born::GrimgrinCorpseBorn));
     let you = PlayerId(u8::from(kani::any::<bool>()));
@@ -3287,9 +3287,9 @@ fn moorland_haunt(_: ()) {
 
 /// Evil Twin's "{U}{B}, {T}: Destroy target creature with the same name
 /// as this creature." resolving at a creature: the creature is put into
-/// its owner's graveyard by the engine's own destruction (CR 701.7a),
+/// its owner's graveyard by the engine's own destruction (CR 701.8a),
 /// unless it is indestructible and nothing happens to it, or it has a
-/// regeneration shield, which is used instead (701.15a).
+/// regeneration shield, which is used instead (701.19a).
 fn evil_twin_destroys(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::evil_twin::EvilTwin));
     let target = a_permanent(&mut state, blank, Permanent::Creature);
@@ -3425,7 +3425,7 @@ fn olivia_voldaren_bites(_: ()) {
 /// creature, flip a coin. If you win the flip, destroy that creature.")
 /// its trigger resolving for a creature, the game's random numbers in
 /// any state: the creature is in its owner's graveyard by the engine's
-/// own destruction (CR 701.7a) or on the battlefield as it was, and each
+/// own destruction (CR 701.8a) or on the battlefield as it was, and each
 /// is a way the coin can fall (705.2).
 fn creepy_doll(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::creepy_doll::CreepyDoll));
@@ -3454,7 +3454,7 @@ fn creepy_doll(_: ()) {
 /// cards and one other card in their graveyard, a creature having died
 /// this turn or not (`died`), the game's random numbers at `seed`: with
 /// one dead, exactly one of the two creature cards is in their hand and
-/// the other where it was (CR 701.9c), the `pick`th as that seed has it;
+/// the other where it was, the `pick`th as that seed has it;
 /// with none, nothing moves (603.4). The card that is no creature stays
 /// either way.
 ///
@@ -3624,7 +3624,7 @@ fn olivia_voldaren_takes(vampire: bool) {
 /// Witchbane Orb ("When this artifact enters, destroy all Curses attached
 /// to you.") entered under the first player, a Curse attached to each
 /// player: the one attached to them is in its owner's graveyard by the
-/// engine's own destruction (CR 701.7a), and the one attached to the
+/// engine's own destruction (CR 701.8a), and the one attached to the
 /// other player is where it was.
 fn witchbane_orb(_: ()) {
     let (mut registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::witchbane_orb::WitchbaneOrb));
@@ -3654,9 +3654,10 @@ fn witchbane_orb(_: ()) {
 /// graveyard.") its trigger resolving for the first player's creature
 /// attacking the second, whose library is `cards` cards, the `land`th of
 /// them a land if any is: the cards down to and with the land, or all of
-/// them with none, are in that player's graveyard in the order they
-/// lay (CR 701.17a), the rest their library as it was, and the attacker
-/// has 1 more power for each, its toughness as it was (613.4c).
+/// them with none, are in that player's graveyard, the engine laying them
+/// in the order they lay (their owner may arrange them in any, CR
+/// 404.3), the rest their library as it was, and the attacker has 1 more
+/// power for each, its toughness as it was (613.4c).
 fn trepanation_blade((cards, land): (usize, Option<usize>)) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::trepanation_blade::TrepanationBlade));
     let forest = registry.register(Box::new(crate::cards::forest::Forest));
@@ -3698,7 +3699,7 @@ fn trepanation_blade((cards, land): (usize, Option<usize>)) {
 /// of that kind (`kind`'s, a card the registry prints as one) and one
 /// that is not in their graveyard, the game's random numbers at `seed`:
 /// exactly one of the two is in their hand, the `pick`th as that seed
-/// has it (CR 701.9c), and the other two cards are where they were.
+/// has it, and the other two cards are where they were.
 /// `woodland_sleuth` says why a seed and not the numbers left open.
 fn returns_one_at_random((card, kind, upkeep, seed, pick): (Box<dyn CardBehavior>, Box<dyn CardBehavior>, bool, u64, usize)) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(card);
@@ -3798,9 +3799,9 @@ fn heretics_punishment(_: ()) {
 /// instant (`instant`: Lightning Bolt) or a card that is neither, over
 /// another: they are asked whether to reveal it, and answering yes with
 /// an instant there the Delver shows its other face, whose power and
-/// toughness the engine then reads (CR 701.28a, 712.8); answering no,
+/// toughness the engine then reads (CR 701.27a, 712.6d); answering no,
 /// or yes with another card, it is as it was. The library is as it was
-/// either way: revealing a card moves nothing (701.16a).
+/// either way: revealing a card moves nothing (701.20b).
 fn delver_of_secrets((instant, yes): (bool, bool)) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::delver_of_secrets::DelverOfSecrets));
     let bolt = registry.register(Box::new(LightningBolt));
@@ -3954,9 +3955,9 @@ fn graveyard_shovel((cards, creature, pick): (usize, bool, usize)) {
 /// ability resolving with an empty hand and one card in their library,
 /// a creature card (`creature`: Doomed Traveler) or one that is not: the
 /// card is drawn and, the only card in hand, discarded with nothing
-/// asked, so that it is in their graveyard (CR 121.1, 701.8a); a
+/// asked, so that it is in their graveyard (CR 121.1, 701.9a); a
 /// creature card discarded, the Scholar is untapped and shows its other
-/// face, whose power and toughness the engine then reads (701.28a);
+/// face, whose power and toughness the engine then reads (701.27a);
 /// another, it stays tapped and as it was.
 fn civilized_scholar(creature: bool) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::civilized_scholar::CivilizedScholar));
@@ -3981,7 +3982,7 @@ fn civilized_scholar(creature: bool) {
 }
 
 /// The same with a card in hand already: its controller is asked which
-/// of the two to discard, one card and at once (CR 701.8a), the two
+/// of the two to discard, one card and at once (CR 701.9b), the two
 /// offered being their hand.
 fn civilized_scholar_asks(_: ()) {
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
@@ -4010,7 +4011,7 @@ fn civilized_scholar_asks(_: ()) {
 /// The Scholar told which card was discarded for it, as the engine
 /// tells it once the question is answered (`engine::notify_discard`): a
 /// creature card (`creature`: Doomed Traveler) and it is untapped and
-/// shows its other face (CR 701.28a); another and it is as it was.
+/// shows its other face (CR 701.27a); another and it is as it was.
 fn civilized_scholar_is_told(creature: bool) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::civilized_scholar::CivilizedScholar));
     let traveler = registry.register(Box::new(crate::cards::isd::doomed_traveler::DoomedTraveler));
@@ -4029,7 +4030,7 @@ fn civilized_scholar_is_told(creature: bool) {
 /// didn't attack this turn, tap this creature, then transform it."),
 /// the Scholar's other face, under either player at their end step: one
 /// that did not attack this turn is tapped and shows its front face
-/// again, whose power and toughness the engine then reads (CR 701.28a);
+/// again, whose power and toughness the engine then reads (CR 701.27a);
 /// one that attacked is as it was (603.4).
 fn homicidal_brute(attacked: bool) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::civilized_scholar::CivilizedScholar));
@@ -4206,7 +4207,7 @@ fn blazing_torch_sacrificed(at_a_creature: bool) {
 /// cards. Activate only as a sorcery.") sacrificed for its cost, its
 /// ability resolving at the second player with `cards` cards in hand:
 /// with two or fewer, each is in their graveyard with nothing asked (CR
-/// 701.8a); with three, that player is asked which of their hand to
+/// 701.9a); with three, that player is asked which of their hand to
 /// discard, two to go, and nothing has left it yet.
 fn brain_weevil(cards: usize) {
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
@@ -4248,9 +4249,10 @@ fn brain_weevil(cards: usize) {
 /// resolving for the first player, their library of `cards` cards, of
 /// the top four of which `lands` names the land cards (Forest): each
 /// land card of the four is in their hand, each other card of them in
-/// their graveyard in the order it was revealed (CR 701.16a, 701.17a),
-/// and a fifth card is still their library. Milling is not drawing
-/// from an empty library (704.5b).
+/// their graveyard in the order it was revealed (CR 701.20a; their owner
+/// may arrange them in any, 404.3), and a fifth card is still their
+/// library. Taking cards from it so is not drawing from an empty one
+/// (121.5, 704.5b).
 fn mulch((cards, lands): (usize, [bool; 4])) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::mulch::Mulch));
     let forest = registry.register(Box::new(crate::cards::forest::Forest));
@@ -4350,7 +4352,7 @@ fn make_a_wish(cards: usize) {
 /// resolving for the first player with an empty hand and a library of
 /// three, the game's random numbers at `seed`: the top two cards are
 /// drawn (CR 121.1), and then one of the two, the `pick`th as that seed
-/// has it, is in their graveyard (701.8a) and the other in their hand,
+/// has it, is in their graveyard (701.9a) and the other in their hand,
 /// the third card still their library.
 fn desperate_ravings((seed, pick): (u64, usize)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::desperate_ravings::DesperateRavings));
@@ -4373,7 +4375,7 @@ fn desperate_ravings((seed, pick): (u64, usize)) {
 /// double-faced creature that is no Human (Ludevic's Test Subject) and
 /// a Human with one face: the first shows its other face, whose power
 /// and toughness the engine then reads, and the other two are as they
-/// were (CR 701.28a); and the turn holds one effect, the prevention
+/// were (CR 701.27a); and the turn holds one effect, the prevention
 /// the text names with the two kinds of creature it leaves out (615.1).
 fn moonmist(_: ()) {
     use crate::types::CreatureFilter;
@@ -4587,7 +4589,7 @@ fn a_library_to_search(state: &mut GameState, blank: CardId, land: CardId, who: 
 /// land card, the Forest the one offered and their hand where it goes,
 /// and the search finished as the engine finishes it for the card
 /// chosen (`helpers::finish_library_search`) puts it in their hand, the
-/// other two still their library (CR 701.19a); with none nothing is
+/// other two still their library (CR 701.23a); with none nothing is
 /// asked and the three are still their library.
 fn travelers_amulet(forest: bool) {
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
@@ -4625,7 +4627,7 @@ fn travelers_amulet(forest: bool) {
 /// library is three cards, the middle one a Forest: they are asked which
 /// basic land card, free to find none, and the effect the question holds
 /// puts the Forest into their hand if no creature died this turn (CR
-/// 701.19a); if one did (`morbid`), they are asked which of the two
+/// 701.23a); if one did (`morbid`), they are asked which of the two
 /// places, and told the answer (`onto_the_battlefield`) the spell puts
 /// it there, under them, or into their hand. The other two cards are
 /// still their library. With morbid the effect is the card's own hook
@@ -4779,7 +4781,7 @@ fn mirror_mad_phantasm((seed, gone): (u64, bool)) {
 /// the second player's spell on the stack: that spell's controller is
 /// asked whether to pay {1} for it; and told their answer,
 /// whichever it was, the spell makes them discard: with `cards` cards in
-/// hand, none is nothing, one is discarded with nothing asked (701.8a),
+/// hand, none is nothing, one is discarded with nothing asked (701.9a),
 /// and with two they are asked which. The countering is the engine's,
 /// as it takes the answer (`proofs::actions`).
 fn frightful_delusion(cards: usize) {
@@ -4861,7 +4863,7 @@ fn cackling_counterpart(there: bool) {
 /// second, with one, is not asked; the effect the question holds, the
 /// card's own hook called as the engine calls it, keeps the one chosen
 /// (`pick`), and the other is in its owner's graveyard by the engine's
-/// own destruction (CR 701.7a), the second player's creature where it
+/// own destruction (CR 701.8a), the second player's creature where it
 /// was. Applied through the engine's dispatch, what the spell keeps of
 /// who has chosen ran out of memory at 7 GB in symbolic execution
 /// (`fiend_hunter` says why).
@@ -4973,7 +4975,7 @@ fn garruk_makes_a_wolf(veil_cursed: bool) {
 /// counters on him, transform him.") with `loyalty` counters, showing
 /// his front face: the condition of his state trigger holds exactly at
 /// two or fewer (CR 603.8), and the trigger resolving shows his other
-/// face, his counters as they were (701.28a).
+/// face, his counters as they were (701.27a).
 fn garruk_relentless_transforms(loyalty: u32) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::garruk_relentless::GarrukRelentless));
     let garruk = a_walker(&mut state, card, false);
@@ -5027,7 +5029,7 @@ fn garruk_the_veil_cursed_overruns(_: ()) {
 /// asked (CR 701.21a); they are then asked which creature card, the one
 /// in the library the one offered and their hand where it goes, and the
 /// search finished as the engine finishes it puts it in their hand
-/// (701.19a), the other two still their library.
+/// (701.23a), the other two still their library.
 fn garruk_the_veil_cursed_searches(_: ()) {
     use crate::state::{AwaitingAction, ResolutionChoiceKind};
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::garruk_relentless::GarrukRelentless));
@@ -5141,7 +5143,7 @@ fn liliana_of_the_veil_divides(permanents: bool) {
 
 /// Liliana of the Veil ("+1: Each player discards a card.") the ability
 /// resolving with one card in each player's hand: nobody has a choice,
-/// and both cards are in their owners' graveyards (CR 701.8a), nothing
+/// and both cards are in their owners' graveyards (CR 701.9a), nothing
 /// asked.
 fn liliana_of_the_veil_makes_each_discard(_: ()) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::liliana_of_the_veil::LilianaOfTheVeil));
@@ -5203,7 +5205,7 @@ fn back_from_the_brink(yours: bool) {
 /// Grimoire of the Dead ("{1}, {T}, Discard a card: Put a study counter
 /// on this artifact.") the first player's, the discard of its cost paid
 /// from a hand of `cards` cards and the ability resolving: with one card
-/// it is discarded with nothing asked (CR 701.8a) and the Grimoire has
+/// it is discarded with nothing asked (CR 701.9a) and the Grimoire has
 /// one study counter more (122.1); with two they are asked which, one
 /// card and at once, and nothing has left their hand yet.
 fn grimoire_of_the_dead_studies(cards: usize) {
@@ -5338,7 +5340,7 @@ fn mentor_of_the_meek_watches(_: ()) {
 /// at their upkeep, showing either face (`back`), with {2}{B}{B}
 /// floating in their pool: they are asked whether to pay, and answering
 /// yes the mana is spent and it shows its other face, whose power and
-/// toughness the engine then reads (CR 701.28a, 712.8); answering no
+/// toughness the engine then reads (CR 701.27a, 712.6); answering no
 /// the mana floats still and it is as it was.
 fn screeching_bat((back, yes): (bool, bool)) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::screeching_bat::ScreechingBat));
@@ -5648,7 +5650,7 @@ fn taps_for((card, mana, n): (Box<dyn CardBehavior>, ManaType, u32)) {
 // ---- Permanents that enter otherwise than a card does, and what
 // replaces an event. The card is put onto the battlefield from its
 // owner's hand by the engine's own zone change, which asks the board
-// what replaces the entry (CR 614.1c, 614.12); a token is made, damage
+// what replaces the entry (CR 614.1c-d, 614.12); a token is made, damage
 // dealt and protection asked by the engine's own. ----
 
 /// A card of `card` in the first player's hand, at the power and
@@ -5660,7 +5662,7 @@ fn in_hand(state: &mut GameState, registry: &crate::cards::CardRegistry, card: C
 
 /// Diregraf Ghoul ("This creature enters tapped.") put onto the
 /// battlefield from its owner's hand: it is there tapped, under its
-/// owner (CR 614.1c).
+/// owner (CR 614.1d).
 fn diregraf_ghoul(_: ()) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::diregraf_ghoul::DiregrafGhoul));
     let ghoul = in_hand(&mut state, &registry, card);
@@ -5676,7 +5678,7 @@ fn diregraf_ghoul(_: ()) {
 /// put onto the battlefield from its owner's hand beside a basic land of
 /// one of the two types, its controller's (`yours`) or the other
 /// player's: untapped beside its controller's own, tapped beside the
-/// other player's (CR 614.1c).
+/// other player's (CR 614.1d).
 fn check_land((card, basic, yours): (Box<dyn CardBehavior>, Box<dyn CardBehavior>, bool)) {
     let (mut registry, mut state, _, card) = crate::proofs::cards::board(card);
     let basic = registry.register(basic);
@@ -5742,7 +5744,7 @@ fn unbreathing_horde_enters(_: ()) {
 /// Unbreathing Horde ("If this creature would be dealt damage, prevent
 /// that damage and remove a +1/+1 counter from it.") on the battlefield
 /// with two +1/+1 counters, dealt 3 damage by the engine's own: no
-/// damage is marked on it, and it has one counter (CR 615.1, 614.1a).
+/// damage is marked on it, and it has one counter (CR 615.1a, 615.5).
 fn unbreathing_horde_prevents(_: ()) {
     use crate::damage::DamageKind;
     use crate::events::DamageTarget;
@@ -5764,7 +5766,7 @@ fn unbreathing_horde_prevents(_: ()) {
 /// player's, and a creature card of the first player's put onto the
 /// battlefield from their hand, a Human or not: it has one +1/+1 counter
 /// exactly when it is a Human and the Departed is in its controller's
-/// graveyard (CR 614.1c, 614.12).
+/// graveyard (CR 614.1d, 614.12).
 fn dearly_departed((yours, human): (bool, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::dearly_departed::DearlyDeparted));
     a_card_in(&mut state, card, u8::from(!yours), Zone::Graveyard, true);
@@ -5864,7 +5866,7 @@ fn reads_as_printed((card, (power, toughness), has, lacks): (Box<dyn CardBehavio
 /// creature.") on the battlefield under the first player, a 6/6, and a
 /// Doomed Traveler card put onto the battlefield from a hand, the first
 /// player's (`yours`) or the other player's: its controller's enters as
-/// a copy and reads 6/6 through the engine's layers (CR 614.1c, 707.2);
+/// a copy and reads 6/6 through the engine's layers (CR 614.1d, 707.2);
 /// the other player's reads the 1/1 it prints.
 fn essence_of_the_wild(yours: bool) {
     let (mut registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::essence_of_the_wild::EssenceOfTheWild));

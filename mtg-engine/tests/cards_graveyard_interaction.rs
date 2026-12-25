@@ -123,7 +123,7 @@ fn ghoulraiser_returns_only_a_zombie_card() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
     let not_a_zombie = named_card_in_graveyard(&mut state, &reg, "Grizzly Bears", P0);
-    // CR 109.1: a token in a graveyard is not a card, however Zombie it is.
+    // CR 108.2b: a token in a graveyard is not a card, however Zombie it is.
     let token = *state.create_token_with_subtypes(
         "Zombie", P0, 2, 2, vec![Color::Black], vec![CardType::Creature],
         vec![], vec!["Zombie".into()], &reg)
@@ -227,7 +227,7 @@ fn caravan_vigil_offers_the_battlefield_only_if_a_creature_died() {
         let vigil = castable_spell(&mut state, &reg, "Caravan Vigil", P0);
         let mut state = cast_and_resolve(&state, &reg, vigil, vec![]);
 
-        // CR 701.19b: the find is offered, not taken — even with one basic.
+        // CR 701.23b: the find is offered, not taken — even with one basic.
         state = mtg_engine::engine::submit_action(
             &state,
             &Action::ResolveChoice {
@@ -252,11 +252,11 @@ fn caravan_vigil_offers_the_battlefield_only_if_a_creature_died() {
     }
 }
 
-/// CR 701.19b: "If a player is searching a hidden zone for cards with stated
+/// CR 701.23b: "If a player is searching a hidden zone for cards with stated
 /// characteristics ... that player isn't required to find some or all of those
 /// cards even if they're present in that zone."
 ///
-/// So the one basic land in the library is offered, not taken — and CR 701.19a
+/// So the one basic land in the library is offered, not taken — and CR 701.23a
 /// still shuffles, because the search happened either way.
 #[test]
 fn caravan_vigil_may_search_and_find_nothing() {
@@ -291,7 +291,7 @@ fn caravan_vigil_may_search_and_find_nothing() {
     assert!(state.awaiting_action.is_none(),
         "and there is no morbid question, because nothing was found");
     assert_ne!(state.get_player(P0).library_order, before,
-        "CR 701.19a: the search happened, so the library is shuffled anyway");
+        "CR 701.23a: the search happened, so the library is shuffled anyway");
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -515,7 +515,7 @@ fn night_terrors_takes_the_nonland_and_leaves_the_land() {
     assert_eq!(state.get_object(forest).unwrap().zone, Zone::Hand, "the land is not");
 }
 
-/// "Reveals their hand" makes the WHOLE hand public (CR 701.16a) — lands
+/// "Reveals their hand" makes the WHOLE hand public (CR 701.20a) — lands
 /// included — and the log records what was shown. The reveal used to
 /// surface only the choosable nonland cards (issue #133).
 #[test]
@@ -643,7 +643,7 @@ fn woodland_sleuth_returns_a_random_creature_not_a_fixed_one() {
          them — the choice is not being made at random", seen.len());
 }
 
-/// "from **your** graveyard" — CR 404.3 puts a card in its owner's graveyard,
+/// "from **your** graveyard" — CR 400.3 puts a card in its owner's graveyard,
 /// so an opponent's creature card is not a legal choice no matter who controls
 /// the Sleuth.
 #[test]
@@ -865,7 +865,7 @@ fn mode_two_returns_both_zombies_it_named() {
 }
 
 /// CR 608.2b: mode 2 names two targets, so one of them leaving the graveyard
-/// in response does not stop the other coming back. The spell is countered
+/// in response does not stop the other coming back. The spell fails to resolve
 /// only if *both* are gone.
 ///
 /// This is what the zone guard in the card's `on_resolve` loop is for — with
@@ -890,7 +890,7 @@ fn mode_two_returns_the_zombie_that_is_still_there() {
     assert_eq!(state.get_object(a).unwrap().zone, Zone::Exile,
         "and the one that left is not dragged out of exile");
 
-    // Both leave: countered by game rules, so neither moves.
+    // Both leave: it does not resolve, so neither moves.
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let a = named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P0);
     let b = named_card_in_graveyard(&mut state, &reg, "Diregraf Ghoul", P0);
@@ -902,7 +902,7 @@ fn mode_two_returns_the_zombie_that_is_still_there() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert_eq!(state.get_object(chant).unwrap().zone, Zone::Graveyard,
-        "no legal target left, so the spell is countered by game rules");
+        "no legal target left, so the spell does not resolve");
     assert_eq!(state.get_object(a).unwrap().zone, Zone::Exile);
     assert_eq!(state.get_object(b).unwrap().zone, Zone::Exile);
 }

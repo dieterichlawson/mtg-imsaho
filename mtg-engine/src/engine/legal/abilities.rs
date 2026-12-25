@@ -72,7 +72,7 @@ pub(crate) fn activated(ctx: &Ctx, actions: &mut Vec<Action>) {
             // off. Sacrificing it is one. Tapping it is the other: a permanent
             // that is part of the ability's own {T} cost cannot also be tapped
             // for mana to pay that ability's mana cost — one tap pays one cost
-            // (CR 602.2h). The five ISD utility lands are all "{cost}, {T}:"
+            // (CR 118.3). The five ISD utility lands are all "{cost}, {T}:"
             // over a "{T}: Add {C}" mana ability, so without this the planner
             // credited Gavony Township's own {C} toward its {2}{G}{W} and
             // offered the ability with one land too few.
@@ -122,10 +122,10 @@ pub(crate) fn activated(ctx: &Ctx, actions: &mut Vec<Action>) {
                 // That pair used to be filtered out, on the reasoning that
                 // sacrificing the target fizzles the ability and no rational
                 // player would pick it. Both halves are true and the
-                // conclusion still does not follow: CR 601.2b chooses targets
+                // conclusion still does not follow: CR 601.2c chooses targets
                 // before CR 601.2h pays costs, so the activation is legal, the
-                // sacrifice happens, and only the ability is countered on
-                // resolution (CR 608.2b). The sacrifice can be the entire
+                // sacrifice happens, and only the ability does not resolve
+                // (CR 608.2b). The sacrifice can be the entire
                 // point. Demonmail Hauberk's "Equip—Sacrifice a creature" is a
                 // free sorcery-speed sac outlet: with one creature on the
                 // battlefield, equipping it and sacrificing it is how you turn
@@ -350,7 +350,7 @@ pub(crate) fn activated_abilities_of(
     }
 
     // Two Skeletal Grimaces on one Walking Corpse really do grant two
-    // separate "{B}: Regenerate this creature" abilities (CR 113.8) — but
+    // separate "{B}: Regenerate this creature" abilities (CR 113.2c) — but
     // they are one *offer*. An `ActivateAbility` names the permanent, the
     // ability index and the granting card, and nothing else, so both
     // grants build the byte-identical action and the menu carried it

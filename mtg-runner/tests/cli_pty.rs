@@ -771,7 +771,7 @@ fn a_resize_below_the_card_search_width_closes_it_and_says_so() {
 }
 
 /// Issue #357: no pane in the game ever printed a permanent's color, and
-/// intimidate (CR 702.13a) is decided entirely by it.
+/// intimidate (CR 702.13b) is decided entirely by it.
 ///
 /// The `i` inspector's detail page is where a player looks at one
 /// permanent's characteristics, and it listed type, keywords, P/T,
@@ -915,7 +915,7 @@ fn curse_deck() -> std::path::PathBuf {
 ///
 /// The row is printed as one contiguous `Print`, so what reaches the pty is
 /// what the pane decided to draw: the fitted row, with the host mark — the
-/// Curse's whole identity (CR 702.5c, #81) — intact, and the name elided.
+/// Curse's whole identity (CR 702.5d, #81) — intact, and the name elided.
 #[test]
 fn a_wide_enchantment_row_is_fitted_to_the_pane_not_printed_past_it() {
     let deck = curse_deck();

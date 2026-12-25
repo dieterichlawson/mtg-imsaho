@@ -116,7 +116,7 @@ fn human_equipment_bonus_survives_gaining_another_subtype() {
 
 /// Hamlet Captain buffs "other Human creatures you control". Its subtype check
 /// fell back to `registry.card_data`, which always returns FRONT-face data, so
-/// a transformed werewolf still looked Human. CR 712.8d: a permanent has only
+/// a transformed werewolf still looked Human. CR 712.6d: a permanent has only
 /// its current face's characteristics. (Ticket hamlet_captain-01.)
 #[test]
 fn hamlet_captain_does_not_buff_transformed_werewolves() {

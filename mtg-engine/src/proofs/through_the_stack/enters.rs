@@ -185,7 +185,7 @@ const NO_TARGET: bool = false;
 /// main phase, each player passing.
 ///
 /// It resolves and is on the battlefield under its caster as the Oracle
-/// prints it (CR 608.3), and its ability has triggered (603.6a) unless
+/// prints it (CR 608.3a), and its ability has triggered (603.6a) unless
 /// its text asks for a creature to have died this turn and none has
 /// (603.4). The trigger is put on the stack the next time a player
 /// would receive priority, and its controller chooses its target then
@@ -312,7 +312,7 @@ through_the_stack! {
 /// the first of those two and resolved; the first player then attacks
 /// with their creature, and the other player declares `blocker` of the
 /// two as blocking it. The one the trigger was aimed at does not block
-/// (CR 509.1a: it "can't block this turn"), and the attacker is
+/// (CR 509.1b: it "can't block this turn"), and the attacker is
 /// unblocked; the other one blocks it.
 fn crossway_vampire_and_a_block(the_one_aimed_at: bool) {
     let (mut registry, mut state, card) = board(Box::new(CrosswayVampire));
@@ -513,7 +513,7 @@ through_the_stack! {
 /// A creature card that "enters tapped" or "enters with two +1/+1
 /// counters on it if a creature died this turn", cast by the player
 /// `by` names and resolved. Nothing triggers: it is on the battlefield
-/// with the stack empty, having entered that way (CR 614.1c, 614.12),
+/// with the stack empty, having entered that way (CR 614.1c-d, 614.12),
 /// tapped if `tapped` and with `counters` +1/+1 counters, its power and
 /// toughness the Oracle's and one more each for each counter (122.1a),
 /// and everything else about it as the Oracle prints it. Nothing else
@@ -947,7 +947,7 @@ through_the_stack! {
 /// battlefield under them, if not `in_the_graveyard`), when a plain
 /// creature card is cast and resolves: a Human or not, cast by the
 /// first player (`yours`) or by the other in their own turn. A Human of
-/// its owner's enters with one +1/+1 counter, a 3/3 (CR 614.1c,
+/// its owner's enters with one +1/+1 counter, a 3/3 (CR 614.1d,
 /// 614.12); with Dearly Departed on the battlefield, or for a creature
 /// that is no Human, or for the other player's Human, it enters with
 /// none. Nothing triggers, and nothing else of the game has changed.
@@ -1020,7 +1020,7 @@ enum LandBeside {
 /// the stack. It has entered untapped where they control a land of one
 /// of the two types, and tapped where they control no land, a land of
 /// neither type, or only the other player controls one of them (CR
-/// 614.1c). Nothing else of the game has changed.
+/// 614.1d). Nothing else of the game has changed.
 fn enters_tapped_unless((card, name, beside, by, tapped): (Box<dyn CardBehavior>, &'static str, LandBeside, u8, bool)) {
     let (mut registry, mut state, card) = board(card);
     let printed = oracle::printed(name);
@@ -1069,7 +1069,7 @@ enum Either {
 /// type; in the other player's turn as in their own. Neither went on
 /// the stack, priority is still theirs, and nothing else of the game
 /// has changed. Once the land is tapped neither is played, the other of
-/// the two after one of them among that (602.5b).
+/// the two after one of them among that (107.5).
 fn taps_for_either((card, mana, how): (Box<dyn CardBehavior>, [ManaType; 2], Either)) {
     let (mut registry, mut state, card) = board(card);
     let you = PlayerId(0);

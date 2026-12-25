@@ -43,7 +43,7 @@ impl CardBehavior for RageThrower {
         //
         // (Contrast Lumberknot and Unruly Mob nearby, whose triggers put a
         // counter on *themselves*: a permanent that has left the battlefield
-        // can't receive counters, CR 121.1, so those guards are right.)
+        // is a new object they do not find, CR 400.7, and gets none.)
         //
         // CR 603.3d: target was chosen when the trigger went on the stack.
         let Some(target) = chosen_targets.first() else { return };

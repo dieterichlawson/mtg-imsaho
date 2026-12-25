@@ -57,8 +57,8 @@ impl CardBehavior for KessigWolfRun {
     /// still one. A creature that has left the battlefield is not.
     ///
     /// This is the hook `stack.rs`'s ability arm calls before deciding whether
-    /// to counter the ability, so answering here counters it outright rather
-    /// than resolving into a no-op. The check used to sit inside the resolution
+    /// the ability resolves, so answering here keeps it from resolving rather
+    /// than letting it do nothing. The check used to sit inside the resolution
     /// handler, which reached the same answer for this card's single target but
     /// would have been the wrong place for two.
     fn is_valid_target(&self, state: &GameState, _caster: crate::ids::PlayerId, target: &Target, _registry: &CardRegistry) -> bool {

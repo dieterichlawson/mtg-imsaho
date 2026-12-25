@@ -1,6 +1,6 @@
 //! Double-faced cards: which face is being read.
 //!
-//! CR 711.5: transforming does not create a new object, so everything about the
+//! CR 701.27c: transforming does not create a new object, so everything about the
 //! permanent stays put — its counters, its attachments, whether it is tapped —
 //! while every printed characteristic comes from the other face. The failures
 //! in this file were all the same shape underneath: something read the front
@@ -157,7 +157,7 @@ fn delver_of_secrets_offers_the_reveal_whatever_is_on_top() {
             "with {top} on top the reveal is still offered — the ruling says you \
              may reveal whatever is there");
 
-        // CR 701.20a (issue #87): "look at" means the controller is SHOWN
+        // CR 701.20e (issue #87): "look at" means the controller is SHOWN
         // the card before deciding whether to reveal — the prompt the
         // player sees must name it. The description carries the name; the
         // legal-actions context must not flatten it to "choose yes or no".

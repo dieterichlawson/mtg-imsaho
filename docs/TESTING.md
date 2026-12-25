@@ -35,7 +35,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | costs (CR 601.2b/f) | `spell_costs.rs`, `tap_cost_legality.rs`, `counter_costs.rs`, `tap_creatures_cost.rs`, `xcost_mana.rs`, `x_cost_spells.rs`, `x_cost_funding_flow.rs`, `funding_build_options.rs` |
 | mana | `lands_and_mana.rs`, `mana_filters.rs`, `mana_ability_offers.rs`, `equipment_autotap.rs`, `autotap_brute_force.rs` (the planner against a hand-tap oracle over seeded boards, and over every board of up to two sources), `autotap_beyond_the_hand.rs` (what a plan keeps payable besides the hand: abilities, flashback, payments during resolution) |
 | casting and resolution (CR 601, 608) | `spells.rs`, `spell_cleanup.rs`, `multi_target_and_mill.rs`, `instant_interaction.rs` |
-| flashback (CR 702.33) | `flashback.rs`, `flashback_multiple_instances.rs` |
+| flashback (CR 702.34) | `flashback.rs`, `flashback_multiple_instances.rs` |
 | targeting and legality | `characteristics_targeting.rs`, `ability_target_protection.rs`, `hexproof_filter.rs`, `player_protection.rs`, `resolution_time_checks.rs`, `submitted_targets.rs`, `cast_target_specs.rs`, `targeting_vocabulary.rs`, `prompt_shapes.rs` |
 | registry lookup and `CardBehavior` hook defaults | `registry_and_behavior_contracts.rs` |
 | the fuzzing oracle checks itself | `invariant_checker.rs`, `invariant_families.rs`, `invariant_event_window.rs`, `invariant_legal_offers.rs`, `invariant_prompt_shapes.rs`, `invariant_object_shapes.rs` |
@@ -44,20 +44,20 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | a save is a reproducible artifact (byte-identical for one state) | `save_reproducibility.rs` |
 | hidden information: a player's view is the same whatever they cannot see (CR 401.2, 402.3), and the log both seats are sent names no card no one has seen (400.2) | `view_hidden_information.rs`, `invariant_shared_log.rs` |
 | a save is resumed, not replayed: the game continues as the uninterrupted one would, and turn 1 starts once | `resume_game_loop.rs` |
-| destruction only reaches permanents (CR 701.7a) | `destroy_targets_permanents.rs` |
+| destruction only reaches permanents (CR 701.8a) | `destroy_targets_permanents.rs` |
 | an ability's controller and requirement are fixed at activation (CR 602.2a, 601.2c) | `activation_controller.rs` |
 | fizzling | `fizzle.rs` |
 | activated abilities (CR 602) | `activated_abilities.rs`, `activated_no_stack.rs` |
-| an ability granted twice is two abilities and one offer (CR 113.8) | `granted_ability_offers.rs` |
-| regeneration (CR 701.15) | `regeneration.rs` |
+| an ability granted twice is two abilities and one offer (CR 113.2c) | `granted_ability_offers.rs` |
+| regeneration (CR 701.19) | `regeneration.rs` |
 | summoning sickness (CR 302.6) | `summoning_sickness.rs` |
 | planeswalkers, loyalty (CR 306, 606, 704.5i) | `planeswalkers.rs` |
 | combat | `combat.rs`, `combat_rules.rs` |
 | what is worth stopping a player for (CR 117.3d, 605.1a) | `auto_pass_gate.rs` |
 | an answer the prompt never offered is not played (CR 508.1, 104.3a) | `unoffered_answers.rs` |
-| a set of cards is checked against the prompt that asked for it (CR 514.2, 103.4) | `set_prompt_contents.rs` |
+| a set of cards is checked against the prompt that asked for it (CR 514.1, 103.5) | `set_prompt_contents.rs` |
 | combat damage division among blockers (CR 510.1c, 702.19b) | `combat_damage_division.rs` |
-| attacking planeswalkers (CR 508.1a, 702.19b, 702.19f) | `planeswalker_combat.rs` |
+| attacking planeswalkers (CR 508.1b, 702.19b, 702.19f) | `planeswalker_combat.rs` |
 | damage | `damage_pipeline.rs`, `damage_helper.rs` (any target includes planeswalkers), `inline_damage.rs` |
 | choosing among replacement and prevention effects on one damage event (CR 616.1) | `damage_effect_choice.rs` |
 | state-based actions (CR 704) | `state_based_actions.rs`, `attachment_legality_sba.rs` |
@@ -66,9 +66,11 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | ranges of rules the engine once departed from: conceding at any time, may and "if you do", the cleanup step's priority, the order of one ability's triggers, a delayed ability of several tokens, illegal actions reversed (CR 104.3a, 118.12, 121.3, 514.3a, 603.3b, 603.7b-c, 734.1-2) | `rules_in_force_7.rs` |
 | the rules of a card's parts, the zones and the turn that no other test plays (CR 200-514) | `rules_in_force_4.rs` |
 | the official rulings that stand on more than one card (flashback's, the double-faced cards', a creature exiled or sacrificed to cast a spell, a token's name), each for every card it is of | `rulings_shared.rs` |
+| ranges for the rules of a card's parts, the zones and the turn whose proofs did not range over what the rule does (CR 200-514) | `rules_in_force_12.rs` |
 | games of rules on keywords, copies, double-faced cards and loops that nothing else plays | `rules_in_force_6.rs` |
 | ranges of what the proofs of the state-based actions, of damage and of a search take for granted of the engine's other functions (`scripts/kani/standins.tsv`): actions that meet in one check or follow one another, legends however they come about, protection beside another prevention, attachments on what they may not be on, a land put onto the battlefield tapped, what is lethal to a worn blocker (CR 104, 510, 603.8, 616, 704) | `rules_in_force_18.rs` |
 | ranges of rules of parts 601 to 616 whose proofs a second reader found too narrow: control and its durations, when things may be cast and activated, costs, delayed abilities, what is prevented or replaced | `rules_in_force_13.rs` |
+| the rules of sections 100-122 whose proofs, read by a second reader, did not play what the rule ranges over: every sequence of moves beside the timing rules (CR 117), who an ability on the stack belongs to once its source is taken or gone (109.5), every card of the pool off the battlefield (113.6), numbers below none and undefined (107), and more | `rules_in_force_11.rs` |
 | what a source, a sacrifice, an enchanted creature or an exiled card is once something has died and come back, or two abilities resolve after their source is gone (CR 400.7, 607.2a); what a copy of a copy of a token is (707.3) | `engine_review_1.rs` |
 | games of what a second reading of the engine found it did otherwise than the rules | `engine_review_2.rs` |
 | every combination of a range, counted: the enumerator range tests play by (`every.rs`, in `common`) | `every_combination.rs` |
@@ -78,7 +80,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | every combination of a stated range of the rules of activating, revealing, searching and shuffling, of haste, lifelink and protection, of double-faced cards, of loops and of actions undone | `rules_in_force_8.rs` |
 | copies and linked abilities: each creature copied in each way the cards have, and a copy beside the card it copies through every ability | `rules_in_force_10.rs` |
 | copying (CR 706) | `copy_effects.rs` (what is copied), `token_copy.rs` (what `create_token_*` must carry across) |
-| entering as a copy (CR 614.12b) | `enters_as_copy.rs` |
+| entering as a copy (CR 707.5) | `enters_as_copy.rs` |
 | transform / DFCs (CR 712) | `transform_dfc.rs`, `dfc_zone_cleanup.rs`, `transformed_display.rs`, `werewolf_cards.rs`, `werewolf_subtype_after_transform.rs` |
 | graveyard order (CR 404.2) | `graveyard_order.rs` |
 | zones and object identity (CR 400.7) | `zones_and_state.rs`, `zone_change_resets_object.rs`, `until_eot_object_identity.rs`, `token_is_not_a_card.rs` |
@@ -126,7 +128,7 @@ after the card:
 
 | card | file |
 |---|---|
-| Geist of Saint Traft, and the delayed end-of-combat exile (CR 603.7d) | `geist_of_saint_traft.rs` |
+| Geist of Saint Traft, and the delayed end-of-combat exile (CR 603.7) | `geist_of_saint_traft.rs` |
 | Olivia Voldaren | `olivia_voldaren.rs` |
 | Moonmist | `moonmist.rs` |
 | Graveyard Shovel | `graveyard_shovel.rs` |

@@ -3147,9 +3147,23 @@ impl LlmPlayer {
     }
 
     /// Check if the AI should auto-pass (nothing interesting to do).
-    fn should_auto_pass(_view: &GameView, actions: &[Action]) -> bool {
+    ///
+    /// The engine asks a seat with nothing but mana to make where making it
+    /// matters: before a combat in which a creature that makes mana must
+    /// attack, which it need not if it is tapped (CR 508.1d), and with that
+    /// permanent the target of the opponent's spell or ability on top of the
+    /// stack. Those are the seat's to decide.
+    fn should_auto_pass(view: &GameView, actions: &[Action]) -> bool {
         let has_pass = actions.iter().any(|a| matches!(a, Action::PassPriority));
         if !has_pass {
+            return false;
+        }
+        let before_an_attack = view.step == Step::BeginCombat && view.active_player == view.you;
+        let aimed_at = view.stack.first().filter(|s| s.controller != view.you).map_or(&[][..], |s| s.targets.as_slice());
+        if actions.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. }
+            if aimed_at.contains(&mtg_engine::actions::Target::Object(*object_id))
+                || before_an_attack && view.battlefield.iter().any(|p| p.object_id == *object_id && p.card_types.contains(&CardType::Creature))))
+        {
             return false;
         }
         // Auto-pass when the only options are Pass, Concede, and/or mana abilities.
@@ -3529,7 +3543,7 @@ impl LlmPlayer {
 
         // Show flashback-eligible cards in your graveyard.
         //
-        // Every cost the card carries, not just the printed one: CR 702.33
+        // Every cost the card carries, not just the printed one: CR 113.2c
         // lets a card have several instances of flashback at once, and this
         // section is the only place in the prompt that names a flashback cost
         // at all. Naming the printed one alone stated the cost of a row the
@@ -3668,7 +3682,7 @@ impl LlmPlayer {
             let mut words: Vec<String> = Vec::new();
             if Self::is_legendary(c) { words.push("legendary".into()); }
             // Color (CR 105.2), which intimidate is decided entirely by
-            // (CR 702.13a) and which no seat was ever told — the CLI could
+            // (CR 702.13b) and which no seat was ever told — the CLI could
             // not show it either, and for a face with no mana cost it was
             // unobtainable from anything on screen (issue #357).
             // "colorless" is stated, not left out: it is what makes a
@@ -3679,11 +3693,11 @@ impl LlmPlayer {
             let kw_str = if words.is_empty() { String::new() } else { format!(" {}", words.join(", ")) };
 
             let mut flag_parts: Vec<String> = Vec::new();
-            // A token's name is its subtypes alone (CR 111.4), so the board
-            // says "token" here rather than in the name (issues #331, #334).
+            // A name does not say what is a token: a token copy of a card has
+            // the card's name (CR 707.2). The board says it (#331, #334).
             if c.is_token { flag_parts.push("token".into()); }
             // CR 707.2: a copy is a different permanent from what it copied
-            // — an Evil Twin clone can never transform (CR 701.28c) whatever
+            // — an Evil Twin clone can never transform (CR 701.27d) whatever
             // face it shows, and the seat cannot tell from the name, the P/T
             // or its own decklist, all of which are the copied card's. The
             // granted ability below says it only when the copy effect had an
@@ -3759,7 +3773,7 @@ impl LlmPlayer {
             if c.once_per_turn_used {
                 flag_parts.push("once-per-turn ability used".into());
             }
-            // A live regeneration shield (CR 701.15a), which decides whether
+            // A live regeneration shield (CR 701.19a), which decides whether
             // removal is worth casting and whether an attack trades. The seat
             // could not find it anywhere: not here, not in the log, which
             // mentions a shield only when it is spent (issue #468).
@@ -3779,7 +3793,7 @@ impl LlmPlayer {
             let auras = aura_map.get(&c.object_id)
                 .map(|entries| format!(" ({})", entries.join("; ")))
                 .unwrap_or_default();
-            // CR 706.2: an ability the copy effect added ("except it has
+            // CR 707.9a: an ability the copy effect added ("except it has
             // ..."). The row is built from the copied card's name and
             // characteristics, and the seat reads ability text off its own
             // decklist — which is the copied card's text, so this ability is
@@ -3819,7 +3833,7 @@ impl LlmPlayer {
             if o.once_per_turn_used {
                 flag_parts.push("once-per-turn ability used".into());
             }
-            // A Curse's entire identity is whom it enchants (CR 702.5c).
+            // A Curse's entire identity is whom it enchants (CR 702.5d).
             // It attaches to a *player*, so it is not in `aura_map` (keyed on
             // attached_to, an object) and falls through to here — where the
             // line used to print "enchanted player" with no antecedent
@@ -6081,7 +6095,7 @@ impl LlmPlayer {
                                 .unwrap_or_default();
                             let cost_note = cs.additional_cost_label.as_deref().unwrap_or("");
                             // A graveyard cast pays the printed cost (CR
-                            // 601.3a); saying which zone is what tells it
+                            // 601.3); saying which zone is what tells it
                             // apart from the copy in hand (issue #300).
                             let zone_note = if cs.from_graveyard { " from graveyard" } else { "" };
                             let mut extras = Vec::new();
@@ -8448,7 +8462,7 @@ pub(crate) mod tests {
         assert_eq!(alternative_cost, Some(dear), "index 2 is the second cost");
     }
 
-    /// Issue #611: CR 702.33 lets one card in the graveyard carry several
+    /// Issue #611: CR 113.2c lets one card in the graveyard carry several
     /// instances of flashback at once — Past in Flames grants one equal to the
     /// card's mana cost, alongside the printed one — and CR 601.2b makes which
     /// to pay the caster's choice. The row's cost note was gated on
@@ -9586,7 +9600,7 @@ pub(crate) mod tests {
     /// Issue #611: `Flashback available:` is the only place in the prompt that
     /// names a flashback cost at all, and it printed the card's printed cost
     /// and nothing else. With Past in Flames' granted cost also on the card
-    /// (CR 702.33 allows several instances at once) the section stated the
+    /// (CR 113.2c allows several instances at once) the section stated the
     /// cost of a row the seat was NOT offered — picking the row it was
     /// offered spent one mana against the `{3}{R}` the prompt had named.
     #[test]
@@ -9915,6 +9929,43 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
                 ability_index: 0,
             }),
             "Tap Island for mana");
+    }
+
+    /// CR 117.1d, 508.1d: at the beginning of its combat a seat with nothing
+    /// but an Avacyn's Pilgrim to tap is asked, since the engine offers it
+    /// that only when the Pilgrim must attack; a land there, another step
+    /// and the other player's turn are passed as before. And it is asked
+    /// with the permanent under the opponent's spell on top of the stack.
+    #[test]
+    fn a_creature_that_could_be_tapped_for_mana_before_combat_is_the_seats_to_decide() {
+        let you = PlayerId(0);
+        let mut view = empty_view();
+        view.battlefield.push(perm(9, "Avacyn's Pilgrim", 1, 1, you));
+        let mut land = perm(10, "Forest", 0, 0, you);
+        land.card_types = vec![CardType::Land];
+        view.battlefield.push(land);
+        let menu = |id: u64| vec![Action::PassPriority, Action::ActivateManaAbility { object_id: ObjectId(id), ability_index: 0 }, Action::Concede];
+        for (step, active, id, passed) in [
+            (Step::BeginCombat, you, 9, false),
+            (Step::BeginCombat, you, 10, true),
+            (Step::EndStep, you, 9, true),
+            (Step::BeginCombat, PlayerId(1), 9, true),
+        ] {
+            (view.step, view.active_player) = (step, active);
+            assert_eq!(LlmPlayer::should_auto_pass(&view, &menu(id)), passed, "{step:?} p{} #{id}", active.0);
+        }
+        // The top of the stack comes first in the view.
+        view.step = Step::PrecombatMain;
+        for controller in [PlayerId(1), you] {
+            view.stack = [10, 9].map(|target| mtg_engine::view::StackItemView {
+                object_id: ObjectId(20), card_id: CardId(0), name: "Ghost Quarter".into(), source_id: None, controller,
+                targets: vec![mtg_engine::actions::Target::Object(ObjectId(target))],
+                x_value: None, cost: None, supertypes: vec![], card_types: vec![], power: None,
+                toughness: None, oracle_text: String::new(), resolving: false,
+            }).to_vec();
+            assert_eq!(LlmPlayer::should_auto_pass(&view, &menu(10)), controller == you, "p{}'s, at the land", controller.0);
+            assert!(LlmPlayer::should_auto_pass(&view, &menu(9)), "not at the Pilgrim yet");
+        }
     }
 
     /// Issue #496: one declare-blockers decision cost up to 20 model calls
@@ -10319,7 +10370,7 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
         }
     }
 
-    /// CR 706.2: an ability a copy effect added is on neither surface the
+    /// CR 707.9a: an ability a copy effect added is on neither surface the
     /// seat can read. The row is built from the COPIED card's name and
     /// characteristics, and the seat looks ability text up in its own
     /// decklist — which holds the copied card's text, not the clone's. So
@@ -10342,7 +10393,7 @@ would be dealt this turn by creatures other than Wolves or Werewolves is prevent
             "got {output}");
     }
 
-    /// A Curse's whole identity is whom it enchants (CR 702.5c), and the
+    /// A Curse's whole identity is whom it enchants (CR 702.5d), and the
     /// prompt never said. It attaches to a player, so it is not in the aura
     /// map (keyed on objects) and fell through to the plain "other
     /// permanents" line; `short_effect_summary` drops the "Enchant player"

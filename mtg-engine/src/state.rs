@@ -55,7 +55,7 @@ pub enum StackEntry {
         /// (issue #141).
         #[serde(default)]
         sacrificed_toughness: Option<i32>,
-        /// True for a planeswalker loyalty ability (CR 606.5): it resolves
+        /// True for a planeswalker loyalty ability (CR 606.2): it resolves
         /// through `on_loyalty_ability` rather than
         /// `resolve_activated_ability`. Loyalty abilities used to resolve on
         /// the spot at activation, which meant Liliana's -6 built its pile of
@@ -66,7 +66,7 @@ pub enum StackEntry {
         #[serde(default)]
         loyalty: bool,
         /// The source's transform count as this went on the stack (CR
-        /// 701.28f); stamped by [`GameState::put_on_stack`]. `None` on an
+        /// 701.27g); stamped by [`GameState::put_on_stack`]. `None` on an
         /// entry made before it was recorded, which is not checked.
         #[serde(default)]
         source_transforms: Option<u32>,
@@ -132,8 +132,8 @@ pub struct EndOfCombatExileEntry {
     #[serde(alias = "target_id", deserialize_with = "tokens_from_save")]
     pub tokens: Vec<ObjectId>,
     /// The permanent whose ability created the delayed trigger. It may be gone
-    /// by end of combat — the delayed ability fires anyway (CR 603.7d) — but
-    /// the trigger still names it as its source on the stack.
+    /// by end of combat — the delayed ability triggers all the same (CR
+    /// 603.7a) — and the trigger names it as its source on the stack (603.7e).
     pub source_id: ObjectId,
     pub source_card_id: CardId,
     pub controller: PlayerId,
@@ -208,9 +208,9 @@ pub struct GameState {
 
     /// Every random decision the game makes, drawn from here.
     ///
-    /// Coin flips (CR 705.2), "at random" choices (CR 701.9c), shuffling
-    /// (CR 701.20a) and the opening roll all used to call `rand::thread_rng()`
-    /// where they stood. That has two costs. A game was not a function of its
+    /// Coin flips (CR 705.2), "at random" choices, shuffling (CR 701.24a)
+    /// and the opening roll all used to call `rand::thread_rng()` where they
+    /// stood. That has two costs. A game was not a function of its
     /// inputs, so a bug seen once in a runner game could not be replayed. And
     /// nothing a card decided at random could be *tested*: Creepy Doll's
     /// "flip a coin, if you win destroy that creature" had a test that ran the
@@ -256,13 +256,13 @@ pub struct GameState {
     /// Delayed end-of-combat exile triggers (CR 603.7) created by earlier effects,
     /// e.g. Geist of Saint Traft's "exile that token at end of combat". Drained
     /// into the stack when the end of combat step begins; fires independently of
-    /// the source permanent's presence on the battlefield (CR 603.7d).
+    /// the source permanent's presence on the battlefield (CR 603.7a).
     pub end_of_combat_exiles: Vec<EndOfCombatExileEntry>,
 
     /// Whether the game is waiting for attackers/blockers declaration.
     pub awaiting_action: Option<AwaitingAction>,
 
-    /// CR 510.5: when first/double strikers are in combat, the combat damage
+    /// CR 510.4: when first/double strikers are in combat, the combat damage
     /// step happens twice. Set after the first-strike damage instance; tells
     /// `advance_step` to repeat `Step::CombatDamage` (with a full SBA /
     /// trigger / priority round in between) instead of moving to EndCombat.
@@ -315,7 +315,7 @@ pub struct GameState {
     /// Set around the card's hook, kept while a choice it raised is pending,
     /// and cleared with `resolving_ability_activator` once the chain runs
     /// out. Read by the view, and for what the ability's source was as it
-    /// went on (`is_new_object`, and CR 701.28f's transform count).
+    /// went on (`is_new_object`, and CR 701.27g's transform count).
     #[serde(default)]
     pub resolving_ability: Option<StackEntry>,
 
@@ -467,7 +467,7 @@ pub struct GameState {
     pub pending_triggers: Vec<crate::triggers::PendingTrigger>,
 
     /// Permanents whose entry is waiting on an enters-as-a-copy choice
-    /// (CR 614.12b). `move_object` puts an object here instead of moving it
+    /// (CR 614.12a). `move_object` puts an object here instead of moving it
     /// when its controller has not been asked yet; the engine drains the
     /// queue before any player receives priority, and each answer completes
     /// that object's move. A queue rather than a single slot because a batch
@@ -494,7 +494,7 @@ pub struct GameState {
     /// together while any of them waits on its enters-as-a-copy choice
     /// (`put_onto_battlefield_together`). They enter as one event once the
     /// last answer is in, so a copy cannot be of a card entering beside it
-    /// (CR 614.12b, 707: it copies what is on the battlefield as it enters),
+    /// (CR 614.12a, 707: it copies what is on the battlefield as it enters),
     /// and nothing that cares what is there sees half the batch (#1064,
     /// #1065).
     #[serde(default)]
@@ -508,7 +508,7 @@ pub struct GameState {
     pub arriving_tokens: Vec<ArrivingTokens>,
 
     /// Monotonic timestamp handed to each control-changing effect as it is
-    /// created (CR 613.7a). Layer 2 applies them in timestamp order, so when
+    /// created (CR 613.7b). Layer 2 applies them in timestamp order, so when
     /// one ends the permanent goes to whichever of the rest is latest — a
     /// question that cannot be answered from the order two separate lists
     /// happen to be in.
@@ -518,7 +518,7 @@ pub struct GameState {
     /// Layer 7b: effects that SET a permanent's power and/or toughness to a
     /// specific value (CR 613.4b) — Tree of Redemption's exchange. They apply
     /// on top of the printed (or characteristic-defining) values and never
-    /// change them, which is what keeps the copy rules (CR 706.2) and zone
+    /// change them, which is what keeps the copy rules (CR 707.2) and zone
     /// changes (CR 400.7) honest without each reader having to remember a
     /// card that rewrites its own printed characteristics.
     #[serde(default)]
@@ -575,7 +575,7 @@ pub struct GameState {
 /// Log level for game log entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum LogLevel {
-    /// Information only ONE player is entitled to see — a CR 701.18a "look
+    /// Information only ONE player is entitled to see — a CR 701.20e "look
     /// at" (Delver's top card), or whether a fruitless library search had
     /// anything to find. Never shown to players (display_log is Info and
     /// above) and never written to the shared --log file either: in a
@@ -614,7 +614,7 @@ pub enum TemporaryEffect {
     /// Grant protection from creatures matching a filter (e.g., Spare from Evil).
     GrantProtection { target: ObjectId, filter: crate::types::CreatureFilter },
     /// Temporary control change; reverts at cleanup (e.g., Traitorous Blood).
-    /// CR 611.2b/613.7a: an until-end-of-turn control change (Traitorous
+    /// CR 611.2a/613.7b: an until-end-of-turn control change (Traitorous
     /// Blood). `controller` is who it hands the permanent to and `timestamp`
     /// is where it sits among the other control effects; the permanent's
     /// default controller is on the object itself, so this effect ending
@@ -693,7 +693,7 @@ pub(crate) fn in_zone_of(obj: &GameObject, zone: Zone, player: PlayerId) -> bool
 impl GameState {
     /// Put an entry on top of the stack (CR 405.1), counting it.
     pub fn put_on_stack(&mut self, mut entry: StackEntry) {
-        // CR 701.28f: "since the ability was put onto the stack" is measured
+        // CR 701.27g: "since the ability was put onto the stack" is measured
         // from here, so the source's transform count is recorded here, and
         // so is its zone change count: one that leaves and comes back is a
         // new object the ability does not act on (CR 400.7).
@@ -891,7 +891,7 @@ impl GameState {
         self.next_random() & 1 == 1
     }
 
-    /// Shuffle in place (CR 701.20a).
+    /// Shuffle in place (CR 701.24a).
     pub fn shuffle<T>(&mut self, items: &mut [T]) {
         // Fisher-Yates, so the shuffle is the game's own randomness rather
         // than `SliceRandom`'s thread-local one.
@@ -901,7 +901,7 @@ impl GameState {
         }
     }
 
-    /// Choose up to `n` of `candidates` at random (CR 701.9c).
+    /// Choose up to `n` of `candidates` at random.
     ///
     /// Fewer than `n` candidates yields all of them, which is what "at random"
     /// does with a short list. Six cards say "at random" — Ghoulraiser,
@@ -1114,7 +1114,7 @@ impl GameState {
     /// The same, for an effect that creates several at once.
     ///
     /// "Create thirteen 2/2 black Zombie creature tokens" is ONE event
-    /// (CR 614.1b), so it meets a doubler once and is reported once. Calling
+    /// (CR 700.1), so it meets a doubler once and is reported once. Calling
     /// the single-token helper in a loop gives the same total — Parallel
     /// Lives doubles each of the thirteen — but it is thirteen events and
     /// thirteen log lines, and the reader of a log wants the sentence the
@@ -1261,7 +1261,7 @@ impl GameState {
             registry,
         );
         let extra_copies = match after {
-            // A replacement may leave none to create (CR 614.1b: the count it
+            // A replacement may leave none to create (CR 614.1a: the count it
             // answers is the count created). The last token is made outside
             // the loop below, so none must stop here, or it made one.
             Some(crate::replacement::ReplaceableEvent::CreatesTokens { count: 0, .. }) =>
@@ -1545,7 +1545,7 @@ impl GameState {
         // counted here rather than claimed by each caller. Seventeen cards
         // logged the number printed on them — "Army of the Damned created 13
         // tapped Zombie tokens" while 26 entered under Parallel Lives (CR
-        // 614.1b) — and #92 fixed two of them by hand, which is why the other
+        // 614.1a) — and #92 fixed two of them by hand, which is why the other
         // fifteen were still wrong (issue #329). A doubler cannot desynchronise
         // a line derived from `ids`. Tokens that entered as copies of
         // different things have a line for each.
@@ -1635,7 +1635,7 @@ impl GameState {
         let card_id = source.card_id;
         let is_legendary = source.is_legendary;
 
-        // CR 706.2: a copy takes the *copiable* values — what is printed on the
+        // CR 707.2: a copy takes the *copiable* values — what is printed on the
         // face now showing, plus earlier copy effects — and nothing an effect
         // has since done to the permanent.
         //
@@ -1728,7 +1728,7 @@ impl GameState {
     }
 
     /// Remove an object from the game entirely — it ceased to exist
-    /// (CR 111.7: a token outside the battlefield; CR 707.10: a copy of a
+    /// (CR 111.7: a token outside the battlefield; CR 707.10a: a copy of a
     /// spell that left the stack).
     ///
     /// Dropping it from `self.objects` is most of it, because a zone's
@@ -1754,16 +1754,16 @@ impl GameState {
         }
     }
 
-    /// Put an object into its owner's library (CR 401.1).
+    /// Put an object into its owner's library (CR 401.2).
     ///
-    /// A library is the one zone whose order the game tracks, and that order
-    /// lives in `PlayerState::library_order` beside the objects themselves.
+    /// A library's cards lie in an order, and that order lives in
+    /// `PlayerState::library_order` beside the objects themselves.
     /// `move_object` maintains the zone but not the order, so moving a card
     /// into `Zone::Library` by hand puts it in the zone at no position in it:
     /// never drawn, never milled, counted in no library size. Every effect
     /// that puts a card into a library goes through here and says where it
-    /// lands — CR 701.15a and 701.17a spell out "on top" and "on the bottom"
-    /// precisely because a library has an order and an effect must pick one.
+    /// lands, as the card's own words do: "on top", "on the bottom" or
+    /// "shuffle".
     ///
     /// A token put here is listed like anything else. It ceases to exist as a
     /// state-based action (CR 111.7 / 704.5d), not the moment it arrives, and
@@ -1853,7 +1853,7 @@ impl GameState {
     /// They enter at the same moment (CR 603.6a), so a card among them that
     /// chooses what to enter as a copy of chooses from what was on the
     /// battlefield before any of them arrived: a creature entering beside it
-    /// is not there to copy (CR 614.12b, 707). This used to move each card
+    /// is not there to copy (CR 614.12a, 707). This used to move each card
     /// in turn and defer only the Evil Twins, so a Twin was offered the
     /// creatures returning with it, and state-based actions ran between two
     /// Twins' answers with half the batch in — killing a 0/0 Boneyard Wurm
@@ -1941,7 +1941,7 @@ impl GameState {
             }
             // Planned as entering under the batch's controller, which the
             // move writes first; put back, the card not having moved yet
-            // (CR 108.4).
+            // (CR 108.4a).
             let was = self.objects.get(&id).map(|o| o.controller);
             if let (Some(obj), Some(c)) = (self.get_object_mut(id), controller) {
                 obj.controller = c;
@@ -2000,7 +2000,7 @@ impl GameState {
         if self.get_object(id).is_some_and(|o| o.is_token && o.zone != Zone::Battlefield) {
             return false;
         }
-        // CR 614.12b: a permanent that chooses what to enter as makes that
+        // CR 614.12a: a permanent that chooses what to enter as makes that
         // choice as part of entering — before it is on the battlefield, not
         // from a trigger afterwards. If the choice has not been made, this
         // entry is deferred: the object stays where it is, the engine asks
@@ -2013,7 +2013,7 @@ impl GameState {
             }
             // The control change is part of the entry, so it waits with it.
             // Written now, it would sit on a card in a graveyard, where CR
-            // 108.4 says the owner is the controller.
+            // 108.4a has the owner stand in for a controller.
             if let Some(c) = under {
                 self.pending_entry_controllers.insert(id, c);
             }
@@ -2107,12 +2107,13 @@ impl GameState {
                 pile.push(id);
             }
         }
-        // Capture controller before any mutation: CR 603.10c requires LTB
+        // Capture controller before any mutation: CR 603.3a requires LTB
         // triggers to be controlled by whoever controlled the permanent
         // immediately before it left the battlefield.
         let pre_move_controller = self.objects.get(&id).map(|o| o.controller);
-        // A mill emits `CreatureCardMilled`, and both facts have to be read
-        // before the move: `is_creature` consults the battlefield-shaped
+        // A creature card's move from a library to a graveyard emits
+        // `CreatureCardMilled`, and both facts have to be read before the
+        // move: `is_creature` consults the battlefield-shaped
         // characteristics layer, and the library the card left is its owner's.
         let owner_before_move = self.objects.get(&id).map_or(PlayerId(0), |o| o.owner);
         let was_creature = self.is_creature(id, registry);
@@ -2146,7 +2147,7 @@ impl GameState {
             None
         };
 
-        // CR 400.7 / 712.8a: a permanent leaving the battlefield becomes a new
+        // CR 400.7 / 712.6a: a permanent leaving the battlefield becomes a new
         // object printed as its front face. Its name and base P/T have to come
         // back from the registry, and that lookup needs `&self`, so it happens
         // before the mutable borrow below. For a copy, "printed" means the card
@@ -2268,7 +2269,7 @@ impl GameState {
                 // battlefield. Tokens are the exception: their object-level
                 // fields ARE their printed characteristics.
                 //
-                // This runs before the CR 712.8a revert below, which writes the
+                // This runs before the CR 712.6a revert below, which writes the
                 // front face onto a transformed DFC's object and would
                 // otherwise be wiped by the clear.
                 // `card_types` and `keywords` are written by the two copy
@@ -2308,7 +2309,7 @@ impl GameState {
                     obj.copied_ability = None;
                     obj.token_face = None;
                 }
-                // CR 712.8a: a DFC off the battlefield has only its front
+                // CR 712.6a: a DFC off the battlefield has only its front
                 // face. Clearing `is_transformed` does most of it — every
                 // characteristics accessor resolves through `face_data`, which
                 // reads that flag. What has no registry lookup behind it is
@@ -2332,7 +2333,7 @@ impl GameState {
                 obj.cast_from_zone = None;
             }
 
-            // CR 107.3b: X is a value chosen for one particular cast. It means
+            // CR 107.3a: X is a value chosen for one particular cast. It means
             // something in exactly two places — on the stack while that cast is
             // resolving, and on the permanent that cast produced — and nowhere
             // else. A permanent that leaves and comes back is a new object that
@@ -2367,7 +2368,7 @@ impl GameState {
             }
         }
 
-        // CR 506.4c: a creature that leaves the battlefield is removed from
+        // CR 506.4: a creature that leaves the battlefield is removed from
         // combat. The damage step tolerates this on its own (it snapshots the
         // combat state and skips creatures the live state no longer lists),
         // but the live state must actually drop the id: object ids survive
@@ -2428,14 +2429,15 @@ impl GameState {
                     last_controller: pre_move_controller.unwrap_or(PlayerId(0)),
                 });
             }
-            // Library to graveyard is a mill (CR 701.13a), and being one is a
-            // property of the zone change, not of the caller having remembered
-            // a helper. It used to be emitted by `engine::mill_one` alone, and
-            // four cards moved library cards to the graveyard by hand —
-            // Trepanation Blade milling the *defending* player, which is
-            // exactly whose graveyard Undead Alchemist watches ("whenever a
-            // creature card is put into an opponent's graveyard from their
-            // library"). Whether a watcher cares is the collector's decision.
+            // A creature card going from library to graveyard, by a mill (CR
+            // 701.17a) or not, is a property of the zone change, not of the
+            // caller having remembered a helper. It used to be emitted by
+            // `engine::mill_one` alone, and four cards moved library cards to
+            // the graveyard by hand — Trepanation Blade those of the
+            // *defending* player, which is exactly whose graveyard Undead
+            // Alchemist watches ("whenever a creature card is put into an
+            // opponent's graveyard from their library"). Whether a watcher
+            // cares is the collector's decision.
             if from_zone == Zone::Library && to == Zone::Graveyard && was_creature {
                 self.events.push(crate::events::GameEvent::CreatureCardMilled {
                     object: id,
@@ -2534,7 +2536,7 @@ impl GameState {
         }
     }
 
-    /// Give `dest` the copiable values of the permanent `source` (CR 706.2).
+    /// Give `dest` the copiable values of the permanent `source` (CR 707.2).
     ///
     /// Copiable values are what is printed on the card *as modified by other
     /// copy effects* — not what non-copy effects have since done to it. That
@@ -2590,7 +2592,7 @@ impl GameState {
 
         let old_name = self.get_object(dest).map(|o| o.name.clone()).unwrap_or_default();
         if let Some(obj) = self.get_object_mut(dest) {
-            // CR 706.2: `card_id` is what every ability, trigger and
+            // CR 707.2: `card_id` is what every ability, trigger and
             // replacement lookup reads, so it is what makes this object a
             // copy. The card it is printed as goes into `printed_as`, which
             // is where `move_object` looks to give the printed card back on
@@ -2621,7 +2623,7 @@ impl GameState {
             obj.is_transformed = transformed;
             // The copy has no instance effects of its own: whatever the
             // pre-copy object was given is gone, and the copied card's static
-            // abilities come from its face (CR 706.2).
+            // abilities come from its face (CR 707.2).
             obj.instance_continuous_effects = None;
             obj.instance_oracle_text = oracle_text;
         }
@@ -3141,7 +3143,7 @@ impl GameState {
                 if let Some((p, _)) = behavior.dynamic_pt(self, id, registry) {
                     p
                 } else if obj.is_transformed {
-                    // CR 712.8: a transformed permanent has its back face's
+                    // CR 712.6d: a transformed permanent has its back face's
                     // characteristics, P/T included. `obj.power` is the front
                     // face's, stamped at creation, so nineteen DFCs each
                     // carried a `dynamic_pt` that did nothing but repeat their
@@ -3286,7 +3288,7 @@ impl GameState {
     /// 7b (CR 613.4b).
     ///
     /// Writing `obj.power` / `obj.toughness` instead would change the object's
-    /// *printed* characteristics, which a copy effect reads (CR 706.2) and a
+    /// *printed* characteristics, which a copy effect reads (CR 707.2) and a
     /// zone change resets (CR 400.7) — Tree of Redemption's exchange did that,
     /// and both of those readers had to be patched by hand to compensate
     /// (issue #302).
@@ -3295,7 +3297,7 @@ impl GameState {
         self.set_pt_effects.push(SetPtEffect { object, power, toughness, timestamp });
     }
 
-    /// The layer-7b value in force for `object`, if any (CR 613.7a: latest
+    /// The layer-7b value in force for `object`, if any (CR 613.7: latest
     /// timestamp wins).
     #[must_use]
     fn set_pt_for(&self, object: ObjectId) -> (Option<i32>, Option<i32>) {
@@ -3360,7 +3362,7 @@ impl GameState {
         self.has_effect(creature_id, &|e| matches!(e, ContinuousEffect::CantBeBlocked { .. }), registry)
     }
 
-    /// CR 502.2: whether this permanent untaps during its controller's untap
+    /// CR 502.3: whether this permanent untaps during its controller's untap
     /// step. False while something holds it down (Claustrophobia).
     #[must_use]
     pub fn untaps_normally(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> bool {
@@ -3721,7 +3723,7 @@ impl GameState {
         }
     }
 
-    /// CR 701.20a: untap a permanent, emitting `Untapped`. Returns whether it
+    /// CR 701.26b: untap a permanent, emitting `Untapped`. Returns whether it
     /// actually became untapped.
     ///
     /// "Only tapped permanents can be untapped", so this is a no-op on an
@@ -3760,7 +3762,7 @@ impl GameState {
     /// untapped something called `untap` and wrote nothing, so the board lost
     /// a `[T]` between two lines that never mentioned it — five creatures at
     /// once under Village Bell-Ringer (#704). Nothing is logged when nothing
-    /// was untapped (CR 701.20a, #359).
+    /// was untapped (CR 701.26b, #359).
     pub fn untap_for(&mut self, id: ObjectId, source: &str) -> bool {
         let untapped = self.untap(id);
         if untapped {
@@ -3770,7 +3772,7 @@ impl GameState {
         untapped
     }
 
-    /// Tap a permanent (CR 701.21a), emitting `Tapped`. Returns whether it
+    /// Tap a permanent (CR 701.26a), emitting `Tapped`. Returns whether it
     /// actually became tapped.
     ///
     /// "Only untapped permanents can be tapped", so tapping one that is
@@ -3795,7 +3797,7 @@ impl GameState {
     /// `tap` and wrote nothing, so the log read "resolved" while the board
     /// showed the creatures `[T]` — and for a two-target spell with one target
     /// gone illegal, nothing said which creature it was (#638). Nothing is
-    /// logged when nothing was tapped (CR 701.21a, #359). Same shape as
+    /// logged when nothing was tapped (CR 701.26a, #359). Same shape as
     /// `change_life_for`.
     pub fn tap_for(&mut self, id: ObjectId, source: &str) -> bool {
         let tapped = self.tap(id);
@@ -3831,7 +3833,7 @@ impl GameState {
     /// The counterpart to [`GameState::tap`] and deliberately not the same
     /// thing. "Create a 2/2 Wolf that's tapped and attacking", "search for a
     /// basic land and put it onto the battlefield tapped", and every
-    /// enters-tapped replacement (CR 614.1c) describe the state a permanent
+    /// enters-tapped replacement (CR 614.1d) describe the state a permanent
     /// is in when it arrives — nothing tapped it, so nothing that watches for
     /// a permanent becoming tapped should see it.
     ///
@@ -3840,7 +3842,7 @@ impl GameState {
     /// spelled the same way in sixteen places.
     pub fn arrives_tapped(&mut self, id: ObjectId) {
         // A permanent, as `tap` asks: a card that never got onto the
-        // battlefield (an entry deferred for a copy choice, CR 614.12b) is
+        // battlefield (an entry deferred for a copy choice, CR 614.12a) is
         // not one, and a card in a graveyard or a library has no tapped
         // status to give it.
         if let Some(obj) = self.get_object_mut(id).filter(|o| o.zone == Zone::Battlefield) {
@@ -3848,7 +3850,7 @@ impl GameState {
         }
     }
 
-    /// Change control of a battlefield permanent (CR 800.4a).
+    /// Change control of a battlefield permanent (CR 613.1b).
     ///
     /// The permanent becomes summoning-sick for the new controller: it hasn't
     /// been under their control continuously since their most recent turn began
@@ -3862,7 +3864,8 @@ impl GameState {
     pub fn change_control(&mut self, id: ObjectId, new_controller: PlayerId) {
         let changed = match self.get_object_mut(id) {
             // Only a permanent changes control: off the battlefield a card's
-            // owner is its controller (CR 108.4), whatever an effect says.
+            // owner stands in for its controller (CR 108.4a), whatever an
+            // effect says.
             Some(obj) if obj.zone == Zone::Battlefield && obj.controller != new_controller => {
                 let from = obj.controller;
                 obj.controller = new_controller;
@@ -3871,7 +3874,7 @@ impl GameState {
             }
             _ => None,
         };
-        // CR 506.4d: an attacking or blocking creature whose controller
+        // CR 506.4: an attacking or blocking creature whose controller
         // changes is removed from combat — a stolen attacker deals no combat
         // damage for its old controller's attack.
         if let Some(from) = changed {
@@ -3962,14 +3965,14 @@ impl GameState {
     }
 
     /// Remove a creature from the current combat (if any) — regeneration
-    /// (CR 701.15c), control changes (CR 506.4d), and anything else that
+    /// (CR 701.19a), control changes (CR 506.4), and anything else that
     /// pulls a creature out of combat.
     ///
     /// Every piece of combat bookkeeping that names the creature goes with
     /// it — a removed attacker left in `blocked_attackers` is a creature the
     /// combat state says was blocked but never says attacked. (CR 509.1h's
     /// "remains blocked" is about an attacker whose *blockers* leave; a
-    /// creature removed from combat is not an attacker at all, CR 506.4c.)
+    /// creature removed from combat is not an attacker at all, CR 506.4.)
     /// The same holds the other way: removing an attacker takes its list of
     /// blockers with it, but those blockers stay blocking creatures (CR
     /// 510.1d) — only their own removal ends that (#983).
@@ -4040,7 +4043,7 @@ impl GameState {
         }
     }
 
-    /// Take the next control-effect timestamp (CR 613.7a).
+    /// Take the next control-effect timestamp (CR 613.7b).
     pub fn next_control_timestamp(&mut self) -> u64 {
         self.next_effect_timestamp += 1;
         self.next_effect_timestamp
@@ -4055,7 +4058,7 @@ impl GameState {
     }
 
     /// Who controls `object` according to the control-changing effects
-    /// currently in force (CR 613.7a): the latest-timestamped one that
+    /// currently in force (CR 613.7): the latest-timestamped one that
     /// applies, or its default controller when none does.
     ///
     /// This is the question every "the effect ended, now what?" path has to
@@ -4116,7 +4119,7 @@ impl GameState {
                 continue;
             }
             // With this effect gone, control is whatever the remaining ones
-            // say (CR 613.7a) — an until-end-of-turn steal on the same
+            // say (CR 613.7) — an until-end-of-turn steal on the same
             // permanent keeps it until the cleanup step, rather than this
             // effect's own record of who had it first winning.
             let Some(controller) = self.derived_controller(effect.object) else { continue };
@@ -4134,7 +4137,7 @@ impl GameState {
     }
 
     /// Move a spell that has finished resolving to the appropriate zone.
-    /// Flashback spells go to exile (CR 702.33a); others go to graveyard.
+    /// Flashback spells go to exile (CR 702.34a); others go to graveyard.
     ///
     /// Cleanup of a *resolving* spell is the engine's, not card code's — see
     /// [`GameState::resolving_spell`]. `crate`-visible so that stays true; a
@@ -4149,7 +4152,7 @@ impl GameState {
         }
     }
 
-    /// CR 701.5a: a countered spell is put into its owner's graveyard — or
+    /// CR 701.6a: a countered spell is put into its owner's graveyard — or
     /// into exile if it was cast with flashback, the same zone rule a
     /// resolved spell follows.
     ///
@@ -4203,7 +4206,7 @@ impl GameState {
     /// Whether `aura_id` can legally be attached to `player`.
     ///
     /// CR 702.16c: a player with protection from a color can't be enchanted by
-    /// Auras of that color. CR 303.4h: an Aura that would enter the
+    /// Auras of that color. CR 303.4i: an Aura that would enter the
     /// battlefield attached to something it can't legally enchant doesn't
     /// enter at all — so this is checked both when offering the choice and
     /// again when the attachment is actually made.
@@ -4239,10 +4242,11 @@ impl GameState {
     /// one event ("enters with 2 +1/+1 counters", issue #299) and not an
     /// entry followed by a placement. Returns whether the counters landed.
     pub fn add_counters_quiet(&mut self, id: ObjectId, counter_type: crate::types::CounterType, count: u32) -> bool {
-        // CR 121.1: counters go on permanents. A permanent that has left the
-        // battlefield is a different object, so a counter aimed at it lands
-        // nowhere — an ability that resolves after its source was destroyed
-        // simply fails to put the counter on.
+        // CR 122.6: to put a counter on a permanent is to do it while it is
+        // on the battlefield. One that has left is a new object the ability
+        // does not find (CR 400.7), so a counter aimed at it lands nowhere —
+        // an ability that resolves after its source was destroyed simply
+        // fails to put the counter on.
         //
         // Without this, Gutter Grime destroyed in response to its own trigger
         // still gained a slime counter in the graveyard, and since P/T reads
@@ -4271,7 +4275,7 @@ impl GameState {
     }
 
 
-    /// Create a regeneration shield on a permanent (CR 701.15).
+    /// Create a regeneration shield on a permanent (CR 701.19).
     ///
     /// Like `add_counters`, this refuses anything that is not on the
     /// battlefield. Regeneration is a replacement effect on "the next time
@@ -4433,7 +4437,7 @@ impl GameState {
         self.events.push(crate::events::GameEvent::LifeChanged { player, old, new_life });
     }
 
-    /// `change_life` with a positive amount (CR 118.3).
+    /// `change_life` with a positive amount (CR 119.3).
     pub fn gain_life(&mut self, player: crate::ids::PlayerId, amount: i32) {
         self.change_life(player, amount);
     }
@@ -4453,7 +4457,7 @@ impl GameState {
     }
 
     /// Discard a card: move it to its owner's graveyard and announce it
-    /// (CR 701.8a).
+    /// (CR 701.9a).
     ///
     /// The move and the `Discarded` event were written out side by side at
     /// thirteen call sites; a site that forgot the event silently broke every
@@ -4481,13 +4485,13 @@ impl GameState {
         source: Option<&str>,
         registry: &crate::cards::CardRegistry,
     ) {
-        // CR 701.8a: a discard moves a card from its owner's hand, and a
+        // CR 701.9a: a discard moves a card from its owner's hand, and a
         // card anywhere else is not one that can be discarded. Every caller
         // offers only a hand's cards, so this asks what the rule says
         // rather than relying on each of them.
         let Some(player) = self.get_object(id).filter(|o| o.zone == Zone::Hand).map(|o| o.owner) else { return; };
         // A discard is public: the card moves into a public zone (CR 400.2),
-        // and CR 701.8a's discard is not a hidden action. Logged HERE rather
+        // and CR 701.9a's discard is not a hidden action. Logged HERE rather
         // than at each caller, because a caller that forgets loses the line
         // entirely — Desperate Ravings' random discard was the one path that
         // did, so a card moved hand→graveyard and the log said only "drew 2
@@ -4581,7 +4585,7 @@ impl GameState {
         registry.printed_cost(o.card_id, o.is_transformed)
     }
 
-    /// The flashback cost printed on the object's active face (CR 702.33),
+    /// The flashback cost printed on the object's active face (CR 702.34),
     /// as [`Self::face_cost`].
     #[must_use]
     pub fn face_flashback_cost<'r>(&self, id: ObjectId, registry: &'r crate::cards::CardRegistry) -> Option<&'r crate::types::ManaCost> {
@@ -4608,7 +4612,7 @@ impl GameState {
     /// The object's name, from its active face — the back face when a DFC is
     /// transformed. `obj.name` is only authoritative for tokens, which have no
     /// registry face; for a real card it is a display cache that goes stale
-    /// (CR 712.8a: a DFC outside the battlefield has its front face's name).
+    /// (CR 712.6a: a DFC outside the battlefield has its front face's name).
     #[must_use]
     pub fn name_of(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> String {
         if let Some(name) = self.face_name(id, registry) {
@@ -4669,7 +4673,7 @@ impl GameState {
                 types.push(*t);
             }
         }
-        // CR 205.1b: power and toughness belong to creatures, so an object
+        // CR 208.3: power and toughness belong to creatures, so an object
         // carrying a runtime P/T is one — that is what "becomes a 3/3" means.
         //
         // This lived in `is_creature` alone, as `|| o.power.is_some()`, which
@@ -4714,7 +4718,7 @@ impl GameState {
     /// one it was attached to immediately before it left the battlefield.
     ///
     /// The counterpart of `attached_player`, and it exists for the same reason.
-    /// CR 113.7a and CR 608.2g: an ability on the stack resolves even if its
+    /// CR 113.7a and CR 608.2h: an ability on the stack resolves even if its
     /// source is destroyed in response, and it still knows what that source was
     /// attached to. Claustrophobia's "when this Aura enters, tap enchanted
     /// creature" read `attached_to` directly, which the zone change clears —
@@ -4867,7 +4871,7 @@ impl GameState {
     }
 
     /// Who controls this object, or — once it has left the battlefield — who
-    /// controlled it last (CR 608.2g).
+    /// controlled it last (CR 608.2h).
     ///
     /// For anything still on the battlefield this is just `controller`. It
     /// differs only for a permanent that has left, where `controller` has been
@@ -4887,7 +4891,7 @@ impl GameState {
     /// Homicidal Brute's "if this creature didn't attack this turn" is the
     /// caller. Note the ruling this satisfies: an attack made while the card
     /// was front-face-up still counts once it has transformed, because
-    /// transforming does not make a new object (CR 712.8).
+    /// transforming does not make a new object (CR 712.15).
     #[must_use]
     pub fn attacked_this_turn(&self, id: ObjectId) -> bool {
         self.get_object(id).and_then(|o| o.attacked_on_turn) == Some(self.turn_number)
@@ -4895,7 +4899,7 @@ impl GameState {
 
     /// Whether the object is a creature. Card types are the whole answer —
     /// `card_types_of` already counts a runtime power and toughness as
-    /// creature-ness (CR 205.1b), so this and `has_card_type(Creature)` cannot
+    /// creature-ness (CR 208.3), so this and `has_card_type(Creature)` cannot
     /// disagree.
     #[must_use]
     pub fn is_creature(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> bool {
@@ -4944,7 +4948,7 @@ impl GameState {
     ///
     /// Two events in the rules, one thing happening to the object: CR 704.5n
     /// unattaches an Equipment whose creature has left the battlefield and
-    /// leaves it on the battlefield, and CR 702.6c moves an Equipment off one
+    /// leaves it on the battlefield, and CR 701.3a moves an Equipment off one
     /// creature when an equip ability attaches it to another. Neither is a
     /// zone change, so neither rides on `move_object`, which is how the Aura
     /// half of this got its line (#358) and the Equipment half did not
@@ -4993,7 +4997,7 @@ impl GameState {
     /// seat's event delta and the browser's log band the opposite of the
     /// truth: that an Equipment came off a creature it never left (#544).
     ///
-    /// Otherwise CR 702.6c: attaching it to a second object moves it off the
+    /// Otherwise CR 701.3a: attaching it to a second object moves it off the
     /// first. That is the same "stop being attached" event, so it goes
     /// through `unattach` and gets the same line. And CR 701.3a takes it
     /// "from where it currently is", which may be a player (a Curse) as
@@ -5013,11 +5017,12 @@ impl GameState {
         true
     }
 
-    /// CR 109.1: a "card" is a physical game object. A token is not one, so
-    /// any effect whose text says "card" must exclude tokens.
+    /// CR 108.2: "card" means a Magic card, or an object one represents. A
+    /// token is not one (108.2b), so any effect whose text says "card" must
+    /// exclude tokens.
     ///
     /// This matters in the graveyard specifically. SBA removes a token from a
-    /// non-battlefield zone (CR 704.5e), but that is a discrete pass, not
+    /// non-battlefield zone (CR 704.5d), but that is a discrete pass, not
     /// something that happens the instant the token arrives — so a count taken
     /// mid-resolution can see a token that is on its way out.
     #[must_use]
@@ -5084,7 +5089,7 @@ impl GameState {
     }
 
     /// The printed half of a token — the characteristics the effect that
-    /// created it gave it (CR 111.4, CR 707.2).
+    /// created it gave it (CR 111.3, CR 707.2).
     ///
     /// This is what `face_data` is for a card, and the `printed_*_of` family
     /// consults it for the same reason: a token's object-level vectors carry
@@ -5240,7 +5245,7 @@ impl GameState {
     /// override reading the second of those blinded the face, so a permanent
     /// that entered as a copy had no static abilities at all: a copy of
     /// Grimgrin untapped in its untap step, a copy of Mayor of Avabruck gave
-    /// no anthem (CR 706.2, 613.2).
+    /// no anthem (CR 707.2, 613.2).
     #[must_use]
     pub fn continuous_effects_of(&self, id: ObjectId, registry: &crate::cards::CardRegistry) -> Vec<crate::types::ContinuousEffect> {
         let Some(obj) = self.get_object(id) else { return Vec::new() };
@@ -5290,17 +5295,17 @@ pub struct GameObject {
     pub tapped: bool,
     pub summoning_sick: bool,
     /// Who controlled this permanent immediately before it left the
-    /// battlefield (CR 608.2g — last known information).
+    /// battlefield (CR 608.2h — last known information).
     ///
     /// A triggered ability on the stack outlives its source (CR 113.7a), so a
     /// handler resolving after the permanent has died still has to know whose
     /// ability it is. `controller` is reset to the owner on the way out, per
-    /// CR 108.4, so it cannot answer that. The Curse pair
+    /// CR 108.4a, so it cannot answer that. The Curse pair
     /// `last_attached_to_player` exists for the same reason.
     pub last_controller: Option<PlayerId>,
     /// Whether this permanent was on its back face as it last left the
-    /// battlefield (CR 712.8, 603.10a). Leaving turns a double-faced card
-    /// face up (712.8a), so a watcher that died in the same event as the
+    /// battlefield (CR 712.6d, 603.10a). Leaving turns a double-faced card
+    /// face up (712.6a), so a watcher that died in the same event as the
     /// creature it saw die reads the face it had here: a Thraben Militia
     /// dying beside another creature is not a Thraben Sentry.
     #[serde(default)]
@@ -5319,7 +5324,7 @@ pub struct GameObject {
     /// record it.
     ///
     /// Turn-stamped rather than a bare flag so it needs no per-turn sweep to
-    /// clear, and kept across a transform — CR 712.8, transforming does not
+    /// clear, and kept across a transform — CR 712.15, transforming does not
     /// make a new object, so an attack made by one face counts for the other.
     pub attacked_on_turn: Option<u32>,
     pub damage_marked: u32,
@@ -5356,7 +5361,7 @@ pub struct GameObject {
     // Curse aura: attached to a player (instead of an object).
     pub attached_to_player: Option<PlayerId>,
     /// Who this was attached to immediately before it left the battlefield —
-    /// last known information (CR 608.2) for a Curse whose triggered ability
+    /// last known information (CR 608.2h) for a Curse whose triggered ability
     /// is still on the stack after the Curse is destroyed. The object-valued
     /// counterpart is `card_state["last_attached_to"]`.
     #[serde(default)]
@@ -5444,7 +5449,7 @@ pub struct GameObject {
 
     /// How many times this object has transformed. It only ever counts up.
     ///
-    /// CR 701.28f: an ability of a permanent that tries to transform it does
+    /// CR 701.27g: an ability of a permanent that tries to transform it does
     /// so only if the permanent hasn't transformed since the ability was put
     /// onto the stack. The stack entry records this count as it goes on
     /// ([`GameState::put_on_stack`]), and `transform_quietly` compares (#987).
@@ -5470,7 +5475,7 @@ pub struct GameObject {
     pub abilities_activated_this_turn: IndexSet,
 
     /// The enters-as-a-copy choice this card's controller made for it
-    /// (CR 614.12b, Evil Twin). Recorded *before* the object is put onto the
+    /// (CR 614.12a, Evil Twin). Recorded *before* the object is put onto the
     /// battlefield, and read by the card's own replacement effect as it
     /// enters, so the permanent is never on the battlefield as its printed
     /// self with the choice still outstanding. Reset on every zone change
@@ -5500,7 +5505,7 @@ pub struct GameObject {
 }
 
 /// The printed half of a token — what the effect that created it said it was
-/// (CR 111.4, CR 707.2). The face a token would have if it had a card.
+/// (CR 111.3, CR 707.2). The face a token would have if it had a card.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TokenFace {
     pub name: String,
@@ -5575,14 +5580,14 @@ pub(crate) enum CopyQuestion {
 }
 
 /// Whether a permanent that chooses what to enter as has been asked yet, and
-/// what its controller answered (CR 614.12b).
+/// what its controller answered (CR 614.12a).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum EnterAsCopyChoice {
     /// The controller has not been asked. Nothing may enter in this state:
     /// `move_object` defers the entry until the choice is made.
     #[default]
     Unasked,
-    /// Asked, and declined — "you may" (CR 614.12b). The permanent enters as
+    /// Asked, and declined — "you may" (CR 614.12a). The permanent enters as
     /// its printed self, which for Evil Twin is a 0/0 that dies immediately.
     Declined,
     /// Asked, and answered with the permanent to enter as a copy of.
@@ -5717,9 +5722,8 @@ impl PlayerState {
 
 /// Where a card goes when an effect puts it into a library.
 ///
-/// A library has an order, so no effect can put a card into one without
-/// saying where: CR 701.15a ("put ... on top of") and CR 701.17a ("on the
-/// bottom of") are separate keyword actions for that reason. Shuffling in is
+/// A library has an order (CR 401.2), so an effect that puts a card into one
+/// says where: "on top of" or "on the bottom of". Shuffling in is
 /// [`LibraryPosition::Bottom`] followed by a shuffle, which is what the
 /// shuffle makes of any position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -5752,7 +5756,7 @@ pub struct ControlEffect {
     /// Who has to keep controlling `source`. The effect ends if `source`
     /// leaves the battlefield or comes under anyone else's control.
     pub source_controller: PlayerId,
-    /// When this effect was created (CR 613.7a). Two control effects on one
+    /// When this effect was created (CR 613.7b). Two control effects on one
     /// permanent are applied in this order, so the highest timestamp is the
     /// one whose controller the permanent actually has.
     #[serde(default)]
@@ -5767,7 +5771,7 @@ pub struct SetPtEffect {
     /// `None` leaves that half alone: Tree of Redemption sets only toughness.
     pub power: Option<i32>,
     pub toughness: Option<i32>,
-    /// CR 613.7a: several 7b effects on one permanent apply in this order,
+    /// CR 613.7b: several 7b effects on one permanent apply in this order,
     /// so the highest timestamp is the one that decides.
     pub timestamp: u64,
 }
@@ -5783,7 +5787,7 @@ pub struct SetPtEffect {
 pub struct CombatState {
     /// Map of attacker `ObjectId` -> defending `PlayerId`. Every attacker is
     /// in here — one attacking a planeswalker defends against its controller
-    /// (CR 508.1a), and additionally appears in `planeswalker_defenders`.
+    /// (CR 506.2), and additionally appears in `planeswalker_defenders`.
     pub attackers: IdMap<PlayerId>,
     /// Attackers sent at a planeswalker rather than at the player:
     /// attacker -> the planeswalker it attacks.
@@ -5810,7 +5814,7 @@ pub struct CombatState {
     #[serde(default)]
     pub blocking_creatures: IdSet,
     /// Creatures that had first/double strike when first-strike combat damage
-    /// was dealt (CR 510.5): they don't deal damage again in the regular
+    /// was dealt (CR 510.4): they don't deal damage again in the regular
     /// combat damage step unless they have double strike.
     #[serde(default)]
     pub dealt_first_strike: IdSet,
@@ -5943,11 +5947,11 @@ pub struct DeferredActivationCost {
 /// Context stashed between `CastSpell` action submission and the follow-up
 /// `ChooseXFunding` resolution for X-cost spells. The spell stays in its
 /// originating zone (Hand for normal casts, Graveyard for flashback/
-/// cast-from-graveyard) until funding completes — per CR 601.2h → 601.2i
-/// the total cost is paid before the spell becomes cast. Once funding
-/// resolves the engine executes the stashed plan atomically: tap mana,
-/// pay mana (non-X + X), pay additional costs, move to stack, fire
-/// `SpellCast`.
+/// cast-from-graveyard) until funding completes. That is the engine's own
+/// order: CR 601.2a puts the spell on the stack before X is announced.
+/// Once funding resolves the engine executes the stashed plan atomically:
+/// tap mana, pay mana (non-X + X), move to stack, pay additional costs,
+/// fire `SpellCast`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingSpellCast {
     /// The spell object being cast (still in its origin zone).
@@ -5974,7 +5978,7 @@ pub struct PendingSpellCast {
     /// True if this is a flashback cast.
     pub is_flashback: bool,
     /// True if this is a cast from the graveyard under the card's own
-    /// permission (CR 601.3a) rather than from hand. Recorded here because
+    /// permission (CR 601.3) rather than from hand. Recorded here because
     /// by the time the cast finalizes the spell is on the stack and the zone
     /// it came from can no longer be read off it.
     #[serde(default)]
@@ -6087,7 +6091,7 @@ pub enum ResolutionChoiceKind {
     /// Choose one of a set of cards the player has *looked at* to keep
     /// (Forbidden Alchemy).
     ///
-    /// Looking at a card is not revealing it (CR 701.18a): only the player
+    /// Looking at a card is not revealing it (CR 701.20e): only the player
     /// who looked knows what these are, and the one they take goes to a
     /// hidden zone (CR 400.2). This used to be called `ChooseFromRevealed`
     /// with a field named `revealed`, and the handler logged the names at
@@ -6109,7 +6113,7 @@ pub enum ResolutionChoiceKind {
         searcher: PlayerId,
         /// The source permanent that initiated the search.
         source_id: ObjectId,
-        /// Where the found card goes (CR 701.19). Hand for a tutor, battlefield
+        /// Where the found card goes (CR 701.23). Hand for a tutor, battlefield
         /// for a land-fetch. This used to be hardcoded to `Hand`, which is why
         /// every card that fetched onto the battlefield hand-rolled its own
         /// search instead of using this.
@@ -6239,35 +6243,6 @@ pub enum ResolutionChoiceKind {
         /// The source permanent that needs the chosen name.
         source_id: ObjectId,
     },
-    /// Choose how to fund X for an X-cost spell or activated ability.
-    ///
-    /// The player picks specific mana sources to tap plus amounts to drain
-    /// from each color in their pool; the sum determines X. This replaces
-    /// the older `ChooseXValue` flow which only let the player pick X as a
-    /// single number and auto-selected sources.
-    ///
-    /// Rules ordering: this prompt runs BEFORE the spell is placed on the
-    /// stack and before `SpellCast`-style triggers fire, matching CR 601.2b
-    /// (announce X) → 601.2h (pay total cost) → 601.2i (spell becomes cast).
-    /// Choose which cards to exile from the graveyard as an additional
-    /// cost to cast a spell with `AdditionalCost::ExileXFromGraveyard`
-    /// (Harvest Pyre) or `AdditionalCost::ExileCreaturesFromGraveyard(n)`
-    /// (Stitched Drake / Skaab Ruinator / Makeshift Mauler / Corpse
-    /// Lunge).
-    ///
-    /// Rules ordering: this prompt runs BEFORE the spell is placed on the
-    /// stack. Per CR 601.2h → 601.2i the total cost (including additional
-    /// costs) is paid before the spell becomes cast. The engine stashes
-    /// the partially-specified cast context on
-    /// [`GameState::pending_spell_cast`]; the resolution handler fills in
-    /// the chosen exile set and executes the cast atomically (tap mana,
-    /// pay mana, exile cards, move to stack, fire `SpellCast`).
-    ///
-    /// For `ExileXFromGraveyard` (variable count): any size `0..=options.len()`
-    /// is legal — the damage/etc. scales with X. For
-    /// `ExileCreaturesFromGraveyard(n)` (fixed count): exactly `n` must be
-    /// chosen. The count constraint is surfaced to players via `min`/`max`
-    /// and enforced at resolve time.
     /// CR 601.2c: the targets for a spell whose requirement is "up to N",
     /// chosen as a set rather than enumerated as one cast per subset.
     ///
@@ -6316,6 +6291,24 @@ pub enum ResolutionChoiceKind {
         /// Applied once per chosen object, in the order chosen.
         effect: PendingEffect,
     },
+    /// Choose which cards to exile from the graveyard as an additional
+    /// cost to cast a spell with `AdditionalCost::ExileXFromGraveyard`
+    /// (Harvest Pyre) or `AdditionalCost::ExileCreaturesFromGraveyard(n)`
+    /// (Stitched Drake / Skaab Ruinator / Makeshift Mauler / Corpse
+    /// Lunge).
+    ///
+    /// This prompt runs with the spell still in its origin zone, which is
+    /// the engine's own order (CR 601.2a puts it on the stack first). The
+    /// engine stashes the partially-specified cast context on
+    /// [`GameState::pending_spell_cast`]; the resolution handler fills in
+    /// the chosen exile set and executes the cast atomically (tap mana,
+    /// pay mana, move to stack, exile cards, fire `SpellCast`).
+    ///
+    /// For `ExileXFromGraveyard` (variable count): any size `0..=options.len()`
+    /// is legal — the damage/etc. scales with X. For
+    /// `ExileCreaturesFromGraveyard(n)` (fixed count): exactly `n` must be
+    /// chosen. The count constraint is surfaced to players via `min`/`max`
+    /// and enforced at resolve time.
     ChooseExileFromGraveyard {
         description: String,
         /// Graveyard cards eligible for exile — filtered per the spell's
@@ -6330,12 +6323,22 @@ pub enum ResolutionChoiceKind {
         /// prompt resolves).
         source_id: ObjectId,
     },
+    /// Choose how to fund X for an X-cost spell or activated ability.
+    ///
+    /// The player picks specific mana sources to tap plus amounts to drain
+    /// from each color in their pool; the sum determines X. This replaces
+    /// the older `ChooseXValue` flow which only let the player pick X as a
+    /// single number and auto-selected sources.
+    ///
+    /// This prompt runs with the spell still in its origin zone, which is
+    /// the engine's own order (CR 601.2a puts it on the stack first), and
+    /// before `SpellCast`-style triggers fire (601.2i).
     ChooseXFunding {
         description: String,
         /// All available funding options (pool mana + tap sources).
         options: crate::funding::FundingOptions,
-        /// For spells: the object being cast (currently in `Zone::Stack` as a
-        /// staging area with `x_value = None` until funding completes).
+        /// For spells: the object being cast (in its origin zone until
+        /// funding completes).
         /// For abilities: the source permanent.
         source_id: ObjectId,
         /// True for activated abilities (sets `last_activated_x_value`),
@@ -6349,7 +6352,7 @@ pub enum ResolutionChoiceKind {
 #[repr(u8)] // a tag of its own, for the proofs: scripts/precise-enums.py says why
 pub enum PendingEffect {
     /// Deal N damage to the chosen target.
-    /// CR 119.3: damage has a source, and the source is an object — not its
+    /// CR 120.7: damage has a source, and the source is an object — not its
     /// name. The name used to ride along beside it and was read by nothing:
     /// `deal_damage` writes the log line itself, from the source object.
     DealDamage { amount: u32, source_id: ObjectId },
@@ -6410,7 +6413,7 @@ pub enum PendingEffect {
 
     AttachTargetToPendingTrigger,
 
-    /// CR 508.4b: a token put onto the battlefield attacking was never
+    /// CR 508.4: a token put onto the battlefield attacking was never
     /// declared as an attacker; its controller chooses which player or
     /// planeswalker it is attacking as it's created. The chosen target is a
     /// `Target::Player` (an opponent) or a `Target::Object` (a planeswalker an

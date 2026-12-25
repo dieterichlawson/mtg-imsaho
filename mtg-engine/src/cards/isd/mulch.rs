@@ -45,7 +45,7 @@ impl CardBehavior for Mulch {
 
         // Reveal the top four cards. Every one of them is going somewhere, so
         // the ids are all this needs — `move_object` takes each out of the
-        // library's order as it leaves (CR 401.1). Draining them out here
+        // library's order as it leaves (CR 401.2). Draining them out here
         // first left four cards whose zone said Library while the library did
         // not list them, which is a state nothing should be able to observe
         // and nothing here needs.

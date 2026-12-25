@@ -550,12 +550,12 @@ fn crate_sources() -> Vec<(String, String)> {
 /// hand-rolled copy of this logic has historically missed at least one check" —
 /// and nothing enforced it. Eleven tests in `inline_damage.rs` each named one
 /// card that had missed one: Balefire Dragon skipped protection, Blasphemous
-/// Act skipped Unbreathing Horde's replacement, Devil's Play wrote
+/// Act skipped Unbreathing Horde's prevention, Devil's Play wrote
 /// `damage_marked` on a planeswalker instead of removing loyalty.
 ///
 /// A card that writes the field itself gets none of `deal_damage`'s work:
 /// combat-damage prevention, protection (CR 702.16e), prevent-and-remove-a-
-/// counter (CR 614.1a), damage multipliers, planeswalker loyalty (CR 120.3c),
+/// counter (CR 615.5), damage multipliers, planeswalker loyalty (CR 120.3c),
 /// deathtouch, `damaged_by` tracking, lifelink, or the damage event. Setting it
 /// to zero is a different act — clearing marked damage at cleanup, on
 /// destruction, on a zone change — and stays allowed.
@@ -607,7 +607,7 @@ fn only_the_damage_pipeline_marks_damage() {
 /// `GameObject::name` is a display cache — `state.rs` says so where it defines
 /// `name_of`: "obj.name is only authoritative for tokens, which have no
 /// registry face; for a real card it is a display cache that goes stale
-/// (CR 712.8a: a DFC outside the battlefield has its front face's name)."
+/// (CR 712.6a: a DFC outside the battlefield has its front face's name)."
 ///
 /// Two places compared it anyway, and both were name-matching rules: Sever the
 /// Bloodline's "all other creatures with the same name" and the
@@ -652,7 +652,7 @@ fn a_rules_decision_about_a_name_goes_through_name_of() {
 
 /// Nothing outside `state.rs` untaps a permanent by writing the field.
 ///
-/// CR 701.20a is an action, and `GameState::untap` is where it happens: it
+/// CR 701.26b is an action, and `GameState::untap` is where it happens: it
 /// clears the flag and emits `Untapped`. Six cards wrote `tapped = false`
 /// themselves — Traitorous Blood, Spidery Grasp, Village Bell-Ringer,
 /// Grimgrin, Civilized Scholar (twice) and Galvanic Juggernaut — and the
@@ -661,7 +661,7 @@ fn a_rules_decision_about_a_name_goes_through_name_of() {
 /// would have seen one untap in seven.
 ///
 /// Setting the flag to `true` is a different act and stays allowed: a
-/// permanent entering tapped was never untapped (CR 614.1c), and tapping is
+/// permanent entering tapped was never untapped (CR 614.1d), and tapping is
 /// its own action with its own event.
 #[test]
 fn only_the_untap_helper_untaps_a_permanent() {
@@ -686,7 +686,7 @@ fn only_the_untap_helper_untaps_a_permanent() {
     }
     assert!(offenders.is_empty(),
         "an untap goes through `GameState::untap`, which emits `Untapped` \
-         (CR 701.20a); writing `tapped = false` emits nothing:\n  {}",
+         (CR 701.26b); writing `tapped = false` emits nothing:\n  {}",
         offenders.join("\n  "));
 }
 
@@ -726,7 +726,7 @@ fn only_the_library_helper_puts_a_card_into_a_library() {
             // order while leaving their zone as `Library`, so for the length of
             // the resolution — and, for Forbidden Alchemy, for as long as its
             // prompt stayed open — the library's two halves disagreed about
-            // what was in it. Looking at cards moves nothing (CR 701.16a);
+            // what was in it. Looking at cards moves nothing (CR 701.20b);
             // `move_object` takes each out of the order when it actually
             // leaves.
             if l.contains(".insert(") || l.contains(".push(") || l.contains(".extend(")
@@ -738,7 +738,7 @@ fn only_the_library_helper_puts_a_card_into_a_library() {
     }
     assert!(offenders.is_empty(),
         "a card entering a library goes through `GameState::put_into_library`, \
-         which does the zone change and the position together (CR 401.1), and \
+         which does the zone change and the position together (CR 401.2), and \
          one leaving it is taken out of the order by `move_object`; editing \
          `library_order` at the call site leaves the two halves free to \
          disagree:\n  {}",
@@ -751,13 +751,13 @@ fn only_the_library_helper_puts_a_card_into_a_library() {
 /// The mirror of the untap guard above, and the same reason: a bare
 /// `tapped = true` emits nothing, so `Tapped` was pushed at two of the sixteen
 /// places that tapped something — attacking and paying a `{T}` cost — and the
-/// other fourteen were silent. It also loses CR 701.21a: only an untapped
+/// other fourteen were silent. It also loses CR 701.26a: only an untapped
 /// permanent can be tapped, so tapping one that is already tapped is not an
 /// event, and the two sites that did emit sent one anyway.
 ///
 /// The split between the two helpers is a rules distinction, not a style one.
 /// "Create a 2/2 Wolf that's tapped and attacking", "put it onto the
-/// battlefield tapped", and every enters-tapped replacement (CR 614.1c)
+/// battlefield tapped", and every enters-tapped replacement (CR 614.1d)
 /// describe how a permanent *arrives*; nothing tapped it, and nothing watching
 /// for a permanent becoming tapped should see it.
 #[test]
@@ -775,7 +775,7 @@ fn only_the_tap_helpers_tap_a_permanent() {
                 continue;
             }
             // `e.tapped = true` in `cards/helpers.rs` writes the *entering
-            // event* an enters-tapped replacement returns (CR 614.1c), not a
+            // event* an enters-tapped replacement returns (CR 614.1d), not a
             // permanent. Nothing has entered yet; there is no object to tap.
             if l == "e.tapped = true;" || l.contains("entering.tapped") {
                 continue;
@@ -785,7 +785,7 @@ fn only_the_tap_helpers_tap_a_permanent() {
     }
     assert!(offenders.is_empty(),
         "a permanent becoming tapped goes through `GameState::tap`, which \
-         emits `Tapped` and applies CR 701.21a; one that arrives tapped goes \
+         emits `Tapped` and applies CR 701.26a; one that arrives tapped goes \
          through `GameState::arrives_tapped`, which deliberately emits \
          nothing:\n  {}",
         offenders.join("\n  "));
@@ -794,7 +794,7 @@ fn only_the_tap_helpers_tap_a_permanent() {
 /// No card writes a token count into a log line.
 ///
 /// A card knows the number printed on it; it does not know how many tokens
-/// entered, because a doubler (Parallel Lives, CR 614.1b) changes that after
+/// entered, because a doubler (Parallel Lives, CR 614.1a) changes that after
 /// the card has spoken. Seventeen cards claimed the printed number — "Army of
 /// the Damned created 13 tapped Zombie tokens" while 26 entered — and #92
 /// corrected two of them by hand, which is why the other fifteen were still
@@ -855,7 +855,7 @@ fn only_the_damage_pipeline_removes_loyalty_for_damage() {
     let mut offenders = Vec::new();
     for (rel, text) in crate_sources() {
         // `damage.rs` implements CR 120.3c; `cards/mod.rs` and the planeswalker
-        // cards pay and add loyalty as an activation cost (CR 606.3).
+        // cards pay and add loyalty as an activation cost (CR 606.4).
         if rel == "damage.rs" {
             continue;
         }
@@ -886,14 +886,14 @@ fn only_the_damage_pipeline_removes_loyalty_for_damage() {
 /// Every one was redundant: `stack::resolve_spell` moves a spell that is still
 /// on the stack when `on_resolve` returns, and
 /// `engine::finish_spell_resolution_if_idle` moves it once a suspended choice
-/// chain completes. Redundant is the good case. The bad case is CR 608.2m —
+/// chain completes. Redundant is the good case. The bad case is CR 608.2n —
 /// reaching the graveyard is the *final* step of resolution, so a card that
 /// moves itself and then presents another choice has left the stack
 /// mid-resolution, which is the Divine Reckoning bug `spell_cleanup.rs` was
 /// written for.
 ///
 /// A counterspell disposing of the spell it countered is a different act and
-/// has its own entry point, `move_countered_spell` (CR 701.5a).
+/// has its own entry point, `move_countered_spell` (CR 701.6a).
 #[test]
 fn no_card_moves_a_spell_off_the_stack_itself() {
     let mut offenders = Vec::new();
@@ -913,7 +913,7 @@ fn no_card_moves_a_spell_off_the_stack_itself() {
     }
     assert!(offenders.is_empty(),
         "a resolving spell's trip to the graveyard is the engine's, not the \
-         card's (CR 608.2m); to dispose of a *countered* spell use \
+         card's (CR 608.2n); to dispose of a *countered* spell use \
          `move_countered_spell`:\n  {}",
         offenders.join("\n  "));
 }
@@ -1121,13 +1121,14 @@ fn no_card_uses_obj_power_as_a_creature_test() {
 
 /// An activated ability's effect belongs in `resolve_activated_ability`.
 ///
-/// CR 602.2a: "the player announces their intentions ... the ability goes on
-/// the stack." The effect happens later, when it resolves. `CardBehavior` used
+/// CR 602.2a: "The player announces that they are activating the ability. ...
+/// That ability is created on the stack as an object that's not a card." The
+/// effect happens later, when it resolves. `CardBehavior` used
 /// to have an `on_activate_ability` hook whose *default body was that stack
 /// push*, so overriding it to do the effect deleted the push: 46 of the set's
 /// 53 activated abilities did, and Ghost Quarter destroyed a land the instant
 /// it was activated, Elder of Laurels counted creatures at announcement rather
-/// than at resolution, and no opponent ever got the priority CR 117.3b owes
+/// than at resolution, and no opponent ever got the priority CR 117.4 owes
 /// them.
 ///
 /// The hook is gone. `engine::actions::abilities::put_ability_on_stack` owns
@@ -1212,8 +1213,8 @@ fn only_the_engine_puts_an_ability_on_the_stack() {
 
 /// A card that enumerates a graveyard asks whether each object is a *card*.
 ///
-/// CR 109.1: a token is not a card. It stays in a graveyard until the next
-/// state-based-action check (CR 704.5e), so a count or a choice list taken
+/// CR 108.2b: a token is not a card. It stays in a graveyard until the next
+/// state-based-action check (CR 704.5d), so a count or a choice list taken
 /// mid-resolution can see one — and "exile a card from their graveyard",
 /// "return target creature card", "for each creature card in your graveyard"
 /// must not. Nine cards counted tokens before this was swept; Graveyard Shovel
@@ -1252,7 +1253,7 @@ fn a_card_enumerating_a_graveyard_excludes_tokens() {
         }
     }
     assert!(offenders.is_empty(),
-        "CR 109.1: a token in a graveyard is not a card, so a card enumerating \
+        "CR 108.2b: a token in a graveyard is not a card, so a card enumerating \
          a graveyard for \"cards\" must ask `state.is_card(id)`:\n  {}",
         offenders.join("\n  "));
 }
@@ -1296,12 +1297,12 @@ fn a_card_never_deals_combat_damage() {
 
 /// A card reaches randomness through `cards::helpers`, not `rand` directly.
 ///
-/// "At random" and "flip a coin" are rules (CR 104.3, CR 705.2), and seven
-/// cards each had their own `rand::thread_rng()` — five writing "shuffle my
-/// candidate vector, then take N", one `.choose()`, one `gen_bool(0.5)`. Same
-/// rules, seven copies, and seven places that would each need a seed threaded
-/// through them. `choose_at_random` and `flip_coin` are the two shapes; this
-/// keeps them the only two.
+/// "At random" and "flip a coin" (CR 705) mean the same on every card, and
+/// seven cards each had their own `rand::thread_rng()` — five writing "shuffle
+/// my candidate vector, then take N", one `.choose()`, one `gen_bool(0.5)`.
+/// Same rules, seven copies, and seven places that would each need a seed
+/// threaded through them. `choose_at_random` and `flip_coin` are the two
+/// shapes; this keeps them the only two.
 #[test]
 fn a_card_gets_its_randomness_from_the_helpers() {
     let mut offenders = Vec::new();
@@ -1324,7 +1325,7 @@ fn a_card_gets_its_randomness_from_the_helpers() {
         }
     }
     assert!(offenders.is_empty(),
-        "\"at random\" (CR 104.3) and \"flip a coin\" (CR 705.2) are \
+        "\"at random\" and \"flip a coin\" (CR 705.2) are \
          `cards::helpers::choose_at_random` and `cards::helpers::flip_coin`, \
          so there is one place to seed:\n  {}",
         offenders.join("\n  "));
@@ -1332,7 +1333,7 @@ fn a_card_gets_its_randomness_from_the_helpers() {
 
 /// A card shuffles a library through `helpers::shuffle_library`.
 ///
-/// CR 701.20 is one rule, and it has one home. Three cards reached past it to
+/// CR 701.24 is one rule, and it has one home. Three cards reached past it to
 /// `state.get_player_mut(p).library_order.shuffle(&mut rand::thread_rng())` —
 /// Memory's Journey, Mirror-Mad Phantasm and Bitterheart Witch — which is the
 /// same two lines written four times, in four places free to disagree about
@@ -1341,7 +1342,7 @@ fn a_card_gets_its_randomness_from_the_helpers() {
 /// four cannot.
 ///
 /// `engine/actions/mulligan.rs` is not a card and shuffles as part of the
-/// opening procedure (CR 103.2), so this scans card files only.
+/// opening procedure (CR 103.3), so this scans card files only.
 #[test]
 fn a_card_shuffles_a_library_through_the_helper() {
     let mut offenders = Vec::new();
@@ -1360,14 +1361,14 @@ fn a_card_shuffles_a_library_through_the_helper() {
         }
     }
     assert!(offenders.is_empty(),
-        "CR 701.20: shuffling a library is `cards::helpers::shuffle_library`, \
+        "CR 701.24: shuffling a library is `cards::helpers::shuffle_library`, \
          so there is one place to seed and one answer to \"whose library\":\n  {}",
         offenders.join("\n  "));
 }
 
 /// A double-faced card does not restate its back face's P/T.
 ///
-/// CR 712.8: a transformed permanent has its back face's characteristics, P/T
+/// CR 712.6d: a transformed permanent has its back face's characteristics, P/T
 /// included. That is `back_face_data`'s job, and `effective_power` reads the
 /// active face — so a `dynamic_pt` that only says "if transformed, (5, 5)" is
 /// the same fact written twice, in two places free to disagree.
@@ -1405,7 +1406,7 @@ fn no_dfc_restates_its_back_faces_power_and_toughness() {
         }
     }
     assert!(offenders.is_empty(),
-        "a transformed permanent's P/T is its back face's (CR 712.8), which \
+        "a transformed permanent's P/T is its back face's (CR 712.6d), which \
          `back_face_data` already declares and `effective_power` already \
          reads. Delete the override:\n  {}",
         offenders.join("\n  "));
@@ -1424,7 +1425,7 @@ fn window(text: &str, n: usize, k: usize) -> String {
 /// and then twelve cards went on hand-rolling it anyway, each repeating the
 /// three lines and each an opportunity to drop the event.
 ///
-/// `change_life` / `gain_life` / `lose_life` (CR 118.3) are the way in. Damage
+/// `change_life` / `gain_life` / `lose_life` (CR 119.3) are the way in. Damage
 /// is a different act again and goes through `damage::deal_damage` — see
 /// `only_the_damage_pipeline_marks_damage`.
 #[test]
@@ -1595,7 +1596,7 @@ fn a_card_section_header_has_tests_under_it() {
 /// Nothing decides at random except through the game's own seeded stream.
 ///
 /// A game has to be a function of its inputs. Coin flips (CR 705.2), "at
-/// random" choices (CR 701.9c) and shuffles (CR 701.20a) each used to call
+/// random" choices and shuffles (CR 701.24a) each used to call
 /// `rand::thread_rng()` where they stood, which cost two things. A bug seen
 /// once in a runner game could not be replayed. And nothing a card decided at
 /// random could be tested: Creepy Doll's "flip a coin, if you win destroy that
@@ -1641,7 +1642,7 @@ fn randomness_comes_from_the_game_state() {
 /// No card asks whether a permanent is on the battlefield just before putting
 /// a counter on it.
 ///
-/// CR 121.1 is `GameState::add_counters`' job — it refuses anything not on the
+/// CR 122.6 is `GameState::add_counters`' job — it refuses anything not on the
 /// battlefield, which is what makes "a creature that died in the same combat
 /// damage step gets nothing" true for every card at once. Nine cards asked it
 /// again first, and an audit pass found them one at a time over ten cards
@@ -1676,7 +1677,7 @@ fn no_card_re_checks_the_battlefield_before_adding_counters() {
     }
     assert!(offenders.is_empty(),
         "`add_counters` already refuses a permanent that is not on the \
-         battlefield (CR 121.1); asking again is a second copy of the rule \
+         battlefield (CR 122.6); asking again is a second copy of the rule \
          that can fall out of step with it:\n  {}",
         offenders.join("\n  "));
 }

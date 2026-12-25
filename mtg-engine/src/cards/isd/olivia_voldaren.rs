@@ -128,7 +128,7 @@ impl CardBehavior for OliviaVoldaren {
                     // Each part says what happened, where it happened. The
                     // damage pipeline writes the damage (or its prevention),
                     // and `add_counters` writes the counter only if Olivia is
-                    // still there to take it (CR 121.1, 400.7). A summary here
+                    // still there to take it (CR 122.6, 400.7). A summary here
                     // restated the request — "deals 1 damage … and gets a
                     // +1/+1 counter" — under a prevention line, and after
                     // Olivia had died in response (#627, the same defect as

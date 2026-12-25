@@ -340,7 +340,7 @@ fn bug_angelic_overseer_sba_ordering() {
 
 /// CR 702.12b: indestructible means "destroy" effects and lethal damage do not
 /// destroy this permanent. It is not general immunity — 0 toughness (CR 704.5f)
-/// still kills, and sacrificing is not destruction at all (CR 701.17b).
+/// still kills, and sacrificing is not destruction at all (CR 701.21a).
 ///
 /// Seven tests used to cover these four claims, split across two files, and the
 /// only thing that distinguished the two halves was whether indestructible was
@@ -411,7 +411,7 @@ fn indestructible_stops_destruction_and_lethal_damage_but_nothing_else() {
         assert_eq!(state.get_object(creature).unwrap().zone, Zone::Graveyard,
             "indestructible does not save a creature from 0 toughness");
 
-        // Neither is sacrificing (CR 701.17b).
+        // Neither is sacrificing (CR 701.21a).
         let (mut state, creature) = setup(4);
         assert!(mtg_engine::destruction::sacrifice(&mut state, creature, &reg),
             "sacrifice succeeds on an indestructible creature");
@@ -463,7 +463,7 @@ fn legend_rule_removes_duplicate() {
     // work: CR 400.7 restores an object's PRINTED name when it leaves the
     // battlefield, so the loser reverts to whatever `card_id` actually names.
     assert_eq!(new_state.get_object(legend1).unwrap().zone, Zone::Battlefield,
-        "Legend rule: the kept legendary stays (CR 704.5k)");
+        "Legend rule: the kept legendary stays (CR 704.5j)");
     assert_eq!(new_state.get_object(legend2).unwrap().zone, Zone::Graveyard,
         "Legend rule: the duplicate goes to the graveyard");
 }
@@ -590,7 +590,7 @@ fn reg() -> CardRegistry {
 }
 
 /// Start an Evil Twin's entry through the real chokepoint (move_object). It
-/// does not arrive: the entry waits on the CR 614.12b copy choice.
+/// does not arrive: the entry waits on the CR 614.12a copy choice.
 fn begin_entering_twin(state: &mut mtg_engine::state::GameState, r: &CardRegistry) -> mtg_engine::ids::ObjectId {
     let card = r.get_id_by_name("Evil Twin").unwrap();
     let twin = state.create_object(card, P0, Zone::Hand, Some(0), Some(0));
@@ -601,7 +601,7 @@ fn begin_entering_twin(state: &mut mtg_engine::state::GameState, r: &CardRegistr
 
 /// The 0/0 window is gone: a permanent whose copy choice is outstanding is
 /// not on the battlefield, so there is nothing for state-based actions to
-/// kill and nothing needs an exemption from them (CR 614.12b).
+/// kill and nothing needs an exemption from them (CR 614.12a).
 #[test]
 fn an_unanswered_copy_choice_keeps_the_permanent_off_the_battlefield() {
     let r = reg();
@@ -638,7 +638,7 @@ fn a_deferred_entry_does_not_hand_the_card_to_the_new_controller_early() {
     let obj = state.get_object(twin).unwrap();
     assert_eq!(obj.zone, Zone::Graveyard);
     assert_eq!(obj.controller, P1,
-        "a card in a graveyard is controlled by its owner (CR 108.4)");
+        "a card in a graveyard has its owner for its controller (CR 108.4a)");
 
     // The control change is not lost, only held: it arrives with the entry.
     mtg_engine::replacement::record_entry_choice(
@@ -802,7 +802,7 @@ fn a_creature_shrunk_by_its_anthems_death_dies_of_its_marked_damage() {
 /// A draw that runs the library out logs its successful draws BEFORE the
 /// failure, because that is the order they happened in.
 ///
-/// CR 121.3 makes a multi-card draw N individual draws performed one at a
+/// CR 121.2 makes a multi-card draw N individual draws performed one at a
 /// time, so a draw of 5 from a 4-card library drew four cards and then failed
 /// the fifth. The failure was logged from inside the per-card loop and the
 /// summary after it, so the log read backwards — the empty-library line above
@@ -828,7 +828,7 @@ fn a_partial_draw_logs_its_successes_before_the_empty_library_failure() {
 /// The same ordering, with Laboratory Maniac replacing the failed draw.
 ///
 /// This is the case where the inversion said something impossible: the
-/// replacement ends the game as the draw fails (CR 104.3a), so a summary
+/// replacement ends the game as the draw fails (CR 104.1, 104.2b), so a summary
 /// emitted after the loop landed *after* "p0 wins the game" — the log claimed
 /// a card was drawn once the game was already over (issue #236).
 #[test]

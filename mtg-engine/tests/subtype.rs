@@ -418,7 +418,7 @@ fn bug_au_moonmist_transforms_olivia_bitten_human_dfc() {
          Human subtype."
     );
 
-    // And the bite survives the flip. CR 712.8a: transforming does not make a
+    // And the bite survives the flip. CR 701.27c: transforming does not make a
     // new object, so a type-changing effect that applied to it still applies.
     // Moonmist used to `clone_from` the back face's subtypes over
     // `obj.subtypes` — the vector that holds runtime grants — so Olivia's

@@ -101,8 +101,8 @@ fn fiend_hunter_target_locked_at_trigger_creation() {
     assert_eq!(state.get_object(latecomer).unwrap().zone, Zone::Battlefield);
 }
 
-/// If the locked target is gone at resolution, the trigger is countered by
-/// game rules (CR 608.2b) and Fiend Hunter exiles nothing.
+/// If the locked target is gone at resolution, the trigger doesn't resolve
+/// (CR 608.2b) and Fiend Hunter exiles nothing.
 #[test]
 fn fiend_hunter_trigger_fizzles_when_locked_target_dies() {
     let reg = registry();
@@ -147,7 +147,7 @@ fn fiend_hunter_trigger_fizzles_when_locked_target_dies() {
 ///     _ => return,
 /// };
 /// ```
-/// CR 603.6d / 603.10c says a triggered ability that has been put on
+/// CR 113.7a says a triggered ability that has been put on
 /// the stack continues to resolve even if the source has left the
 /// battlefield. Falkenrath Noble's death-trigger handler is the
 /// counter-example that gets this right.
@@ -207,7 +207,7 @@ fn bug_bt_abattoir_ghoul_gains_life_on_simultaneous_death() {
         life_after - life_before,
         1,
         "Abattoir Ghoul should gain 1 life from a simultaneously-dying \
-         creature it dealt damage to (CR 603.6d: triggered ability \
+         creature it dealt damage to (CR 113.7a: triggered ability \
          continues to resolve even if its source has left the \
          battlefield). Bug BT: the handler early-returns because the \
          Ghoul is no longer on the battlefield. Life: {life_before} -> {life_after}",
@@ -269,11 +269,10 @@ fn bug_l_charmbreaker_devils_does_not_buff_on_creature_spell() {
 /// then return two creature cards at random from **your** graveyard
 /// to the battlefield."
 ///
-/// CR 603.10c: "If a permanent leaves the battlefield, the owner's
-/// controller and other characteristics for the duration of leaving
-/// triggers are set from last known information just before that
-/// event." So "your" should be the last-known *controller*, which is
-/// the Traitorous Blood caster — not the original owner.
+/// CR 603.3a: "A triggered ability is controlled by the player who
+/// controlled its source at the time it triggered", and a death is looked
+/// back at (CR 603.10a). So "your" is the *controller* it died under, who
+/// is the Traitorous Blood caster — not the original owner.
 ///
 /// Failure mode: `moldgraf_monstrosity.rs` reads `o.owner`,
 /// while Doomed Traveler and Mausoleum Guard correctly read
@@ -783,7 +782,7 @@ fn two_block_triggers_of_one_source_are_ordered_by_their_controller() {
 /// Bug Q (`audits/AUDIT_BUGS.md)`: Dearly Departed's "each Human
 /// creature you control enters with an additional +1/+1 counter" is
 /// implemented as a `TriggerKind::AnyCreatureEnters` triggered
-/// ability instead of a CR 614.1c static replacement effect. As a
+/// ability instead of a CR 614.1d static replacement effect. As a
 /// triggered ability, it fires AFTER the creature enters — so ETB
 /// triggers on the entering creature don't see the counter.
 ///
@@ -809,7 +808,7 @@ fn bug_q_dearly_departed_is_not_a_trigger() {
     assert!(
         data.triggered_abilities.is_empty(),
         "Dearly Departed's 'enters with +1/+1 counter' clause is a \
-         CR 614.1c replacement effect, not a triggered ability. The \
+         CR 614.1d replacement effect, not a triggered ability. The \
          fix should remove the entry from triggered_abilities and add \
          it to replacement_effects (or similar). Bug Q: today \
          triggered_abilities contains {:?}",

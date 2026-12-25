@@ -110,7 +110,7 @@ macro_rules! effect_proof {
 
 effect_proof! {
     /// "Destroy target creature" and "destroy target permanent" (CR
-    /// 701.7a): destroying it, whose outcome is `try_destroy`'s.
+    /// 701.8a): destroying it, whose outcome is `try_destroy`'s.
     fn a_pending_destruction_destroys_its_target(PendingEffect::Destroy { source_name: "a source".into() })
         => |state, id, _on| { (asked_for(&[Act::Destroy(id)]), 0) }
 }
@@ -122,7 +122,7 @@ effect_proof! {
 }
 
 effect_proof! {
-    /// "Sacrifice a creature" (CR 701.17a), the one chosen: sacrificing it,
+    /// "Sacrifice a creature" (CR 701.21a), the one chosen: sacrificing it,
     /// which only a permanent can be (`sacrifice_by`'s proof).
     fn a_pending_sacrifice_sacrifices_its_target(PendingEffect::SacrificeCreature { source_name: "a source".into() })
         => |state, id, _on| { (asked_for(&[Act::Sacrifice(id)]), 0) }

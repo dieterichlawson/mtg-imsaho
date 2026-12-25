@@ -35,7 +35,7 @@ impl CardBehavior for Paraselene {
         let enchantments = crate::cards::helpers::ids_where(state.all_objects_in_zone(Zone::Battlefield),
             |o| state.has_card_type(o.id, CardType::Enchantment, registry));
 
-        // "Destroy all enchantments" — one event (CR 700.2c), so the
+        // "Destroy all enchantments" — one event (CR 608.2f), so the
         // indestructible check for each is made against the battlefield as it
         // was before any of them died.
         let destroyed_count = u32::try_from(

@@ -55,7 +55,7 @@ impl CardBehavior for ChampionOfTheParish {
 
     fn on_any_creature_enters(&self, state: &mut GameState, self_id: ObjectId, _entered_id: ObjectId, _entered_controller: PlayerId, _registry: &CardRegistry) {
         // The whole condition was settled at trigger time. What is left is the
-        // counter, and `add_counters` is where CR 121.1 says a Champion that
+        // counter, and `add_counters` is where CR 122.6 says a Champion that
         // has left the battlefield is not there to take one.
         state.add_counters(self_id, CounterType::PlusOnePlusOne, 1);
     }

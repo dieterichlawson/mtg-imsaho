@@ -45,7 +45,7 @@ impl CardBehavior for GalvanicJuggernaut {
         // CR 400.7: a Juggernaut that has left the battlefield is a different
         // object, and there is nothing there to untap.
         // `untap` is itself the guard — it is a no-op on an untapped
-        // permanent (CR 701.20a) and says so — so the hand-rolled "was it
+        // permanent (CR 701.26b) and says so — so the hand-rolled "was it
         // tapped" check this used to keep is the same question asked twice.
         if state.untap(self_id) {
             state.log(crate::state::LogLevel::Event,

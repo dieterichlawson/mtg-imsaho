@@ -61,7 +61,7 @@ impl CardBehavior for BloodgiftDemon {
     fn resolve_card_effect(&self, state: &mut GameState, _source_id: ObjectId, _key: &str, target: &Target, registry: &CardRegistry) {
         let Target::Player(pid) = target else { return };
         // The summary says what happened, not what was asked: with an empty
-        // library no card is drawn (CR 121.3), and "drew a card" under "tried
+        // library no card is drawn (CR 121.4), and "drew a card" under "tried
         // to draw from an empty library" contradicted the line above it
         // (issue #623).
         //

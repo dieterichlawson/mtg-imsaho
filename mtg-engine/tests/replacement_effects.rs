@@ -294,7 +294,7 @@ fn a_card_that_replaces_damage_also_offers_the_replacement() {
 /// look like on the battlefield. You'll consider any effects affecting a
 /// creature entering under your control."
 ///
-/// A token entering as a copy of a Human is a Human as it enters (CR 706.2),
+/// A token entering as a copy of a Human is a Human as it enters (CR 707.5),
 /// so it is covered — even though nothing about the token before the copy
 /// effect applied said "Human".
 #[test]

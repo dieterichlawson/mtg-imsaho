@@ -73,7 +73,7 @@ pub(crate) fn source_needs_disambiguating(
     // carries the object id, which is exactly why the log could say which
     // Sentry transformed while the prompt could not. Read through `name_of`
     // so a transformed permanent is compared by the face that is up
-    // (CR 712.4), not by the display cache.
+    // (CR 712.6d), not by the display cache.
     if state.get_object(id).is_none() {
         return false;
     }
@@ -112,7 +112,7 @@ pub fn draw_cards(state: &mut GameState, player: PlayerId, count: usize, registr
         }
     }
     // The summary of what was drawn goes first, because that is the order the
-    // draws happened in: CR 121.3 makes a multi-card draw N individual draws,
+    // draws happened in: CR 121.2 makes a multi-card draw N individual draws,
     // one at a time, so a draw that runs the library out succeeded on the
     // cards before it and only then failed. Logging the failure from inside
     // the loop and the summary after it printed those backwards — "tried to
@@ -144,17 +144,16 @@ pub fn draw_cards(state: &mut GameState, player: PlayerId, count: usize, registr
     }
     drawn
 }
-/// Mill N cards from a player's library (move top N cards to graveyard).
-/// Put one card from a library into its owner's graveyard — a mill
-/// (CR 701.13a), whether it comes off the top, the bottom, or out of a pile
-/// of revealed cards.
+/// Put one card from a library into its owner's graveyard: the top one, for
+/// each card a player mills (CR 701.17a), or the one a card says, such as the
+/// bottom one (Cellar Door) or one revealed (Trepanation Blade).
 ///
 /// `CreatureCardMilled` is `move_object`'s, emitted for any library-to-
-/// graveyard move, so a card that does the move by hand cannot lose the event
-/// the way four of them used to; the card's place in `library_order` goes the
-/// same way, for the same reason. What is left here is the name — a mill is a
-/// thing the rules have a word for, and a reader looking for where one happens
-/// should find it.
+/// graveyard move, mill or not, as Undead Alchemist's "put into an opponent's
+/// graveyard from their library" wants; so a card that does the move by hand
+/// cannot lose the event the way four of them used to. The card's place in
+/// `library_order` goes the same way, for the same reason. What is left here
+/// is the name, so a reader looking for where it happens should find it.
 pub fn mill_one(state: &mut GameState, obj_id: ObjectId, registry: &CardRegistry) {
     state.move_object(obj_id, Zone::Graveyard, registry);
 }
@@ -174,7 +173,7 @@ pub(crate) fn card_list(names: &[String]) -> String {
         .collect::<Vec<_>>().join(", ")
 }
 
-/// Mill up to `count` cards, and say how many actually went (CR 701.13b: a
+/// Mill up to `count` cards, and say how many actually went (CR 701.17b: a
 /// player with fewer cards than that mills all of them and does not lose).
 ///
 /// `source` names the card doing it, so there is one line and it is accurate.
@@ -221,7 +220,7 @@ pub fn mill_cards(state: &mut GameState, player: PlayerId, count: usize, source:
 /// Have `player` discard `count` cards of their choice — the whole of "target
 /// player discards two cards", including the asking.
 ///
-/// A player with fewer cards than that discards all of them (CR 701.8a: you do
+/// A player with fewer cards than that discards all of them (CR 609.3: you do
 /// as much as you can). Where there is nothing to decide — one card left, or
 /// none — no prompt is raised; where there is, the choice is the discarding
 /// player's, and the engine comes back for the next one when it is answered.
@@ -292,6 +291,39 @@ pub(crate) fn notify_discard(
     if let Some(behavior) = source_card_id.and_then(|cid| registry.get(cid)) {
         behavior.on_discard_choice(state, source_id, discarded, registry);
     }
+}
+
+/// Whether tapping something for mana now could matter to a player with
+/// nothing to spend the mana on, who is passed for otherwise (CR 117.1d: "a
+/// player may activate a mana ability whenever they have priority").
+///
+/// A creature that must attack is spared the attack if it is tapped (508.1d):
+/// an Avacyn's Pilgrim under Curse of the Nightly Hunt. The beginning of
+/// combat is the last time they can, and the one time they are asked for it.
+///
+/// And a source the other player's spell or ability on top of the stack
+/// targets may be gone or tapped once that has resolved, and with it the
+/// mana for a card its player draws later in the step: a Pilgrim that is
+/// about to be destroyed, a land under Ghost Quarter.
+pub(crate) fn a_mana_tap_would_matter(
+    state: &GameState,
+    player: PlayerId,
+    offered: &[Action],
+    registry: &CardRegistry,
+) -> bool {
+    use crate::actions::Target;
+    use crate::state::StackEntry;
+    let aimed_at: &[Target] = match state.stack.last() {
+        Some(StackEntry::Spell(id)) => state.get_object(*id).filter(|o| o.controller != player).map_or(&[], |o| o.targets.as_slice()),
+        Some(StackEntry::Trigger(t)) if t.controller() != player => t.chosen_targets(),
+        Some(StackEntry::Ability { activator, targets, .. }) if *activator != player => targets,
+        _ => &[],
+    };
+    let before_an_attack = state.step == Step::BeginCombat && state.active_player == player;
+    offered.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. }
+        if aimed_at.contains(&Target::Object(*object_id))
+            || before_an_attack && state.must_attack(*object_id, registry)
+                && crate::combat::eligible_attackers(state, player, registry).contains(object_id)))
 }
 
 /// Check if a player could cast any spell if they tapped all available mana sources.

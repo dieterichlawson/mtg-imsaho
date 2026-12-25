@@ -1,5 +1,5 @@
 //! Fighting, which a card proof's `record_fight` stands in for:
-//! `combat::fight` (CR 701.12). The damage is `queue_damage`'s and
+//! `combat::fight` (CR 701.14). The damage is `queue_damage`'s and
 //! `process_pending_damage`'s, recorded here (`proofs::actions::damage`
 //! says what they do).
 
@@ -18,11 +18,11 @@ use crate::types::Zone;
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
 #[kani::stub(crate::damage::queue_damage, crate::proofs::cards::record_queue)]
 #[kani::stub(crate::damage::process_pending_damage, crate::proofs::cards::record_deal_queued)]
-/// "Fights" (CR 701.12a): each of two creatures deals damage equal to its
+/// "Fights" (CR 701.14a): each of two creatures deals damage equal to its
 /// power to the other, at once (queued, then dealt), a creature of power 0
 /// or less dealing none; a creature that fights itself deals that damage
-/// to itself twice (701.12c). If either is no longer on the battlefield or
-/// no longer a creature, neither deals any (701.12b). For two creatures of
+/// to itself twice (701.14c). If either is no longer on the battlefield or
+/// no longer a creature, neither deals any (701.14b). For two creatures of
 /// either player's, on the battlefield or not, a creature or not, of any
 /// power from -2 to 5, and a creature fighting itself. Nothing else
 /// changes.

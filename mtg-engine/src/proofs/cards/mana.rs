@@ -14,9 +14,8 @@
 //! {W}", are two abilities, one per colour, as a choice of ability is a
 //! choice of mana (605.3b). Shimmering Grotto's "{1}, {T}: Add one mana of
 //! any color" is five abilities, one per colour, each costing {1}. Deranged
-//! Assistant's ability costs milling a card as well as tapping (CR 118.3:
-//! a cost that cannot be paid cannot be activated), so it exists exactly
-//! while its controller has a card in their library to mill.
+//! Assistant's "{T}, Mill a card: Add {C}" is no mana ability (CR 605.1a)
+//! and is not here.
 //!
 //! Each proof is of the card's abilities as a set: the same abilities, in
 //! any order, with nothing more. Adding the mana is the engine's

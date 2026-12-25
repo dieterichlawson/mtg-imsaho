@@ -130,9 +130,9 @@ fn curse_of_stalked_prey_triggers_for_any_creature_whoever_controls_it() {
          creature you control'");
 }
 
-/// CR 121.1: a counter goes only on a permanent still on the battlefield. A
-/// creature that dealt its combat damage and died in the same step gets
-/// nothing, even though the ability did trigger.
+/// CR 400.7: a creature that dealt its combat damage and died in the same
+/// step is a new object in the graveyard, and gets nothing, even though the
+/// ability did trigger.
 #[test]
 fn curse_of_stalked_prey_puts_no_counter_on_a_creature_that_already_died() {
     let reg = registry();
@@ -245,8 +245,8 @@ fn kessig_cagebreakers_creates_wolf_tokens_on_attack() {
     behavior.on_attacks(&mut state, cage, AttackInfo::new(cage, P1), &[], &reg);
 
     // Should have 3 Wolf tokens on the battlefield. CR 111.4 names a token
-    // after its subtypes, so these are named "Wolf" — a filter on any other
-    // string matches nothing and asserts nothing.
+    // after its subtypes and the word "Token", so these are "Wolf Token" — a
+    // filter on any other string matches nothing and asserts nothing.
     assert_eq!(count_tokens_named(&state, "Wolf Token"), 3, "Should have created 3 Wolf tokens");
 
     let wolves: Vec<ObjectId> = state.objects.values()
@@ -270,7 +270,7 @@ fn kessig_cagebreakers_creates_wolf_tokens_on_attack() {
     assert_eq!(combat_attackers, 4, "Should have 4 attackers (cage + 3 wolves)");
 }
 
-/// CR 508.1a/508.2: declaring attackers chooses a SET of creatures — a
+/// CR 508.1a: declaring attackers chooses a SET of creatures — a
 /// creature is attacking or it is not, so the event "this creature attacks"
 /// happens once and puts exactly one trigger on the stack (CR 603.2).
 /// A repeated entry (`0 0 0` at the CLI prompt) used to fire the attack
@@ -365,7 +365,7 @@ fn kessig_wolves_attack_the_cagebreakers_defender_and_not_just_the_next_player()
 /// collector picks the Juggernaut up, and calling it directly tests neither.
 ///
 /// This is also the card's own two lines meeting each other. "Doesn't untap
-/// during your untap step" is about the untap step alone (CR 302.6), so the
+/// during your untap step" is about the untap step alone (CR 502.3), so the
 /// Juggernaut's own trigger untaps it — which is the entire point of the card.
 #[test]
 fn galvanic_juggernaut_untaps_when_another_creature_dies() {
@@ -438,8 +438,9 @@ fn bitterheart_witch_finds_curse_on_death() {
         &Action::ResolveChoice { choice: ResolvedChoice::YesNoDecision(true) },
         &reg,
     );
-    // ...then picks the Curse. CR 701.19b: searching never forces a find, so
-    // the choice is offered even with a single Curse in the library.
+    // ...then picks the Curse. CR 701.23b: a search for a card of a stated
+    // quality may find none, so the choice is offered even with a single
+    // Curse in the library.
     state = engine::submit_action(
         &state,
         &Action::ResolveChoice {
@@ -967,7 +968,7 @@ fn creeping_renaissance_only_returns_chosen_type() {
 /// Ruling: "The permanent types are artifact, creature, enchantment, land, and
 /// planeswalker." All five are offered, each returns its own kind, and
 /// "**your** graveyard" is the caster's — a card goes to its owner's
-/// (CR 404.3), and an opponent's is not yours.
+/// (CR 400.3), and an opponent's is not yours.
 ///
 /// The two tests above cover Creature and Enchantment with only the caster's
 /// cards in play, so neither the other three options nor the word "your" was
@@ -1410,7 +1411,7 @@ fn manor_gargoyle_dies_to_damage_marked_while_it_was_indestructible() {
     assert_eq!(state.get_object(gargoyle).unwrap().zone, Zone::Battlefield,
         "lethal damage does not destroy an indestructible creature (CR 704.5g)");
     assert_eq!(state.get_object(gargoyle).unwrap().damage_marked, 4,
-        "but the damage stays marked on it (CR 120.3) — surviving is not \
+        "but the damage stays marked on it (CR 120.6) — surviving is not \
          healing");
 
     activate_via_hooks(&mut state, &reg, gargoyle, 0, &[]);
@@ -1443,7 +1444,7 @@ fn tree_of_redemption_swaps_life_and_toughness() {
     assert_eq!(state.effective_toughness(tree, &reg), Some(20),
         "Tree's toughness should become old life total (20)");
     assert_eq!(state.get_object(tree).unwrap().toughness, Some(13),
-        "and the printed 0/13 is untouched (CR 706.2, 400.7)");
+        "and the printed 0/13 is untouched (CR 707.2, 400.7)");
 }
 
 /// Ruling (2018-03-16): "Any toughness-modifying effects, counters, Auras, or
@@ -1599,8 +1600,8 @@ fn back_from_the_brinks_token_of_a_dfc_enters_front_up_and_transforms() {
     assert_eq!(state.get_object(token).unwrap().name, "Villagers of Estwald",
         "a copy of the front face");
 
-    // CR 707.8a: a token copy of a transforming double-faced card not on the
-    // battlefield is a transforming token with both faces, front face up. The
+    // CR 707.8a: a token copy of a double-faced card not on the
+    // battlefield is a double-faced token with both faces, front face up. The
     // 2011 ruling "it won't be able to transform" predates the rule (#1060).
     let result = mtg_engine::cards::helpers::apply_transform(&mut state, token, &reg);
     assert!(result.transformed(), "the token transforms: {result:?}");
@@ -1663,7 +1664,7 @@ fn back_from_the_brink_ignores_an_alternative_cost_for_casting() {
          does not apply (cost was {:?})", ability.cost);
 }
 
-/// CR 109.1: a token is not a card, and it sits in a graveyard until the next
+/// CR 108.2b: a token is not a card, and it sits in a graveyard until the next
 /// state-based-action check — so it must never be offered as something to
 /// exile.
 #[test]
@@ -1765,7 +1766,7 @@ fn back_from_the_brink_does_not_exile_a_card_with_no_mana_cost() {
 
 // ── Grimgrin, Corpse-Born ──────────────────────────────────────────
 
-/// "Grimgrin enters tapped" is a replacement effect (CR 614.1c), so it is
+/// "Grimgrin enters tapped" is a replacement effect (CR 614.1d), so it is
 /// tapped *as* it arrives — not moved onto the battlefield untapped and tapped
 /// afterwards, which is what an `on_resolve` override used to do. `move_object`
 /// emits `EnteredBattlefield` as part of the move, so under the old shape every
@@ -1835,7 +1836,7 @@ fn grimgrin_sacrifice_untaps_and_counters() {
     assert_eq!(new_state.get_object(zombie).unwrap().zone, Zone::Graveyard);
 }
 
-/// CR 701.20a: "only tapped permanents can be untapped". Grimgrin is often
+/// CR 701.26b: "only tapped permanents can be untapped". Grimgrin is often
 /// already untapped when the ability resolves — an opponent's Spidery Grasp,
 /// or a previous activation — and the line claimed the untap regardless
 /// (issue #359).
@@ -2054,7 +2055,7 @@ fn evil_twin_enters_as_a_copy_of_a_chosen_creature() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
     let opponent_creature = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
-    // CR 614.12b: the choice is made as it enters, so the entry waits for it.
+    // CR 614.12a: the choice is made as it enters, so the entry waits for it.
     let twin = spell_in_hand(&mut state, &reg, "Evil Twin", P0);
     state.move_object(twin, Zone::Battlefield, &reg);
     mtg_engine::replacement::process_pending_entry_choices(&mut state, &reg);
@@ -2079,7 +2080,7 @@ fn evil_twin_enters_as_a_copy_of_a_chosen_creature() {
     // Should still have the Evil Twin marker.
     assert!(state.get_object(twin).unwrap().printed_as.is_some(),
         "a permanent that entered as a copy records the card whose copy \
-         effect made it, so the granted ability can be found (CR 706.2)");
+         effect made it, so the granted ability can be found (CR 707.9a)");
 }
 
 /// A copy of a legendary creature is itself legendary (CR 707.2), so an Evil
@@ -2716,7 +2717,7 @@ fn essence_overrides_entering_creatures() {
     assert_eq!(state.get_object(bear).unwrap().subtypes, vec!["Avatar".to_string()]);
 }
 
-/// Issue #93 / CR 706.2: a creature that entered as an Essence of the Wild
+/// Issue #93 / CR 707.2: a creature that entered as an Essence of the Wild
 /// copy has Essence's abilities and ONLY those — its own printed activated
 /// ability must not be offered. (Triggered abilities were already dropped
 /// correctly; the activated-ability collector consulted `printed_as`
@@ -2745,7 +2746,7 @@ fn an_essence_copy_does_not_keep_its_printed_activated_ability() {
         a, Action::ActivateAbility { object_id, .. } if *object_id == ranger));
     assert!(!offered,
         "a permanent that entered as an Essence copy has only Essence's \
-         abilities (CR 706.2) — Daybreak Ranger's printed ping must be gone");
+         abilities (CR 707.2) — Daybreak Ranger's printed ping must be gone");
 }
 
 #[test]
@@ -3327,7 +3328,7 @@ fn creepy_doll_can_destroy_a_creature_that_regenerated_from_its_damage() {
         "the trigger's destroy is a second one, and there is no shield left");
 }
 
-/// CR 701.7a through the whole trigger path: when the Doll's damage was
+/// CR 701.8a through the whole trigger path: when the Doll's damage was
 /// lethal and the creature is already in the graveyard by the time the
 /// trigger resolves, the destroy does nothing — one death, one
 /// `CreatureDied`. The unit half lives in `destroy_targets_permanents.rs`;
@@ -3362,7 +3363,7 @@ fn creepy_doll_destroys_nothing_when_the_creature_already_died() {
     mtg_engine::triggers::process_triggers(&mut state, &reg);
 
     assert_eq!(died(&state), 1,
-        "destroying an object that already left the battlefield is a no-op (CR 701.7a)");
+        "destroying an object that already left the battlefield is a no-op (CR 701.8a)");
     assert!(state.game_log.iter().any(|e| e.message.contains("is no longer on the battlefield")),
         "the log says why nothing was destroyed");
 }
@@ -3423,9 +3424,9 @@ fn every_ooze_is_sized_by_the_current_slime_count() {
             "and one Ooze per death");
 
         // Every Ooze, including the ones made earlier, is the current size.
-        // CR 111.4 names a token after its subtypes, so these are named
-        // "Ooze" — a filter on any other string matches nothing and
-        // asserts nothing.
+        // CR 111.4 names a token after its subtypes and the word "Token",
+        // so these are "Ooze Token" — a filter on any other string matches
+        // nothing and asserts nothing.
         let oozes: Vec<_> = state.objects.values()
             .filter(|o| o.is_token && o.zone == Zone::Battlefield && o.name == "Ooze Token")
             .map(|o| o.id)
@@ -3547,7 +3548,7 @@ fn each_ooze_counts_the_slime_on_the_gutter_grime_that_made_it() {
 }
 
 /// The Oozes' size is read off Gutter Grime, so losing Gutter Grime makes them
-/// 0/0 — and state-based actions then bury them (CR 704.5a).
+/// 0/0 — and state-based actions then bury them (CR 704.5f).
 #[test]
 fn the_oozes_die_when_gutter_grime_leaves() {
     let reg = registry();
@@ -3652,7 +3653,7 @@ fn still_deals_damage_to_others() {
 /// your graveyard", counted the two ways a permanent can be a Zombie.
 ///
 /// The battlefield half says just "Zombie", so it includes tokens; the
-/// graveyard half says "Zombie card", so it must not (CR 109.1). This was two
+/// graveyard half says "Zombie card", so it must not (CR 108.2b). This was two
 /// tests fifteen hundred lines apart in this file with the same assertion and
 /// nothing saying what made them different.
 #[test]
@@ -3776,9 +3777,9 @@ fn bitterheart_witch_targets_its_player_when_the_trigger_goes_on_the_stack() {
         "no target, no ability — it must not fall back to asking at resolution");
 }
 
-/// CR 701.19b: "If a player is instructed to search a hidden zone for cards
-/// with a stated quality ... that player isn't required to find some or all of
-/// those cards even if they're present."
+/// CR 701.23b: "If a player is searching a hidden zone for cards with a stated
+/// quality ... that player isn't required to find some or all of those cards
+/// even if they're present in that zone."
 ///
 /// So Bitterheart Witch's controller may search, decline the only Curse in the
 /// library, and still have shuffled. The code used to take the Curse for them

@@ -143,7 +143,7 @@ fn milled_creature_events(state: &GameState) -> usize {
 }
 
 /// Mulch puts the non-lands it reveals into the graveyard from the library —
-/// that is a mill, and a creature among them must be visible to watchers.
+/// no mill (CR 701.17a), but a creature among them must be visible to watchers.
 #[test]
 fn mulch_emits_creature_card_milled() {
     let reg = registry();
@@ -161,11 +161,11 @@ fn mulch_emits_creature_card_milled() {
          Undead Alchemist's watcher must see it");
 }
 
-/// Cellar Door mills from the BOTTOM, so it cannot use `mill_cards` — but it
-/// is still a mill, and the event has to say so. That it takes the bottom card
-/// rather than the top is `cards_complex_creatures.rs`'s business; one card in
-/// the library is enough here, where the question is only whether the mill was
-/// announced.
+/// Cellar Door takes the BOTTOM card, so it cannot use `mill_cards`: that is
+/// no mill (CR 701.17a), but the event has to be raised for it. That it takes
+/// the bottom card rather than the top is `cards_complex_creatures.rs`'s
+/// business; one card in the library is enough here, where the question is
+/// only whether the move was announced.
 #[test]
 fn cellar_door_emits_creature_card_milled() {
     let reg = registry();
@@ -179,8 +179,8 @@ fn cellar_door_emits_creature_card_milled() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(milled_creature_events(&state) > 0,
-        "Cellar Door milled a creature card from the bottom of a library; \
-         milling from the bottom is still milling");
+        "Cellar Door put a creature card from the bottom of a library into its \
+         owner's graveyard, which is what Undead Alchemist watches for");
 }
 
 /// One token line for the tokens that entered, and the milled card named.
@@ -267,9 +267,9 @@ fn forbidden_alchemy_emits_creature_card_milled_for_the_rest() {
 /// top of their library until they reveal a land card. ... That player puts the
 /// revealed cards into their graveyard."
 ///
-/// The one mill in the set that hits an *opponent's* library by default, which
-/// is exactly whose graveyard Undead Alchemist watches. It moved the cards by
-/// hand and the Alchemist saw nothing.
+/// The library is the *defending* player's, and theirs is exactly the
+/// graveyard an attacker's Undead Alchemist watches. The Blade moved the cards
+/// by hand and the Alchemist saw nothing.
 #[test]
 fn trepanation_blade_emits_creature_card_milled() {
     let reg = registry();
@@ -295,7 +295,7 @@ fn trepanation_blade_emits_creature_card_milled() {
 }
 
 /// The event belongs to the zone change, not to any one helper: anything that
-/// moves a card from a library to a graveyard is a mill (CR 701.13a).
+/// moves a creature card from a library to a graveyard raises it.
 #[test]
 fn move_object_emits_creature_card_milled_for_any_library_to_graveyard_move() {
     let reg = registry();
@@ -306,11 +306,11 @@ fn move_object_emits_creature_card_milled_for_any_library_to_graveyard_move() {
     state.move_object(card, Zone::Graveyard, &reg);
 
     assert_eq!(milled_creature_events(&state), 1,
-        "a bare move_object from library to graveyard is still a mill — four \
+        "a bare move_object from library to graveyard raises it too — four \
          cards did exactly this by hand and lost the event");
 }
 
-/// CR 614.1c/302.6: a library search that puts the card onto the
+/// CR 110.5b/302.6: a library search that puts the card onto the
 /// battlefield lands it there ready to use, and tapped when the card says
 /// so — and a search that puts it into hand touches neither.
 ///
@@ -341,7 +341,7 @@ fn a_library_search_only_touches_the_card_it_puts_onto_the_battlefield() {
     assert!(state.can_pay_tap_cost(found, &reg), "a land fetched onto the battlefield is usable");
     assert!(!o.tapped, "and arrives untapped when the card does not say otherwise");
 
-    // "...tapped" arrives tapped (CR 614.1c).
+    // "...tapped" arrives tapped (CR 110.5b).
     let (state, found) = searched(Zone::Battlefield, true);
     assert!(state.get_object(found).unwrap().tapped,
         "a search that says 'tapped' puts it onto the battlefield tapped");
@@ -353,7 +353,7 @@ fn a_library_search_only_touches_the_card_it_puts_onto_the_battlefield() {
     assert!(!o.tapped, "a card in hand is not tapped");
     assert!(o.summoning_sick, "and nothing about the battlefield was done to it");
 
-    // Either way the library is shuffled (CR 701.20).
+    // Either way the library is shuffled (CR 701.24).
     assert!(state.events.iter().any(|e|
         matches!(e, GameEvent::LibraryShuffled { player } if *player == P0)),
         "a search shuffles the library it read");

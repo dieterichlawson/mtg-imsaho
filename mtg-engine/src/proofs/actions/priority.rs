@@ -181,7 +181,7 @@ crate::proofs::cards::card_proof! {
     #[kani::stub(crate::sba::check_state_based_actions, checked)]
     #[kani::stub(crate::triggers::collect_triggers, collected)]
     /// Before a player receives priority (`engine::before_priority`, CR
-    /// 117.5, 704.3, 603.3, 614.12b): a permanent waiting on what it enters
+    /// 117.5, 704.3, 603.3, 614.12a): a permanent waiting on what it enters
     /// as is asked about first; then, round after round, state-based
     /// actions are checked until a check performs none, and then the
     /// abilities that triggered are put on the stack; another round follows

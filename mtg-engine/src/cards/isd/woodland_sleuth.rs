@@ -56,7 +56,7 @@ impl CardBehavior for WoodlandSleuth {
         let mut creatures: Vec<ObjectId> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
             // "return a creature **card** at random from your graveyard" —
-            // CR 109.1. `face_data` is None for a token, and the `map_or`
+            // CR 108.2b. `face_data` is None for a token, and the `map_or`
             // fallback here was `is_creature`, which is true of a creature
             // token: the guard admitted exactly what it was meant to exclude.
             if state.is_card(o.id) && state.is_creature(o.id, registry) {

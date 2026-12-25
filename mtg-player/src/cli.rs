@@ -2424,7 +2424,7 @@ impl CliPlayer {
     }
 
     /// " {2 hatchling, 3 +1/+1}" for a permanent's non-loyalty counters, or
-    /// "" when it has none. Counters are public information (CR 122.3) and
+    /// "" when it has none. Counters are public information (CR 400.2) and
     /// were invisible everywhere in the CLI except the log line that added
     /// them (issue #82); loyalty stays with the planeswalker line's own
     /// `[N loyalty]` rendering (#58).
@@ -2614,14 +2614,15 @@ impl CliPlayer {
     /// screen you type a number into to reach a detail page, had neither of
     /// them (issues #556, #557).
     ///
-    /// CR 111.4 leaves the word "Token" out of a token's name, so the pane
-    /// says it here instead; otherwise a Spirit token and a card named
-    /// Spirit render identically and the CARDS pane, which excludes tokens,
-    /// is the only thing that tells them apart (issues #331, #334).
+    /// A name does not say what is a token: a token copy of a card has the
+    /// card's name, and a card that copies a token has the token's (CR
+    /// 707.2, 111.4). So the pane says it here; otherwise the CARDS pane,
+    /// which excludes tokens, is the only thing that tells them apart
+    /// (issues #331, #334).
     ///
     /// CR 707.2: a copy is a different permanent from what it copied, and
     /// the difference decides play — an Evil Twin clone has an ability the
-    /// original does not and can never transform (CR 701.28c). Unmarked, the
+    /// original does not and can never transform (CR 701.27d). Unmarked, the
     /// clone's row was byte-identical to the original's and `collapse_rows`
     /// counted the two as `2x`, which is not a thin row but a false one
     /// (#557, and #508 for why this pane must not group what differs).
@@ -2993,7 +2994,7 @@ impl CliPlayer {
     ///
     /// The controller is marked only when it differs from the host's — the
     /// case the row cannot otherwise convey, and the one that is actively
-    /// misleading: CR 301.5e keeps an Equipment attached across a control
+    /// misleading: CR 301.5d keeps an Equipment attached across a control
     /// change, so a stolen creature carries its former controller's Equipment
     /// into the thief's half of the pane. Where they agree, the half of the
     /// pane the row is printed in has already said it.
@@ -3073,7 +3074,7 @@ impl CliPlayer {
     /// One standalone enchantment's battlefield row, in `elide_middle`'s
     /// three regions.
     ///
-    /// Whom a Curse enchants (CR 702.5c, issue #81) and the card a Nevermore
+    /// Whom a Curse enchants (CR 702.5d, issue #81) and the card a Nevermore
     /// names (issue #130) are the whole of such a permanent's identity — two
     /// Curses are otherwise the same row — so they ride in the protected
     /// tail and the name is what gives way when the row does not fit. The
@@ -3130,7 +3131,7 @@ impl CliPlayer {
         // '[S]' read as "cannot attack" on a creature whose attack
         // was perfectly legal (issue #139).
         let sick = c.affected_by_summoning_sickness;
-        // CR 506.3a/509.1a: attacking and blocking are public state,
+        // CR 508.1k/509.1g: attacking and blocking are public state,
         // and `[T]` — the same mark a creature gets for tapping for
         // mana — was the only thing the pane said about either
         // (issue #245).
@@ -3143,17 +3144,16 @@ impl CliPlayer {
             " [ATK]"
         } else if !c.blocking.is_empty() || c.is_blocking {
             // Still a blocking creature with its attacker gone (CR
-            // 510.1d): it stays in combat to the end of combat (#983).
+            // 509.1g): it stays in combat to the end of combat (#983).
             " [BLK]"
         } else {
             ""
         };
-        // CR 111.4 leaves the word "Token" out of a token's name, so
-        // the pane says it here instead — otherwise a Spirit token and
-        // a card named Spirit render identically, and the CARDS pane
-        // (which excludes tokens) is the only thing that tells them
-        // apart (issues #331, #334).
-        // A live regeneration shield (CR 701.15a) is public information and
+        // A name does not say what is a token: a token copy of a card
+        // has the card's name (CR 707.2). So the pane says it here;
+        // otherwise the CARDS pane (which excludes tokens) is the only
+        // thing that tells them apart (issues #331, #334).
+        // A live regeneration shield (CR 701.19a) is public information and
         // it decides whether removal is worth casting and whether a block
         // trades. The row carried every other mark and not this one, so the
         // only trace of a shield was the line that spent it (issue #468).
@@ -3521,7 +3521,7 @@ impl CliPlayer {
         // indicator exists: a transformed Gatstaf Howler is green, and
         // with neither a cost nor an indicator on screen its color was
         // unobtainable — which is the whole of what intimidate asks
-        // (CR 702.13a, issue #357).
+        // (CR 702.13b, issue #357).
         let cost_str = match data.cost.as_ref() {
             Some(c) => format!(" {c}"),
             None if !data.color_indicator.is_empty() =>
@@ -3562,7 +3562,7 @@ impl CliPlayer {
         // indicator exists: a transformed Gatstaf Howler is green, and
         // with neither a cost nor an indicator on screen its color was
         // unobtainable — which is the whole of what intimidate asks
-        // (CR 702.13a, issue #357).
+        // (CR 702.13b, issue #357).
         let [name_rows, type_rows, kw_rows] = Self::card_face_header(data, star_pt, prefix, content_w);
         for line in &name_rows {
             let _ = execute!(out, cursor::MoveTo(right_col, *row), SetAttribute(Attribute::Bold));
@@ -4220,7 +4220,7 @@ impl CliPlayer {
     /// What may be cut is the ability list — long, and the only part with a
     /// natural middle. What may not is the name and P/T (which say what the
     /// creature is), what the creature may not do this turn (#504, #510),
-    /// the attack target (CR 508.1a: it decides how the creature should be
+    /// the attack target (CR 508.1b: it decides how the creature should be
     /// blocked) and the `(#id)` disambiguator, which is the whole reason
     /// two identical rows can be told apart (#136).
     fn combat_entry_parts(view: &GameView, id: ObjectId, others: &[ObjectId])
@@ -4249,7 +4249,7 @@ impl CliPlayer {
             if p.damage_marked > 0 {
                 tail.push_str(&format!(" ({}d)", p.damage_marked));
             }
-            // CR 508.1a: each attacker attacks a player or a planeswalker of
+            // CR 508.1b: each attacker attacks a player or a planeswalker of
             // its own, and which one decides how it should be blocked.
             if let Some(mtg_engine::view::AttackTarget::Planeswalker(walker)) = &p.attacking {
                 let name = view.battlefield.iter()
@@ -5885,7 +5885,7 @@ impl CliPlayer {
             d.push((None, format!("  Named card: {n}")));
         }
 
-        // Color (CR 105.2). Intimidate (CR 702.13a) is decided
+        // Color (CR 105.2). Intimidate (CR 702.13b) is decided
         // entirely by it and no pane printed it: for most
         // permanents a player could infer it from the mana cost
         // in the CARDS panel, and for a face with no mana cost —
@@ -5965,7 +5965,7 @@ impl CliPlayer {
                 .copied().unwrap_or(0);
             d.push((None, format!("  Loyalty: {l}")));
         }
-        // Counters are public information (CR 122.3) and this
+        // Counters are public information (CR 400.2) and this
         // page is where a player checks them (issue #82).
         let counters = Self::counters_suffix(&perm.counters);
         if !counters.is_empty() {
@@ -5992,7 +5992,7 @@ impl CliPlayer {
         }
         d.push((None, format!("  ID: #{}", perm.object_id.0)));
 
-        // Combat role (CR 506.3a, 509.1a). The page used to say
+        // Combat role (CR 508.1k, 509.1g). The page used to say
         // only "Tapped: true", which is what a creature tapped
         // for mana says too (issue #245).
         let named = |id: mtg_engine::ids::ObjectId| -> String {
@@ -6050,7 +6050,7 @@ impl CliPlayer {
                 .map_or("?", |p| p.name.as_str());
             d.push((None, format!("  Attached to: {att_name}")));
         }
-        // A Curse names its player (CR 702.5c) — issue #81.
+        // A Curse names its player (CR 702.5d) — issue #81.
         if let Some(p) = perm.attached_to_player {
             let who = if p == view.you { "You" } else { "Opponent" };
             d.push((None, format!("  Enchanting: {who}")));
@@ -6080,7 +6080,7 @@ impl CliPlayer {
             Self::push_oracle(&mut d, Color::Yellow, &other.oracle_text);
         }
 
-        // CR 706.2: what the copy effect's "except it has ..." added. The
+        // CR 707.9a: what the copy effect's "except it has ..." added. The
         // text above is the COPIED card's and says nothing about it, so an
         // Evil Twin clone's destroy ability was offered in the action menu
         // one keypress away and printed nowhere here — two permanents with
@@ -6091,7 +6091,7 @@ impl CliPlayer {
             for ability in &perm.granted_abilities {
                 Self::push_oracle(&mut d, Color::Yellow, ability);
             }
-            d.push((None, "  (gained as it entered as a copy — CR 706.2)".to_string()));
+            d.push((None, "  (gained as it entered as a copy — CR 707.9a)".to_string()));
         }
         d
     }
@@ -6602,7 +6602,7 @@ return",
     /// (issue #259).
     fn stack_entry_headline(view: &GameView, item: &mtg_engine::view::StackItemView) -> String {
         let who = if item.controller == view.you { "you" } else { "opp" };
-        // Which permanent or card this entry is for. CR 405.1 makes the
+        // Which permanent or card this entry is for. CR 400.2 makes the
         // stack public IN FULL, and this was the one public zone printing no
         // ids: five simultaneous triggers from five same-named permanents
         // were five byte-identical rows, on a board where exactly one of
@@ -6713,7 +6713,7 @@ return",
     /// The STACK panel is a third of the pane tall and used to render into it
     /// until it ran out of rows and then stop — no count, no marker, and the
     /// last entry cut off mid-entry, so a 94-object stack looked like a
-    /// two-and-a-half object one. CR 405.1 makes the stack public in full,
+    /// two-and-a-half object one. CR 400.2 makes the stack public in full,
     /// and there was no other view in the CLI that showed it (issue #247).
     fn show_stack(view: &GameView) {
         let mut lines: Vec<InfoLine> = Vec::new();
@@ -6861,7 +6861,7 @@ return",
             if perm.controller != view.you {
                 continue;
             }
-            // CR 111.1: a token is not a card and does not belong in a deck
+            // CR 108.2b: a token is not a card and does not belong in a deck
             // count. And a permanent showing its back face is still the card
             // it was printed as — counting it under the back face's name put
             // it in the header's total and then dropped it from the list,
@@ -7038,7 +7038,7 @@ return",
     /// when every index names something on the screen.
     ///
     /// `N` and `N>pwM` index two different lists — the eligible attackers
-    /// and the planeswalkers the defender controls (CR 508.1a). The two
+    /// and the planeswalkers the defender controls (CR 508.1b). The two
     /// range checks used to be OR'd into one bucket keyed by the ATTACKER
     /// index, so `0>pw1` against one planeswalker answered "Invalid
     /// attacker(s): 0. Valid range is 0-1." — naming an index that was
@@ -7668,11 +7668,11 @@ return",
                 if assignments.contains(&(blocker, attacker)) {
                     continue;
                 }
-                // CR 509.1b: one blocker, one attacker — refuse here, loudly,
+                // CR 509.1a: one blocker, one attacker — refuse here, loudly,
                 // like the illegal-pairing case above.
                 if assignments.iter().any(|&(b, _)| b == blocker) {
                     error = Some(format!(
-                        "{} can block only one attacker (CR 509.1b).",
+                        "{} can block only one attacker (CR 509.1a).",
                         Self::perm_name(view, blocker)));
                     break;
                 }
@@ -8874,7 +8874,7 @@ impl CliPlayer {
             if seen.contains(&d.source_name) { continue; }
             seen.push(d.source_name.clone());
             // By FACE name. `source_name` is the face the ability triggered
-            // from (#996), and a card is named by its front face (CR 712.3),
+            // from (#996), and a card is named by its front face (CR 712.6a),
             // so a lookup by card name returned `None` for every transformed
             // DFC in the set and the `continue` below took the whole block
             // with it -- heading included, on a screen that said nothing
@@ -9278,7 +9278,7 @@ impl CliPlayer {
                     }
                     KeyCode::Esc => {
                         // With an empty filter, Esc declines an optional
-                        // search ("you may search...", CR 701.19b) — the
+                        // search ("you may search...", CR 701.23b) — the
                         // decline entry that used to force this prompt into
                         // a flat menu (issue #111). With text in the filter
                         // it clears the filter first, as before.
@@ -9393,7 +9393,7 @@ impl CliPlayer {
         // CR 601.2b choice (issue #128).
         //
         // Keyed by what the cost *is*, not by whether there is one. CR
-        // 702.33 lets one graveyard card carry several flashback instances
+        // 113.2c lets one graveyard card carry several flashback instances
         // at once — a granted one from Past in Flames alongside its printed
         // one — and the engine offers each as its own way to cast. The bool
         // could not tell them apart, so the second flashback cost was
@@ -9618,7 +9618,7 @@ impl CliPlayer {
 
         // Special case: library search — show interactive card browser.
         if Self::uses_card_browser(legal) {
-            // An OPTIONAL search (CR 701.19b: "you may search...") carries
+            // An OPTIONAL search (CR 701.23b: "you may search...") carries
             // one trailing ChosenTarget(None) decline, which the browser
             // takes along and offers on Esc (issue #111).
             let decline = legal_actions.iter().find(|a| matches!(a,
@@ -10980,7 +10980,7 @@ Wolves or Werewolves is prevented".into()];
         }
     }
 
-    /// Issue #610: CR 702.33 lets one card carry several instances of
+    /// Issue #610: CR 113.2c lets one card carry several instances of
     /// flashback at once — Past in Flames grants one equal to the card's mana
     /// cost, alongside the printed one — and CR 601.2b makes which cost to
     /// pay the caster's choice. The engine offers each as its own cast and
@@ -11327,7 +11327,7 @@ Wolves or Werewolves is prevented".into()];
     /// Issue #558: the "Sources:" block exists because "all their info"
     /// includes what the card says, and a source that has already died is on
     /// no pane. It found the card by name, `source_name` is the name of the
-    /// face that is UP, and a card is named by its front face (CR 712.3) —
+    /// face that is UP, and a card is named by its front face (CR 712.6a) —
     /// so for a transformed permanent the lookup missed, the `continue`
     /// fired, and the whole block including its heading was dropped with
     /// nothing on the screen saying so. Every transforming card in the set
@@ -11407,7 +11407,7 @@ Wolves or Werewolves is prevented".into()];
         assert_eq!(second.prev_offset(), 0);
     }
 
-    /// Issue #468: a live regeneration shield (CR 701.15a) is public
+    /// Issue #468: a live regeneration shield (CR 701.19a) is public
     /// information — it decides whether removal is worth casting and whether
     /// a block trades — and nothing on the interactive surface read it. The
     /// row carried `[T]`, `[S]`, `(2d)` and the aura list and not this, so
@@ -11426,7 +11426,7 @@ Wolves or Werewolves is prevented".into()];
         let row = CliPlayer::inspect_row(&corpse, 7, PlayerId(0));
         assert!(row.contains(" [R]"), "the inspector says it too; got {row}");
 
-        // A second shield stacks (CR 701.15a is per-destruction), so the
+        // A second shield stacks (CR 701.19a is per-destruction), so the
         // count is what a player needs, not the fact.
         corpse.regeneration_shields = 2;
         let (_, _, flags) = CliPlayer::creature_row_parts(&corpse, None);
@@ -11467,7 +11467,7 @@ Wolves or Werewolves is prevented".into()];
         assert_eq!(marks,
             " [aura Spectral Flight (opp)] [equip Silver-Inlaid Dagger]");
 
-        // CR 301.5e: an Equipment stays attached across a control change, so
+        // CR 301.5d: an Equipment stays attached across a control change, so
         // a stolen creature carries its former controller's Equipment into
         // the thief's half of the pane. This is the case the bare bracket was
         // actively misleading about.
@@ -11904,7 +11904,7 @@ Wolves or Werewolves is prevented".into()];
         assert!(!CliPlayer::menu_hints(&resolution, true).contains("[enter="));
     }
 
-    /// Issue #287: `N` and `N>pwM` draw on two index spaces (CR 508.1a —
+    /// Issue #287: `N` and `N>pwM` draw on two index spaces (CR 508.1b —
     /// each attacker is sent at the defending player or at a planeswalker
     /// that player controls). The refusal names the half that was actually
     /// wrong; a legal creature index is never blamed for a mistyped `pwM`.
@@ -12547,7 +12547,7 @@ Wolves or Werewolves is prevented".into()];
         }
     }
 
-    /// Issue #555: CR 405.1 makes the stack public IN FULL, and it was the
+    /// Issue #555: CR 400.2 makes the stack public IN FULL, and it was the
     /// one public zone printing no object ids. Five simultaneous triggers
     /// from five same-named permanents were five byte-identical rows, on a
     /// board where exactly one of them would do anything — while the
@@ -13983,7 +13983,7 @@ Wolves or Werewolves is prevented".into()];
     }
 
     /// The row keeps the tail a block decision cannot do without — which
-    /// planeswalker an attacker is aimed at (CR 508.1a) and the id that
+    /// planeswalker an attacker is aimed at (CR 508.1b) and the id that
     /// tells two identical rows apart (#136) — and, now that nothing is
     /// cut, the ability list too.
     #[test]
@@ -14289,7 +14289,7 @@ Wolves or Werewolves is prevented".into()];
     }
 
     /// Issue #507, the half that is not just width: a Curse's identity is
-    /// whom it enchants (CR 702.5c, #81) and a Nevermore's is the card it
+    /// whom it enchants (CR 702.5d, #81) and a Nevermore's is the card it
     /// names (#130). Clipping the row's tail would have fitted the pane and
     /// silently dropped exactly those, so they are the part that survives
     /// and the name is what gives way.
@@ -14351,7 +14351,7 @@ Wolves or Werewolves is prevented".into()];
     /// marked nowhere at all. An Evil Twin clone and the creature it copied
     /// have the same name, the same P/T and different ability sets — the
     /// clone has one the original does not and can never transform
-    /// (CR 701.28c) — so the two rows came out byte-identical and
+    /// (CR 701.27d) — so the two rows came out byte-identical and
     /// `collapse_rows` counted them as `2x`. #508 settled that this pane
     /// must not group rows that are not the same permanent; here the strings
     /// really were equal, which makes `2x` a false claim rather than a thin
@@ -14543,7 +14543,7 @@ Wolves or Werewolves is prevented".into()];
     }
 
     /// Issue #983: a blocker whose attacker left combat is still a blocking
-    /// creature (CR 510.1d) to the end of combat; its row keeps `[BLK]` and
+    /// creature (CR 509.1g) to the end of combat; its row keeps `[BLK]` and
     /// the detail page says it blocks nothing.
     #[test]
     fn a_blocker_whose_attacker_left_still_says_it_is_blocking() {
@@ -14591,7 +14591,7 @@ Wolves or Werewolves is prevented".into()];
         assert_crlf("permanent detail of a copy", &buf);
     }
 
-    /// CR 706.2: the page renders the permanent's ability set, not the
+    /// CR 707.9a: the page renders the permanent's ability set, not the
     /// copied card's printed text. An Evil Twin clone's granted destroy
     /// ability was in the action menu one keypress away and absent from the
     /// card text here, so the clone and the creature it copied — same name,
@@ -14624,7 +14624,7 @@ Wolves or Werewolves is prevented".into()];
             "the granted ability is missing from {text}");
         assert!(flat.contains("transform this creature"),
             "and the copied card's own text is still there: {text}");
-        assert!(text.contains("CR 706.2"), "said to be a copy effect's: {text}");
+        assert!(text.contains("CR 707.9a"), "said to be a copy effect's: {text}");
         assert_crlf("permanent detail with a granted ability", &buf);
     }
 

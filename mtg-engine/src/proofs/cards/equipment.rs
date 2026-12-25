@@ -4,7 +4,7 @@
 //! target creature you control. Activate only as a sorcery." (CR 702.6a),
 //! and its resolution is the attachment, if the target is still a creature
 //! its controller controls and the Equipment is still on the battlefield
-//! and not a creature (702.6b, 301.5c, 608.2b). The ability as each
+//! and not a creature (702.6a, 301.5c, 608.2b). The ability as each
 //! Equipment prints it, with its cost, and the card's own check of its
 //! target are proved here; the resolution is played with the engine by
 //! `tests/card_semantics.rs`, not proved here. What the Equipment then

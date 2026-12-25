@@ -443,12 +443,12 @@ fn a_target_prompt_offers_what_its_effect_can_act_on() {
         vec![Target::Object(land)]));
     flags(&s, &reg, "which is no creature");
 
-    // CR 701.17a: a sacrifice is of your own.
+    // CR 701.21a: a sacrifice is of your own.
     let mut s = state.clone();
     s.awaiting_action = Some(prompt(
         PendingEffect::SacrificeCreature { source_name: "x".into() },
         vec![Target::Object(theirs)]));
-    flags(&s, &reg, "which p0 does not control (CR 701.17a)");
+    flags(&s, &reg, "which p0 does not control (CR 701.21a)");
 
     // A player where the effect acts on objects.
     let mut s = state.clone();
@@ -464,7 +464,7 @@ fn a_target_prompt_offers_what_its_effect_can_act_on() {
         vec![Target::Object(land)]));
     flags(&s, &reg, "which is no battlefield creature or planeswalker");
 
-    // CR 614.12b: "enter as a copy of any creature on the battlefield" is a
+    // CR 614.12a: "enter as a copy of any creature on the battlefield" is a
     // choice among creatures that are there. It is the one prompt in this
     // family whose effect names the entering permanent rather than a source,
     // and it is read by the same rule as the rest.
@@ -574,7 +574,7 @@ fn the_legend_rule_prompt_is_the_duplicate_group() {
     quiet_about(&s, &reg, "(CR 704.5j)");
 }
 
-/// CR 608.2d/701.23a/508.4b: the things a prompt offers are things the
+/// CR 608.2d/701.23a/508.4: the things a prompt offers are things the
 /// effect could really act on — a battlefield creature or planeswalker for
 /// damage, a card in the searcher's own library for a search, and an
 /// opponent or their planeswalker for a token that entered attacking.
@@ -606,7 +606,7 @@ fn a_prompts_options_are_ones_its_effect_could_act_on() {
     s.awaiting_action = Some(damage(vec![Target::Object(bear), Target::Object(land)]));
     flags(&s, &reg, "which is no battlefield creature or planeswalker");
 
-    // CR 508.4b: a token put onto the battlefield attacking is sent at an
+    // CR 508.4: a token put onto the battlefield attacking is sent at an
     // opponent or a planeswalker they control.
     let mut with_token = state.clone();
     with_token.combat = Some(mtg_engine::state::CombatState::new());
@@ -621,21 +621,21 @@ fn a_prompts_options_are_ones_its_effect_could_act_on() {
 
     let mut s = with_token.clone();
     s.awaiting_action = Some(attacks(&with_token, vec![Target::Player(P1), Target::Object(walker)]));
-    quiet_about(&s, &reg, "(CR 508.4b)");
+    quiet_about(&s, &reg, "(CR 508.4)");
     // Its own controller, or their own planeswalker, is not an option.
     let mut s = with_token.clone();
     s.awaiting_action = Some(attacks(&with_token, vec![Target::Player(P1), Target::Player(P0)]));
-    flags(&s, &reg, "(CR 508.4b)");
+    flags(&s, &reg, "(CR 508.4)");
     let mut s = with_token.clone();
     let mine = named_permanent(&mut s, &reg, "Liliana of the Veil", P0);
     s.awaiting_action = Some(attacks(&with_token, vec![Target::Player(P1), Target::Object(mine)]));
-    flags(&s, &reg, "(CR 508.4b)");
+    flags(&s, &reg, "(CR 508.4)");
     // Nor is a creature the opponent controls: a token attacks a player or a
     // planeswalker, never a creature.
     let mut s = with_token.clone();
     let theirs = named_permanent(&mut s, &reg, "Grizzly Bears", P1);
     s.awaiting_action = Some(attacks(&with_token, vec![Target::Player(P1), Target::Object(theirs)]));
-    flags(&s, &reg, "(CR 508.4b)");
+    flags(&s, &reg, "(CR 508.4)");
 
     // CR 701.23a: a search offers cards from the searcher's own library.
     let searching = |options: Vec<ObjectId>| AwaitingAction::ResolutionChoice {
@@ -1127,7 +1127,7 @@ fn a_library_prompt_offers_cards_that_are_in_that_library() {
     s.awaiting_action = Some(search(mine.clone(), ghost));
     flags(&s, &reg, "library prompt for p2 who is not a player");
 
-    // CR 701.16a: looking moves nothing — the cards looked at are still in
+    // CR 701.20b: looking moves nothing — the cards looked at are still in
     // the library until the answer, and are never tokens.
     let looked = |cards: Vec<ObjectId>| AwaitingAction::ResolutionChoice {
         player: P0, source: bear,
@@ -1202,7 +1202,7 @@ fn a_hand_prompt_reads_the_hand_of_the_player_it_asks() {
     flags(&s, &reg, "card-type prompt for p1 answered by p0");
 }
 
-/// CR 508.4b: a token put onto the battlefield attacking chooses whom it
+/// CR 508.4: a token put onto the battlefield attacking chooses whom it
 /// attacks — a token its controller controls, inside combat, from a list
 /// that does not include itself.
 #[test]
@@ -1252,13 +1252,13 @@ fn a_token_attacks_prompt_is_about_a_token_in_combat() {
     s.awaiting_action = Some(prompt(token, vec![token], vec![Target::Player(P1)]));
     flags(&s, &reg, "lists the token among the remaining ones");
 
-    // CR 508.4b: what it may attack is an opponent or their planeswalker.
+    // CR 508.4: what it may attack is an opponent or their planeswalker.
     let mut s = state.clone();
     s.awaiting_action = Some(prompt(token, vec![], vec![Target::Player(P0)]));
-    flags(&s, &reg, "which is no opponent or opposing planeswalker (CR 508.4b)");
+    flags(&s, &reg, "which is no opponent or opposing planeswalker (CR 508.4)");
     let mut s = state.clone();
     s.awaiting_action = Some(prompt(token, vec![], vec![Target::Object(source)]));
-    flags(&s, &reg, "which is no opponent or opposing planeswalker (CR 508.4b)");
+    flags(&s, &reg, "which is no opponent or opposing planeswalker (CR 508.4)");
 }
 
 /// CR 616.1: the damage-effect prompt is the affected player's choice among

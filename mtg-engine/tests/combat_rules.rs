@@ -4,7 +4,7 @@
 //! combat damage step). `combat.rs` covers the same pipeline through the
 //! submitted-action path; this file works on the rules themselves —
 //! restrictions, requirements, damage assignment, and the extra damage step
-//! first strike creates (CR 510.5).
+//! first strike creates (CR 510.4).
 
 mod common;
 use common::*;
@@ -400,7 +400,7 @@ fn an_illegal_block_by_a_tapped_creature_does_not_absorb_damage() {
         "the block was illegal; the attacker is unblocked and hits the player");
 }
 
-/// Regression (#62): a creature can block only one attacker (CR 509.1b) —
+/// Regression (#62): a creature can block only one attacker (CR 509.1a) —
 /// no effect in this set lifts that. A submitted declaration assigning one
 /// blocker to two attackers used to be accepted pair-by-pair, and the
 /// blocker then dealt its full power to EACH attacker (a 2/1 killed a 2/2
@@ -424,7 +424,7 @@ fn one_blocker_cannot_block_two_attackers() {
     assert_eq!(combat.blocker_assignments.get(&attacker_a).map(Vec::len), Some(1),
         "the first assignment stands");
     assert!(combat.blocker_assignments.get(&attacker_b).is_none_or(Vec::is_empty),
-        "CR 509.1b: the blocker is already blocking; the second assignment is refused");
+        "CR 509.1a: the blocker is already blocking; the second assignment is refused");
 
     mtg_engine::combat::deal_combat_damage(&mut state, &reg);
 
@@ -519,7 +519,7 @@ fn regenerated_blocker_deals_no_regular_combat_damage() {
     assert!(b.tapped, "regeneration taps the creature");
     assert_eq!(b.regeneration_shields, 0);
 
-    // CR 701.15c: the regenerated creature was removed from combat and must
+    // CR 701.19a: the regenerated creature was removed from combat and must
     // NOT deal regular combat damage to the attacker.
     assert_eq!(state.get_object(attacker).unwrap().damage_marked, 0,
         "attacker must take no damage from a blocker that left combat");
@@ -528,7 +528,7 @@ fn regenerated_blocker_deals_no_regular_combat_damage() {
 }
 
 /// A double-striker whose blocker regenerated away stays BLOCKED
-/// (CR 510.1c): its regular-step damage hits nothing — not the player.
+/// (CR 509.1h): its regular-step damage hits nothing — not the player.
 #[test]
 fn double_striker_stays_blocked_when_blocker_leaves_combat() {
     let reg = registry();
@@ -554,7 +554,7 @@ fn double_striker_stays_blocked_when_blocker_leaves_combat() {
         "blocked double-striker must not hit the player when its blocker leaves combat");
 }
 
-/// CR 510.5: with first strikers in combat there are TWO combat damage
+/// CR 510.4: with first strikers in combat there are TWO combat damage
 /// steps, with SBAs and a priority round between them. The engine models
 /// this by repeating Step::CombatDamage.
 #[test]
@@ -574,7 +574,7 @@ fn first_strike_creates_second_combat_damage_step_with_window() {
     mtg_engine::engine::advance_step(&mut state, &reg);
     assert_eq!(state.step, Step::CombatDamage);
     assert!(state.combat_damage_step_pending,
-        "a second combat damage step must be pending (CR 510.5)");
+        "a second combat damage step must be pending (CR 510.4)");
     assert_eq!(state.get_object(blocker).unwrap().damage_marked, 2,
         "first striker deals its damage in the first step");
     assert_eq!(state.get_object(attacker).unwrap().damage_marked, 0,
@@ -716,7 +716,7 @@ fn mutually_lethal_combat_both_die() {
     assert_eq!(state.get_player(P1).life, 20);
 }
 
-/// CR 510.5 / 701.15: a creature that regenerates is removed from combat. If
+/// CR 510.4 / 701.19: a creature that regenerates is removed from combat. If
 /// that empties combat between the two combat damage steps, the second step
 /// still has to happen and combat still has to end.
 ///
@@ -747,10 +747,10 @@ fn combat_ends_when_the_attacker_leaves_combat_between_damage_steps() {
     engine::advance_step(&mut state, &reg);
     assert_eq!(state.step, Step::CombatDamage);
     assert!(state.combat_damage_step_pending,
-        "a second combat damage step is pending (CR 510.5)");
+        "a second combat damage step is pending (CR 510.4)");
 
     // The attacker regenerates the lethal damage, which removes it from combat
-    // (CR 701.15). Combat is now empty on both sides.
+    // (CR 701.19). Combat is now empty on both sides.
     mtg_engine::destruction::remove_from_combat(&mut state, attacker);
     assert!(state.combat.as_ref().is_some_and(|c| c.attackers.is_empty()));
 
@@ -861,7 +861,7 @@ fn a_forced_attacker_may_be_declared_at_a_planeswalker() {
 
     let combat = state.combat.as_ref().expect("combat exists");
     assert_eq!(combat.attackers.get(&forced), Some(&P1),
-        "the walker's controller is the defending player (CR 508.1a)");
+        "the walker's controller is the defending player (CR 506.2)");
     assert_eq!(combat.planeswalker_defenders.get(&forced), Some(&liliana),
         "the declaration at the walker stands; the forced pass must not \
          re-point a creature that is already attacking");
@@ -873,7 +873,7 @@ fn a_forced_attacker_may_be_declared_at_a_planeswalker() {
         "and it attacks the player, not the walker");
 }
 
-/// A creature removed from combat (regeneration, CR 701.15c) leaves no
+/// A creature removed from combat (regeneration, CR 701.19a) leaves no
 /// bookkeeping behind: not in `attackers`, not a `blocker_assignments` key,
 /// not in `blocked_attackers`, `planeswalker_defenders`, or
 /// `dealt_first_strike`. Coverage-deck fuzzing found a regenerated blocked
@@ -902,7 +902,7 @@ fn removing_a_creature_from_combat_clears_every_record_of_it() {
     assert!(!combat.dealt_first_strike.contains(&attacker));
 }
 
-/// CR 506.4d: an attacking creature whose controller changes is removed
+/// CR 506.4: an attacking creature whose controller changes is removed
 /// from combat — the thief gets the creature, and the attack simply ends.
 /// Before this, a stolen attacker stayed in combat under its new controller
 /// and dealt its combat damage for the old controller's attack.
@@ -917,7 +917,7 @@ fn a_creature_that_changes_controller_leaves_combat() {
 
     let combat = state.combat.as_ref().unwrap();
     assert!(!combat.attackers.contains_key(&attacker),
-        "a stolen creature is no longer an attacker (CR 506.4d)");
+        "a stolen creature is no longer an attacker (CR 506.4)");
 
     combat::deal_combat_damage(&mut state, &reg);
     assert_eq!(state.get_player(P1).life, 20,
@@ -995,7 +995,7 @@ fn eligible_blockers_is_untapped_creatures_of_the_defender_only() {
     assert!(!eligible.contains(&land), "a land is not a creature");
 }
 
-/// CR 510.5: a first-strike blocker deals its damage in the first combat
+/// CR 510.4: a first-strike blocker deals its damage in the first combat
 /// damage step — a small attacker dies before it ever strikes back.
 #[test]
 fn a_first_strike_blocker_kills_before_the_attacker_strikes_back() {
@@ -1019,11 +1019,11 @@ fn a_first_strike_blocker_kills_before_the_attacker_strikes_back() {
         "so the attacker never dealt its damage");
 }
 
-/// CR 509.1h + 506.4c: an attacker that became blocked stays blocked even if
-/// its only blocker is *removed from combat* (regeneration, CR 701.15c, or a
-/// control change, CR 506.4d) before the damage step — it deals no combat
-/// damage to anyone. Death also removes the blocker from combat (CR 506.4c,
-/// via `move_object`); either way the assignment empties while the attacker
+/// CR 509.1h + 506.4: an attacker that became blocked stays blocked even if
+/// its only blocker is *removed from combat* (regeneration, CR 701.19a, or a
+/// control change) before the damage step — it deals no combat damage to
+/// anyone. Death also removes the blocker from combat (via `move_object`);
+/// either way the assignment empties while the attacker
 /// stays blocked, recorded in `blocked_attackers`.
 #[test]
 fn a_blocked_attacker_whose_blocker_left_combat_hits_nobody() {
@@ -1060,7 +1060,7 @@ fn a_blocked_attacker_whose_blocker_left_combat_hits_nobody() {
         "a creature removed from combat receives no combat damage either");
 }
 
-/// CR 510.1d + 510.4 (#983, the blocker side of #725): a blocker whose
+/// CR 509.1g, 510.1d, 510.4 (#983, the blocker side of #725): a blocker whose
 /// attacker is destroyed after blocks is still a blocking creature — it is
 /// blocking nothing and deals no combat damage, but a first striker among
 /// them still gives the phase its first-strike damage step, and every
@@ -1080,7 +1080,7 @@ fn a_blocker_whose_attacker_died_is_still_a_blocking_creature() {
     assert!(combat::any_first_strike_in_combat(&state, &reg),
         "test precondition: a first-strike blocker gives the phase two damage steps");
 
-    // Rebuke: the attacker is destroyed, and leaves combat (CR 506.4c).
+    // Rebuke: the attacker is destroyed, and leaves combat (CR 506.4).
     state.move_object(attacker, Zone::Graveyard, &reg);
 
     let c = state.combat.as_ref().unwrap();
@@ -1145,7 +1145,7 @@ fn a_lone_attacker_destroyed_after_blocks_still_leaves_a_first_strike_step() {
     assert_eq!(state.get_player(P0).life, p0_life, "the blocker blocking nothing dealt no damage");
 }
 
-/// CR 506.4c: a creature that dies leaves combat — the live combat state
+/// CR 506.4: a creature that dies leaves combat — the live combat state
 /// drops its id, not just the damage step's snapshot. Object ids survive
 /// zone changes, so a dead blocker left in `blocker_assignments` becomes
 /// whatever that id is next: nightly-fuzz seeds 20696050172, 20696050055,
@@ -1168,10 +1168,10 @@ fn a_blocker_that_dies_is_removed_from_the_live_combat_state() {
 
     assert!(state.combat.as_ref().is_some_and(
         |c| c.blocker_assignments.get(&attacker).is_some_and(Vec::is_empty)),
-        "a dead blocker is removed from combat (CR 506.4c) — its id must \
+        "a dead blocker is removed from combat (CR 506.4) — its id must \
          not linger in blocker_assignments");
     assert!(state.combat.as_ref().is_some_and(|c| c.blocked_attackers.contains(&attacker)),
-        "the attacker remains a blocked creature (CR 510.1c)");
+        "the attacker remains a blocked creature (CR 509.1h)");
 
     // The fuzz-found sequel: the dead blocker is reanimated mid-combat
     // under the ATTACKING player (as Grimoire of the Dead does). The new
@@ -1199,7 +1199,7 @@ fn an_attacker_that_left_the_battlefield_cannot_be_blocked() {
     submit_declare_attackers(&mut state, &[(sacrificed, P1), (survivor, P1)], &reg);
 
     // The attacker is sacrificed before blockers (any leave-the-battlefield
-    // does the same); CR 506.4c removes it from combat.
+    // does the same); CR 506.4 removes it from combat.
     state.move_object(sacrificed, Zone::Graveyard, &reg);
 
     state.awaiting_action =
@@ -1283,7 +1283,7 @@ fn creature_combat_damage_and_lifelink_are_logged() {
         "the lifelink gain is logged with the running total: {log:?}");
 }
 
-/// CR 510.5: a creature with plain first strike deals damage in the first
+/// CR 510.4: a creature with plain first strike deals damage in the first
 /// step and NOT again in the regular step; the vanilla blocker still deals
 /// its own damage in the regular step.
 #[test]
@@ -1318,9 +1318,10 @@ fn a_double_striker_deals_damage_in_both_steps() {
         "2 in the first-strike step and 2 in the regular step");
 }
 
-/// CR 510.1c: "lethal damage" counts the damage already marked. A blocker
-/// that came into the damage step wounded needs less, and the excess is free
-/// to kill the next blocker in order.
+/// CR 510.1c: the attacking player divides the damage among the blockers. The
+/// division the engine makes itself gives each lethal damage in turn, counting
+/// the damage already marked: a blocker that came into the damage step wounded
+/// needs less, and the excess is free to kill the next.
 #[test]
 fn lethal_assignment_counts_damage_already_marked() {
     let reg = registry();

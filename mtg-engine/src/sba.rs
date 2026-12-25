@@ -24,7 +24,7 @@ use crate::types::Zone;
 /// Aura shielding it — neither of which exists any more (issue #499, found
 /// by the nightly fuzzer, bg vs wb coverage decks, seed 20710225118).
 ///
-/// The enters-as-a-copy choice (CR 614.12b) is one too. It used to be the
+/// The enters-as-a-copy choice (CR 614.12a) is one too. It used to be the
 /// exception — the permanent is not on the battlefield until it is answered,
 /// so the reasoning went that SBAs had nothing to say about it — but the
 /// entry is the last step of the effect that put it there, and the rest of
@@ -452,7 +452,7 @@ pub(crate) fn creature_fates(state: &GameState, registry: &CardRegistry) -> (Vec
         let deathtouch = obj.is_some_and(|o| o.dealt_deathtouch_damage);
         // Nothing is exempt here. A permanent whose "enters as a copy"
         // choice is still outstanding is not on the battlefield at all
-        // (CR 614.12b — the choice is made as it enters, and the entry
+        // (CR 614.12a — the choice is made as it enters, and the entry
         // waits for it), so the 0/0 window this used to carve an
         // exemption for no longer exists.
         // Which of 704.5f-h applies is proved in
