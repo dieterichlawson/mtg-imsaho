@@ -1180,19 +1180,21 @@ fn nobody_has_priority_at_any_question_of_a_resolution() {
 ///
 /// Each way there is of casting the card is taken, and the mana it takes is
 /// one of the costs it may be cast for, whole; each of them can be had, and
-/// what else it costs is paid whichever that is (118.8, 118.9d).
+/// what else it costs is paid whichever that is (118.8, 118.9d). With no mana
+/// at all a {0} is still to be had: "Players can always pay 0 mana" (118.3a).
 #[test]
 fn every_spell_with_other_costs_is_cast_for_one_of_them_and_never_for_two() {
     let cards = printed();
     let zombies: Vec<&Printed> = cards.iter().filter(|c| c.is("Creature") && c.subtypes.iter().any(|s| s == "Zombie")).collect();
     let spells: Vec<&Printed> = cards.iter().filter(|c| c.is("Instant") || c.is("Sorcery")).collect();
-    every("each Zombie creature card of the pool, cast by either player from their hand with none to two Rooftop Storms, or Skaab Ruinator from their graveyard; and each instant and sorcery card of the pool in their graveyard, with nothing giving it flashback, Snapcaster Mage, Past in Flames or both; by each cost it can be cast for",
+    every("each Zombie creature card of the pool, cast by either player from their hand with none to two Rooftop Storms, or Skaab Ruinator from their graveyard, with mana for anything or with none; and each instant and sorcery card of the pool in their graveyard, with nothing giving it flashback, Snapcaster Mage, Past in Flames or both; by each cost it can be cast for",
         |e| {
             let who = e.one(&[P0, P1]);
             let mut t = board_for_any_card(Step::PrecombatMain, who);
             let mut costs: Vec<Cost> = Vec::new();
             let (card, spell);
             let mut from_graveyard = true;
+            let mut no_mana = false;
             if e.yes() {
                 let ruinator = e.yes();
                 from_graveyard = ruinator;
@@ -1204,6 +1206,8 @@ fn every_spell_with_other_costs_is_cast_for_one_of_them_and_never_for_two() {
                 spell = if ruinator { t.graveyard(&card.name, who) } else { t.hand(&card.name, who) };
                 costs.push(card.cost.clone().unwrap());
                 if storms > 0 { costs.push(Cost::default()); }
+                no_mana = e.yes();
+                if no_mana { costs.retain(|c| c.value() == 0); }
             } else {
                 card = e.one(&spells);
                 let (mage, flames) = (e.yes(), e.yes());
@@ -1226,7 +1230,7 @@ fn every_spell_with_other_costs_is_cast_for_one_of_them_and_never_for_two() {
             // the first for each cost.
             let mut ways: Vec<Action> = Vec::new();
             let mut seen = Vec::new();
-            t.rich();
+            if no_mana { for p in [P0, P1] { t.mana(p, &[]); } } else { t.rich(); }
             for a in t.legal().actions {
                 if let Action::CastSpell { object_id, alternative_cost, .. } = &a {
                     if *object_id == spell && !seen.contains(alternative_cost) { seen.push(alternative_cost.clone()); ways.push(a.clone()); }
@@ -1274,7 +1278,7 @@ fn every_spell_with_other_costs_is_cast_for_one_of_them_and_never_for_two() {
                     (graves + sacrificed - exiled - usize::from(from_graveyard), sacrificed), "{} pays its additional cost beside {cost:?}\n{}", card.name, t.log());
             }
             for c in &costs { assert!(paid.contains(c), "{} is not to be had for {c:?}, only for {paid:?}", card.name); }
-            assert!(!costs.is_empty() || ways.is_empty(), "{} has no flashback", card.name);
+            assert!(!costs.is_empty() || ways.is_empty(), "{} is to be had for {ways:?}", card.name);
         });
 }
 
