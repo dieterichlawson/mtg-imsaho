@@ -1658,7 +1658,7 @@ fn a_spell_deals_the_damage_of_what_was_exiled_for_it_and_for_nothing_else() {
 
 #[test]
 fn a_tree_of_redemption_exchanges_both_or_neither() {
-    every("a Tree of Redemption of either player's, its controller at one to 27 life, the Tree as printed, with two +1/+1 counters, under a Glorious Anthem, with three damage on it, or of the toughness an exchange before at five life left it; with its ability on the stack the Tree stays, grows by a Giant Growth, is destroyed, exiled, returned to its owner's hand, gone and back as a new object, or taken by the opponent's Olivia Voldaren",
+    every("a Tree of Redemption of either player's, its controller at one to 27 life, the Tree as printed, with two +1/+1 counters, under a Glorious Anthem, with three damage on it, or of the toughness an exchange before at five life left it; with its ability on the stack the Tree stays, grows by a Giant Growth, is destroyed, exiled, returned to its owner's hand, destroyed and brought back by Grimoire of the Dead, or taken by the opponent's Olivia Voldaren",
         |e| {
             let who = e.one(&[P0, P1]);
             let other = if who == P0 { P1 } else { P0 };
@@ -1699,9 +1699,15 @@ fn a_tree_of_redemption_exchanges_both_or_neither() {
                     g.play_through(other, "Swords to Plowshares", &[obj(tree)]);
                 }
                 4 => g.mist(other, tree),
-                // No card of the pool returns it while an ability waits: the
-                // board is set so.
-                5 => { g.mist(other, tree); g.state.move_object(tree, Zone::Battlefield, reg()); g.settle(); }
+                // The one card that brings it back while its ability waits.
+                5 => {
+                    let book = g.put("Grimoire of the Dead", who);
+                    g.state.add_counters(book, CounterType::Study, 3);
+                    g.play_through(other, "Doom Blade", &[obj(tree)]);
+                    g.activate(who, book, 1, &[]);
+                    g.resolve_top();
+                    assert!(g.there(tree), "{}", g.log());
+                }
                 _ => {
                     g.activate(other, olivia, 0, &[obj(tree)]);
                     g.resolve_top();
@@ -2410,7 +2416,9 @@ fn it_means_that_very_object(all: &[Printed], n: &Names, who: PlayerId, fate: Fa
         Fate::Gone => { g.play_through(other, "Naturalize", &[obj(s)]); }
         Fate::NewObject => {
             g.mist(who, s);
-            // No card returns it while an ability waits: the board is set so.
+            // Of a creature Grimoire of the Dead does it, once it has died;
+            // of nothing else does a card do it while an ability waits. The
+            // board is set so for them all.
             g.state.move_object(s, Zone::Battlefield, reg());
             if face.is("Planeswalker") { set_loyalty(&mut g.state, s, 3); }
             g.settle();
