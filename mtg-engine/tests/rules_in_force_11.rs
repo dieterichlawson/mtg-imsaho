@@ -9,10 +9,10 @@ mod common;
 mod every;
 use common::*;
 use every::every;
-use mtg_engine::actions::{Action, Target};
+use mtg_engine::actions::{Action, ResolvedChoice, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, Decklist, GameConfig, LegalActions};
-use mtg_engine::state::{AwaitingAction, StackEntry};
+use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 use mtg_engine::types::*;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -41,6 +41,10 @@ impl Game {
     }
     fn library(&mut self, name: &str, who: PlayerId, n: usize) -> Vec<ObjectId> {
         stock_library_with(&mut self.state, &self.reg, who, name, n)
+    }
+
+    fn graveyard(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        named_card_in_graveyard(&mut self.state, &self.reg, name, who)
     }
 
     /// Setup done: nothing that placing the board queued is an event of the game.
@@ -136,6 +140,7 @@ impl Game {
         panic!("{step:?} is never reached\n{}", self.log());
     }
 
+    fn zone(&self, id: ObjectId) -> Option<Zone> { self.state.get_object(id).map(|o| o.zone) }
     fn log(&self) -> String {
         self.state.game_log.iter().rev().take(40).rev().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n")
     }
@@ -535,4 +540,312 @@ fn play(g: &Game, rules: &Rules, step: Step, moves: u32, positions: &RefCell<u32
         }
         play(&next, &then, step, moves - 1, positions);
     }
+}
+
+// ------------------------- 109.4b, 109.5, 113.7a, 113.8: whose ability it is
+
+/// What a player has that an ability of a permanent of theirs may change.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+struct Side { life: i32, hand: i32, library: i32, graveyard: i32, tokens: i32 }
+
+const NONE: Side = Side { life: 0, hand: 0, library: 0, graveyard: 0, tokens: 0 };
+
+impl Side {
+    fn of(g: &Game, p: PlayerId) -> Self {
+        let count = |z: Zone| i32::try_from(g.state.objects_in_zone(z, p).len()).unwrap();
+        Self {
+            life: g.state.get_player(p).life,
+            hand: count(Zone::Hand),
+            library: i32::try_from(g.state.get_player(p).library_order.len()).unwrap(),
+            graveyard: count(Zone::Graveyard),
+            tokens: i32::try_from(g.state.objects_in_zone(Zone::Battlefield, p).iter().filter(|o| o.is_token).count()).unwrap(),
+        }
+    }
+    fn less(self, from: Self) -> Self {
+        Self { life: self.life - from.life, hand: self.hand - from.hand, library: self.library - from.library,
+            graveyard: self.graveyard - from.graveyard, tokens: self.tokens - from.tokens }
+    }
+}
+
+/// What makes an ability of a permanent trigger, or that it is activated.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Event { Upkeep, EndStep, Enters, AnotherEnters, AnotherDies, Attacks, HitsPlayer, HitsAndKills, Mills, Activated }
+
+/// What happens before the ability resolves: nothing, the other player's
+/// Olivia Voldaren takes the source, or it is exiled.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Then { Nothing, Taken, Gone }
+
+/// A creature, on its back face or not, with an ability that says "you",
+/// and what that does to its controller and to the other player.
+struct Yours { name: &'static str, back: bool, event: Event, you: Side, they: Side }
+
+const YOURS: &[Yours] = &[
+    // At the beginning of your upkeep, mill two cards.
+    Yours { name: "Splinterfright", back: false, event: Event::Upkeep, you: Side { library: -2, graveyard: 2, ..NONE }, they: NONE },
+    // Target player draws a card and loses 1 life: aimed at the other.
+    Yours { name: "Bloodgift Demon", back: false, event: Event::Upkeep, you: NONE, they: Side { life: -1, hand: 1, library: -1, ..NONE } },
+    // Return an instant or sorcery card at random from your graveyard to your hand.
+    Yours { name: "Charmbreaker Devils", back: false, event: Event::Upkeep, you: Side { hand: 1, graveyard: -1, ..NONE }, they: NONE },
+    // Return target Spirit card from your graveyard to your hand.
+    Yours { name: "Angel of Flight Alabaster", back: false, event: Event::Upkeep, you: Side { hand: 1, graveyard: -1, ..NONE }, they: NONE },
+    // You may transform this creature.
+    Yours { name: "Cloistered Youth", back: false, event: Event::Upkeep, you: NONE, they: NONE },
+    // Look at the top card of your library. You may reveal that card.
+    Yours { name: "Delver of Secrets", back: false, event: Event::Upkeep, you: NONE, they: NONE },
+    // You may pay {2}{B}{B}. If you do, transform this creature.
+    Yours { name: "Screeching Bat", back: false, event: Event::Upkeep, you: NONE, they: NONE },
+    // At the beginning of your end step, you lose 1 life.
+    Yours { name: "Cloistered Youth", back: true, event: Event::EndStep, you: Side { life: -1, ..NONE }, they: NONE },
+    // Create a 2/2 green Wolf creature token.
+    Yours { name: "Mayor of Avabruck", back: true, event: Event::EndStep, you: Side { tokens: 1, ..NONE }, they: NONE },
+    // Mill four cards.
+    Yours { name: "Armored Skaab", back: false, event: Event::Enters, you: Side { library: -4, graveyard: 4, ..NONE }, they: NONE },
+    // Return a Zombie card at random from your graveyard to your hand.
+    Yours { name: "Ghoulraiser", back: false, event: Event::Enters, you: Side { hand: 1, graveyard: -1, ..NONE }, they: NONE },
+    // Create two 1/1 white Spirit creature tokens with flying.
+    Yours { name: "Geist-Honored Monk", back: false, event: Event::Enters, you: Side { tokens: 2, ..NONE }, they: NONE },
+    // You gain 5 life.
+    Yours { name: "Hollowhenge Scavenger", back: false, event: Event::Enters, you: Side { life: 5, ..NONE }, they: NONE },
+    // Return a creature card at random from your graveyard to your hand.
+    Yours { name: "Woodland Sleuth", back: false, event: Event::Enters, you: Side { hand: 1, graveyard: -1, ..NONE }, they: NONE },
+    // Untap all creatures you control.
+    Yours { name: "Village Bell-Ringer", back: false, event: Event::Enters, you: NONE, they: NONE },
+    // Target instant or sorcery card in your graveyard gains flashback.
+    Yours { name: "Snapcaster Mage", back: false, event: Event::Enters, you: NONE, they: NONE },
+    // You may pay {1}. If you do, draw a card.
+    Yours { name: "Mentor of the Meek", back: false, event: Event::AnotherEnters, you: Side { hand: 1, library: -1, ..NONE }, they: NONE },
+    // You may draw a card. If you do, discard a card.
+    Yours { name: "Murder of Crows", back: false, event: Event::AnotherDies, you: Side { library: -1, graveyard: 1, ..NONE }, they: NONE },
+    // Target player loses 1 life and you gain 1 life.
+    Yours { name: "Falkenrath Noble", back: false, event: Event::AnotherDies, you: Side { life: 1, ..NONE }, they: Side { life: -1, ..NONE } },
+    // Create a tapped and attacking Wolf for each creature card in your graveyard.
+    Yours { name: "Kessig Cagebreakers", back: false, event: Event::Attacks, you: Side { tokens: 3, ..NONE }, they: NONE },
+    // Other Humans you control get +1/+1 until end of turn.
+    Yours { name: "Hamlet Captain", back: false, event: Event::Attacks, you: NONE, they: NONE },
+    // Draw a card.
+    Yours { name: "Sturmgeist", back: false, event: Event::HitsPlayer, you: Side { hand: 1, library: -1, ..NONE }, they: NONE },
+    // You gain life equal to that creature's toughness.
+    Yours { name: "Abattoir Ghoul", back: false, event: Event::HitsAndKills, you: Side { life: 2, ..NONE }, they: NONE },
+    // Exile that card and create a 2/2 black Zombie creature token.
+    Yours { name: "Undead Alchemist", back: false, event: Event::Mills, you: Side { tokens: 1, ..NONE }, they: Side { graveyard: -1, ..NONE } },
+    // Draw a card, then discard a card.
+    Yours { name: "Civilized Scholar", back: false, event: Event::Activated, you: Side { library: -1, graveyard: 1, ..NONE }, they: NONE },
+    // You gain life equal to the sacrificed creature's toughness.
+    Yours { name: "Disciple of Griselbrand", back: false, event: Event::Activated, you: Side { life: 2, ..NONE }, they: NONE },
+    // Create a 5/5 black Demon creature token with flying.
+    Yours { name: "Skirsdag High Priest", back: false, event: Event::Activated, you: Side { tokens: 1, ..NONE }, they: NONE },
+    // Create a 2/2 blue Homunculus creature token, then sacrifice a creature.
+    Yours { name: "Stitcher's Apprentice", back: false, event: Event::Activated, you: Side { graveyard: 1, tokens: 1, ..NONE }, they: NONE },
+    // Create a 2/2 black Vampire creature token with flying.
+    Yours { name: "Bloodline Keeper", back: false, event: Event::Activated, you: Side { tokens: 1, ..NONE }, they: NONE },
+    // Exchange your life total with this creature's toughness: 13 and two counters.
+    Yours { name: "Tree of Redemption", back: false, event: Event::Activated, you: Side { life: -5, ..NONE }, they: NONE },
+    // Add {C}.
+    Yours { name: "Deranged Assistant", back: false, event: Event::Activated, you: NONE, they: NONE },
+    // This creature's owner shuffles it into their library, and so on.
+    Yours { name: "Mirror-Mad Phantasm", back: false, event: Event::Activated, you: NONE, they: NONE },
+];
+
+impl Game {
+    /// `who` answers the question they are asked, which is then no longer open.
+    fn answer(&mut self, who: PlayerId, choice: ResolvedChoice) {
+        let asked = format!("{:?}", self.state.awaiting_action);
+        self.act(who, &Action::ResolveChoice { choice: choice.clone() });
+        assert_ne!(format!("{:?}", self.state.awaiting_action), asked, "{choice:?} is refused\n{}", self.log());
+    }
+
+    /// Every question open now, each of which must be `who`'s: yes, pay, the
+    /// other player where a player may be named, and else the first offered
+    /// that is not a token.
+    fn answer_all(&mut self, who: PlayerId) {
+        while let Some(AwaitingAction::ResolutionChoice { player, choice, .. }) = self.state.awaiting_action.clone() {
+            assert_eq!(player, who, "the ability is p{}'s and the question is asked of p{}: {choice:?}\n{}", who.0, player.0, self.log());
+            let reply = match choice {
+                ResolutionChoiceKind::YesNo { .. } => ResolvedChoice::YesNoDecision(true),
+                ResolutionChoiceKind::PayOrNot { .. } => ResolvedChoice::PayDecision(true),
+                ResolutionChoiceKind::ChooseCardFromHand { cards, .. } => ResolvedChoice::ChosenCard(cards[0]),
+                ResolutionChoiceKind::ChooseTarget { options, .. } => {
+                    let token = |t: &Target| matches!(t, Target::Object(id) if self.state.get_object(*id).unwrap().is_token);
+                    let best = options.iter().find(|t| **t == Target::Player(other(who)))
+                        .or_else(|| options.iter().find(|t| !token(t))).unwrap_or(&options[0]);
+                    ResolvedChoice::ChosenTarget(Some(best.clone()))
+                }
+                asked => panic!("{asked:?}"),
+            };
+            self.answer(who, reply);
+        }
+    }
+
+    /// `who` activates the ability of `source` with this index, at these
+    /// targets, the first way it is offered.
+    fn activate(&mut self, who: PlayerId, source: ObjectId, index: usize, targets: &[Target]) {
+        self.give_priority(who);
+        let action = self.legal().actions.iter().find(|a| matches!(a,
+            Action::ActivateAbility { object_id, ability_index, targets: t, .. }
+                if *object_id == source && *ability_index == index && t.as_slice() == targets))
+            .unwrap_or_else(|| panic!("ability {index} of {} at {targets:?} is not offered; offered {:?}\n{}",
+                self.state.obj_name(source), self.legal().actions, self.log())).clone();
+        self.act(who, &action);
+    }
+
+    /// `thief`'s Olivia makes `victim` a Vampire and takes it, whatever is
+    /// on the stack under her abilities staying there.
+    fn take(&mut self, thief: PlayerId, olivia: ObjectId, victim: ObjectId) {
+        self.activate(thief, olivia, 0, &[obj(victim)]);
+        self.resolve_top();
+        self.activate(thief, olivia, 1, &[obj(victim)]);
+        self.resolve_top();
+        assert_eq!(self.state.get_object(victim).unwrap().controller, thief, "Olivia takes it\n{}", self.log());
+    }
+    fn power(&self, id: ObjectId) -> i32 { self.state.effective_power(id, &self.reg).unwrap() }
+    fn toughness(&self, id: ObjectId) -> i32 { self.state.effective_toughness(id, &self.reg).unwrap() }
+}
+
+/// CR 109.5: "For an activated ability, this is the player who activated the
+/// ability. For a triggered ability, this is the controller of the object
+/// when the ability triggered". 113.8 says the same of the ability on the
+/// stack, and 109.4b of the one waiting. 113.7a: "Once activated or
+/// triggered, an ability exists on the stack independently of its source."
+///
+/// The creatures of the pool with an ability that does something for "you":
+/// in response the other player takes the creature with Olivia Voldaren, or
+/// exiles it, or does nothing, and what the ability does it does for the
+/// player who controlled it as it triggered or activated it.
+#[test]
+fn every_ability_is_its_first_controllers_whoever_has_its_source_as_it_resolves() {
+    let reg = cards();
+    every("thirty-two creatures of the pool whose triggered or activated ability says you, controlled by either player, and with the ability on the stack nothing done, the creature taken by the other player's Olivia Voldaren, or exiled",
+        |e| {
+            let of = &YOURS[e.of(YOURS.len())];
+            let you = e.one(&[P0, P1]);
+            let then = e.one(&[Then::Nothing, Then::Taken, Then::Gone]);
+            let they = other(you);
+            let mut g = Game::new(&reg, match of.event {
+                Event::Upkeep => Step::Untap,
+                Event::EndStep => Step::PostcombatMain,
+                Event::Attacks | Event::HitsPlayer | Event::HitsAndKills => Step::BeginCombat,
+                _ => Step::PrecombatMain,
+            }, you);
+            if of.event == Event::Upkeep { g.state.priority_player = None; }
+            let olivia = g.put("Olivia Voldaren", they);
+            g.lands("Swamp", they, 6);
+            g.lands("Mountain", they, 2);
+            g.lands("Plains", they, 1);
+            let swords = g.hand("Swords to Plowshares", they);
+            for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { g.lands(land, you, 3); }
+            // Each has the same cards where an ability may look for them.
+            let mut twice = [None; 2];
+            for p in [you, they] {
+                for name in ["Ghoulraiser", "Chapel Geist", "Grizzly Bears"] { g.graveyard(name, p); }
+                twice[at(p)] = Some(g.graveyard("Think Twice", p));
+            }
+            // A Human enters with a counter then, and lives through the damage
+            // Olivia does it.
+            if of.name == "Snapcaster Mage" { g.graveyard("Dearly Departed", you); }
+            let phantasm = of.name == "Mirror-Mad Phantasm";
+            if of.name == "Delver of Secrets" { g.library("Lightning Bolt", you, 1); }
+            if !phantasm { g.library("Forest", you, 6); }
+            g.library(if of.name == "Undead Alchemist" { "Grizzly Bears" } else { "Island" }, they, 1);
+            g.library("Island", they, 6);
+            let bears = g.put("Grizzly Bears", you);
+            let fox = g.put("Silverchase Fox", you);
+            let theirs = g.put("Grizzly Bears", they);
+            let captain = of.name == "Hamlet Captain";
+            let humans = [you, they].map(|p| if captain { Some(g.put("Unruly Mob", p)) } else { None });
+            for c in [bears, theirs] { g.state.get_object_mut(c).unwrap().tapped = of.name == "Village Bell-Ringer"; }
+            let source = if of.event == Event::Enters { g.hand(of.name, you) } else { g.put(of.name, you) };
+            // Two counters, so that Olivia's point of damage kills none of them.
+            if of.event != Event::Enters { g.state.add_counters(source, CounterType::PlusOnePlusOne, 2); }
+            if of.back { mtg_engine::cards::helpers::apply_transform(&mut g.state, source, &reg); }
+            let another = g.hand("Grizzly Bears", you);
+            let kill = g.hand("Lightning Bolt", you);
+            let twist = g.hand("Dream Twist", you);
+            g.start();
+            if matches!(of.name, "Hollowhenge Scavenger" | "Woodland Sleuth" | "Skirsdag High Priest") {
+                g.state.creature_died_this_turn = true;
+            }
+            match of.event {
+                Event::Upkeep => assert_eq!(g.state.step, Step::Upkeep),
+                Event::EndStep => { g.pass(); g.pass(); assert_eq!(g.state.step, Step::EndStep); }
+                Event::Enters => { g.cast(you, source, &[]); g.resolve_top(); }
+                Event::AnotherEnters => { g.cast(you, another, &[]); g.resolve_top(); }
+                Event::AnotherDies => { g.cast(you, kill, &[obj(bears)]); g.resolve_top(); }
+                Event::Mills => { g.cast(you, twist, &[Target::Player(they)]); g.resolve_top(); }
+                Event::Attacks | Event::HitsPlayer | Event::HitsAndKills => {
+                    g.pass();
+                    g.pass();
+                    g.attack(&[source]);
+                    if of.event != Event::Attacks {
+                        g.pass();
+                        g.pass();
+                        let blocks = if of.event == Event::HitsAndKills { vec![(theirs, source)] } else { vec![] };
+                        g.act(they, &Action::DeclareBlockers { assignments: blocks });
+                        g.pass();
+                        g.pass();
+                        assert_eq!(g.state.step, Step::CombatDamage);
+                    }
+                }
+                Event::Activated => {
+                    let offers = g.legal().actions;
+                    let action = offers.iter().find(|a| matches!(a, Action::ActivateAbility { object_id, sacrifice, ability_index: 0, .. }
+                        if *object_id == source && (sacrifice.is_none() || *sacrifice == Some(bears))))
+                        .unwrap_or_else(|| panic!("{} may be activated: {offers:?}", of.name)).clone();
+                    g.act(you, &action);
+                    if let Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseObjectSet { .. }, .. }) = g.state.awaiting_action {
+                        g.answer(you, ResolvedChoice::ChosenObjectSet(vec![bears, fox]));
+                    }
+                }
+            }
+            g.answer_all(you);
+            assert_eq!(g.state.stack.len(), 1, "{} has its ability on the stack\n{}", of.name, g.log());
+            match then {
+                Then::Nothing => {}
+                Then::Taken => g.take(they, olivia, source),
+                Then::Gone => {
+                    g.cast(they, swords, &[obj(source)]);
+                    g.resolve_top();
+                    assert_eq!(g.zone(source), Some(Zone::Exile));
+                }
+            }
+            assert_eq!(g.state.stack.len(), 1, "the ability waits still\n{}", g.log());
+            let before = [Side::of(&g, you), Side::of(&g, they)];
+            g.resolve_top();
+            g.answer_all(you);
+            assert!(g.state.stack.is_empty());
+            let after = [Side::of(&g, you).less(before[0]), Side::of(&g, they).less(before[1])];
+            // An exchange with a creature that is gone does not happen.
+            let mine = if of.name == "Tree of Redemption" && then == Then::Gone { NONE } else { of.you };
+            assert_eq!(after, [mine, of.they], "{} {then:?}: what it does to p{}, who had it, and to p{}\n{}",
+                of.name, you.0, they.0, g.log());
+
+            // What is no count of either player's.
+            let there = then != Then::Gone;
+            let turned = |g: &Game| g.state.get_object(source).unwrap().is_transformed;
+            let holder = if then == Then::Taken { they } else { you };
+            match of.name {
+                "Cloistered Youth" | "Delver of Secrets" | "Screeching Bat" if !of.back => {
+                    assert_eq!(turned(&g), there, "{} transforms if it is there", of.name);
+                    if there { assert_eq!(g.state.get_object(source).unwrap().controller, holder); }
+                }
+                "Village Bell-Ringer" => assert_eq!([bears, theirs].map(|c| g.state.get_object(c).unwrap().tapped), [false, true]),
+                "Snapcaster Mage" => for p in [you, they] {
+                    g.give_priority(p);
+                    let cast = g.legal().actions.iter().any(|a| matches!(a, Action::CastSpell { object_id, .. } if Some(*object_id) == twice[at(p)]
+                        && g.legal().actions.iter().filter(|b| matches!(b, Action::CastSpell { object_id: o, .. } if o == object_id)).count() > 1));
+                    assert_eq!(cast, p == you, "a second way to cast Think Twice from p{}'s graveyard", p.0);
+                },
+                "Hamlet Captain" => {
+                    let [mine, others] = humans.map(|h| h.unwrap());
+                    assert_eq!([g.power(mine), g.power(others)], [2, 1], "the Humans of the one who controlled the Captain");
+                }
+                "Tree of Redemption" if there => assert_eq!(g.toughness(source), 20 + 2, "20 life as its toughness, and two counters"),
+                "Deranged Assistant" => assert_eq!([you, they].map(|p| g.state.get_player(p).mana_pool.total()), [1, 0]),
+                "Mirror-Mad Phantasm" => {
+                    let o = g.state.get_object(source).unwrap();
+                    assert_eq!((o.zone, o.controller), (if there { Zone::Battlefield } else { Zone::Exile }, you), "under its owner's control");
+                }
+                _ => {}
+            }
+        });
 }

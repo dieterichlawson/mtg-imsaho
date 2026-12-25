@@ -109,8 +109,9 @@ impl CardBehavior for CloisteredYouth {
         // Nothing needs re-checking: step triggers are picked by face when they
         // are collected, and the front face declares no end-step ability, so
         // this is only reached for a permanent that was an Unholy Fiend when
-        // the end step began.
-        let controller = state.last_known_controller(self_id);
+        // the end step began. "You" is who controlled it then (CR 109.5,
+        // 113.8), whoever has taken it since.
+        let controller = crate::cards::helpers::ability_controller(state, self_id);
         state.change_life_for(controller, -1, "Unholy Fiend");
     }
 }
