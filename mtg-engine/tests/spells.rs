@@ -110,8 +110,8 @@ fn bump_in_the_night_cannot_be_pointed_at_its_own_caster() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert_eq!(state.get_player(P0).life, own_life,
-        "its only target is illegal on resolution, so the spell is countered \
-         by game rules and no life is lost");
+        "its only target is illegal on resolution, so the spell does not \
+         resolve and no life is lost");
 }
 
 /// CR 307.1: a sorcery may be cast only during its controller's main phase,

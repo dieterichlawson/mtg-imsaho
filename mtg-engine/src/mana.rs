@@ -241,7 +241,7 @@ pub fn compute_autotap(
 /// activated ability of a permanent they control.
 ///
 /// `keep` is the permanent an ability taps as part of its cost (`{T}`,
-/// CR 602.2h): tapping it for mana spends the ability too, and it cannot
+/// CR 118.3): tapping it for mana spends the ability too, and it cannot
 /// pay for its own ability. A utility land's `{T}: Add {C}` is the first
 /// thing Phase 3 spends on generic, and the hand-only check never noticed
 /// that it took Nephalia Drownyard's mill off the menu while a redundant
@@ -308,8 +308,8 @@ pub fn compute_autotap_around(
 
 /// A plan for `cost` where the greedy pass offers none that pays: on a
 /// board of [`EXHAUSTIVE_REPAIR_PLANS`] plans or fewer, the best of every
-/// plan there is that pays (fewest sources with a side effect, then the
-/// lowest tiers, then the fewest taps), and on a bigger board none.
+/// plan there is that pays (the lowest tiers, then the fewest taps), and
+/// on a bigger board none.
 ///
 /// The count asks first: a cost out of reach ([`within_reach`]) has no plan
 /// (`mtg_kernel::reach::reach_is_necessary`), as most a player cannot

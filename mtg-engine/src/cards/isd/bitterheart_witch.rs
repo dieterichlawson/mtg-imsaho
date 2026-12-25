@@ -100,10 +100,10 @@ impl CardBehavior for BitterheartWitch {
             return;
         }
 
-        // CR 701.19b: searching a hidden zone never forces you to find. Even
-        // with exactly one Curse in the library the player may decline it, so
-        // the choice is offered — and offered as optional — rather than taken
-        // for them.
+        // CR 701.23b: a search for a card of a stated quality may find none.
+        // Even with exactly one Curse in the library the player may decline
+        // it, so the choice is offered — and offered as optional — rather than
+        // taken for them.
         let curse_targets: Vec<crate::actions::Target> = crate::cards::helpers::one_of_each_card(state, curse_ids)
             .into_iter()
             .map(crate::actions::Target::Object)
@@ -148,7 +148,7 @@ impl BitterheartWitch {
         let name = state.obj_name(curse_id);
 
         if let Some(pid) = Self::curse_target(state, self_id) {
-            // CR 303.4h: an Aura that would enter attached to something it
+            // CR 303.4i: an Aura that would enter attached to something it
             // can't legally enchant doesn't enter the battlefield — it stays
             // where it is. Ruling: "The Curse must be legally able to enchant
             // the player. For example, if the player has protection from red,

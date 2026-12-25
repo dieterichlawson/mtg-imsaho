@@ -355,7 +355,7 @@ fn activating_through_the_engine_leaves_the_ability_on_the_stack() {
     assert_eq!(state.effective_power(wolf, &reg), Some(2),
         "the +2/+2 has not happened yet — an opponent still has priority");
     assert_eq!(state.consecutive_passes, 0,
-        "CR 117.3b: taking an action resets the pass count, or the ability \
+        "CR 117.4: taking an action resets the pass count, or the ability \
          resolves without the opponent ever seeing it");
 
     let mut state = state;

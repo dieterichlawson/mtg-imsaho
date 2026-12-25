@@ -138,7 +138,7 @@ fn replaced_combat_damage(
         else { return None };
     let crate::events::DamageTarget::Player(damaged_player) = target else { return None };
     // A replacement effect functions only while its source is on the
-    // battlefield (CR 113.6); "you" is its controller (CR 608.2g).
+    // battlefield (CR 113.6); "you" is its controller (CR 109.5).
     if !crate::cards::helpers::still_on_battlefield(state, self_id) {
         return None;
     }

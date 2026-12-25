@@ -430,7 +430,7 @@ enum Decision {
     Ability(mtg_engine::ids::ObjectId, usize, Option<mtg_engine::ids::CardId>),
     /// WHICH cost is being paid is part of the decision: a spell castable
     /// both normally and via Rooftop Storm is two choices, and a graveyard
-    /// card carrying two instances of flashback at once (CR 702.33 — Past in
+    /// card carrying two instances of flashback at once (CR 113.2c — Past in
     /// Flames grants one alongside the printed one) is two more. Keyed on
     /// whether there *was* an alternative cost, two flashback costs were one
     /// decision here and one menu row on the CLI (issue #610); the engine
@@ -443,7 +443,7 @@ enum Decision {
     /// (issue #667). A card cast from anywhere else keeps its object, since
     /// where it sits is part of what is being done.
     Cast(CastSource, String),
-    /// A loyalty ability is an activated ability (CR 606.3) whose target is
+    /// A loyalty ability is an activated ability (CR 606.2) whose target is
     /// a slot of the one decision (CR 602.2b), as it is for `Ability`. The
     /// engine emits one entry per target, so keyed on the entry Garruk
     /// Relentless's fight took a share per creature on the battlefield
@@ -491,7 +491,7 @@ impl<R: Rng> RandomPlayer<R> {
                 // Each other eligible creature has a 50% chance of attacking, and
                 // each attacker picks uniformly among the legal defenders:
                 // the defending player, or any planeswalker they control
-                // (CR 508.1a).
+                // (CR 508.1b).
                 //
                 // Sending every attacker at the player was a hard-coded empty
                 // `planeswalker_attacks`, which made the walker-combat path
@@ -671,7 +671,7 @@ mod tests {
             }
             let mut seen: Vec<ObjectId> = Vec::new();
             for &(blocker, attacker) in &assignments {
-                // CR 509.1b: one attacker per blocker, and only blockers
+                // CR 509.1a: one attacker per blocker, and only blockers
                 // and attackers the prompt offered.
                 assert!(!seen.contains(&blocker), "{blocker:?} blocks twice: {assignments:?}");
                 seen.push(blocker);
@@ -726,7 +726,7 @@ mod tests {
     ///
     /// `planeswalker_attacks` was hard-coded empty, so across 30 seeded games
     /// with 464 planeswalkers on the battlefield and 303 attack declarations,
-    /// a walker was attacked exactly zero times — leaving every CR 508.1a
+    /// a walker was attacked exactly zero times — leaving every CR 508.1b
     /// property invisible to the fuzzer that is supposed to be hunting them
     /// (issue #220).
     #[test]

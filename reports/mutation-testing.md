@@ -24,7 +24,7 @@ does real work here), **26 missed**. Catch rate on viable mutants: **88%**.
 | `eligible_blockers` 3× `&&`→`\|\|` | no test asserted each clause of "untapped creature of the defender" separately | `combat_rules.rs::eligible_blockers_is_untapped_creatures_of_the_defender_only` |
 | `deal_damage_step` 306 first-strike gate | the two-step damage flow was tested for attackers, never for a plain first-striker's once-only or double strike's twice | `a_plain_first_striker_deals_its_damage_exactly_once`, `a_double_striker_deals_damage_in_both_steps` |
 | `deal_damage_step` 345 blocker first-strike gate | the first-strike-blocker test passed *vacuously* under this mutant — the dead blocker's `damage_marked` clears on the zone change, so asserting it zero proved nothing (caught by the verification run below) | `a_first_strike_blocker_kills_before_the_attacker_strikes_back`, strengthened to assert the blocker survived |
-| `deal_damage_step` 308 blocked-ness check | nothing pinned CR 509.2's "blocked forever": a blocker *removed from combat* (regeneration, control change) empties the assignment while the attacker stays blocked; a blocker that merely dies stays in the snapshot, so the obvious repro never reaches this branch (caught by the verification run below) | `combat_rules.rs::a_blocked_attacker_whose_blocker_left_combat_hits_nobody` |
+| `deal_damage_step` 308 blocked-ness check | nothing pinned CR 509.1h's "blocked forever": a blocker *removed from combat* (regeneration, control change) empties the assignment while the attacker stays blocked; a blocker that merely dies stays in the snapshot, so the obvious repro never reaches this branch (caught by the verification run below) | `combat_rules.rs::a_blocked_attacker_whose_blocker_left_combat_hits_nobody` |
 | `deal_damage_step` 371 `-`→`+` | lethal-damage calculation ignored damage already marked | `lethal_assignment_counts_damage_already_marked` |
 | `walker_still_there` guards ×2 (312, 395) | no test for trample overflow at a *departed* planeswalker (CR 510.1c: it lands nowhere, not on the player) | `planeswalker_combat.rs::trample_overflow_lands_nowhere_when_the_walker_left` (+ blocked variant) |
 | `sba.rs` 213 `&&`→`\|\|` | a state trigger already on the stack could re-trigger unpinned | `state_based_actions.rs::a_state_trigger_on_the_stack_does_not_retrigger` |
@@ -791,7 +791,7 @@ Four kills here are rules, not bookkeeping.
 - **`derived_controller`'s match guard.** Deleting "this effect is about that
   object" makes one Traitorous Blood hand over every permanent on the board.
   `a_steal_moves_the_creature_it_names_and_no_other`.
-- **`next_control_timestamp` (three mutants).** CR 613.7a: the latest
+- **`next_control_timestamp` (three mutants).** CR 613.7: the latest
   timestamp wins. With a constant, `max_by_key` falls back to iteration
   order, and `derived_controller` walks the durable effects before the
   temporary ones — so the answer is wrong exactly when a durable effect is
@@ -1069,7 +1069,7 @@ directly on a permanent.
 The seventh survivor, `replace && with || in move_object_inner`, is in the
 backlog rather than killed or accepted. The function is 383 lines with
 eighteen `&&` in it and the normalized name strips line:col, so the name does
-not say which. Five sites are eliminated by hand (the three in the CR 614.12b
+not say which. Five sites are eliminated by hand (the three in the CR 614.12a
 entry-choice gate, `leaving`, and `is_creature` — one of them hangs
 `state_based_actions` outright, and `is_creature` produces the splendid
 "Claustrophobia (#2) died"). Thirteen remain, listed in the backlog with a
@@ -1119,7 +1119,7 @@ per mutant — the scope `cargo mutants -p mtg-engine -- -p mtg-engine` runs.
 applying the same edits by hand.
 
 **18 sites: 14 caught, 4 alive.** Three of the fourteen are caught by hanging
-the suite outright rather than by failing it (the CR 614.12b entry-choice
+the suite outright rather than by failing it (the CR 614.12a entry-choice
 gate, which defers every ordinary ETB); cargo-mutants reports that as a
 timeout, and so does the sweep. The earlier write-up's five hand-checked
 sites are among the fourteen.
@@ -1212,7 +1212,7 @@ asserted:
 **host_is_eligible (#599): two accepted, unreachable with the pool.** The
 `CreatureWithFilter` arm and the `&&` inside it decide whether an Aura whose
 enchant ability names a *filtered* creature is still legally attached (CR
-704.5n). No Aura in the pool has one: all nineteen say "enchant creature" or
+704.5m). No Aura in the pool has one: all nineteen say "enchant creature" or
 "enchant player". The arm is therefore unreachable rather than untested,
 which is accept and not delete — the match's own catch-all is the silent
 default the code comments warn about, so the arm is what a filtered Aura
@@ -1425,8 +1425,9 @@ rewrite of the function still passes.
 
 ### Shard 5 (issue #1006): `transformed_since_its_own_ability_was_stacked`, killed
 
-All three survivors sit in the guards that read CR 701.28f's "an ability
-of a permanent that isn't a delayed triggered ability of that permanent".
+All three survivors sit in the guards that read CR 701.27g's "activated or
+triggered ability of a permanent that isn't a delayed triggered ability of
+that permanent".
 Every card in the pool that transforms a permanent does it from that
 permanent's own ability, so no game reaches another source's ability or a
 delayed trigger transforming something. The guards are the rule's wording,

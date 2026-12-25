@@ -1,4 +1,4 @@
-//! Regeneration (CR 701.15).
+//! Regeneration (CR 701.19).
 //!
 //! "Regenerate this permanent" creates a shield. The next time it would be
 //! destroyed this turn, instead tap it, remove it from combat, and remove all

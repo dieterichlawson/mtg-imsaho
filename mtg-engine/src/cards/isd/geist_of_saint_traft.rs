@@ -41,7 +41,7 @@ impl CardBehavior for GeistOfSaintTraft {
         let Some(source_card_id) = state.asking_card(self_id) else { return };
 
         // "Create a 4/4 white Angel creature token with flying that's tapped
-        // and attacking" — CR 508.4b, and this card's 2020-08-07 ruling: "You
+        // and attacking" — CR 508.4, and this card's 2020-08-07 ruling: "You
         // choose which player or planeswalker the Angel token is attacking.
         // It doesn't have to be attacking the same player or planeswalker
         // that Geist of Saint Traft is attacking." The engine asks when there

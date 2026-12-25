@@ -21,7 +21,7 @@ impl CardBehavior for BumpInTheNight {
         }
     }
 
-    /// "Target opponent", not "target player" (CR 102.1). This used to be
+    /// "Target opponent", not "target player" (CR 102.2). This used to be
     /// `PlayerOnly` plus an `is_valid_target` of `*pid != caster`; the
     /// requirement now says it, so the engine offers only opponents and
     /// re-checks the same restriction on resolution (CR 608.2b).

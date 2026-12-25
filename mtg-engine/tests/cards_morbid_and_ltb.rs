@@ -87,10 +87,10 @@ fn hollowhenge_scavenger_gains_five_life_only_if_a_creature_died() {
     }
 }
 
-/// CR 608.2g: "you" is the Scavenger's last known controller. A permanent that
-/// has left the battlefield has its `controller` reset to its owner (CR 400.7),
-/// so a Scavenger killed in response to its own morbid trigger is the case
-/// where reading the field and reading last-known information differ.
+/// CR 109.5: "you" is who controlled the Scavenger as its ability triggered. A
+/// permanent that has left the battlefield has its `controller` reset to its
+/// owner (CR 108.4a), so a Scavenger killed in response to its own morbid
+/// trigger is the case where reading the field gives another player.
 ///
 /// CR 113.7a: killing it does not counter the trigger — the life is still
 /// gained.
@@ -332,7 +332,7 @@ fn answer_choices_with(
 /// battlefield."
 ///
 /// The Hunter says "return the exiled **card**", and a token is not a card
-/// (CR 111.1). It never gets that far here — CR 704.5d makes a token that is
+/// (CR 108.2b). It never gets that far here — CR 704.5d makes a token that is
 /// not on the battlefield cease to exist, so by the time the Hunter leaves
 /// there is nothing left to look for.
 #[test]
@@ -862,8 +862,8 @@ fn elder_cathar_gives_one_counter_to_non_human() {
 ///
 /// The Cathar is in the graveyard by the time its own death trigger goes on
 /// the stack, and leaving the battlefield resets `controller` to `owner`
-/// (CR 400.7). So a Cathar whose owner and controller agree cannot tell a
-/// correct read of the *last known* controller (CR 608.2g) from a read of the
+/// (CR 108.4a). So a Cathar whose owner and controller agree cannot tell a
+/// correct read of who controlled it as it died (CR 603.3a) from a read of the
 /// reset field — both give the same answer. Here they disagree.
 #[test]
 fn elder_cathar_counters_a_creature_its_last_controller_controlled() {
@@ -881,7 +881,7 @@ fn elder_cathar_counters_a_creature_its_last_controller_controlled() {
     triggers::process_triggers(&mut state, &reg);
 
     assert_eq!(state.get_counter_count(mine, CounterType::PlusOnePlusOne), 1,
-        "'you' is the Cathar's last known controller, not its owner");
+        "'you' is who controlled the Cathar as it died, not its owner");
     assert_eq!(state.get_counter_count(theirs, CounterType::PlusOnePlusOne), 0,
         "'target creature you control' never reaches an opponent's creature");
 }
@@ -1195,7 +1195,7 @@ fn frightful_delusion_lets_the_player_choose_which_card_to_discard() {
 }
 
 /// An empty hand discards nothing and asks nothing. "That player discards a
-/// card" does as much as it can (CR 608.2) — with no cards, that is nothing,
+/// card" does as much as it can (CR 609.3) — with no cards, that is nothing,
 /// and it must not leave a prompt hanging.
 #[test]
 fn frightful_delusion_asks_nothing_of_a_player_with_an_empty_hand() {
@@ -1375,7 +1375,7 @@ fn forbidden_alchemy_offers_one_row_per_card_looked_at() {
 
 /// Forbidden Alchemy looks; it does not reveal.
 ///
-/// "Look at the top four cards" is CR 701.18a, not a reveal, and the card
+/// "Look at the top four cards" is CR 701.20e, not a reveal, and the card
 /// that ends up in hand is in a hidden zone (CR 400.2). Both the four names
 /// and the one kept used to be logged at `Event`, which is above the
 /// `Private` cut that `stream_game_log` and `GameView` filter on — so in a

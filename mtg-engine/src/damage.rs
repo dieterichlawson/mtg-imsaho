@@ -108,7 +108,7 @@ pub enum DamageEffect {
     /// "It deals double that damage instead" — Inquisitor's Flail, which is
     /// `by`, on the source or on the target.
     Double { by: ObjectId },
-    /// A card's own replacement effect (CR 614.1b): offered through
+    /// A card's own replacement effect (CR 614.1a): offered through
     /// `CardBehavior::replacement_offer` and applied through
     /// `CardBehavior::replace_event`. `by` is the permanent whose effect it
     /// is — Undead Alchemist.
@@ -152,7 +152,7 @@ pub fn deal_damage(
 ///
 /// For damage that happens at once — every creature's combat damage
 /// (CR 510.2), "13 damage to each creature", the two halves of a fight
-/// (CR 701.12a): queue all of it, then call [`process_pending_damage`]
+/// (CR 701.14a): queue all of it, then call [`process_pending_damage`]
 /// once, so that every event's effects are settled before any of it is
 /// dealt and none of it is dealt while a choice about another is open.
 pub fn queue_damage(

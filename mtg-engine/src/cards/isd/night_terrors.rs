@@ -51,7 +51,7 @@ impl CardBehavior for NightTerrors {
         let controller = crate::cards::helpers::controller_of(state, object_id);
         if let Some(Target::Player(target_player)) = targets.first() {
             // "Target player reveals their hand" — the WHOLE hand becomes
-            // public to every player (CR 701.16a), lands included, and the
+            // public to every player (CR 701.20a), lands included, and the
             // log records what was shown. Only the selection below is
             // restricted to nonland cards; the reveal used to show nothing
             // but the choosable ones (issue #133).
@@ -95,7 +95,7 @@ impl CardBehavior for NightTerrors {
     /// "...Exile that card." Moving the chosen card is all this does. The
     /// spell's own trip to the graveyard is the engine's —
     /// `engine::finish_spell_resolution_if_idle` runs once the choice chain
-    /// empties (CR 608.2m: the graveyard is the last step of resolution). This
+    /// empties (CR 608.2n: the graveyard is the last step of resolution). This
     /// comment used to claim the cleanup as the card's business, which is both
     /// untrue and the one thing card code must never do.
     fn resolve_card_effect(&self, state: &mut GameState, _source_id: ObjectId, _key: &str, target: &Target, registry: &CardRegistry) {

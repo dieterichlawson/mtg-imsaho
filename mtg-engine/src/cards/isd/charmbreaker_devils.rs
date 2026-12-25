@@ -56,7 +56,7 @@ impl CardBehavior for CharmbreakerDevils {
         // (Bitterheart Witch's search says why).
         let mut candidates: Vec<ObjectId> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
-            // "an instant or sorcery **card**" — CR 109.1, so no token. The
+            // "an instant or sorcery **card**" — CR 108.2b, so no token. The
             // card types are read as the cast trigger below reads them, with
             // `has_card_type`, rather than off a freshly built `face_data`:
             // the same answer for a card in a graveyard, whose types are its

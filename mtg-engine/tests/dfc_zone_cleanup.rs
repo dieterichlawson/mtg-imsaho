@@ -1,4 +1,4 @@
-//! CR 712.8a: a double-faced card that is not on the battlefield or the stack
+//! CR 712.6a: a double-faced card that is not on the battlefield or the stack
 //! has only its front-face characteristics. When a transformed DFC changes
 //! zones, the engine must put the front face back — name, keywords, subtypes,
 //! and the `is_transformed` flag.
@@ -120,5 +120,5 @@ fn garruk_name_resets_after_zone_change() {
     let obj = state.get_object(garruk).unwrap();
     assert!(!obj.is_transformed);
     assert_eq!(obj.name, "Garruk Relentless",
-        "CR 712.8a: a DFC in the graveyard has its front-face name");
+        "CR 712.6a: a DFC in the graveyard has its front-face name");
 }

@@ -3,9 +3,10 @@
 //!
 //! Grimoire of the Dead is "{T}, Remove three study counters from Grimoire of
 //! the Dead and sacrifice it: ...". Removing three counters and sacrificing
-//! the permanent are two separate cost actions in a fixed order (CR 601.2h);
-//! the sacrifice moves it to the graveyard and clears every counter it has in
-//! one step. Leaving the removal to the sacrifice meant a Grimoire with four
+//! the permanent are two separate costs, paid in any order (CR 601.2h); the
+//! engine removes the counters first, since the sacrifice moves it to the
+//! graveyard and clears every counter it has in one step. Leaving the removal
+//! to the sacrifice meant a Grimoire with four
 //! counters lost all four without three of them ever having been "removed",
 //! and nothing that watches counter removal could see it happen.
 //!

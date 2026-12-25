@@ -74,6 +74,11 @@ export function artNames(name) {
         if (cut > 0)
             push(head.slice(0, cut));
     }
+    // A token its maker does not name is "Spirit Token" (CR 111.4), and its
+    // art is filed under what it is.
+    for (const n of [...out])
+        if (n.endsWith(" Token"))
+            push(n.slice(0, -" Token".length));
     return out;
 }
 /**
@@ -89,7 +94,7 @@ export function artFor(name, isToken) {
             break;
     }
     if (!path && isToken)
-        path = `assets/art/tokens/${slug(name)}.png`;
+        path = `assets/art/tokens/${slug(name.replace(/ Token$/, ""))}.png`;
     if (!path)
         return null;
     const img = load(path);

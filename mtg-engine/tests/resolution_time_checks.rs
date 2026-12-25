@@ -56,7 +56,7 @@ fn moldgraf_simultaneous_death_second_trigger_does_not_exile_live_creature() {
 }
 
 /// The return happens even when the exile can't: an ability does as much as
-/// it can (CR 608.2).
+/// it can (CR 609.3).
 #[test]
 fn moldgraf_exile_skipped_when_already_exiled_still_returns_creatures() {
     let reg = registry();
@@ -282,7 +282,7 @@ fn claiming_to_pay_without_the_mana_is_no_answer() {
 /// legal target — because it gained hexproof, or because the property the
 /// spell asked for is no longer true of it.
 ///
-/// Both rows need the spell to be countered rather than merely to fail: a
+/// Both rows need the spell not to resolve rather than merely to fail: a
 /// destroy spell that resolved and found nothing to destroy leaves the same
 /// battlefield, so each row also checks the spell was not reported as resolved.
 #[test]
@@ -313,7 +313,7 @@ fn a_target_that_stops_qualifying_makes_the_spell_fizzle() {
             "{spell_name}: {why}");
         assert!(!state.events.iter().any(|e| matches!(e,
             mtg_engine::events::GameEvent::SpellResolved { object } if *object == spell)),
-            "{spell_name} is countered by game rules, not resolved with nothing to do");
+            "{spell_name} does not resolve, rather than resolving with nothing to do");
     }
 }
 
@@ -350,5 +350,5 @@ fn rebuke_fizzles_when_its_target_stops_attacking() {
         "the creature is no longer attacking, so Rebuke has no legal target");
     assert!(!state.events.iter().any(|e| matches!(e,
         mtg_engine::events::GameEvent::SpellResolved { object } if *object == rebuke)),
-        "Rebuke is countered by game rules (CR 608.2b), not resolved with nothing to destroy");
+        "Rebuke does not resolve (CR 608.2b), rather than resolving with nothing to destroy");
 }

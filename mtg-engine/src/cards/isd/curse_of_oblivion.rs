@@ -62,7 +62,7 @@ impl CardBehavior for CurseOfOblivion {
         let Some(cursed_player) = state.attached_player(self_id) else { return };
         // "That player exiles two cards from their graveyard."
         // The cursed player chooses which cards to exile.
-        // "exiles two **cards** from their graveyard" — CR 109.1, so a token
+        // "exiles two **cards** from their graveyard" — CR 108.2b, so a token
         // sitting in the graveyard until the next SBA check is not one.
         let gy_cards: Vec<Target> = state.objects_in_zone(Zone::Graveyard, cursed_player)
             .iter()
@@ -72,7 +72,7 @@ impl CardBehavior for CurseOfOblivion {
         // "Exiles two cards" is one question with two answers, not two
         // questions: asking twice is two screens of the same graveyard.
         // Fewer than two cards there and it takes what there is (CR 
-        // 608.2: do as much as you can).
+        // 609.3: do as much as you can).
         let ids: Vec<ObjectId> = gy_cards.iter()
             // This list was built from the graveyard a line above, so it
             // holds only `Target::Object`.

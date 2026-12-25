@@ -117,7 +117,7 @@ card_proof! {
     /// Garruk Relentless: three loyalty (CR 306.5b); face up, his two 0
     /// abilities, the first targeting a creature; transformed, Garruk, the
     /// Veil-Cursed's +1, −1 and −3, none targeting, at indices of their own
-    /// (a face's abilities are its own, CR 712.8d).
+    /// (a face's abilities are its own, CR 712.6).
     fn garruk_relentless_has_his_abilities() {
         let garruk = isd::garruk_relentless::GarrukRelentless;
         assert!(garruk.starting_loyalty() == Some(3));
@@ -139,7 +139,7 @@ card_proof! {
     /// Garruk, the Veil-Cursed's −3: each creature the player who
     /// activated it controls as it resolves (CR 611.2c) gets +X/+X and
     /// trample until end of turn, X the number of creature cards (no
-    /// token, CR 109.1) in that player's graveyard then. Nothing else.
+    /// token, CR 108.2b) in that player's graveyard then. Nothing else.
     fn garruk_the_veil_cursed_overruns() {
         let mut b = planeswalker(Box::new(isd::garruk_relentless::GarrukRelentless));
         let you = b.you;

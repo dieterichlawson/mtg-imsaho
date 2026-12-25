@@ -141,7 +141,7 @@ fn resolution_choice_exiles_and_gains_life() {
 
 /// "Target player" has no graveyard clause: a player with an empty
 /// graveyard is a legal target (CR 601.2c), and resolution just does as
-/// much as it can — nothing (CR 608.2). The engine used to refuse the
+/// much as it can — nothing (CR 609.3). The engine used to refuse the
 /// activation outright (issue #126).
 #[test]
 fn can_target_player_with_empty_graveyard_and_resolve_doing_nothing() {

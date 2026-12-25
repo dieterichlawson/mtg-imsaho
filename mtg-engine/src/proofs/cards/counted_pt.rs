@@ -35,7 +35,7 @@
 //!
 //! A characteristic-defining ability works in every zone (CR 604.3), and
 //! "you" is the creature's controller, which off the battlefield is its
-//! owner (CR 108.4, and `move_object` sets it so). Each count is proved
+//! owner (CR 108.4a, and `move_object` sets it so). Each count is proved
 //! over the creature on the battlefield under either player or in its
 //! owner's graveyard, beside two cards, each either player's, a 1/1
 //! creature or not a creature (and with no power and toughness, CR 208.3),
@@ -173,7 +173,7 @@ card_proof! {
 
 card_proof! {
     /// Wreath of Geists: its X, the number of creature cards (no token,
-    /// CR 109.1) in its controller's graveyard, for both power and
+    /// CR 108.2b) in its controller's graveyard, for both power and
     /// toughness (which creature gets it is the engine's: the one the Aura
     /// enchants, `proofs::actions`).
     fn wreath_of_geists_counts_your_creature_cards() {

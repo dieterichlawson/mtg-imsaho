@@ -36,7 +36,7 @@ fn olivia_with_a_stolen_vampire() -> (mtg_engine::state::GameState, mtg_engine::
 /// Olivia's ability reads "target Vampire" — no "another", no "you don't
 /// control" — so she is a legal target for her own ability, as is any Vampire
 /// you already control. The effect changes nothing right now, and it is still
-/// a real layer-2 effect with its own timestamp (CR 613.1b, 613.7a): it is
+/// a real layer-2 effect with its own timestamp (CR 613.1b, 613.7b): it is
 /// what keeps the permanent when an until-end-of-turn steal wears off.
 ///
 /// The invariant checker used to call `controller == original_controller`
@@ -97,7 +97,7 @@ fn a_creature_stolen_back_and_then_freed_goes_home_not_to_the_thief() {
     state.move_object(olivia, Zone::Graveyard, &reg);
     while mtg_engine::sba::check_state_based_actions(&mut state, &reg) {}
     assert_eq!(state.get_object(interloper).unwrap().controller, P0,
-        "the later effect is still in force, so the creature stays with p0 (CR 613.7a)");
+        "the later effect is still in force, so the creature stays with p0 (CR 613.7)");
 
     // Cleanup ends the last effect. Nothing is left, so it is p0's creature.
     advance_to_cleanup(&mut state, &reg);
@@ -266,7 +266,7 @@ fn bug_control_change_not_reverted_at_eot() {
 /// Olivia Voldaren" is then pointed at the creature you now control.
 /// Targeting a Vampire you already control is legal — "target Vampire" has
 /// no "you don't control" clause — and the effect still applies, in layer 2,
-/// with its own timestamp and its own duration (CR 613.1b, 613.7a, 611.2b).
+/// with its own timestamp and its own duration (CR 613.1b, 613.7b, 611.2b).
 /// When the temporary effect ends in the cleanup step the later one is still
 /// there, so the creature stays.
 ///
@@ -351,7 +351,7 @@ fn a_steal_moves_the_creature_it_names_and_no_other() {
         "nor does a steal say anything about the caster's own permanents");
 }
 
-/// CR 613.7a: when two control-changing effects apply to one permanent, the
+/// CR 613.7: when two control-changing effects apply to one permanent, the
 /// one with the later timestamp wins — not the one that happens to be looked
 /// at last.
 ///
@@ -380,7 +380,7 @@ fn the_later_control_effect_wins_over_a_live_earlier_one() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert_eq!(state.derived_controller(vampire), Some(P1),
-        "Olivia's effect is the later one, so it is the one in force (CR 613.7a)");
+        "Olivia's effect is the later one, so it is the one in force (CR 613.7)");
     assert_eq!(state.get_object(vampire).unwrap().controller, P1,
         "and the permanent is where the later effect says");
 }
@@ -418,5 +418,5 @@ fn a_second_sources_steal_does_not_erase_the_first_ones() {
     state.move_object(theirs, Zone::Graveyard, &reg);
     state.expire_control_effects();
     assert_eq!(state.get_object(vampire).unwrap().controller, P0,
-        "the earlier steal is still in force, so the Vampire is p0's again (CR 613.7a)");
+        "the earlier steal is still in force, so the Vampire is p0's again (CR 613.7)");
 }

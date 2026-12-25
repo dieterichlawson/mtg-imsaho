@@ -45,7 +45,7 @@ impl CardBehavior for WitchbaneOrb {
             .map(|o| o.id)
             .collect();
 
-        // "Destroy all Curses attached to you" — one event (CR 700.2c), so
+        // "Destroy all Curses attached to you" — one event (CR 608.2f), so
         // `try_destroy_all_by` rather than a loop. It says what actually
         // happened to each: a Curse could be indestructible or regenerate.
         crate::destruction::try_destroy_all_by(state, &curses, "Witchbane Orb", registry);

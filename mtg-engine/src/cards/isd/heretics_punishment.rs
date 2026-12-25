@@ -51,7 +51,7 @@ impl CardBehavior for HereticsPunishment {
     /// This lives here rather than inside `resolve_activated_ability` because
     /// here is where the engine asks: `stack.rs`'s ability arm calls
     /// `is_valid_target` for each target, substitutes `Target::Illegal`, and
-    /// counters the ability outright when every target is illegal — which is
+    /// takes the ability off the stack when every target is illegal — which is
     /// this card's ruling in as many words: "the entire ability won't resolve.
     /// No cards will be put into your graveyard, and no damage will be dealt."
     ///
@@ -73,8 +73,8 @@ impl CardBehavior for HereticsPunishment {
 
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, targets: &[Target], registry: &CardRegistry) {
         // CR 602.2a: an activated ability's controller is the player who
-        // activated it, which the engine records; CR 608.2g falls back to the
-        // source's last known controller. Reading `o.controller` here gave the
+        // activated it, which the engine records (outside a resolving ability,
+        // the source's last known controller). Reading `o.controller` here gave the
         // *current* controller, so an opponent taking the permanent in
         // response to the ability collected the effect — and `None => return`
         // threw the whole effect away if the source had left, against

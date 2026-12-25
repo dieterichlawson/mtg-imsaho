@@ -96,7 +96,7 @@ reference now takes every two of three.
 A player's view, and what they are offered, must be the same whatever
 they cannot see: each library's order (CR 401.2), the other player's
 hand (402.3), what the other player looks at or searches through
-(701.16, 701.19). `tests/view_hidden_information.rs` checks it on boards
+(701.20e, 701.23). `tests/view_hidden_information.rs` checks it on boards
 of its own, and the fuzz runner on one decision in 32 of every
 invariant-checked game. Two are its defects' fixes undone, and two more
 leak on purpose. All four caught; with every fix in place, no failure
@@ -479,7 +479,7 @@ equivalent.
 | | Lord of Lineage pumps itself | a flip in response |
 | | Lord of Lineage pumps the opponent's Vampires | **only** the opponent's Vampire on the board |
 | | Lord of Lineage offers the Keeper's transform | **only** nothing beyond its text, with either face's conditions met |
-| | the engine drops CR 701.27f | a flip in response |
+| | the engine drops CR 701.27g | a flip in response |
 
 Six mutants survived when first run, and each became a check or a board
 that every card read now passes through: a "you may" taken every time and
@@ -491,7 +491,7 @@ face asks for met; an "if you control N" tried one short; and a Vampire
 on the opponent's side. None was written for its card.
 
 Two engine defects were found in the round, both by the reference
-reading a rule the engine did not: CR 701.27f, under which an ability
+reading a rule the engine did not: CR 701.27g, under which an ability
 does not transform its source if it has transformed since the ability
 went on the stack (a test asserted the opposite), and CR 113.7a, under
 which Daybreak Ranger's ability is the face's it was activated from.

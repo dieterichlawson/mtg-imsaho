@@ -10,8 +10,17 @@ use crate::state::{GameState, LogLevel};
 use crate::types::{Zone, CounterType};
 use super::super::*;
 
+/// CR 117.4: a step ends, or the top of the stack resolves, "if all players
+/// pass without taking any actions in between passing". Activating a mana
+/// ability is an action, though it uses no stack (605.3b) and its player
+/// keeps priority: whoever passed before it is given priority again.
 pub(crate) fn activate_mana_ability(state: &mut GameState, object_id: ObjectId, ability_index: usize, registry: &CardRegistry) -> Applied {
-        activate_mana_source(&mut *state, object_id, ability_index, registry);
+    let announced = state.events.len();
+    activate_mana_source(&mut *state, object_id, ability_index, registry);
+    // One that could not be activated announced nothing and is no action.
+    if state.events.len() > announced {
+        state.consecutive_passes = 0;
+    }
     Applied::Continue
 }
 
@@ -22,7 +31,7 @@ pub(crate) fn activate_mana_ability(state: &mut GameState, object_id: ObjectId, 
 /// default body of an `on_activate_ability` hook they were free to override —
 /// 46 of the set's 53 activated abilities overrode it to do their effect
 /// instead, so the effect happened at announcement and no opponent ever got
-/// the priority CR 117.3b owes them. A card also cannot know
+/// the priority CR 117.4 owes them. A card also cannot know
 /// `behavior_card_id`: an ability granted by an attached Aura or Equipment is
 /// activated on the *creature*, so the object's own card id is the wrong
 /// behavior to dispatch to on resolution.
@@ -50,12 +59,6 @@ pub(crate) fn put_ability_on_stack(
     crate::cards::push_ability(state, object_id, ability_index, behavior_card_id, targets, target_requirement, activator);
 }
 
-/// CR 601.2a-b via 602.2b: the activation and its announced X, said out loud
-/// before any cost is paid.
-///
-/// `x` is `Some` for an X-cost ability. It used to be absent from this line
-/// because the line was written before X was chosen, which made the ability
-/// public in a state CR 601.2b says cannot exist (issue #290).
 /// " targeting p1, Grizzly Bears (#5)", or nothing for an untargeted ability.
 ///
 /// The ability's targets are logged the way a spell's are — they were
@@ -74,6 +77,12 @@ fn targeting_suffix(state: &GameState, targets: &[Target]) -> String {
     format!(" targeting {}", names.join(", "))
 }
 
+/// CR 602.2a, 601.2b: the activation and its announced X, said out loud
+/// before anything is tapped, sacrificed or paid for it but X's own mana.
+///
+/// `x` is `Some` for an X-cost ability. It used to be absent from this line
+/// because the line was written before X was chosen, which made the ability
+/// public in a state CR 601.2b says cannot exist (issue #290).
 pub(crate) fn announce_activation(
     state: &mut GameState,
     player: crate::ids::PlayerId,
@@ -103,8 +112,9 @@ pub(crate) fn tapped_for_cost_line(state: &GameState, player: crate::ids::Player
     format!("p{} tapped {} to pay for {source_name}'s ability", player.0, names.join(" and "))
 }
 
-/// Pay a deferred activation cost, in the order CR 601.2h fixes: mana (the
-/// tap plan first), then the `{T}`, then counters, then the sacrifice.
+/// Pay a deferred activation cost. CR 601.2h allows any order, and this is
+/// the engine's: mana (the tap plan first), then the `{T}`, then the
+/// creatures to tap, then counters, then the sacrifice.
 ///
 /// Split out because the funding handler now runs it — the payment happens
 /// after X is announced, not before it (issue #290).
@@ -252,10 +262,9 @@ pub(crate) fn activate_ability(state: &mut GameState, object_id: ObjectId, abili
                 return Applied::ReturnNow;
             }
 
-            // Pay mana cost (with X-cost support). For X-cost abilities
-            // we pay only the non-X portion here; the X generic is paid
-            // later via the ChooseXFunding flow (CR 602.1: the cost is
-            // announced & paid before the ability resolves).
+            // Can the mana cost be paid? For X-cost abilities only the
+            // non-X portion is asked about here; X is announced, and paid,
+            // by the ChooseXFunding flow (CR 601.2b via 602.2b).
             //
             // Same offer/submit rule as the cast path: the pool has to prove
             // it can pay before anything is deducted — `auto_pay` drains as
@@ -437,8 +446,8 @@ pub(crate) fn finish_activation(
         // choice, and the activation proceeds below as any other.
     }
 
-    // CR 601.2a via 602.2b: the activation is announced before its
-    // costs are paid — so a sacrifice cost reads "activated, then
+    // CR 602.2a: the activation is announced before its costs are
+    // paid (601.2h) — so a sacrifice cost reads "activated, then
     // died", not a creature dying on its own and then somehow
     // activating from the graveyard.
     announce_activation(&mut *state, player, object_id, &a.description, targets,
@@ -459,8 +468,8 @@ pub(crate) fn finish_activation(
     }
     put_ability_on_stack(&mut *state, object_id, ability_index, behavior_card_id, targets, player,
         a.target_requirement.clone(), registry);
-    // CR 117.3b: taking an action means every player gets priority
-    // again before anything resolves. This used to be moot — the
+    // CR 117.4: with an action taken, all players must pass again
+    // in succession before anything resolves. This used to be moot — the
     // ability was resolved on the spot — but now it waits on the
     // stack like any other object, and a stale pass count would
     // resolve it without the opponent ever seeing it.
@@ -487,7 +496,7 @@ pub(crate) fn activate_loyalty_ability(state: &mut GameState, object_id: ObjectI
                         "loyalty activation refused, illegal targets {targets:?} (CR 601.2c)"));
                     return Applied::ReturnNow;
                 }
-                // CR 601.2a via 602.2b: announced, with its targets, before
+                // CR 602.2a-b: announced, with its targets, before
                 // its cost is paid — the loyalty line used to follow the
                 // counter change it paid for and name no target, so a -2
                 // that may target either player never said which (#628).
@@ -499,7 +508,7 @@ pub(crate) fn activate_loyalty_ability(state: &mut GameState, object_id: ObjectI
                 let change = ab.loyalty_change;
                 // Both directions through the counter helpers, so the loyalty
                 // change is in the log with the resulting total (issue #326).
-                // This is the ability's cost (CR 606.3), not damage: damage
+                // This is the ability's cost (CR 606.4), not damage: damage
                 // removes loyalty only through `deal_damage` (CR 120.3c).
                 if change > 0 {
                     state.add_counters(object_id, CounterType::Loyalty, u32::try_from(change).unwrap_or(0));
@@ -513,7 +522,7 @@ pub(crate) fn activate_loyalty_ability(state: &mut GameState, object_id: ObjectI
                 if let Some(obj) = state.get_object_mut(object_id) {
                     obj.abilities_activated_this_turn.insert(999); // sentinel for "used loyalty this turn"
                 }
-                // CR 606.5: a loyalty ability is an activated ability and uses
+                // CR 606.2: a loyalty ability is an activated ability and uses
                 // the stack. Resolving it on the spot meant its effect read
                 // the battlefield before state-based actions had seen the
                 // loyalty payment — Liliana's -6 put herself, at 0 loyalty, in
@@ -522,7 +531,7 @@ pub(crate) fn activate_loyalty_ability(state: &mut GameState, object_id: ObjectI
                     .map_or(crate::ids::CardId(0), |o| o.card_id);
                 crate::cards::push_loyalty_ability(&mut *state, object_id, ability_index,
                     behavior_card_id, targets, ab.target_requirement.clone(), player);
-                // CR 117.3b: taking an action resets the pass count, as for
+                // CR 117.4: taking an action resets the pass count, as for
                 // regular activated abilities above.
                 state.consecutive_passes = 0;
             }

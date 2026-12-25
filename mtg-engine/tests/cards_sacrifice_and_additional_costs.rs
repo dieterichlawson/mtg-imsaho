@@ -57,7 +57,7 @@ fn selfless_cathar_pumps_only_the_creatures_you_control() {
     assert_eq!(new_state.effective_toughness(theirs, &reg).unwrap(), 2);
 }
 
-/// CR 601.2a via 602.2b (issue #88, secondary): the activation is announced
+/// CR 602.2a (issue #88, secondary): the activation is announced
 /// before its costs are paid, so the log reads "activated, then died" — not a
 /// creature dying on its own and then activating from the graveyard.
 #[test]
@@ -481,7 +481,7 @@ fn tribute_to_hunger_gains_life_for_the_toughness_it_last_had() {
 }
 
 /// A sacrifice is not a destruction, so indestructible does not stop it
-/// (CR 701.17a), and the creature does not get to regenerate.
+/// (CR 701.21a), and the creature does not get to regenerate.
 #[test]
 fn tribute_to_hunger_takes_an_indestructible_creature() {
     let reg = registry();
@@ -677,7 +677,7 @@ fn skirsdag_cultist_cannot_activate_without_creature() {
 /// Stitcher's Apprentice could be the Homunculus you've just created. It could
 /// also be Stitcher's Apprentice itself."
 ///
-/// So the offered list is the whole claim: both of those, and — CR 701.16b, you
+/// So the offered list is the whole claim: both of those, and — CR 701.21a, you
 /// can only sacrifice what you control — nothing of the opponent's. Offering
 /// every creature on the battlefield instead passed the whole suite.
 #[test]
@@ -711,7 +711,7 @@ fn stitchers_apprentice_offers_every_creature_you_control_and_only_those() {
     assert!(options.contains(&Target::Object(apprentice)),
         "and so is Stitcher's Apprentice itself");
     assert!(!options.contains(&Target::Object(theirs)),
-        "CR 701.16b: you sacrifice only what you control");
+        "CR 701.21a: you sacrifice only what you control");
 
     // "then sacrifice a creature" — not "you may". Declining is not on offer.
     let actions = mtg_engine::engine::legal_actions(&state, &reg).actions;
@@ -901,7 +901,7 @@ fn corpse_lunge_deals_the_power_the_card_had_as_the_cost_was_paid() {
     let state = cast_onto_stack(&state, &reg, spell, vec![Target::Object(target)]);
     let mut state = resolve_exile_choice_max_power(&state, &reg);
     assert_eq!(state.get_object(wurm).unwrap().zone, Zone::Exile,
-        "test setup: the cost is paid as the spell is cast (CR 601.2f)");
+        "test setup: the cost is paid as the spell is cast (CR 601.2h)");
     assert_eq!(state.effective_power(wurm, &reg), Some(2),
         "test setup: two creature cards left in the graveyard, and the spell \
          is still on the stack");

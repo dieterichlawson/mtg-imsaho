@@ -4,7 +4,7 @@
 //! `until_end_of_turn` and changes nothing else. These say what the engine
 //! then makes of each kind of effect a card in the pool adds there, by the
 //! questions that read it: a creature's power and toughness (CR 613.4c),
-//! its keywords (613.1f), whether it can block (509.1a) and what it has
+//! its keywords (613.1f), whether it can block (509.1b) and what it has
 //! protection from (702.16).
 //!
 //! Each proof is over two creatures (either player's, power 0 to 3 and
@@ -168,7 +168,7 @@ case_by_case! { losing_defender;
 }
 
 card_proof! {
-    /// "Can't block this turn" (CR 509.1a), as Nightbird's Clutches and
+    /// "Can't block this turn" (CR 509.1b), as Nightbird's Clutches and
     /// the engine's own pending effect add it: a creature can't block
     /// exactly when such an effect is on it, and one on the other creature
     /// leaves it free to. Both creatures on the battlefield.
@@ -283,7 +283,7 @@ fn combat_damage_this_turn_is_prevented_from_what_the_filter_does_not_match() {
 /// effect ends, and each permanent that one of them, on the creatures `on`
 /// names, handed to a player ("gain control of target creature until end of turn", as
 /// Traitorous Blood adds it) goes, in their order, to whom the control
-/// effects still in force give it (613.7a): a lasting one on it ("for as
+/// effects still in force give it (613.7): a lasting one on it ("for as
 /// long as you control Olivia Voldaren"), whatever its timestamp, or else
 /// its default controller (110.2a). One that has left the battlefield
 /// goes nowhere. Nothing else changes, the lasting effect included. Over

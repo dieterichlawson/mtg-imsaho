@@ -80,7 +80,7 @@ impl Collector {
     }
 
     /// Emit a trigger, recording which face of a double-faced card it fired
-    /// from (CR 712.8 — the two faces have different abilities, and an
+    /// from (CR 712.6 — the two faces have different abilities, and an
     /// intervening-if re-checked on resolution belongs to the face that
     /// triggered).
     pub fn emit_from_face(

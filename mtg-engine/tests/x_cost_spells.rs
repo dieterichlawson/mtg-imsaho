@@ -1,7 +1,7 @@
 //! Casting an {X} spell: the autotap planner, the funding prompt, and the X
 //! the spell ends up with.
 //!
-//! CR 601.2b — X is chosen as the spell is put on the stack, and the cost is
+//! CR 601.2b, 601.2f — X is announced as the spell is cast, and the cost is
 //! then the announced X plus the printed remainder. The engine asks: the spell
 //! stays in hand through a `ChooseXFunding` prompt and only reaches the stack
 //! once the player has said which sources pay for it. That prompt is the whole
@@ -52,8 +52,8 @@ fn cast_for_max_x(
     let state = engine::submit_action(&state, cast, reg);
     assert!(matches!(&state.awaiting_action, Some(mtg_engine::state::AwaitingAction::ResolutionChoice {
         choice: mtg_engine::state::ResolutionChoiceKind::ChooseXFunding { .. }, .. })),
-        "{name}: casting an X spell asks how X is funded before it reaches the \
-         stack (CR 601.2b); got {:?}", state.awaiting_action);
+        "{name}: casting an X spell asks how X is funded before anything is \
+         paid (CR 601.2b, 601.2h); got {:?}", state.awaiting_action);
 
     (resolve_funding_max(&state, reg), spell)
 }
@@ -84,7 +84,7 @@ fn x_is_what_is_left_after_the_printed_cost_is_paid() {
     }
 }
 
-/// CR 107.3b: a permanent that was not cast has X = 0, and CR 400.7 makes a
+/// CR 107.3m: a permanent that was not cast has X = 0, and CR 400.7 makes a
 /// permanent that leaves and comes back a new object — one that was never cast
 /// at all. So a Mikaeus cast for X=3, killed, and reanimated arrives with no
 /// counters, as a 0/0, and dies to state-based action.
@@ -108,7 +108,7 @@ fn a_reanimated_x_creature_does_not_remember_the_x_it_was_cast_for() {
     // ...and something puts it back.
     state.move_object(mikaeus, Zone::Battlefield, &reg);
     assert_eq!(state.get_counter_count(mikaeus, CounterType::PlusOnePlusOne), 0,
-        "X is 0 for a permanent that was not cast (CR 107.3b)");
+        "X is 0 for a permanent that was not cast (CR 107.3m)");
     assert_eq!(
         (state.effective_power(mikaeus, &reg), state.effective_toughness(mikaeus, &reg)),
         (Some(0), Some(0)),
@@ -121,7 +121,7 @@ fn a_reanimated_x_creature_does_not_remember_the_x_it_was_cast_for() {
 
 /// The X a spell was cast for is the X its effect uses. Devil's Play deals
 /// that much damage; Mikaeus arrives with that many +1/+1 counters
-/// (CR 107.3e — X in a resolving spell's text is the value chosen for it).
+/// (CR 107.3a, 107.3m).
 #[test]
 fn the_announced_x_is_the_x_the_spell_resolves_with() {
     let reg = registry();

@@ -1,4 +1,4 @@
-//! CR 614.12b / 706.9a: "you may have this enter as a copy of any creature on
+//! CR 614.12a / 707.5: "you may have this enter as a copy of any creature on
 //! the battlefield" is a choice made *as the permanent enters*, so everything
 //! that follows from the copy — its copiable values, the replacement effects
 //! printed on the copied card, the abilities that trigger on it entering —
@@ -12,7 +12,7 @@ use mtg_engine::state::{AwaitingAction, EnterAsCopyChoice, ResolutionChoiceKind}
 use mtg_engine::types::*;
 
 /// The consequence the old ETB-trigger implementation could not reach: the
-/// copied card's own "enters tapped" replacement (CR 614.1c) applies, because
+/// copied card's own "enters tapped" replacement (CR 614.1d) applies, because
 /// the permanent already *is* that card as it enters.
 #[test]
 fn a_copy_of_a_creature_that_enters_tapped_enters_tapped() {
@@ -24,7 +24,7 @@ fn a_copy_of_a_creature_that_enters_tapped_enters_tapped() {
 
     assert_eq!(state.name_of(twin, &reg), "Grimgrin, Corpse-Born");
     assert!(state.get_object(twin).unwrap().tapped,
-        "the copied card's 'enters tapped' applies to the copy (CR 614.1c)");
+        "the copied card's 'enters tapped' applies to the copy (CR 614.1d)");
 }
 
 /// A declined copy is a printed 0/0 and enters untapped — the same card,
@@ -43,7 +43,7 @@ fn a_declined_copy_enters_as_the_printed_card() {
         "the printed body is a 0/0 (CR 704.5f will have it)");
 }
 
-/// CR 706.2: the copiable values of a permanent that is itself a copy are the
+/// CR 707.3: the copiable values of a permanent that is itself a copy are the
 /// values it copied. Copying a copy therefore reaches the original card, not
 /// the printed card underneath it.
 #[test]
@@ -57,7 +57,7 @@ fn copying_a_copy_takes_what_that_copy_copied() {
     let second = enters_as_copy_of(&mut state, &reg, "Evil Twin", P0, Some(first));
 
     assert_eq!(state.name_of(second, &reg), "Grizzly Bears",
-        "a copy of a copy is a copy of what the first one copied (CR 706.2)");
+        "a copy of a copy is a copy of what the first one copied (CR 707.3)");
     assert_eq!(state.effective_power(second, &reg), Some(2));
 }
 
@@ -145,7 +145,7 @@ fn the_recorded_choice_does_not_survive_a_zone_change() {
         "so coming back asks again rather than silently re-using the old answer");
 }
 
-/// CR 706.2 / 613.2: a copy has the copied card's abilities, and a static
+/// CR 707.2 / 613.2: a copy has the copied card's abilities, and a static
 /// ability functions wherever its text says it does. Grimgrin's is
 /// "doesn't untap during your untap step", so a copy of Grimgrin sits out
 /// its controller's untap step exactly as the printed card does.
@@ -169,13 +169,13 @@ fn a_copy_does_not_untap_when_the_copied_card_says_it_does_not() {
 
     assert_eq!(state.active_player, P0, "test precondition: it is the copy controller's turn");
     assert!(state.get_object(twin).unwrap().tapped,
-        "a copy of Grimgrin doesn't untap during its controller's untap step (CR 706.2, 613.2)");
+        "a copy of Grimgrin doesn't untap during its controller's untap step (CR 707.2, 613.2)");
 }
 
 /// The same mechanism from the other side: a static ability of the copied
 /// card that reaches *other* permanents. A copy of Mayor of Avabruck gives
 /// the other Humans its controller controls +1/+1, because the copy has the
-/// Mayor's abilities (CR 706.2).
+/// Mayor's abilities (CR 707.2).
 #[test]
 fn a_copy_grants_the_copied_cards_anthem_to_other_permanents() {
     let reg = registry();
@@ -188,7 +188,7 @@ fn a_copy_grants_the_copied_cards_anthem_to_other_permanents() {
     enters_as_copy_of(&mut state, &reg, "Evil Twin", P0, Some(mayor));
 
     assert_eq!(state.effective_power(human, &reg), Some(3),
-        "the copy has the Mayor's anthem and p0's other Human gets +1/+1 (CR 706.2)");
+        "the copy has the Mayor's anthem and p0's other Human gets +1/+1 (CR 707.2)");
 }
 
 // ── One event, several cards: Grimoire of the Dead (#1064-#1067) ──────────
@@ -237,7 +237,7 @@ fn asked(state: &mtg_engine::state::GameState) -> Option<mtg_engine::ids::Player
     }
 }
 
-/// CR 614.12b, 707: the Twin copies what is on the battlefield as it enters,
+/// CR 614.12a, 707: the Twin copies what is on the battlefield as it enters,
 /// and the cards entering with it are not there yet. The engine moved every
 /// other card first and then asked, so the Twin was offered the Festerhide
 /// Boar returning beside it (#1065).
@@ -261,7 +261,7 @@ fn a_twin_returned_with_other_creatures_cannot_copy_them() {
     assert_eq!(state.name_of(twin, &reg), "Grizzly Bears");
 }
 
-/// CR 109.5, 614.12b: the choice belongs to the player the permanent enters
+/// CR 109.5, 614.12a: the choice belongs to the player the permanent enters
 /// under. p0's Grimoire returning p1's Twin asked p1 (#1066).
 #[test]
 fn an_opponents_twin_returned_under_your_control_asks_you() {
@@ -335,14 +335,14 @@ fn two_twins_in_one_batch_see_no_state_based_action_between_answers() {
         "the first answer is kept while the batch waits");
     assert_eq!(state.name_of(second, &reg), "Festerhide Boar");
     assert!(state.get_object(second).unwrap().counters.is_empty(),
-        "no creature had died as it entered, so morbid adds nothing (CR 603.2)");
+        "no creature had died as it entered, so morbid adds nothing (CR 614.1c)");
     assert_eq!(state.get_object(wurm).unwrap().zone, Zone::Graveyard,
         "once the batch is in, the 0/0 Wurm dies to SBA");
 }
 
 // ── A token copy of the card itself (#1068) ───────────────────────────────
 
-/// CR 707.2, 111.1, 614.12b: a token copy of an Evil Twin *card* (Back from
+/// CR 707.2, 111.1, 614.12a: a token copy of an Evil Twin *card* (Back from
 /// the Brink exiling one) has the Twin's replacement among its copiable
 /// values, and it applies as the token is created. It was skipped: the
 /// token entered as a printed 0/0 and died (#1068).
@@ -369,7 +369,7 @@ fn a_token_copy_of_an_evil_twin_card_is_asked_what_to_copy() {
     assert_eq!(tokens.len(), 1, "the answer creates the token");
     assert_eq!(state.name_of(tokens[0], &reg), "Grizzly Bears");
     assert!(state.get_object(tokens[0]).unwrap().copied_ability.is_some(),
-        "with the Twin's \"except it has\" ability (CR 706.9a)");
+        "with the Twin's \"except it has\" ability (CR 707.9a)");
     assert!(state.arriving_tokens.is_empty());
 }
 
@@ -410,7 +410,7 @@ fn a_token_copy_of_a_twin_clone_is_not_asked() {
 
 /// Moldgraf Monstrosity returns two creature cards in one event, the same
 /// shape as Grimoire: an Evil Twin among them may not copy the card
-/// returning beside it (CR 603.6a, 614.12b), and that card waits with it.
+/// returning beside it (CR 603.6a, 614.12a), and that card waits with it.
 #[test]
 fn a_twin_returned_by_moldgraf_cannot_copy_the_other_card() {
     let reg = registry();

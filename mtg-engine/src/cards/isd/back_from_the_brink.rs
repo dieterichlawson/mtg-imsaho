@@ -55,7 +55,7 @@ impl CardBehavior for BackFromTheBrink {
         let mut seen: Vec<&str> = Vec::new();
         let mut creatures: Vec<(&crate::state::GameObject, &ManaCost)> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
-            // "exile a creature **card**" — CR 109.1: a token in a graveyard
+            // "exile a creature **card**" — CR 108.2b: a token in a graveyard
             // is not a card, and is only there until the next SBA check.
             //
             // `&&` binds tighter than `||`, so the second half of this used
@@ -76,7 +76,7 @@ impl CardBehavior for BackFromTheBrink {
 
         creatures.into_iter().map(|(creature, cost)| {
             // X is 0 in a mana cost paid other than by casting the spell, and
-            // there is no announcement (CR 107.3g) — without this the engine
+            // there is no announcement (CR 107.3h) — without this the engine
             // saw {X} in the ability's cost and put the player through the
             // X-funding prompt, letting them dump mana into a value that can
             // only be 0.
@@ -105,7 +105,7 @@ impl CardBehavior for BackFromTheBrink {
     }
 
     /// "Exile a creature card from your graveyard and pay its mana cost:" —
-    /// everything before the colon is cost (CR 602.2b), so the exile happens on
+    /// everything before the colon is cost (CR 602.1a), so the exile happens on
     /// activation, before the ability goes on the stack.
     fn pay_activation_cost(&self, state: &mut GameState, object_id: ObjectId, ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         let controller = match state.get_object(object_id) {
@@ -126,8 +126,8 @@ impl CardBehavior for BackFromTheBrink {
 
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         // CR 602.2a: an activated ability's controller is the player who
-        // activated it, which the engine records; CR 608.2g falls back to the
-        // source's last known controller. Reading `o.controller` here gave the
+        // activated it, which the engine records (outside a resolving ability,
+        // the source's last known controller). Reading `o.controller` here gave the
         // *current* controller, so an opponent taking the permanent in
         // response to the ability collected the effect — and `None => return`
         // threw the whole effect away if the source had left, against

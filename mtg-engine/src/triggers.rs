@@ -36,7 +36,7 @@ pub struct TriggerSource {
     pub id: ObjectId,
     pub card_id: CardId,
     /// Who controls the ability. For a leave-the-battlefield trigger this is
-    /// who controlled the permanent immediately before it left (CR 603.10c).
+    /// who controlled the permanent immediately before it left (CR 603.3a).
     pub controller: PlayerId,
     /// The `TriggeredAbilityDef` description, for the stack view.
     pub description: String,
@@ -57,7 +57,7 @@ pub struct TriggerSource {
     /// triggered, not whatever face is up by then.
     #[serde(default)]
     pub from_back_face: bool,
-    /// The source's transform count as this went on the stack (CR 701.28f);
+    /// The source's transform count as this went on the stack (CR 701.27g);
     /// stamped by `GameState::put_on_stack`.
     #[serde(default)]
     pub source_transforms: Option<u32>,
@@ -81,7 +81,7 @@ impl TriggerSource {
                named_zone_changes: None }
     }
 
-    /// Record which face this triggered from (CR 712.8 — the faces have
+    /// Record which face this triggered from (CR 712.6 — the faces have
     /// different abilities).
     #[must_use]
     pub fn from_face(mut self, is_transformed: bool) -> Self {
@@ -105,7 +105,7 @@ pub struct DeadCreature {
     pub damaged_by: Vec<ObjectId>,
     pub toughness: i32,
     pub is_token: bool,
-    /// The active face's subtypes as it died (CR 608.2g). Not readable from
+    /// The active face's subtypes as it died (CR 608.2h). Not readable from
     /// the object afterwards: `move_object` clears `is_transformed`, so a
     /// Werewolf reads back as the Human on its front face, and a token is gone
     /// from `state.objects` altogether.
@@ -152,7 +152,8 @@ pub enum TriggerEvent {
     Blocks { blocked_attacker: ObjectId },
     /// This attacking creature became blocked.
     BecomesBlocked { blocker_id: ObjectId },
-    /// A creature card was milled from an opponent's library, watched.
+    /// A creature card was put into an opponent's graveyard from their
+    /// library, watched.
     CreatureCardMilled { milled_object: ObjectId, milled_player: PlayerId },
     /// This permanent left the battlefield.
     LeftBattlefield,
@@ -168,7 +169,7 @@ pub enum TriggerEvent {
     /// A delayed triggered ability that exiles the tokens one effect created
     /// at end of combat (CR 603.7) — Geist of Saint Traft's Angel, or Angels.
     /// Fires even if the source permanent has since left the battlefield (CR
-    /// 603.7d).
+    /// 603.7a).
     DelayedTokenExile {
         #[serde(alias = "target_id", deserialize_with = "crate::state::tokens_from_save")]
         tokens: Vec<ObjectId>,
@@ -470,7 +471,7 @@ impl PendingTrigger {
     ///
     /// Not the face up now: once on the stack a triggered ability exists
     /// independently of its source (CR 113.7a) and stays that face's ability
-    /// (CR 712.8). Read off the permanent, a Delver's upkeep trigger flipped
+    /// (CR 712.6). Read off the permanent, a Delver's upkeep trigger flipped
     /// in response was "Insectile Aberration's upkeep trigger" on the stack
     /// and in the log, a face with no such trigger, while its own question
     /// said Delver (#996), and a back-face source that had left the
@@ -652,9 +653,9 @@ pub(crate) fn note_triggers(state: &mut GameState, registry: &CardRegistry) -> b
 
     let had_triggers = !c.is_empty();
 
-    // CR 603.3d: triggers go on the stack in APNAP order — AP first, then NAP.
+    // CR 603.3b: triggers go on the stack in APNAP order — AP first, then NAP.
     // For each trigger, if it has a target requirement, the player chooses the
-    // target as it goes on the stack (handled by process_pending_trigger_pushes).
+    // target as it goes on the stack (CR 603.3d; process_pending_trigger_pushes).
     state.pending_trigger_pushes_ap.extend(c.ap);
     state.pending_trigger_pushes_nap.extend(c.nap);
 
@@ -1004,7 +1005,7 @@ pub fn resolve_next_trigger(state: &mut GameState, registry: &CardRegistry) -> b
     state.resolving_ability = Some(crate::state::StackEntry::Trigger(trigger.clone()));
 
     // CR 608.2b: re-check target legality before resolving. If the trigger
-    // has targets and ALL are now illegal, the ability is countered by game rules.
+    // has targets and ALL are now illegal, the ability doesn't resolve.
     if !trigger.source.chosen_targets.is_empty() {
         let card_id = trigger.source.card_id;
         let controller = trigger.source.controller;

@@ -119,7 +119,7 @@ impl CardBehavior for Walker {
     }
 }
 
-/// A planeswalker's loyalty ability activated at a creature (CR 606.3-5):
+/// A planeswalker's loyalty ability activated at a creature (CR 606.3-4, 606.6):
 /// with the targets it names legal, its cost is the loyalty it changes by
 /// (counters put on for a plus, taken off for a minus, none for a zero),
 /// the planeswalker is marked as having activated one this turn, and the
@@ -337,7 +337,7 @@ each_sacrifice! {
 }
 
 /// An ability put on the stack (`cards::push_ability`, CR 602.2a, 601.2c,
-/// 608.2h, 701.28f, 113.7a): one entry, on top, from its source, as the ability of
+/// 608.2h, 701.27g, 113.7a): one entry, on top, from its source, as the ability of
 /// that index of the card granting it, holding its targets and the
 /// requirement they were chosen under (a creature, if `required`, none
 /// otherwise: each its own harness, a requirement the solver chose being

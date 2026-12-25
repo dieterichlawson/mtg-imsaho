@@ -84,7 +84,7 @@ fn splinterfright_mills_on_upkeep() {
 /// Ruling 2025-01-24: "If Splinterfright's controller has only one card in
 /// their library when its triggered ability resolves, they put that card into
 /// their graveyard." Milling more cards than a library holds mills all of them
-/// and does not lose the game for the shortfall (CR 701.13b); the loss comes
+/// and does not lose the game for the shortfall (CR 701.17b); the loss comes
 /// later, from trying to draw from an empty library.
 #[test]
 fn splinterfright_mills_what_is_left_of_a_short_library() {
@@ -102,7 +102,7 @@ fn splinterfright_mills_what_is_left_of_a_short_library() {
         1,
         "one card, not two, and no panic over the missing second");
     assert!(!state.get_player(P0).lost,
-        "milling an empty library is not a loss (CR 701.13b) — drawing from one is");
+        "milling an empty library is not a loss (CR 701.17b) — drawing from one is");
 }
 
 /// An empty library is not an error either: nothing to mill, nothing happens.
@@ -161,7 +161,7 @@ fn bloodgift_demons_trigger_resolves_even_if_the_demon_dies_in_response() {
     assert_eq!(state.get_player(P0).life, 19, "and the life is still lost");
 }
 
-/// A target with an empty library draws nothing (CR 121.3), and the Demon's
+/// A target with an empty library draws nothing (CR 121.4), and the Demon's
 /// summary says so. It printed "drew a card and lost 1 life" directly under
 /// "tried to draw from an empty library", discarding `draw_cards`' count
 /// (issue #623).
@@ -402,7 +402,7 @@ fn curse_of_pierced_heart_offers_its_options_in_a_stable_order() {
         "the planeswalkers must be offered in object-id order, not map order");
 }
 
-/// CR 608.2g: the ability is controlled by whoever controlled the Curse when
+/// CR 603.3a: the ability is controlled by whoever controlled the Curse when
 /// it triggered. Leaving the battlefield resets `controller` to `owner`, so a
 /// Curse destroyed in response to its own trigger (CR 113.7a) must not hand
 /// the choice to its owner.
@@ -612,7 +612,7 @@ fn angel_of_flight_alabaster_is_removed_from_the_stack_with_no_spirit() {
 }
 
 /// "target Spirit **card**" — a Spirit token that died is in the graveyard
-/// until the next state-based-action check, and is not a card (CR 109.1).
+/// until the next state-based-action check, and is not a card (CR 108.2b).
 /// Doomed Traveler makes one.
 #[test]
 fn angel_of_flight_alabaster_cannot_target_a_spirit_token() {
@@ -755,7 +755,7 @@ fn curse_of_bloody_tome_mills_on_upkeep() {
 /// Ruling: "If the enchanted player has only one card in their library, they
 /// put that card into their graveyard."
 ///
-/// Milling is not drawing: a short library mills what is there (CR 701.13b)
+/// Milling is not drawing: a short library mills what is there (CR 701.17b)
 /// and nobody loses. The log has to say what happened rather than what was
 /// asked for — six cards used to log their intended count beside
 /// `mill_cards`'s real one.
@@ -808,7 +808,7 @@ fn curse_of_oblivion_exiles_from_graveyard() {
 
 /// Ruling: "If the enchanted player has only one card in their graveyard, they
 /// exile that card." Not "no cards are exiled" — the effect does as much as it
-/// can (CR 608.2).
+/// can (CR 609.3).
 #[test]
 fn curse_of_oblivion_exiles_the_only_card_when_there_is_just_one() {
     let reg = registry();

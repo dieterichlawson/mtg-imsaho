@@ -17,7 +17,7 @@ use mtg_engine::types::*;
 use mtg_engine::sba::check_state_based_actions;
 
 /// Fight damage is noncombat damage and must respect Unbreathing Horde's
-/// "prevent that damage, remove a +1/+1 counter" replacement (CR 614.1a).
+/// "prevent that damage and remove a +1/+1 counter" (CR 615.1a, 615.5).
 #[test]
 fn fight_damage_respects_prevent_damage_remove_counter() {
     let reg = registry();
@@ -31,7 +31,7 @@ fn fight_damage_respects_prevent_damage_remove_counter() {
 
     let horde_obj = state.get_object(horde).unwrap();
     assert_eq!(horde_obj.damage_marked, 0,
-        "Unbreathing Horde's replacement must prevent fight damage");
+        "Unbreathing Horde's effect must prevent fight damage");
     assert_eq!(counters_of(&state, horde, CounterType::PlusOnePlusOne), 2,
         "preventing the damage must remove exactly one +1/+1 counter");
     // The bear still takes the Horde's damage.

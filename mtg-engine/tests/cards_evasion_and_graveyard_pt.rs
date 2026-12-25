@@ -163,7 +163,7 @@ fn geist_honored_monks_defining_ability_works_outside_the_battlefield() {
 /// are put into or removed from your graveyard."
 ///
 /// Every clause gets a step. The version this replaces added anonymous
-/// `CardId(9999)` objects with a P/T, which CR 205.1b makes creatures — so it
+/// `CardId(9999)` objects with a P/T, which CR 208.3 makes creatures — so it
 /// showed the count going up and nothing else. Counting *every* card in the
 /// graveyard rather than the creature cards passed the whole suite.
 #[test]
@@ -188,8 +188,8 @@ fn wreath_of_geists_counts_the_creature_cards_in_its_controllers_graveyard() {
     assert_eq!(state.effective_power(creature, &reg), Some(3),
         "a land card in the same graveyard is not a creature card");
 
-    // CR 109.1: nor is a token, which sits in the graveyard until the next
-    // state-based-action check (CR 704.5e).
+    // CR 108.2b: nor is a token, which sits in the graveyard until the next
+    // state-based-action check (CR 704.5d).
     let token = state.create_token_with_subtypes(
         "Zombie", P0, 2, 2, vec![Color::Black], vec![CardType::Creature],
         vec![], vec!["Zombie".into()], &reg)[0];

@@ -11,8 +11,8 @@
 //! panic, no invariant violation, no log line saying an answer was refused
 //! (issue #567).
 //!
-//! CR 514.2 is the rule — "the active player discards down to that many
-//! cards", not "may" — and `SetPrompt::accepts` was written to be exactly
+//! CR 514.1 is the rule — "they discard enough cards to reduce their hand
+//! size to that number", not "may" — and `SetPrompt::accepts` is exactly
 //! this check ("the right number, all from the list, none of them twice").
 //! It had no caller outside its own tests.
 //!
@@ -88,7 +88,7 @@ fn a_seat_that_discards_nothing_does_not_get_to_keep_its_hand() {
     let worst = cleanup_asks.iter().copied().max().unwrap_or(0);
     assert_eq!(worst, 1,
         "the cleanup asked for up to {worst} cards: the hand kept growing because \
-         the empty answer was executed and the prompt cleared (CR 514.2)");
+         the empty answer was executed and the prompt cleared (CR 514.1)");
     assert!(cleanup_asks.len() > 1,
         "the discard prompt was asked once and never again — a refused answer has \
          to leave the decision standing, not consume it");
@@ -119,7 +119,7 @@ fn a_set_prompt_refuses_an_answer_its_own_accepts_rejects() {
     assert!(legal.permits(&Action::DiscardCards { cards: vec![a] }),
         "one card out of the hand is the answer the prompt asked for");
     assert!(!legal.permits(&Action::DiscardCards { cards: vec![] }),
-        "the empty set is one card short (CR 514.2 is not a 'may')");
+        "the empty set is one card short (CR 514.1 is not a 'may')");
     assert!(!legal.permits(&Action::DiscardCards { cards: vec![a, b] }),
         "two cards is one too many");
     assert!(!legal.permits(&Action::DiscardCards { cards: vec![a, a] }),

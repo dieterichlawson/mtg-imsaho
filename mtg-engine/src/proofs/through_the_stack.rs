@@ -190,12 +190,13 @@ fn played(state: &mut GameState, registry: &CardRegistry, action: &Action) {
 /// run_game_loop_inner` has it, a declaration or a question is theirs to
 /// answer, or what it offers them has something other than a pass, a
 /// concession and tapping for mana, or they could cast something with the
-/// mana they could make.
+/// mana they could make, or making it would matter with nothing to cast.
 fn the_loop_asks(state: &GameState, registry: &CardRegistry, legal: &crate::engine::LegalActions) -> bool {
     legal.combat_prompt.is_some()
         || state.awaiting_action.is_some()
         || legal.actions.iter().any(|a| !matches!(a, Action::PassPriority | Action::Concede | Action::ActivateManaAbility { .. }))
-        || state.player_to_act().is_some_and(|player| crate::engine::has_castable_with_potential_mana(state, player, registry))
+        || state.player_to_act().is_some_and(|player| crate::engine::has_castable_with_potential_mana(state, player, registry)
+            || crate::engine::a_mana_tap_would_matter(state, player, &legal.actions, registry))
 }
 
 /// The engine's game loop from where the game stands to the next time it
@@ -917,7 +918,7 @@ impl Everything {
         }
     }
 
-    /// `id` is put on top of its owner `player`'s library (CR 401.4), the
+    /// `id` is put on top of its owner `player`'s library (CR 400.3), the
     /// cards that were there under it in the order they were.
     fn is_put_on_top(&mut self, id: ObjectId, player: u8) {
         self.goes_to(id, Zone::Library);
@@ -1230,7 +1231,7 @@ fn as_it_is(state: &GameState, id: ObjectId) -> Option<AsItWas> {
 #[derive(Clone, Copy, PartialEq)]
 enum Guard {
     Nothing,
-    /// A regeneration shield (CR 701.15a).
+    /// A regeneration shield (CR 701.19a).
     Shield,
     /// Indestructible until end of turn (702.12b).
     Indestructible,
@@ -1238,10 +1239,10 @@ enum Guard {
 
 /// "Destroy target <permanent>." cast by `cast` at a permanent its text
 /// names, `owner`'s under `controller`, and resolved: the permanent is in
-/// its owner's graveyard (CR 701.7a, 400.3) and no longer in combat
+/// its owner's graveyard (CR 701.8a, 400.3) and no longer in combat
 /// (506.4); or, indestructible, nothing happens to it (702.12b); or, with
 /// a regeneration shield, it is tapped, out of combat and the shield used
-/// up instead (701.15a). A second permanent of the same kind beside it is
+/// up instead (701.19a). A second permanent of the same kind beside it is
 /// as it was, no player's life has changed, and the spell rests where a
 /// spell cast so rests.
 fn destroys((card, what, cast, (owner, controller), guard): (Box<dyn CardBehavior>, Permanent, Cast, (u8, u8), Guard)) {
@@ -1479,7 +1480,7 @@ through_the_stack! {
 /// cast by `caster` at `controller`'s creature and resolved, read back
 /// through the engine's own power, toughness and keywords (CR 613.4c,
 /// 613.1f): that much more of each than before, the keyword if the text
-/// gives one, untapped if the text untaps it (701.21a) and otherwise
+/// gives one, untapped if the text untaps it (701.26b) and otherwise
 /// tapped as it was, and nothing else about the creature changed. A
 /// second creature beside it reads what it read before, and the spell is
 /// in its caster's graveyard.
@@ -2095,7 +2096,7 @@ enum ToEach {
 /// of two creatures of the other player's and resolved, a third creature
 /// beside them: each one targeted has had `does` done to it, read back
 /// through the engine (a counter and the +1/+1 it gives, CR 122.1a,
-/// 613.4c; tapped, 701.21a; unable to block), and each not targeted is as
+/// 613.4c; tapped, 701.26a; unable to block), and each not targeted is as
 /// it was. The engine asks for the set of targets once the cast is begun
 /// (601.2c), nothing yet paid, and the cast goes on from the answer,
 /// which names none, one or both.
@@ -2259,7 +2260,7 @@ fn silent_departure((cast, (owner, controller)): (Cast, (u8, u8))) {
 /// Grasp of Phantoms ("Put target creature on top of its owner's
 /// library.") cast at `owner`'s creature under `controller`, their library
 /// of `cards` cards, and resolved: the creature is the top card of its
-/// owner's library (CR 401.4), a card there and no longer a permanent, and
+/// owner's library (CR 400.3), a card there and no longer a permanent, and
 /// the cards that were there are under it in the order they were.
 fn grasp_of_phantoms((cards, cast, (owner, controller)): (usize, Cast, (u8, u8))) {
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::grasp_of_phantoms::GraspOfPhantoms));
@@ -2325,7 +2326,7 @@ fn swords_to_plowshares((what, cast, (owner, controller)): (Permanent, Cast, (u8
 /// Traitorous Blood ("Gain control of target creature until end of turn.
 /// Untap it. It gains trample and haste until end of turn.") cast at
 /// `controller`'s tapped creature and resolved: its caster
-/// controls it (CR 613.1b), its owner unchanged, it is untapped (701.21a)
+/// controls it (CR 613.1b), its owner unchanged, it is untapped (701.26b)
 /// and has trample and haste, read back through the engine's own
 /// keywords, its damage is as it was, and a second creature beside it is
 /// as it was and has neither keyword.
@@ -2529,7 +2530,7 @@ through_the_stack! {
 /// What "counter target spell" does to the spell it counters.
 #[derive(Clone, Copy, PartialEq)]
 enum Countered {
-    /// Put into its owner's graveyard (CR 701.5a).
+    /// Put into its owner's graveyard (CR 701.6a).
     Buried,
     /// Exiled instead (Dissipate, 614.1a).
     Exiled,
@@ -2599,7 +2600,7 @@ fn counters((card, fate, first, by, flashback): (Box<dyn CardBehavior>, Countere
 /// its owner's hand.") cast by the second player at the first player's
 /// Divination on the stack and at `controller`'s creature: Divination is
 /// countered, in its owner's graveyard having drawn nothing, and the
-/// creature is in its owner's hand (CR 701.5a, 400.3); a second creature
+/// creature is in its owner's hand (CR 701.6a, 400.3); a second creature
 /// is as it was.
 fn lost_in_the_mist(controller: u8) {
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::lost_in_the_mist::LostInTheMist));
@@ -2799,7 +2800,7 @@ fn prey_upon_is_not_cast_at((first, second): (u8, u8)) {
 }
 
 /// "Destroy target land. ..." cast at `controller`'s land and resolved:
-/// the land is in its owner's graveyard (CR 701.7a) and a second land is
+/// the land is in its owner's graveyard (CR 701.8a) and a second land is
 /// as it was. Maw of the Mire's caster has 4 life more (119.3) and the
 /// other player as much as before; Into the Maw of Hell also deals 13
 /// damage to its second target, a creature of the other player's, which
@@ -2922,7 +2923,7 @@ through_the_stack! {
 /// enchantment destroyed this way.") cast and resolved on a board of an
 /// enchantment of each player's and a creature, the second player's
 /// enchantment indestructible or not: each enchantment that is not
-/// indestructible is in its owner's graveyard (CR 701.7a, 702.12b), the
+/// indestructible is in its owner's graveyard (CR 701.8a, 702.12b), the
 /// creature is as it was, and its caster has 1 life more for each one
 /// destroyed (119.3), the other player as much as before.
 fn paraselene((cast, indestructible): (Cast, bool)) {
@@ -3251,7 +3252,7 @@ struct Printed {
 /// asks for, and resolved: the cast is accepted and leaves the pool
 /// empty, so the engine's cost for it is the printed one and neither more
 /// nor less (CR 601.2f-h); the card is on the battlefield under its
-/// caster's control (608.3), untapped and undamaged; it is legendary or
+/// caster's control (608.3a), untapped and undamaged; it is legendary or
 /// not, and each card type, its subtypes, its power and toughness if it
 /// is a creature and each of the engine's keywords are the printed ones
 /// and no others, as the engine's layers report them (205, 208, 702); a
@@ -3564,7 +3565,7 @@ enum Enchants {
 
 /// An Aura card cast by `cast` for the Oracle's cost at what its first
 /// line says it enchants, the other player or a 2/6 creature of theirs,
-/// and resolved (CR 303.4a, 303.4f): the cast is accepted, and the Aura
+/// and resolved (CR 303.4a, 608.3c): the cast is accepted, and the Aura
 /// is on the battlefield under its caster as its type line prints,
 /// attached to what it was cast at. A creature it enchants has the power
 /// and toughness its text gives it and each keyword its text gives it
@@ -3754,7 +3755,7 @@ fn equips((card, cost, gets, has, exactly, how): (Box<dyn CardBehavior>, &'stati
 /// comes through cleanup and untap to the first player's upkeep. Whether
 /// the ability triggers there is the text's condition (CR 603.4). If it
 /// does (`transforms`), it is on the stack, each player passes, and the
-/// permanent has transformed (701.28a): it has the characteristics
+/// permanent has transformed (701.27a): it has the characteristics
 /// `after` gives, which are its other face's as the Oracle prints them.
 /// If it does not, nothing is on the stack and it has those of the face
 /// it was on, which `after` then is. Either way it is the same permanent,
@@ -3828,7 +3829,7 @@ enum Tap {
 /// the game has changed.
 ///
 /// The same action is not played, and the whole game is as it was, once
-/// the permanent is tapped (602.5b), or, of a creature, in the turn it
+/// the permanent is tapped (107.5), or, of a creature, in the turn it
 /// came under its controller's control (302.6).
 fn taps_for((card, mana, how): (Box<dyn CardBehavior>, &'static [(ManaType, u32)], Tap)) {
     let (mut registry, mut state, card) = board(card);
@@ -4025,13 +4026,11 @@ enum Twin {
 /// controller's pool the engine offers its ability at the Vampire and at
 /// itself, which has that name too, and at nothing else. Activated at
 /// the Vampire, it is tapped and the mana spent with the ability on the
-/// stack; resolved, the Vampire is in its owner's graveyard (destroyed:
-/// 701.8a in the rules of 2026-06-19, 701.7a in the numbering the rows
-/// above were written by) and
-/// nothing else has changed. The same activation is not made, and the
-/// game is as it was, named at the 4/2 of another name or with one mana
-/// of the two. As a copy of the 4/2, which has no haste, no ability of
-/// it is offered the turn it enters (302.6).
+/// stack; resolved, the Vampire is in its owner's graveyard (destroyed,
+/// 701.8a) and nothing else has changed. The same activation is not made,
+/// and the game is as it was, named at the 4/2 of another name or with
+/// one mana of the two. As a copy of the 4/2, which has no haste, no
+/// ability of it is offered the turn it enters (302.6).
 ///
 /// And the cast is refused with the whole game as it was for one mana
 /// less, in the other player's turn and in its caster's upkeep.
@@ -4778,8 +4777,8 @@ enum Vigil {
 ///
 /// As it resolves the engine asks its caster which card, offering the
 /// Forest and the Island and nothing else, and to take none (CR
-/// 701.23b: a player searching for a card of a stated quality "isn't
-/// required to find" it). With no creature dead, the card they name is
+/// 701.23b: a player searching for cards with a stated quality "isn't
+/// required to find" them). With no creature dead, the card they name is
 /// in their hand, the other three are their library in whatever order
 /// the shuffle has left them (701.24a), and the spell has resolved:
 /// nothing else of the game has changed. Taking none, or with no basic

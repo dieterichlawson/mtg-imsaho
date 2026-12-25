@@ -1,6 +1,6 @@
 //! Things that happen "at once" have to actually happen at once.
 //!
-//! CR 700.2c: an effect that destroys several permanents destroys them
+//! CR 608.2f: an effect that destroys several permanents destroys them
 //! simultaneously. CR 101.4: when several players each make a choice for one
 //! effect, they choose in APNAP order and the results take effect together.
 //!
@@ -17,7 +17,7 @@ use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind};
 use mtg_engine::types::*;
 
 // ---------------------------------------------------------------------------
-// CR 700.2c — simultaneous destruction.
+// CR 608.2f — simultaneous destruction.
 // ---------------------------------------------------------------------------
 
 /// Angelic Overseer is "indestructible as long as you control a Human". When
@@ -43,7 +43,7 @@ fn conditional_indestructible_survives_when_last_protector_dies_simultaneously()
         "the Human is destroyed");
     assert_eq!(state.get_object(overseer).unwrap().zone, Zone::Battlefield,
         "the Overseer was indestructible at the moment destruction happened, so it \
-         survives even though its Human died in the same event (CR 700.2c)");
+         survives even though its Human died in the same event (CR 608.2f)");
 }
 
 /// Order must not matter. Same board, Overseer listed first.
@@ -116,7 +116,7 @@ fn divine_reckoning_spares_a_conditionally_indestructible_creature() {
     assert_eq!(state.get_object(human).unwrap().zone, Zone::Graveyard,
         "the unchosen Human is destroyed");
     assert_eq!(state.get_object(overseer).unwrap().zone, Zone::Battlefield,
-        "the Overseer's Human was alive when 'destroy the rest' happened (CR 700.2c)");
+        "the Overseer's Human was alive when 'destroy the rest' happened (CR 608.2f)");
 }
 
 /// Liliana of the Veil's "That player sacrifices all permanents in the pile

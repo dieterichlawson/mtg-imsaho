@@ -94,7 +94,7 @@ impl CardBehavior for GrimoireOfTheDead {
             }
             _ => {
                 // Which card to discard is the player's choice, made while
-                // paying (CR 601.2b).
+                // paying (CR 601.2h).
                 state.awaiting_action = Some(AwaitingAction::ResolutionChoice {
                     player: controller,
                     source: object_id,

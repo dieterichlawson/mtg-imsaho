@@ -97,12 +97,12 @@ fn object_zone_and_identity_rules_are_checked() {
 
     let mut s = state.clone();
     s.get_object_mut(bear).unwrap().is_transformed = true;
-    flags_core(&s, &reg, "has no back face (CR 712.9)");
+    flags_core(&s, &reg, "has no back face (CR 712.7)");
     let mut s = state.clone();
     let smith = named_permanent(&mut s, &reg, "Village Ironsmith", P0);
     s.move_object(smith, Zone::Graveyard, &reg);
     s.get_object_mut(smith).unwrap().is_transformed = true;
-    flags_core(&s, &reg, "is transformed in Graveyard (CR 712.8a)");
+    flags_core(&s, &reg, "is transformed in Graveyard (CR 712.6a)");
 
     let mut s = state.clone();
     s.move_object(bear, Zone::Graveyard, &reg);
@@ -472,7 +472,7 @@ fn a_stashed_payment_that_names_the_wrong_permanents_is_flagged() {
         "which is not a creature the caster controls (CR 701.21a)");
 }
 
-/// CR 601.2h/608.2m: the shapes a mid-cast prompt has that are healthy —
+/// CR 601.2h/608.2n: the shapes a mid-cast prompt has that are healthy —
 /// an exile cost asking for an exact number of cards, a resolving spell
 /// that is on the stack, and one state-triggered ability in flight.
 #[test]
@@ -491,13 +491,13 @@ fn a_healthy_cast_time_prompt_is_not_flagged() {
     assert_eq!(min, max, "Stitched Drake exiles exactly one creature card");
     clean_core(&after, &reg);
 
-    // CR 608.2m: a spell whose resolution is paused is still on the stack.
+    // CR 608.2n: a spell whose resolution is paused is still on the stack.
     let (mut state, reg) = base();
     let bolt = castable_spell(&mut state, &reg, "Brimstone Volley", P0);
     let bear = named_permanent(&mut state, &reg, "Grizzly Bears", P1);
     let mut s = cast_onto_stack(&state, &reg, bolt, vec![Target::Object(bear)]);
     // A resolving spell has left the stack list but is still in the stack
-    // zone until CR 608.2m moves it.
+    // zone until CR 608.2n moves it.
     s.stack.retain(|e| e.as_spell() != Some(bolt));
     s.resolving_spell = Some(bolt);
     s.awaiting_action = Some(AwaitingAction::ResolutionChoice {
@@ -1231,14 +1231,14 @@ fn object_contract_violations_are_flagged() {
     state.get_object_mut(aura).unwrap().attached_to = Some(bear);
     clean(&state, &reg);
 
-    // CR 614.12b: an entry waiting on an enters-as-a-copy choice has not
+    // CR 614.12a: an entry waiting on an enters-as-a-copy choice has not
     // happened, so the permanent cannot be on the battlefield meanwhile.
     let mut s = state.clone();
     s.pending_entry_choices.push(bear);
-    flags_core(&s, &reg, "still queued for its enters-as-copy choice (CR 614.12b)");
+    flags_core(&s, &reg, "still queued for its enters-as-copy choice (CR 614.12a)");
     // Queued while still in the zone it is coming from is the normal state.
     s.move_object(bear, Zone::Hand, &reg);
-    assert!(!check_core(&s, &reg).iter().any(|m| m.contains("614.12b")), "{:?}", check_core(&s, &reg));
+    assert!(!check_core(&s, &reg).iter().any(|m| m.contains("614.12a")), "{:?}", check_core(&s, &reg));
 
     let mut s = state.clone();
     s.get_object_mut(bear).unwrap().keywords.push(Keyword::Flying);
@@ -1253,7 +1253,7 @@ fn object_contract_violations_are_flagged() {
 
     let mut s = state.clone();
     s.get_object_mut(aura).unwrap().regeneration_shields = 1;
-    flags_core(&s, &reg, "regeneration shield(s) but is no creature (CR 701.15)");
+    flags_core(&s, &reg, "regeneration shield(s) but is no creature (CR 701.19)");
 
     let mut s = state.clone();
     s.get_object_mut(aura).unwrap().counters.insert(CounterType::PlusOnePlusOne, 1);
@@ -1339,12 +1339,12 @@ fn prompt_sources_and_option_zones_are_checked() {
 
     let mut s = state.clone();
     s.awaiting_action = Some(prompt(bear, vec![Target::Object(theirs)], PendingEffect::SacrificeCreature { source_name: "x".into() }));
-    flags_core(&s, &reg, "which p0 does not control (CR 701.17a)");
+    flags_core(&s, &reg, "which p0 does not control (CR 701.21a)");
 
     let mut s = state.clone();
     s.awaiting_action = Some(prompt(bear, vec![Target::Object(bear)], PendingEffect::TokenAttacks {
         token_id: bear, remaining: vec![], source_id: bear }));
-    flags_core(&s, &reg, "which is no opponent or opposing planeswalker (CR 508.4b)");
+    flags_core(&s, &reg, "which is no opponent or opposing planeswalker (CR 508.4)");
 
     let mut s = state.clone();
     s.awaiting_action = Some(AwaitingAction::ResolutionChoice { player: P0, source: bear,
@@ -1367,7 +1367,7 @@ fn verb_events_leave_the_object_where_the_verb_puts_it() {
 
     let mut s = state.clone();
     s.events = vec![GameEvent::Discarded { player: P0, object: card }];
-    flags_core(&s, &reg, "but it is in Hand (CR 701.8a)");
+    flags_core(&s, &reg, "but it is in Hand (CR 701.9a)");
 
     let mut s = state.clone();
     s.events = vec![GameEvent::PlayerLost { player: P1, reason: mtg_engine::events::LossReason::Conceded }];
@@ -1457,9 +1457,9 @@ fn the_step_and_turn_succession_of_a_transition_is_checked() {
     flags_transition(&p, None, &c, &reg, "StepStarted EndStep after PrecombatMain (CR 500.1)");
 
     // Each succession the rules DO allow, which a narrowed clause would
-    // start reporting: the first turn skips its draw step (CR 103.7a); an
+    // start reporting: the first turn skips its draw step (CR 103.8a); an
     // attack nobody declared skips to end of combat (CR 508.8); first
-    // strike gives two combat damage steps (CR 510.5); a cleanup that
+    // strike gives two combat damage steps (CR 510.4); a cleanup that
     // opened a priority window is followed by another (CR 514.3a).
     let mut p = prev.clone();
     p.step = Step::Upkeep;
@@ -1673,14 +1673,14 @@ fn identity_and_monotone_edges_are_checked_one_at_a_time() {
     s.get_player_mut(P1).loss_reason = Some(mtg_engine::events::LossReason::LifeReachedZero);
     flags_transition(&p, None, &s, &reg, "un-lost the game (CR 104.3)");
 
-    // CR 104.4: a result that exists does not change. One appearing for the
+    // CR 104.1: a result that exists does not change. One appearing for the
     // first time is the game ending, which is not a change.
     let mut s = next(&prev);
     s.result = Some(mtg_engine::state::GameResult::Winner(P0));
     s.get_player_mut(P1).lost = true;
     s.get_player_mut(P1).loss_reason = Some(mtg_engine::events::LossReason::Conceded);
     s.events.push(GameEvent::PlayerLost { player: P1, reason: mtg_engine::events::LossReason::Conceded });
-    quiet_transition_about(&prev, None, &s, &reg, "(CR 104.4)");
+    quiet_transition_about(&prev, None, &s, &reg, "(CR 104.1)");
     let mut s = next(&p);
     s.result = Some(mtg_engine::state::GameResult::Winner(P1));
     flags_transition(&p, None, &s, &reg, "the result changed");
@@ -1779,7 +1779,7 @@ fn the_per_turn_records_are_checked_against_the_events() {
     flags_transition(&p, None, &s, &reg, "forgot an activation this turn");
 }
 
-/// CR 120.3/701.15a/508.1/121.3: the marks a permanent carries move only
+/// CR 120.3/701.19a/508.1/121.1: the marks a permanent carries move only
 /// the way the events say — damage grows by what was dealt and shrinks only
 /// through regeneration or cleanup, regeneration taps and leaves combat, an
 /// attack stamp comes from a declaration, and a draw comes off the top.
@@ -1789,7 +1789,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     let bear = named_permanent(&mut prev, &reg, "Grizzly Bears", P0);
     let other = named_permanent(&mut prev, &reg, "Grizzly Bears", P1);
 
-    // CR 701.20a/701.21a: tapping and untapping are edges, each with its
+    // CR 701.26a/701.26b: tapping and untapping are edges, each with its
     // own event, about this permanent.
     let turned = |tapped_before: bool, tapped_after: bool, event: Option<GameEvent>| {
         let mut p = prev.clone();
@@ -1842,7 +1842,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     assert_eq!(bystander, 0, "test setup: the other creature took nothing");
     clean_transition(&prev, None, &s, &reg);
 
-    // CR 306.7: a planeswalker takes damage as loyalty, so the marked-damage
+    // CR 306.8: a planeswalker takes damage as loyalty, so the marked-damage
     // ledger is not about it.
     let mut walkers = prev.clone();
     let walker = named_permanent(&mut walkers, &reg, "Liliana of the Veil", P0);
@@ -1883,10 +1883,10 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     s.get_object_mut(bear).unwrap().damage_marked = 0;
     quiet_transition_about(&shielded, None, &s, &reg, "lost marked damage");
 
-    // CR 701.15a: regenerating taps the permanent and removes it from combat.
+    // CR 701.19a: regenerating taps the permanent and removes it from combat.
     let mut s = next(&shielded);
     s.get_object_mut(bear).unwrap().regeneration_shields = 0;
-    flags_transition(&shielded, None, &s, &reg, "regenerated without tapping (CR 701.15a)");
+    flags_transition(&shielded, None, &s, &reg, "regenerated without tapping (CR 701.19a)");
     let mut s = next(&shielded);
     {
         let o = s.get_object_mut(bear).unwrap();
@@ -1899,7 +1899,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     combat.blocker_assignments.insert(bear, vec![]);
     combat.any_attackers_declared = true;
     s.combat = Some(combat);
-    flags_transition(&shielded, None, &s, &reg, "regenerated but is still in combat (CR 701.15a)");
+    flags_transition(&shielded, None, &s, &reg, "regenerated but is still in combat (CR 701.19a)");
     // Somebody else's block does not keep this one in combat.
     let mut s = next(&shielded);
     {
@@ -1928,7 +1928,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     combat.blocker_assignments.insert(other, vec![bear]);
     combat.any_attackers_declared = true;
     s.combat = Some(combat);
-    flags_transition(&shielded, None, &s, &reg, "regenerated but is still in combat (CR 701.15a)");
+    flags_transition(&shielded, None, &s, &reg, "regenerated but is still in combat (CR 701.19a)");
     // A permanent that was already tapped regenerates without a new tap.
     let mut tapped_shield = shielded.clone();
     tapped_shield.get_object_mut(bear).unwrap().tapped = true;
@@ -1951,7 +1951,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     flags_transition(&prev, None, &stamped(Some(prev.turn_number - 1), true), &reg,
         "was stamped as attacking without a declaration (CR 508.1)");
 
-    // CR 121.3: a drawn card is one the player's library held, off the top.
+    // CR 121.1: a drawn card is one the player's library held, off the top.
     let mut lib = prev.clone();
     let cards = stock_library(&mut lib, &reg, P0, 3);
     let draw = |take: usize| {
@@ -1985,7 +1985,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
             to: if i == 2 { Zone::Hand } else { Zone::Graveyard } });
     }
     c.events.push(GameEvent::CardDrawn { player: P0, object: cards[2] });
-    quiet_transition_about(&lib, None, &c, &reg, "(CR 121.3)");
+    quiet_transition_about(&lib, None, &c, &reg, "(CR 121.1)");
 
     // And it is this player's library that is counted. An opponent emptying
     // theirs in the same window does not widen the top of this one.
@@ -2176,7 +2176,7 @@ fn the_life_and_loss_ledger_is_checked() {
     flags_transition(&with_library, None, &c, &reg,
         "recorded as drawing from an empty library that holds 2 cards (CR 121.4)");
     // Unless the library was refilled in the same window — the draw failed
-    // against the library as it was, and CR 701.20a put cards back after.
+    // against the library as it was, and CR 701.24a put cards back after.
     let mut refilled = next(&with_library);
     refilled.get_player_mut(P1).has_drawn_from_empty = true;
     let put_back: Vec<mtg_engine::ids::ObjectId> = with_library
@@ -2192,7 +2192,7 @@ fn the_life_and_loss_ledger_is_checked() {
     quiet_transition_about(&with_library, None, &refilled, &reg, "(CR 121.4)");
 }
 
-/// CR 106.4/500.4: mana appears only through `ManaAdded`, and leaves only
+/// CR 106.4/500.5: mana appears only through `ManaAdded`, and leaves only
 /// by a payment or the end of a step.
 #[test]
 fn the_mana_ledger_is_checked() {
@@ -2217,19 +2217,19 @@ fn the_mana_ledger_is_checked() {
     s.events.push(GameEvent::ManaAdded { player: P0, mana_type: ManaType::Red, amount: 2 });
     flags_transition(&prev, None, &s, &reg, "(CR 106.4)");
 
-    // CR 500.4: mana leaves at the end of a step, or to pay for something.
+    // CR 500.5: mana leaves at the end of a step, or to pay for something.
     let mut floating = prev.clone();
     floating.get_player_mut(P0).mana_pool.mana.insert(ManaType::Green, 2);
     let mut s = next(&floating);
     s.get_player_mut(P0).mana_pool.mana.remove(&ManaType::Green);
-    flags_transition(&floating, None, &s, &reg, "with nothing paid and no step ending (CR 500.4)");
+    flags_transition(&floating, None, &s, &reg, "with nothing paid and no step ending (CR 500.5)");
     let mut s = next(&floating);
     s.get_player_mut(P0).mana_pool.mana.remove(&ManaType::Green);
     s.events.push(GameEvent::ManaPoolEmptied { player: P0 });
-    quiet_transition_about(&floating, None, &s, &reg, "(CR 500.4)");
+    quiet_transition_about(&floating, None, &s, &reg, "(CR 500.5)");
 }
 
-/// CR 305.1/601.2h/602.2f/605.3: what an action that spends something has
+/// CR 305.1/601.2h/602.2b/605.3: what an action that spends something has
 /// to show for it — a land that moved from hand to battlefield with its
 /// event, and a pool that went down by what the cost demanded.
 #[test]
@@ -2358,7 +2358,7 @@ fn the_costs_an_action_pays_are_checked_against_the_pool() {
     s.events.push(GameEvent::ManaAdded { player: P0, mana_type: ManaType::Green, amount: 1 });
     flags_transition(&already, Some(&tap), &s, &reg, "tapped #");
 
-    // CR 602.2f: an activation cost is spent out of the pool like any other,
+    // CR 602.2b: an activation cost is spent out of the pool like any other,
     // and mana tapped for it inside the same window counts as paid. The
     // ledger reads the window; a ledger that subtracted what was added
     // instead of adding it would report every activation paid this way.
@@ -2390,12 +2390,12 @@ fn the_costs_an_action_pays_are_checked_against_the_pool() {
     };
     // {1}{W} tapped for and spent inside the window.
     quiet_transition_about(&prev, Some(&activate),
-        &onto_stack(&[(ManaType::White, 1), (ManaType::Green, 1)], &[]), &reg, "(CR 602.2f)");
+        &onto_stack(&[(ManaType::White, 1), (ManaType::Green, 1)], &[]), &reg, "(CR 602.2b)");
     // The same two mana added and then still sitting in the pool: the
     // ability went on the stack without its cost being paid.
     flags_transition(&prev, Some(&activate),
         &onto_stack(&[(ManaType::White, 1), (ManaType::Green, 1)],
-                    &[(ManaType::White, 1), (ManaType::Green, 1)]), &reg, "(CR 602.2f)");
+                    &[(ManaType::White, 1), (ManaType::Green, 1)]), &reg, "(CR 602.2b)");
 }
 
 /// CR 514.1/103.5: the hand-size discard, the mulligan and the bottoming
@@ -2937,7 +2937,7 @@ fn a_pending_cast_that_vanishes_with_the_card_is_flagged() {
     quiet_transition_about(&prev, Some(&answer), &s, &reg, "the pending cast switched");
 }
 
-/// CR 608.2m: a resolution that was paused for a choice is resumed, not
+/// CR 608.2n: a resolution that was paused for a choice is resumed, not
 /// dropped. The clause only speaks for a spell that is still the same object
 /// in the same place — a spell that finished resolving, or one that left and
 /// came back as a new object (CR 400.7), was never dropped.
@@ -2960,7 +2960,7 @@ fn a_paused_resolution_is_resumed_and_not_dropped() {
     let mut s = next(&prev);
     s.resolving_spell = None;
     flags_transition(&prev, Some(&answer), &s, &reg,
-        &format!("resolving spell #{} was dropped while still in the stack zone (CR 608.2m)", bolt.0));
+        &format!("resolving spell #{} was dropped while still in the stack zone (CR 608.2n)", bolt.0));
 
     // It left and came back: same id, new object, and the old resolution is
     // not owed anything (CR 400.7).
@@ -3139,7 +3139,7 @@ fn the_priority_offer_shape_and_sorcery_timing_are_checked() {
 
     let mut s = state.clone();
     s.get_object_mut(creature).unwrap().owner = P1;
-    flags_legal(&s, P0, &legal, &reg, "owned by p1 offered to p0 (CR 601.3a)");
+    flags_legal(&s, P0, &legal, &reg, "owned by p1 offered to p0 (CR 601.3)");
 
     let mut l = legal.clone();
     l.actions.insert(1, Action::ActivateManaAbility { object_id: bear, ability_index: 0 });
@@ -3241,7 +3241,7 @@ fn untap_scope_theft_sickness_and_shuffles_are_checked() {
     s.get_object_mut(theirs).unwrap().summoning_sick = false;
     flags_core(&s, &reg, "was taken from p1 this turn but is not summoning sick (CR 302.6)");
 
-    // CR 701.20a: a library keeps its order unless shuffled.
+    // CR 401.2: a library keeps its order unless shuffled.
     let mut prev = state.clone();
     for name in ["Island", "Swamp", "Plains"] {
         let c = spell_in_hand(&mut prev, &reg, name, P0);
@@ -3250,7 +3250,7 @@ fn untap_scope_theft_sickness_and_shuffles_are_checked() {
     }
     let mut cur = next(&prev);
     cur.get_player_mut(P0).library_order.reverse();
-    flags_transition(&prev, None, &cur, &reg, "p0's library was reordered without a shuffle (CR 701.20a)");
+    flags_transition(&prev, None, &cur, &reg, "p0's library was reordered without a shuffle (CR 401.2)");
     cur.events.push(GameEvent::LibraryShuffled { player: P0 });
     clean_transition(&prev, None, &cur, &reg);
 }
@@ -3837,7 +3837,7 @@ fn the_trigger_ledger_stands_down_mid_prompt_and_after_the_game() {
 // ── turn structure, the result, and combat bookkeeping ───────────────────
 
 /// The clauses of the turn-structure family that had no violating state of
-/// their own. CR 103.7a (the first turn skips its draw step), CR 104.4a (a
+/// their own. CR 103.8a (the first turn skips its draw step), CR 104.4a (a
 /// draw is a draw for everybody), CR 104.3a (a player who has left the game
 /// is never asked anything) and CR 603.7 (the delayed exiles live inside
 /// combat).
@@ -3857,10 +3857,10 @@ fn turn_and_result_clauses_each_have_a_violating_state() {
     s.is_first_turn = false;
     flags_core(&s, &reg, "turn_number is 0");
 
-    // CR 103.7a: the player who goes first skips their draw step.
+    // CR 103.8a: the player who goes first skips their draw step.
     let mut s = first.clone();
     s.step = Step::Draw;
-    flags_core(&s, &reg, "a draw step on the first turn (CR 103.7a)");
+    flags_core(&s, &reg, "a draw step on the first turn (CR 103.8a)");
     let mut s = state.clone();
     s.step = Step::Draw;
     assert!(!check_core(&as_collected(&s), &reg).iter()
@@ -4241,7 +4241,7 @@ fn the_one_way_records_never_go_back() {
     s.get_player_mut(P1).loss_reason = Some(mtg_engine::events::LossReason::LifeReachedZero);
     flags_transition(&p, None, &s, &reg, "p1 un-lost the game (CR 104.3)");
 
-    // CR 104.4: a game that has a result keeps it.
+    // CR 104.1: a game that has a result keeps it.
     let mut s = next(&p);
     s.result = Some(mtg_engine::state::GameResult::Draw);
     flags_transition(&p, None, &s, &reg, "the result changed");
@@ -4306,7 +4306,7 @@ fn the_per_turn_bookkeeping_matches_the_events_that_moved_it() {
     flags_transition(&prev, None, &s, &reg, "remembers activations from a previous turn");
 }
 
-/// CR 500.1/103.7a: steps advance in order, turns alternate, and every step
+/// CR 500.1/103.8a: steps advance in order, turns alternate, and every step
 /// change was announced by a `StepStarted` naming where it went.
 #[test]
 fn the_step_walk_is_announced_step_by_step() {
@@ -4336,7 +4336,8 @@ fn the_step_walk_is_announced_step_by_step() {
     s.active_player = P1;
     flags_transition(&prev, None, &s, &reg, "TurnStarted event(s) for a turn counter that moved by 1");
 
-    // CR 103.7a: the turn passes to the other player, and only at cleanup.
+    // CR 500.1: the next turn starts after this one's ending phase, not in
+    // its main phase.
     let mut s = next(&prev);
     s.turn_number = 4;
     s.active_player = P1;
@@ -4351,7 +4352,7 @@ fn the_step_walk_is_announced_step_by_step() {
     flags_transition(&prev, None, &s, &reg, "active player p0 -> p1 over 0 turn(s)");
 }
 
-/// CR 400.7/121.3/701.20a: every zone change is announced from the zone the
+/// CR 400.7/121.1/701.9a: every zone change is announced from the zone the
 /// object was in, and the verbs pair with the moves they name.
 #[test]
 fn the_zone_ledger_pairs_every_verb_with_its_move() {
@@ -4398,19 +4399,19 @@ fn the_zone_ledger_pairs_every_verb_with_its_move() {
     s.events = vec![GameEvent::EnteredBattlefield { object: card, controller: P0 }];
     flags_transition(&prev, None, &s, &reg, "EnteredBattlefield #");
 
-    // CR 121.3: a draw takes the top card.
+    // CR 121.1: a draw takes the top card.
     let mut s = next(&prev);
     s.get_player_mut(P0).library_order.retain(|id| *id != library[2]);
     s.move_object(library[2], Zone::Hand, &reg);
     s.events.push(GameEvent::CardDrawn { player: P0, object: library[2] });
     flags_transition(&prev, None, &s, &reg, "from below the top 1 of a library that starts");
 
-    // CR 701.20a: without a shuffle, the order that stays is the order it was.
+    // CR 401.2: without a shuffle, the order that stays is the order it was.
     let mut s = next(&prev);
     s.get_player_mut(P0).library_order.swap(0, 2);
-    flags_transition(&prev, None, &s, &reg, "was reordered without a shuffle (CR 701.20a)");
+    flags_transition(&prev, None, &s, &reg, "was reordered without a shuffle (CR 401.2)");
     s.events.push(GameEvent::LibraryShuffled { player: P0 });
-    no_transition_flag(&prev, None, &s, &reg, "(CR 701.20a)");
+    no_transition_flag(&prev, None, &s, &reg, "(CR 401.2)");
 
     // CR 121.1: a drawn card came out of that player's library.
     let mut s = next(&prev);
@@ -4461,7 +4462,7 @@ fn the_zone_ledger_pairs_every_verb_with_its_move() {
     flags_transition(&prev2, None, &s, &reg, "ceased to exist after moving to the battlefield");
 }
 
-/// CR 120.3/302.6/508.1/701.15a: the per-object status ledgers each need a
+/// CR 120.3/302.6/508.1/701.19a: the per-object status ledgers each need a
 /// witness in the event buffer.
 #[test]
 fn the_status_ledgers_each_need_their_witness() {
@@ -4478,7 +4479,7 @@ fn the_status_ledgers_each_need_their_witness() {
     s.get_object_mut(bear).unwrap().tapped = false;
     flags_transition(&p, None, &s, &reg, "became untapped with no Untapped event");
 
-    // CR 120.3: marked damage shrinks only through regeneration or cleanup.
+    // CR 120.6: marked damage shrinks only through regeneration or cleanup.
     let mut p = prev.clone();
     p.get_object_mut(bear).unwrap().damage_marked = 1;
     let mut s = next(&p);
@@ -4490,12 +4491,12 @@ fn the_status_ledgers_each_need_their_witness() {
     s.get_object_mut(bear).unwrap().dealt_deathtouch_damage = true;
     flags_transition(&prev, None, &s, &reg, "marked with deathtouch damage that was never dealt");
 
-    // CR 701.15a: regenerating taps and removes from combat.
+    // CR 701.19a: regenerating taps and removes from combat.
     let mut p = prev.clone();
     p.get_object_mut(bear).unwrap().regeneration_shields = 1;
     let mut s = next(&p);
     s.get_object_mut(bear).unwrap().regeneration_shields = 0;
-    flags_transition(&p, None, &s, &reg, "regenerated without tapping (CR 701.15a)");
+    flags_transition(&p, None, &s, &reg, "regenerated without tapping (CR 701.19a)");
 
     let mut p = prev.clone();
     p.get_object_mut(bear).unwrap().regeneration_shields = 1;
@@ -4506,7 +4507,7 @@ fn the_status_ledgers_each_need_their_witness() {
     c.any_attackers_declared = true;
     c.attackers.insert(bear, P1);
     s.combat = Some(c);
-    flags_transition(&p, None, &s, &reg, "regenerated but is still in combat (CR 701.15a)");
+    flags_transition(&p, None, &s, &reg, "regenerated but is still in combat (CR 701.19a)");
 
     // The last controller is written when the object leaves, not before.
     let mut s = next(&prev);
@@ -4573,7 +4574,7 @@ fn every_loss_says_why_in_a_way_the_state_bears_out() {
     flags_transition(&p, None, &s, &reg, "empty library that holds 2 cards (CR 121.4)");
 }
 
-/// CR 106.4/500.4: mana appears only through `ManaAdded` and leaves only by
+/// CR 106.4/500.5: mana appears only through `ManaAdded` and leaves only by
 /// payment, an emptying, or the end of a step.
 #[test]
 fn mana_appears_and_leaves_only_the_ways_the_rules_allow() {
@@ -4591,9 +4592,9 @@ fn mana_appears_and_leaves_only_the_ways_the_rules_allow() {
     // Mana that vanished with nothing paid.
     let mut s = next(&prev);
     s.get_player_mut(P0).mana_pool.mana.insert(ManaType::Green, 1);
-    flags_transition(&prev, None, &s, &reg, "with nothing paid and no step ending (CR 500.4)");
+    flags_transition(&prev, None, &s, &reg, "with nothing paid and no step ending (CR 500.5)");
     s.events = vec![GameEvent::ManaPoolEmptied { player: P0 }];
-    no_transition_flag(&prev, None, &s, &reg, "(CR 500.4)");
+    no_transition_flag(&prev, None, &s, &reg, "(CR 500.5)");
 }
 
 /// CR 405.2: only the action that put something on the stack put something
@@ -4627,7 +4628,7 @@ fn an_action_grows_the_stack_only_from_the_top() {
     flags_transition(&p, Some(&cast), &s, &reg, "disturbed the stack below the top");
 }
 
-/// CR 601.2h/602.2f: casting and activating pay their costs out of the
+/// CR 601.2h/602.2b: casting and activating pay their costs out of the
 /// pool, and the ledger sees the whole cost, not only its coloured pips.
 #[test]
 fn a_cast_and_an_activation_each_spend_their_whole_cost() {
@@ -4652,7 +4653,7 @@ fn a_cast_and_an_activation_each_spend_their_whole_cost() {
     s.get_player_mut(P0).mana_pool.mana.insert(ManaType::White, started);
     flags_transition(&prev, Some(&cast), &s, &reg, "for a total cost of");
 
-    // CR 602.2f: an activation cost is paid the same way.
+    // CR 602.2b: an activation cost is paid the same way.
     let (mut prev, reg) = base();
     let priest = named_permanent(&mut prev, &reg, "Avacynian Priest", P0);
     prev.get_object_mut(priest).unwrap().summoning_sick = false;
@@ -4668,10 +4669,10 @@ fn a_cast_and_an_activation_each_spend_their_whole_cost() {
     let mut s = cur.clone();
     let started = prev.get_player(P0).mana_pool.total();
     s.get_player_mut(P0).mana_pool.mana.insert(ManaType::White, started);
-    flags_transition(&prev, Some(&activate), &s, &reg, "(CR 602.2f)");
+    flags_transition(&prev, Some(&activate), &s, &reg, "(CR 602.2b)");
 }
 
-/// CR 605.3/606.5: a mana ability changes nothing but the pool, and a
+/// CR 605.3b/602.2a: a mana ability changes nothing but the pool, and a
 /// loyalty ability goes on the stack.
 #[test]
 fn a_mana_ability_changes_only_the_pool_and_a_loyalty_ability_uses_the_stack() {
@@ -4686,6 +4687,14 @@ fn a_mana_ability_changes_only_the_pool_and_a_loyalty_ability_uses_the_stack() {
     s.step = Step::BeginCombat;
     flags_transition(&prev, Some(&tap), &s, &reg, "changed the step, priority, or the stack (CR 605.3)");
 
+    // CR 117.4: the other player's pass before it does not stand after it.
+    let mut p = prev.clone();
+    p.consecutive_passes = 1;
+    let mut s = mtg_engine::engine::submit_action(&p, &tap, &reg);
+    clean_transition(&p, Some(&tap), &s, &reg);
+    s.consecutive_passes = 1;
+    flags_transition(&p, Some(&tap), &s, &reg, "consecutive passes standing (CR 117.4)");
+
     // Tapping something that was already tapped.
     let mut p = prev.clone();
     p.get_object_mut(forest).unwrap().tapped = true;
@@ -4693,7 +4702,7 @@ fn a_mana_ability_changes_only_the_pool_and_a_loyalty_ability_uses_the_stack() {
     s.events = vec![GameEvent::Tapped { object: forest }];
     flags_transition(&p, Some(&tap), &s, &reg, "which was already tapped");
 
-    // CR 606.5: a loyalty ability uses the stack.
+    // CR 602.2a: a loyalty ability uses the stack.
     let (mut prev, reg) = base();
     let lili = named_permanent(&mut prev, &reg, "Liliana of the Veil", P0);
     set_loyalty(&mut prev, lili, 3);
@@ -4703,7 +4712,7 @@ fn a_mana_ability_changes_only_the_pool_and_a_loyalty_ability_uses_the_stack() {
     clean_transition(&prev, Some(&plus), &cur, &reg);
     let mut s = cur.clone();
     s.stack.clear();
-    flags_transition(&prev, Some(&plus), &s, &reg, "did not go on the stack (CR 606.5)");
+    flags_transition(&prev, Some(&plus), &s, &reg, "did not go on the stack (CR 602.2a)");
 }
 
 /// CR 103.5/514.1: the mulligan and cleanup actions do what they say.
@@ -5099,7 +5108,7 @@ fn an_activation_in_progress_is_described_consistently_by_its_stash() {
     flags_core(&s, &reg, "which has left the battlefield unpaid");
 }
 
-/// CR 608.2m/602.2a: the resolution bookkeeping names things that are there
+/// CR 608.2n/602.2a: the resolution bookkeeping names things that are there
 /// and does not overlap with a cast.
 #[test]
 fn the_resolution_bookkeeping_names_what_is_actually_resolving() {

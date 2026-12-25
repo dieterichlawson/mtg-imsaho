@@ -178,7 +178,7 @@ fn a_prompt_with_something_eligible_is_the_players() {
 
 /// A creature that *must* attack is a decision even though the player has
 /// no say over whether it attacks: it may still be sent at a planeswalker
-/// rather than at the player (CR 508.1a).
+/// rather than at the player (CR 508.1b).
 #[test]
 fn a_required_attack_is_not_a_forced_answer() {
     let prompt = CombatPrompt::ChooseAttackers {

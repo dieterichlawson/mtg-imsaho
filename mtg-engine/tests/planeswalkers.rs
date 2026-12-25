@@ -81,7 +81,7 @@ fn loyalty_abilities_appear_in_legal_actions() {
     assert_eq!(minus_two.len(), 2, "-2 should have two actions (targeting P0 and P1)");
 }
 
-/// CR 606.5: a loyalty ability is an activated ability and uses the stack.
+/// CR 606.2: a loyalty ability is an activated ability and uses the stack.
 /// Activating pays the cost immediately (CR 601.2h) but the effect waits for
 /// resolution — the opponent gets a response window in between.
 #[test]
@@ -103,7 +103,7 @@ fn loyalty_ability_uses_the_stack() {
 
     // The cost is paid, the effect is not: the +1's discard has not happened.
     assert_eq!(state.get_counter_count(liliana, CounterType::Loyalty), 4);
-    assert_eq!(state.stack.len(), 1, "the ability waits on the stack (CR 606.5)");
+    assert_eq!(state.stack.len(), 1, "the ability waits on the stack (CR 602.2a)");
     assert_eq!(state.objects_in_zone(Zone::Hand, P0).len(), 1,
         "no discard before the ability resolves");
 
@@ -120,7 +120,7 @@ fn loyalty_ability_uses_the_stack() {
 /// prompt. The ability resolved on the spot, before CR 704.5i had moved her to
 /// the graveyard, so "all permanents target player controls" included a
 /// planeswalker that was gone by the time anyone could answer. On the stack,
-/// the pile is built from the battlefield as it is at resolution (CR 608.2g
+/// the pile is built from the battlefield as it is at resolution (CR 608.2h
 /// aside — this effect reads current state, not last known information).
 #[test]
 fn liliana_minus_six_pile_excludes_her_own_dead_body() {
@@ -189,7 +189,7 @@ fn loyalty_ability_adjusts_counters() {
 
 }
 
-/// CR 118.3/606.5: a minus ability is offered exactly when its cost can be
+/// CR 118.3/606.6: a minus ability is offered exactly when its cost can be
 /// paid — including when it costs every counter the planeswalker has.
 ///
 /// The offer gate is one condition ("is it a minus, and is it bigger than

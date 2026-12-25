@@ -446,7 +446,7 @@ fn wooden_stakes_vampire_cannot_regenerate() {
     state.get_object_mut(vampire).unwrap().regeneration_shields = 1;
 
     // First establish the shield is live: an ordinary destroy is replaced by
-    // regeneration (CR 701.15), so "it died anyway" below means something.
+    // regeneration (CR 701.19), so "it died anyway" below means something.
     {
         let mut probe = state.clone();
         let result = mtg_engine::destruction::try_destroy(&mut probe, vampire, &reg);

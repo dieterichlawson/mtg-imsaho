@@ -150,7 +150,7 @@ fn replaces_its_own_entering(card: Box<dyn CardBehavior>, entering: impl FnOnce(
 
 card_proof! {
     /// Diregraf Ghoul: entering untapped, it enters tapped instead (CR
-    /// 614.1c); entering tapped already, there is nothing to replace.
+    /// 614.1d); entering tapped already, there is nothing to replace.
     fn diregraf_ghoul_enters_tapped() {
         replaces_its_own_entering(Box::new(isd::diregraf_ghoul::DiregrafGhoul),
             |_, e| (!e.tapped).then(|| EnteringPermanent { tapped: true, ..e.clone() }));
@@ -276,7 +276,7 @@ card_proof! {
 
 card_proof! {
     /// Essence of the Wild: another creature entering under its
-    /// controller's control enters as a copy of it (CR 614.1c, 706.9),
+    /// controller's control enters as a copy of it (CR 614.1d, 707.5),
     /// even one already entering as a copy of something else, another copy
     /// effect having been applied first (its ruling: "No matter what order
     /// these effects are applied, the creature will be a copy of Essence of

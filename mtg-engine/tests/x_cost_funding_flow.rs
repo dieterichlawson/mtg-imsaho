@@ -62,10 +62,11 @@ fn funding_prompt_is_presented_after_non_x_payment() {
 
 #[test]
 fn rules_strict_spell_stays_in_hand_until_funding_completes() {
-    // CR 601.2h → 601.2i: additional costs and mana are paid BEFORE the
-    // spell becomes cast. While the ChooseXFunding prompt is pending,
-    // the spell must still be in hand (not on stack), no mana should be
-    // tapped, and no SpellCast event should have fired.
+    // The engine asks for X before it moves the spell (CR 601.2a puts it on
+    // the stack first). While the ChooseXFunding prompt is pending, the
+    // spell must still be in hand (not on stack), no mana should be tapped,
+    // and no SpellCast event should have fired: the spell is not cast until
+    // its costs are paid (601.2h-i).
     let registry = CardRegistry::with_all_cards();
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let dp = spell_in_hand(&mut state, &registry, "Devil's Play", P0);

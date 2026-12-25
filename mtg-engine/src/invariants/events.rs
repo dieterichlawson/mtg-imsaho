@@ -251,7 +251,7 @@ fn blockers(state: &GameState, registry: &CardRegistry, events: &[GameEvent], qu
     for (b, a) in assignments {
         let what = format!("declared block #{} -> #{}", b.0, a.0);
         if !seen_blockers.insert(*b) {
-            v.push(format!("{what}: blocker declared twice (CR 509.1b)"));
+            v.push(format!("{what}: blocker declared twice (CR 509.1a)"));
         }
         *per_attacker.entry(*a).or_default() += 1;
         if !left.contains(a) {
@@ -422,7 +422,7 @@ fn damage(state: &GameState, registry: &CardRegistry, events: &[GameEvent], quie
                         let gone = !on_bf(state, *o) || state.get_object(*o).is_some_and(|x| x.damage_marked == 0);
                         // A blocker that changed controller AFTER this hit
                         // was blocking when it was hit: the control change
-                        // removed it from combat (CR 506.4d), so the combat
+                        // removed it from combat (CR 506.4), so the combat
                         // state now says nothing about it, and the damage
                         // is still marked. Olivia Voldaren dying to the
                         // same damage step ends her steal as a state-based
@@ -527,9 +527,9 @@ fn zone_changes(state: &GameState, registry: &CardRegistry, events: &[GameEvent]
                 if !state.get_object(*object).is_some_and(|o| !o.is_token && o.owner == *player) {
                     v.push(format!("Discarded #{} by p{}: not that player's card (CR 701.9a)", object.0, player.0));
                 }
-                // CR 701.8a: discarding puts the card in the graveyard.
+                // CR 701.9a: discarding puts the card in the graveyard.
                 if !later_mention(*object) && state.get_object(*object).is_some_and(|o| o.zone != Zone::Graveyard) {
-                    v.push(format!("Discarded #{} but it is in {:?} (CR 701.8a)", object.0, state.get_object(*object).map(|o| o.zone).unwrap()));
+                    v.push(format!("Discarded #{} but it is in {:?} (CR 701.9a)", object.0, state.get_object(*object).map(|o| o.zone).unwrap()));
                 }
             }
             // CR 104.2a: a loss ends the game in the same breath.

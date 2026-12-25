@@ -39,7 +39,7 @@ if a row or a test has no passing line of the sources as they stand. With
 machines and gives the file back. `CARGO_TARGET_DIR` is the cargo's own; the builds take the time of a build,
 the rows seconds, and `card_semantics.rs` minutes in the dev build.
 """
-import glob, importlib.util, os, re, subprocess, sys
+import collections, glob, importlib.util, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORD = f'{ROOT}/scripts/kani/native.txt'
@@ -72,6 +72,8 @@ def tests():
         for m in re.finditer(r'#\[test\]((?:\s*#\[[^\]]*\]|\s*//[^\n]*)*)\s*(?:pub )?fn (\w+)', open(f).read()):
             if '#[ignore' not in m.group(1):
                 found.append(f'tests/{os.path.basename(f)[:-3]}::{m.group(2)}')
+    if twice := sorted(h for h, n in collections.Counter(found).items() if n > 1):
+        sys.exit(f'two tests of one name in a file: {twice}')
     return found
 
 
@@ -96,14 +98,16 @@ def run(build):
     """What came of each in `build`, as the test runner printed it, and the
     ranges those that play every combination of one said they played."""
     out = subprocess.run(['cargo', 'test', '-p', 'mtg-engine', '--lib', '--tests', '--no-fail-fast', *BUILDS[build], '--', '--show-output'],
-                         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+                         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace',
+                         env={**os.environ, 'CARGO_TERM_COLOR': 'never'})
     results, ranges, file = {}, {}, None
     for line in out.stdout.splitlines():
         if m := re.match(r'\s*Running (?:unittests )?(\S+) \(', line):
             file = m.group(1)
-        elif m := re.match(r'test (\S+) \.\.\. (\w+)$', line):
+        elif m := re.match(r'test (\S+)(?: - should panic)? \.\.\. (\w+)$', line):
             name = m.group(1)
-            results[name if file == 'src/lib.rs' else f'{file[:-3]}::{name}'] = m.group(2)
+            # A test in a module of its file is known by the file and its name.
+            results[name if file == 'src/lib.rs' else f'{file[:-3]}::{name.split("::")[-1]}'] = m.group(2)
         elif m := re.match(r'every: (\S+) \| ([^|]+) \| games (\d+)$', line):
             ranges.setdefault(f'{file[:-3]}::{m.group(1)}', []).append(f'{m.group(2)} | games {m.group(3)}')
     if 'could not compile' in out.stdout or not results:

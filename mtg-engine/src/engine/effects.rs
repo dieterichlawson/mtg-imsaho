@@ -83,7 +83,7 @@ pub(crate) struct CastPayment<'a> {
     /// The announced value of X (CR 601.2b), when the spell had one.
     pub x: Option<u32>,
     /// Cast from the owner's graveyard under the card's own permission
-    /// (CR 601.3a) — Skaab Ruinator. Recorded because it is otherwise
+    /// (CR 601.3) — Skaab Ruinator. Recorded because it is otherwise
     /// indistinguishable from a hand cast of the same card, and the two are
     /// materially different: they exile different cards (issue #300).
     pub from_graveyard: bool,
@@ -260,7 +260,7 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
             crate::triggers::process_pending_trigger_pushes(state, registry);
         }
         (chosen, PendingEffect::TokenAttacks { token_id, remaining, source_id }) => {
-            // CR 508.4b: send a token that entered the battlefield attacking
+            // CR 508.4: send a token that entered the battlefield attacking
             // at the player or planeswalker its controller chose.
             let token_name = state.obj_name(*token_id);
             match chosen {
@@ -279,7 +279,7 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
                 }
                 Target::Object(walker_id) => {
                     // Attacking a planeswalker: the attacker still defends
-                    // against the walker's controller (CR 508.1a), and the
+                    // against the walker's controller (CR 506.2), and the
                     // walker is recorded in `planeswalker_defenders`, which is
                     // where the combat damage step looks.
                     let walker_controller = state.get_object(*walker_id).map(|o| o.controller);

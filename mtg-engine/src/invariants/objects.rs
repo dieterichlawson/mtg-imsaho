@@ -82,14 +82,15 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
             }
         }
 
-        // CR 712.8a/712.9: a back face is up only on the battlefield, and only
-        // a card that has one can show it.
+        // CR 712.6a, 712.7: a back face is up only on the battlefield (no card
+        // here is cast "transformed", 712.6b), and only a card that has one
+        // can show it.
         if obj.is_transformed {
             if !on_bf {
-                v.push(format!("{tag} is transformed in {:?} (CR 712.8a)", obj.zone));
+                v.push(format!("{tag} is transformed in {:?} (CR 712.6a)", obj.zone));
             }
             if registry.get(obj.card_id).and_then(|b| b.back_face_data()).is_none() {
-                v.push(format!("{tag} is transformed but card {} has no back face (CR 712.9)", obj.card_id.0));
+                v.push(format!("{tag} is transformed but card {} has no back face (CR 712.7)", obj.card_id.0));
             }
         }
 
@@ -248,7 +249,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         // Against the token's PRINTED subtypes, not its current ones. The same
         // rule ends "once a token is on the battlefield, changing its name
         // doesn't change its subtype(s), and vice versa": a Zombie token that
-        // Olivia Voldaren has made a Vampire is still named "Zombie", and
+        // Olivia Voldaren has made a Vampire is still a "Zombie Token", and
         // reading `obj.subtypes` — printed plus granted — called that a
         // violation on every seed where Olivia pointed at a token.
         if obj.is_token && obj.card_id == CardId(0) {
@@ -378,13 +379,13 @@ fn contract(state: &GameState, registry: &CardRegistry, v: &mut Violations) {
         let tag = format!("#{} ({})", id.0, obj.name);
         let on_bf = obj.zone == Zone::Battlefield;
 
-        // CR 614.12b: an entry waiting on an enters-as-a-copy choice has not
+        // CR 614.12a: an entry waiting on an enters-as-a-copy choice has not
         // happened. The permanent is still wherever it came from, and its
         // recorded answer is `Unasked` until it is given one — a permanent on
         // the battlefield in that state would be the 0/0 window this design
         // exists to remove.
         if state.pending_entry_choices.contains(&id) && on_bf {
-            v.push(format!("{tag} is on the battlefield while still queued for its enters-as-copy choice (CR 614.12b)"));
+            v.push(format!("{tag} is on the battlefield while still queued for its enters-as-copy choice (CR 614.12a)"));
         }
         // A held batch has not entered: every member is where it came from
         // until the last chooser answers (CR 603.6a, #1064).
@@ -417,9 +418,9 @@ fn contract(state: &GameState, registry: &CardRegistry, v: &mut Violations) {
             }
         }
 
-        // CR 701.15: a regeneration shield is on a creature.
+        // CR 701.19: what regenerates in this pool is a creature.
         if obj.regeneration_shields > 0 && !state.is_creature(id, registry) {
-            v.push(format!("{tag} has {} regeneration shield(s) but is no creature (CR 701.15)", obj.regeneration_shields));
+            v.push(format!("{tag} has {} regeneration shield(s) but is no creature (CR 701.19)", obj.regeneration_shields));
         }
 
         // CR 122.1: counters are on permanents, and +1/+1 counters on creatures.

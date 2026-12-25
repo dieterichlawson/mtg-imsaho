@@ -55,7 +55,7 @@ fn scourge_of_geier_reach_counts_only_opponents_creatures() {
 }
 
 /// "Gets +1/+1 for each ..." is a plain static ability, not a CDA, so it
-/// functions only on the battlefield (CR 604.3): in hand the card is its
+/// functions only on the battlefield (CR 113.6): in hand the card is its
 /// printed 3/3 whatever the board looks like. The hand panel used to show
 /// it growing with the opponent's creature count (issue #105).
 #[test]
@@ -98,7 +98,7 @@ fn army_of_the_damned_creates_13_tapped_zombies() {
     // Count tokens on battlefield.
     assert_eq!(count_tokens_named_by(&state, "Zombie Token", P0), 13, "Should have 13 Zombie tokens");
 
-    // The name is "Zombie" — CR 111.4 derives it from the subtypes. A loop
+    // The name is "Zombie Token" (CR 111.4). A loop
     // filtering on any other string runs over nothing: every assertion in it
     // is vacuous, including the one about the thirteen Zombies being tapped,
     // which is the only interesting word in the card's text.
@@ -762,7 +762,7 @@ fn traitorous_blood_leaves_the_equipment_with_its_owner() {
 
     let victim = ready_creature(&mut state, P1, 2, 2);
     // Equipped on P1's own turn, before this one — equip is sorcery-speed
-    // (CR 702.6b), so it cannot be driven through the engine during P0's main
+    // (CR 702.6a), so it cannot be driven through the engine during P0's main
     // phase. The attachment is the setup, not the claim.
     let cleaver = named_permanent(&mut state, &reg, "Butcher's Cleaver", P1);
     state.get_object_mut(cleaver).unwrap().attached_to = Some(victim);
@@ -963,7 +963,7 @@ fn cackling_counterpart_copies_the_printed_creature_and_nothing_else() {
 /// Ruling: "If the copied creature is copying something else, then the token
 /// enters the battlefield as whatever that creature copied" — and the same
 /// logic makes a transformed permanent copiable as the face it is showing
-/// (CR 712.8a), not as the front face its card id names.
+/// (CR 707.8), not as the front face its card id names.
 #[test]
 fn cackling_counterpart_copies_the_face_that_is_up() {
     let reg = registry();

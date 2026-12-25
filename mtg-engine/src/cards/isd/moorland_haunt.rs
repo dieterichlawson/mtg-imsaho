@@ -70,7 +70,7 @@ impl CardBehavior for MoorlandHaunt {
     fn pay_activation_cost(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         let controller = crate::cards::helpers::controller_of(state, object_id);
 
-        // CR 109.1: "a creature CARD in your graveyard", so a token there is
+        // CR 108.2b: "a creature CARD in your graveyard", so a token there is
         // not one of them.
         let creatures_in_gy = state.ids_in_zone(Zone::Graveyard, controller,
             |o| state.is_creature(o.id, registry) && state.is_card(o.id));

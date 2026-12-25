@@ -109,7 +109,7 @@ impl CardBehavior for DaybreakRanger {
     }
 
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, ability_index: usize, targets: &[Target], registry: &CardRegistry) {
-        // CR 113.7a, CR 712.8: the ability is the one that was activated —
+        // CR 113.7a, CR 712.6: the ability is the one that was activated —
         // named by its index — not the one the face up now would have. This
         // read `is_transformed` at resolution, so a Predator sacrificed in
         // response (a card in the graveyard shows its front face) resolved as
@@ -117,7 +117,7 @@ impl CardBehavior for DaybreakRanger {
         // resolved as a 4-power fight (#986).
         let Some(Target::Object(target_id)) = targets.first() else { return };
         match ability_index {
-            // Nightfall Predator: fight. CR 701.12b: with the Predator gone,
+            // Nightfall Predator: fight. CR 701.14b: with the Predator gone,
             // no damage is dealt.
             PREDATOR_FIGHT => crate::combat::fight(state, object_id, *target_id, registry),
             // Daybreak Ranger: deal 2 damage to creature with flying.

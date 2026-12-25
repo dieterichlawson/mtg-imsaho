@@ -25,7 +25,7 @@ impl CardBehavior for TrepanationBlade {
             triggered_abilities: vec![
                 TriggeredAbilityDef {
                     kind: TriggerKind::Attacks,
-                    description: "mill until land, equipped creature gets +1/+0 per card milled".into(),
+                    description: "reveal until land, equipped creature gets +1/+0 per card revealed, cards to graveyard".into(),
                 target_requirement: None,
                 },
             ],
@@ -34,7 +34,7 @@ impl CardBehavior for TrepanationBlade {
     }
 
 
-    /// CR 702.6b: equip attaches to "target creature you control".
+    /// CR 702.6a: equip attaches to "target creature you control".
     fn is_valid_target(&self, state: &GameState, caster: PlayerId, target: &Target, registry: &CardRegistry) -> bool {
         crate::cards::helpers::equip_target_is_legal(state, caster, target, registry)
     }
@@ -53,11 +53,11 @@ impl CardBehavior for TrepanationBlade {
         //
         // Ruling: "The land card is counted when calculating the bonus, and it
         // will be put into the graveyard with the other revealed cards" — so
-        // the land is revealed, counted, and milled before the loop stops.
+        // the land is revealed, counted, and put there before the loop stops.
         //
         // Both halves are about the attack that happened, so they read the
         // snapshot rather than the Blade's current `attached_to`. Killing the
-        // equipped creature in response used to cancel the mill as well as the
+        // equipped creature in response used to cancel the reveal as well as the
         // buff, and re-equipping the Blade before the trigger resolved moved
         // the buff onto a creature that never attacked.
         let creature_id = attack.attacker;
@@ -81,8 +81,8 @@ impl CardBehavior for TrepanationBlade {
             // `has_card_type` reads without building the whole card.
             let is_land = state.has_card_type(card_id, CardType::Land, registry);
 
-            // "That player puts the revealed cards into their graveyard" —
-            // library to graveyard, so it is a mill.
+            // "That player puts the revealed cards into their graveyard": no
+            // mill (CR 701.17a), but `mill_one` is what makes the move.
             names.push(state.get_object(card_id).map(|o| o.name.clone()).unwrap_or_default());
             crate::engine::mill_one(state, card_id, registry);
             cards_revealed += 1;
@@ -94,7 +94,7 @@ impl CardBehavior for TrepanationBlade {
 
         if cards_revealed > 0 {
             state.log(crate::state::LogLevel::Event,
-                format!("Trepanation Blade: p{} revealed and milled {} card{}: {}", defending_player.0, cards_revealed,
+                format!("Trepanation Blade: p{} revealed {} card{}, now in their graveyard: {}", defending_player.0, cards_revealed,
                     if cards_revealed == 1 { "" } else { "s" }, crate::engine::card_list(&names)));
 
             // The buff needs a creature to land on: skipped if the attacker

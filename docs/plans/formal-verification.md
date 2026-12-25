@@ -262,7 +262,7 @@ values. Each gets a spec written from the CR, proved for every input.
 | the auto-pass gate's count (`within_reach`): never rules out a cost some plan pays | 601.2g, 605.3 | **proved** for every pool, every board and every plan (`mtg-kernel/src/reach.rs`), one latent defect fixed; also checked exhaustively on every board of up to three sources |
 | power and toughness from counters and effects (layer 7) | 611.3a, 613.1f, 613.4 | **proved** on the engine with Kani for a setting, +1/+1 and -1/-1 counters and a change at once, each change until end of turn, and each change an Aura, Equipment or lord prints (`proofs::actions::power_and_toughness`, `until_end_of_turn`, `effects`, `scopes`), on two creatures; **checked** against the card-semantics reference on every cast, death and combat; not extracted into a kernel |
 | lethal damage, deathtouch, zero toughness, and counter pairs | 704.5f-h, 704.5q | **proved** (`sba::creature_fate`, `sba::annihilate`), called by the state-based actions; indestructible, regeneration and attachments stay in the engine, checked against the same reference |
-| the turn's step sequence and who gets priority | 500.1, 103.7a, 508.8, 510.4, 514.3a, 117.3-4 | **proved** (`turn::next_step`, `turn::after_pass`), called by `advance_step` and the game loop |
+| the turn's step sequence and who gets priority | 500.1, 103.8a, 508.8, 510.4, 514.3a, 117.3-4 | **proved** (`turn::next_step`, `turn::after_pass`), called by `advance_step` and the game loop |
 | which submitted blocks stand | 509.1a-b | **proved** (`blocks::judge_blocks`), called by `declare_blockers` |
 
 ### Tier 2: the whole engine, through the fuzz oracle
@@ -400,7 +400,7 @@ the turn.
 
 `mtg-kernel/src/mana.rs`, called by `mtg-engine/src/mana.rs`. The spec: a
 coloured pip is paid only with its colour, `{C}` only with colorless,
-generic with anything, and `{X}` is zero (CR 107.4, 107.3e, 601.2h). So a
+generic with anything, and `{X}` is zero (CR 107.4, 107.3g, 601.2h). So a
 pool can pay a cost exactly when it has enough of each type for that type's
 own pips and enough in all (`payable`; Hall's condition for the matching).
 Proved for every pool, every cost and every reserve:
@@ -481,7 +481,7 @@ its own copy of the allocator, held to the engine's answers by
 `mtg-kernel/src/turn.rs`, called by `advance_step` and the game loop. The
 spec is CR 500.1's twelve steps in order, and the four facts that change
 what follows a step, each tied to one step: the first turn's skipped draw
-step (CR 103.7a), the declare blockers and combat damage steps skipped
+step (CR 103.8a), the declare blockers and combat damage steps skipped
 when no creature attacked (508.8), a second combat damage step after
 first strikers (510.4), and another cleanup step after a player received
 priority in one (514.3a). Proved for every step and every combination of
@@ -565,7 +565,7 @@ every board is further off, so the promise it makes is checked
 exhaustively over a bounded space instead (`autotap_brute_force.rs`, the
 small-scope hypothesis): every multiset of the 23 kinds of source the card
 pool has (basics, check lands, Sol Ring, mana creatures, Shimmering
-Grotto's filters, Deranged Assistant's side effect), every floating pool
+Grotto's filters, Nephalia Drownyard's own ability), every floating pool
 and every cost of each shape a generator draws. On each board the planner
 must offer a plan exactly when some way of tapping by hand pays, and the
 plan must execute the way the engine executes it, name each source once and
@@ -607,31 +607,30 @@ every board, by construction and a proof of each step:
    announces both, and changes nothing else, for each kind of source in
    the pool: a basic land, a dual's second colour, Sol Ring, a utility
    land, Shimmering Grotto's `{C}` and its filter paid out of the pool
-   around the cost, a mana creature, Deranged Assistant; and that a
+   around the cost, a mana creature; and that a
    source the planner could not run (tapped, summoning sick, a filter
    with nothing to pay for it) changes nothing. Which abilities each card
    has is the card proofs' (`proofs::cards::mana`).
 3. **The last payment's success is the pool's.** The engine pays the cost
    around what everything else needs, the planner around the hand; both
    succeed exactly when the pool can pay (`pay_around`).
-4. **What the planner cannot see is rehearsed.** A step can change what a
-   later one can do only through what an ability does besides adding mana:
-   Deranged Assistant's cost mills a card, and with one card left a second
-   Assistant's cannot be paid (defect 23). Every offer of a payment plans
-   through `engine::plan_payment`, which runs a plan tapping such a source
-   on a copy of the game first, as a cast's tap plan always was, and
-   offers none that does not pay there.
+4. **No step changes what a later one can do**, but for the pool. A mana
+   ability of the card pool does nothing besides adding mana: one whose
+   cost moves a card from a library, as Deranged Assistant's mills one, is
+   no mana ability (CR 605.1a) and in no plan (defect 23). A cast's tap
+   plan and an activation's are run on a copy of the game first all the
+   same, and refused if they do not pay there.
 
 Completeness holds by construction on every board of 4,096 plans or
 fewer (seven sources of two abilities each, or twelve of one): where the
 greedy pass and its repair offer no plan that pays, every plan of the
-board is tried, the best that pays taken (fewest sources with a side
-effect, then the lowest tiers, then the fewest taps) and repaired as a
-greedy plan would be. The count asks first, so a cost out of reach,
-which no plan pays (`reach_is_necessary`), is never searched. On a
-bigger board it is the greedy pass's alone, which the exhaustive check
-holds to tapping by hand on boards of up to three sources: a plan it
-misses is a missing row on the menu, not a refused payment.
+board is tried, the best that pays taken (the lowest tiers, then the
+fewest taps) and repaired as a greedy plan would be. The count asks
+first, so a cost out of reach, which no plan pays
+(`reach_is_necessary`), is never searched. On a bigger board it is the
+greedy pass's alone, which the exhaustive check holds to tapping by hand
+on boards of up to three sources: a plan it misses is a missing row on
+the menu, not a refused payment.
 
 ### The auto-pass gate's count
 
@@ -684,11 +683,11 @@ else.
   every way they can be answered, and the set of games that can result
   must be the set the text allows. Flash is held to the timing rule.
 - **Double-faced cards**, both faces, each read with its back face and
-  coloured by its colour indicator (CR 204.1, 712.8e): werewolves
+  coloured by its colour indicator (CR 204.1, 712.6d): werewolves
   transformed at an upkeep after a turn with no spells and back after a
   turn of two, alongside the two already on the board; any other
   "transform this creature", which does nothing if the permanent has
-  transformed since the ability went on the stack (701.28f); and every
+  transformed since the ability went on the stack (701.27g); and every
   activated ability of a double-faced permanent again with the permanent
   transformed in response, as by Moonmist, where it must resolve as the
   face it was activated from (113.7a).
@@ -742,7 +741,7 @@ else.
   counters on him, transform him" turning him over (603.8), each player
   discarding a card of their choice (101.4), a sacrifice of the target
   player's choice, a search after "if you do" only when a creature was
-  sacrificed (701.19b), +X/+X for the creature cards in the graveyard as
+  sacrificed (701.23b), +X/+X for the creature cards in the graveyard as
   it resolves (608.2h), and Liliana's piles: every division, either pile,
   and one division played with each pile chosen, since as a set of
   endings every pile is reachable whoever chooses it. Each ability is
@@ -777,7 +776,7 @@ else.
 - **End-step triggers**, either face up, with intervening "if"s (morbid,
   "didn't attack this turn"): from each player's postcombat main phase,
   on the board and after a death, through the end step and cleanup into
-  the next turn's main phase, with the face up by then (513.1a, 603.4).
+  the next turn's main phase, with the face up by then (603.2b, 603.4).
   Both turn tests also count what the engine puts on the stack against
   the triggers the text fires, so one that triggers when its "if" is false
   and then does nothing is seen. And both play each permanent again as
@@ -843,7 +842,7 @@ else.
 - **What lasts the turn**: every spell and ability whose effect is
   damage, a pump, a tap or a shield is played on into the opponent's main
   phase, where "until end of turn" changes, damage and regeneration
-  shields are gone and mana has emptied (514.2, 500.4).
+  shields are gone and mana has emptied (514.2, 500.5).
 - **X**: an {X} spell or ability at every X its floating mana allows, and
   Harvest Pyre's "exile X cards" at every subset of the graveyard.
 - **Costs** of mana, {T}, sacrificing the source, sacrificing a creature
@@ -853,11 +852,11 @@ else.
 - **What resolution asks**: a choice another player makes ("sacrifices a
   creature of their choice", "each player chooses a creature"), a
   search of a library for a basic land card, with failing to find
-  (701.19b), and anything done at random, against 32 fixed seeds whose
-  union must be every way the text allows (701.9b). A shuffled library's
+  (701.23b), and anything done at random, against 32 fixed seeds whose
+  union must be every way the text allows. A shuffled library's
   order is not compared.
 - **Regeneration**: a shield, then lethal damage and, separately, an
-  effect that destroys, each of which it must stop (701.19c).
+  effect that destroys, each of which it must stop (701.19a).
 - **Combat**: every creature whose text is keywords, combat text and
   statics attacks, unblocked, with the defender declining to block, and
   against each of the others as a lone blocker, under a reference model of
@@ -899,13 +898,13 @@ else.
 - **Attacks on a planeswalker**: every kind of fighter attacks each
   planeswalker face in the pool instead of its controller, at its printed
   loyalty, unblocked and against each probe as a lone blocker (1,110
-  combats). The engine must offer it as what may be attacked (CR 508.1a);
+  combats). The engine must offer it as what may be attacked (CR 508.1b);
   combat damage to it removes loyalty (120.3c), a trampler's excess over
   its blocker reaches it (702.19b), nothing it is dealt counts as damage
   to its controller, a planeswalker left with none goes to the graveyard
   (704.5i), Garruk transforms at two or fewer (603.8), and a token that
   enters attacking attacks the player or the planeswalker, as its
-  controller chooses (508.4b). This found defect 30: Creepy Doll flipped
+  controller chooses (508.4). This found defect 30: Creepy Doll flipped
   its coin for, and could destroy, a Garruk it damaged.
 - **Two attackers**: every two of a probe of each keyword and each
   fighter whose combat text or statics act on combat (Rakish Heir,
@@ -961,10 +960,10 @@ creatures a way to pay it, and its morbid restriction on the board and
 after a death. Heartless Summoning's cost reduction is read and checked
 on its own: each of five creature cards offered with its cost less {2}
 of generic floating and not with one mana fewer, the opponent's at full
-price (CR 601.2f, 118.7d). Witchbane Orb's "You have hexproof" is read
+price (CR 601.2f, 118.7a). Witchbane Orb's "You have hexproof" is read
 and checked on its own: every spell read that targets a player is
 offered without the Orb's controller when the Orb is the opponent's, and
-with them when it is the caster's own (702.11d); and its enters trigger
+with them when it is the caster's own (702.11c); and its enters trigger
 destroys the opponent's Curse on its caster. Laboratory Maniac's
 replacement is checked by playing the game out: its controller, drawing
 from an empty library, wins; without it, or with the opponent's, they
@@ -979,7 +978,7 @@ Zombies is offered for each of its controller's Zombie creature cards
 with nothing floating, and for no other creature card and none of the
 opponent's (CR 118.9, 601.2b). Nevermore offers every nonland card's
 name in the pool and nothing else, and with Grizzly Bears named neither
-player may cast it while Lightning Bolt still may be (201.3, 101.2).
+player may cast it while Lightning Bolt still may be (201.4a, 101.2).
 Spare from Evil's protection from non-Human creatures reaches the combat
 after it: the caster's Grizzly Bears may be blocked by the opponent's
 Human alone, and by all five that may block without it (702.16f). Runic
@@ -994,14 +993,14 @@ one card twice (601.2c). Memory's Journey's targets are read in the
 engine's two parts, a player named in the cast and up to three of that
 player's graveyard cards asked after it, and its shuffle as random: from
 hand and by flashback, each set is offered and resolves as the text says
-(701.20a). After Past in Flames resolves, Lightning Bolt and Think Twice
+(701.24a). After Past in Flames resolves, Lightning Bolt and Think Twice
 in the caster's graveyard are offered by flashback for their mana costs,
 Think Twice for its own as well, and Past in Flames, put there as it
 resolves, for its own alone (702.34a, 611.2c); Snapcaster Mage's trigger
 is offered those two cards, and gives the one chosen flashback alone.
 Dearly Departed, in its owner's graveyard, gives their Humans a +1/+1
 counter as they enter, and not Grizzly Bears, nor the other player's
-Humans (614.1c, 614.12). Unbreathing Horde enters with a counter for
+Humans (614.1d, 614.12). Unbreathing Horde enters with a counter for
 each Zombie card in its caster's graveyard and none for the opponent's
 two Zombies on the board, the count defect 9 got wrong; and Lightning
 Bolt or Brimstone Volley at it removes a counter instead of dealing
@@ -1015,7 +1014,7 @@ takes a creature's copiable values and none of its state, and with
 Essence of the Wild on its side every creature entering there, Grizzly
 Bears cast or Geist of Saint Traft's Angel in combat, is a 6/6 Avatar.
 Evil Twin enters as a copy of each of the eleven creatures on the board,
-named as it and untapped, or declines and dies a 0/0 (614.12b). Blazing
+named as it and untapped, or declines and dies a 0/0 (614.12a). Blazing
 Torch's creature can't be blocked by Vampires or Zombies in every
 Equipment fight, a plain Vampire and Zombie now among the default
 opponents, and the ability it grants sacrifices the Torch, not the
@@ -1031,7 +1030,7 @@ forks each flip (705.2). Fiend Hunter is the first link between
 abilities read (607.2a): it enters twelve ways, each of the eleven other
 creatures exiled or none, and a death is checked from each way, the
 exiled card returning under its owner's control as a new object. Skaab
-Ruinator is cast from its graveyard for its printed cost (601.3a),
+Ruinator is cast from its graveyard for its printed cost (601.3),
 exiling three of the four other creature cards there every way and never
 itself, not with a spell on the stack, and Skaab Goliath beside it, with
 no such permission, not at all. Back from the Brink is checked beside
@@ -1076,7 +1075,7 @@ sacrifice's counter dropped, entering untapped, untapping) each fail.
 Bitterheart Witch dies with a Curse of Death's Hold and a Curse of the
 Pierced Heart in its controller's library: the trigger targets either
 player (603.3d), and its "may" taken, each Curse is found or none
-(701.19b), put onto the battlefield attached to that player, and Death's
+(701.23b), put onto the battlefield attached to that player, and Death's
 Hold shrinks that player's creatures at once; the library is shuffled
 either way, and not at all if the "may" is declined. Five mutants (the
 Curse on its controller, the search bound to find, no shuffle, the "may"
@@ -1084,7 +1083,7 @@ read as a must, the Curse doing nothing) each fail. Mirror-Mad
 Phantasm's ability is played with two cards left in its owner's library,
 over 32 shuffles: it lands in each of the three places, the cards above
 it put into the graveyard and it put back onto the battlefield, a new
-object (701.20a, 400.7), and no other ending; four mutants (the revealed
+object (701.24a, 400.7), and no other ending; four mutants (the revealed
 cards kept, the Phantasm not returned, always on top, returned tapped)
 each fail. Grimoire of the Dead, the last card read, is the activated
 test's: its discard paid with each card of the hand, its study counter
@@ -1116,7 +1115,7 @@ that stops reading any of them fails and names it.
 
 A player is shown nothing of what they cannot see: a library's order
 from everyone (CR 401.2), a hand from all but its owner (402.3), what a
-player looks at or searches through from the other (701.16, 701.19). So
+player looks at or searches through from the other (701.20e, 701.23). So
 a player's view, as every seat is sent it, is a function of what that
 player may see alone, and changing anything else must leave it the same:
 a noninterference property, checked two ways.
@@ -1157,7 +1156,7 @@ a noninterference property, checked two ways.
   reads every line written between two decisions for the objects it
   names (`Name (#12)`, as the engine writes them) and flags one that was
   in a hand or a library at both and was never seen: not revealed (the
-  line says so, CR 701.16a), not the card being cast (601.2a; the engine
+  line says so, CR 701.20a), not the card being cast (601.2a; the engine
   keeps a cast waiting on its X in the hand), and never found in a public
   zone at a decision, as a creature returned to its owner's hand has
   been. Over 130 games it flagged only the library searches, naming the
@@ -2041,81 +2040,81 @@ for both players and boards as its doc comment states):
 | Action | Result |
 |---|---|
 | `change_life` and its four other forms (CR 119.3, 119.10) | proved, 41 s |
-| `tap`, `tap_for` (701.21a, 110.5) | proved, 59 s |
-| `untap`, `untap_for` (701.21b, 110.5) | proved, 60 s |
-| `discard_card`, `discard_card_for` (701.8a) | proved, 91 s |
+| `tap`, `tap_for` (701.26a, 110.5) | proved, 59 s |
+| `untap`, `untap_for` (701.26b, 110.5) | proved, 60 s |
+| `discard_card`, `discard_card_for` (701.9a) | proved, 91 s |
 | `discard_cards`, N from a hand of 0 to 2 | proved, 70 to 159 s |
-| `attach` (701.3a, 701.3b, 702.6c) | proved, 82 s |
+| `attach` (701.3a, 701.3b) | proved, 82 s |
 | `add_counters`, `add_counters_quiet` (122.1) | proved, 86 s |
 | `remove_counters` | proved, 74 s |
-| `add_regeneration_shield` (701.15a) | proved, 51 s |
+| `add_regeneration_shield` (701.19a) | proved, 51 s |
 | `set_base_pt` (613.4b) | proved, 22 s |
 | `gain_control_while_source_controlled` (613.1b) | proved, 97 s |
 | `player_loses`, `end_game` (104.3) | proved, 37 s and 52 s |
 | `draw_cards` (121.1, 121.2, 704.5b, 614.1), a library of 0 to 3 | proved, 120 to 231 s |
-| `mill_cards`, `mill_one` (701.13a), a library of 0 to 2 | proved, 54 to 190 s |
+| `mill_cards`, `mill_one` (701.17a), a library of 0 to 2 | proved, 54 to 190 s |
 | `put_into_library`, top or bottom, from the library itself or exile, a library of 0 to 3 | proved, 79 to 157 s |
-| `shuffle_library` (701.20a), `choose_at_random` of 0 to 4, `flip_coin`, `random_below` | proved, 6 to 67 s |
-| `counter_spell`, `counter_spell_exiling` (701.5a, 702.34a) | proved, 319 s |
+| `shuffle_library` (701.24a), `choose_at_random` of 0 to 4, `flip_coin`, `random_below` | proved, 6 to 67 s |
+| `counter_spell`, `counter_spell_exiling` (701.6a, 702.34a) | proved, 319 s |
 | `apply_pending_effect`: damage, destroy, sacrifice, return to hand, -N/-N, can't block, a card's own effect, a search's answer | proved, 64 to 173 s each |
 | the targeting predicates (`is_creature`, colours, card types, keywords, filters, `can_be_targeted_by`) | proved, 13 to 103 s each |
 | an Aura's or Equipment's printed effect reaching the creature it is attached to (613.1, 611.3a): each P/T change, keyword and Human condition the pool prints, can't attack, can't block, attacks each combat, doesn't untap | proved, 36 to 76 s each |
-| `try_destroy`, `try_destroy_by`, `try_destroy_no_regen`, `sacrifice_by` (701.7a, 702.12b, 701.15a, 701.17a), and `try_destroy_all`, `try_destroy_all_by` (each destroyed as it would be alone), each its own harness | proved, 146 to 285 s each |
+| `try_destroy`, `try_destroy_by`, `try_destroy_no_regen`, `sacrifice_by` (701.8a, 702.12b, 701.19a, 701.21a), and `try_destroy_all`, `try_destroy_all_by` (each destroyed as it would be alone), each its own harness | proved, 146 to 285 s each |
 | `present_target_choice`, `present_optional_target_choice` (a choice of target applied at once or asked) | proved, 121 s |
-| `fight` (701.12a) | proved, 113 s |
+| `fight` (701.14a) | proved, 113 s |
 | damage on a board printing no effect: only protection applies (615) | proved, 62 s |
 | tokens entering attacking (506.3, 508.4), a token on a board without a planeswalker | proved, 161 s, at seven gigabytes |
 | `prune_effects_on_departed_objects` (400.7): each kind of effect about either object or one gone, and two or three in order | proved, 52 to 198 s each, but the prevention's (past four gigabytes) |
 | `damage::perform` (120.3, 702.2b, 702.15b) on either player | proved, 212 and 219 s |
 | damage nothing prevents or replaces, through the replacement layer (616.1), to either player | proved, 89 and 91 s |
-| `search_library` (701.19a-b): asked among the cards with the quality, each card once, a search with nothing to find shuffled or declined | proved, 198 s |
-| `finish_library_search` (701.19a, 614.1c, 302.6) | proved, 133 s, once defect 12 was fixed |
-| `arrives_tapped` (614.1c), a change of control, adding mana to a pool | proved, 49 to 65 s each |
+| `search_library` (701.23a-b): asked among the cards with the quality, each card once, a search with nothing to find shuffled or declined | proved, 198 s |
+| `finish_library_search` (701.23a, 110.5b, 302.6) | proved, 133 s, once defect 12 was fixed |
+| `arrives_tapped` (614.1d), a change of control, adding mana to a pool | proved, 49 to 65 s each |
 | the creature groups a card's effect names ("creatures you control", "your opponents control", "creature tokens you control", "with flying your opponents control", "as long as you control a Human", "as long as an opponent controls a Human"), for a card and a token | proved, 32 to 65 s each |
 | `replacement::for_entering` on a board printing no replacement (614.1) | proved, 39 s |
 | `move_object`, `move_object_under_control` (400.7): a card from each zone it can leave into each it can go to, each pair its own harness | proved, 45 to 251 s each |
-| `create_tokens_with_subtypes`, `create_token_copy`, `create_token_with_defined_pt` (111.2-4, 707.2, 604.3), as many as the replacement layer gives (614.1b) | proved, 51 to 251 s each |
-| `apply_transform` (701.28), and so `transform_quietly`, which it calls and logs around: exactly a double-faced permanent turned over, not a token or a copy by way of a one-faced card (701.28c), nor one transformed since the ability transforming it went on the stack (701.28f); and the rule for a trigger, its own or another permanent's, delayed or not, stamped with the count now, an older one or none: only its own, not delayed, stamped before the last transform, transforms nothing ("isn't a delayed triggered ability", #987) | proved, 89 s and, the trigger's, 92 s |
+| `create_tokens_with_subtypes`, `create_token_copy`, `create_token_with_defined_pt` (111.2-4, 707.2, 604.3), as many as the replacement layer gives (614.1a) | proved, 51 to 251 s each |
+| `apply_transform` (701.27), and so `transform_quietly`, which it calls and logs around: exactly a double-faced permanent turned over, not a token or a copy by way of a one-faced card (701.27d), nor one transformed since the ability transforming it went on the stack (701.27g); and the rule for a trigger, its own or another permanent's, delayed or not, stamped with the count now, an older one or none: only its own, not delayed, stamped before the last transform, transforms nothing ("isn't a delayed triggered ability", #987) | proved, 89 s and, the trigger's, 92 s |
 | `store_ids`, `load_ids`, `clear_ids`: the lists a card keeps while it waits on an answer read back as stored, every other entry kept | proved, 9 to 91 s each |
 | `payment_plan_with_sources`, `pay_cost_with_sources` (118.3, 302.6, 605.3a, 608.2g): with nothing to tap, and with a Forest, its plan, its payment and the Forest's activation, for six costs, either player and each pool of up to two of white, green and colourless | proved, 106 to 641 s each |
-| a mana ability activated as a tap plan's entry is run (`activate_mana_source_reserving`, 605.3a, 302.6, 118.3), against the planner's own step (`mana::tap_step`): for a basic land, a dual's second colour, Sol Ring, a utility land, Shimmering Grotto's `{C}` and its filter paid out of the pool around the cost, a mana creature and Deranged Assistant, the pool left exactly as the step leaves it, the source tapped and both announced, nothing else changed but the Assistant's mill; a source tapped, a creature summoning sick and a filter with nothing to pay for it changing nothing; each for either player as the controller | proved, 24 harnesses, 132 to 322 s each at 3.5 GB (at 782c4ed) |
-| what each until-end-of-turn effect a card adds does (611.2a): one or two power and toughness changes on a creature (613.4c), each keyword granted (613.1f), defender lost, can't block (509.1a) | proved, 24 to 45 s each |
-| the cleanup step's end of them (514.2, `end_until_end_of_turn_effects`), each creature whose control one changed going to whom the effects still in force give it (613.7a, 110.2a) | proved, 226 to 402 s each, at 7 GB but for two changes of the second creature's, which took 12 |
-| a creature's power and toughness from a setting, counters and a change at once (613.4b-c, 613.7a), none, one or two settings | proved, 48 to 75 s each |
+| a mana ability activated as a tap plan's entry is run (`activate_mana_source_reserving`, 605.3a, 302.6, 118.3), against the planner's own step (`mana::tap_step`): for a basic land, a dual's second colour, Sol Ring, a utility land, Shimmering Grotto's `{C}` and its filter paid out of the pool around the cost and a mana creature, the pool left exactly as the step leaves it, the source tapped and both announced, nothing else changed; a source tapped, a creature summoning sick and a filter with nothing to pay for it changing nothing; each for either player as the controller | proved, 22 harnesses, 132 to 322 s each at 3.5 GB (at 782c4ed) |
+| what each until-end-of-turn effect a card adds does (611.2a): one or two power and toughness changes on a creature (613.4c), each keyword granted (613.1f), defender lost, can't block (509.1b) | proved, 24 to 45 s each |
+| the cleanup step's end of them (514.2, `end_until_end_of_turn_effects`), each creature whose control one changed going to whom the effects still in force give it (613.7, 110.2a) | proved, 226 to 402 s each, at 7 GB but for two changes of the second creature's, which took 12 |
+| a creature's power and toughness from a setting, counters and a change at once (613.4b-c, 613.7), none, one or two settings | proved, 48 to 75 s each |
 | what each static effect a card prints does once it reaches a creature, beyond those above: can't be blocked (509.1b), Ghostly Possession's prevention, Unbreathing Horde's, Inquisitor's Flail's doubling (615.1, 614.1a) | proved, 34 to 157 s each |
 | the scopes the Curses ("creatures enchanted player controls"), Instigator Gang ("attacking creatures you control") and the lords ("Vampire", "Werewolf", "Human", "Werewolf and Wolf creatures you control") print, for a card and a token | proved, 26 to 57 s each |
 | Heartless Summoning's reduction and Rooftop Storm's alternative cost (601.2f, 118.9), each the card itself; the reduction of a cost with generic mana left, or less than two to take, a case at a time (who controls it, where it is, who casts) | proved, 28 to 41 s each |
 | a mana cost as it is built (`ManaCost::new`, #978): every symbol but a `{0}` kept, in order, a cost of `{0}`s alone kept as it is, and the mana value unchanged, for costs of up to three symbols of every kind, a harness per length | proved, 2 to 4 s each |
-| "you may pay" (`helpers::ask_may_pay`, 117.3, #940), whether the cost can be paid any answer: asked yes or no by the source, in the tap plan's words, exactly when it can be, and otherwise nothing asked or changed | proved, 50 s |
+| "you may pay" (`helpers::ask_may_pay`, 118.3, #940), whether the cost can be paid any answer: asked yes or no by the source, in the tap plan's words, exactly when it can be, and otherwise nothing asked or changed | proved, 50 s |
 | who may block whom (`can_block_attacker`, 509.1a-b, 702.9b, 702.13b, 702.16b), every answer to every question it asks | proved, 30 s |
 | the trigger collector (`triggers::collect::for_event`, 603.2, 603.3b): each kind of event a card in the pool has a trigger on (entering, dying, a step's beginning, a spell cast, attacking, blocking and being blocked, combat damage to a player or a creature, damage to a player, leaving, a card milled) raises the abilities it should, from the objects and under the controllers it should, exactly when their conditions hold, filed with the active player's or the other's | proved, 37 to 168 s each |
-| a delayed trigger, the exile of Geist of Saint Traft's token (603.7a, 603.7d, 400.7): the end of combat puts it on the stack once, from Geist, under its controller, and it exiles the token if the token is still on the battlefield | proved, 85 to 159 s each at 3.5 GB (at 782c4ed; out of memory there at 156d7ad, where the merge named a trigger's targets for its log line eagerly) |
+| a delayed trigger, the exile of Geist of Saint Traft's token (603.7a, 603.7e, 400.7): the end of combat puts it on the stack once, from Geist, under its controller, and it exiles the token if the token is still on the battlefield | proved, 85 to 159 s each at 3.5 GB (at 782c4ed; out of memory there at 156d7ad, where the merge named a trigger's targets for its log line eagerly) |
 | casting a spell (`cast_spell`, 601.2a-i): with the targets it names legal (the check of a submitted declaration any answer), it moves to the stack holding exactly those targets and the zone it was cast from, goes on top, and its casting is the one event; with them not, it is refused before anything is done; for a spell that costs nothing, the mana kept back for the rest of the hand standing in as none | proved, 222 s |
 | activating an ability (`activate_ability`, 602.2a-b): with the targets it names legal, its source tapped for its cost, it goes on top of the stack from that source, as the ability of that index of the card granting it, holding exactly those targets and the requirement they were chosen under, under the player who activated it; with them not, it is refused before anything is done | proved, 162 s |
-| activating a loyalty ability (`activate_loyalty_ability`, 606.3-5): with the targets it names legal, its cost the loyalty it changes by (counters on for a plus, off for a minus, none for a zero), the planeswalker marked as having activated one this turn, and the ability on top of the stack from it, flagged a loyalty ability, holding exactly those targets and their requirement, under its activator; with them not, refused before anything is done | proved, 77 to 104 s each |
+| activating a loyalty ability (`activate_loyalty_ability`, 606.3-4, 606.6): with the targets it names legal, its cost the loyalty it changes by (counters on for a plus, off for a minus, none for a zero), the planeswalker marked as having activated one this turn, and the ability on top of the stack from it, flagged a loyalty ability, holding exactly those targets and their requirement, under its activator; with them not, refused before anything is done | proved, 77 to 104 s each |
 | declaring attackers (`declare_attackers`, 508.1): the attack recorded (`combat::declare_attackers`) is exactly the creatures declared, each with no blockers yet, tapped but those with vigilance, in order, stamped as having attacked this turn, and listed once each in the attack's event; and the declaration records who attacks, the creatures named first, then those forced; and who attacks (`who_attacks`, 508.1a, 508.1d): the named ones that may attack, each once, in the order named, then those that must, in the board's order | proved, 21 to 210 s each, who attacks once its lists were filled in loops (the declaration of none alone at 12 GB) |
 | a trigger going on the stack (`push_one_pending_trigger`, 603.3c-d): one that does not target as it is; with no target allowed not at all; with one holding it; with two, waiting at the front of its controller's queue while its controller chooses between exactly those, the answer (`AttachTargetToPendingTrigger`) putting it on the stack holding the target chosen | proved, 30 to 73 s each |
-| a spell's or ability's resolution (`resolve_top_of_stack`, 608.2b, 602.2a, 606.5, 400.7): with targets none of which is legal it does nothing, and otherwise the card's resolution is handed each target as chosen or as illegal, a target that has changed zones since it went on the stack illegal, as a new object; a spell leaves the stack, its card's resolution handed the targets it was cast with and their zone changes then, read off it (`resolve_spell`), and re-checked (`resolve_spell_as`), each half its own proof; each target gone and back or not, its count recorded or, as in a saved game made before counts were, not | proved, 44 to 106 s each |
+| a spell's or ability's resolution (`resolve_top_of_stack`, 608.2b, 602.2a, 606.2, 400.7): with targets none of which is legal it does nothing, and otherwise the card's resolution is handed each target as chosen or as illegal, a target that has changed zones since it went on the stack illegal, as a new object; a spell leaves the stack, its card's resolution handed the targets it was cast with and their zone changes then, read off it (`resolve_spell`), and re-checked (`resolve_spell_as`), each half its own proof; each target gone and back or not, its count recorded or, as in a saved game made before counts were, not | proved, 44 to 106 s each |
 | what `matches_filter` makes of each creature filter a card prints (non-Human, neither Vampire nor Zombie, flying or reach, non-Human creature, Wolf or Werewolf), and what the effects printing them do with it: "can't be blocked except by" (509.1b), protection until end of turn (702.16), Moonmist's prevention (615.1) | proved, 21 to 146 s each; Stromkirk Noble's restriction, the same shape as Blazing Torch's, ran out of memory at 7 GB beside four other runs and is run again alone |
 | a triggered ability's resolution (`triggers::resolve_next_trigger`, 608.2b, 113.7a, 603.4, 603.3a, 400.7): with its one target no longer legal (changed zones since it went on the stack, its requirement, protection or hexproof, the card's restriction) it does nothing; otherwise the hook for its event, and only that one, is called once on its source, with the event's data and the target as chosen, while the ability is the one resolving, as from the face it triggered from, and with the player it triggered for as the controller `ability_controller` reads, whoever controls its source now; and nothing is left resolving after, nor a controller to read; for each kind of event the pool's triggers are on, and the requirement it is re-checked under the one its card prints (`target_requirement`) | proved, 12 to 58 s each, but a creature's dying, out of memory even at 12 GB. Not for the dead creature's lists: with them empty and every value of the event fixed, and with the trigger kept for the view copied without them (352,000 steps down to 319,000), the solver still runs out at 3.5 GB, where every other kind proves in 3 s of solving |
 | flashback granted until end of turn (`graveyard_cast_costs`, 702.34a), as Snapcaster Mage and Past in Flames add it: a card in its owner's graveyard may be cast from there at each cost an effect on it gives, each once however many give it, and an effect on another card gives it nothing; which of the turn's effects are on a card (`granted_flashback_costs`), each the effect's own cost in the order granted, its own proof | proved, 19 to 64 s each |
-| state-based actions (`check_state_based_actions`, 704.3): checked pass after pass until one does nothing or stops for a state trigger or a legend-rule question, and not at all in the middle of a resolution but for the choice of what a permanent enters as a copy of (614.12b); a pass (`one_pass`) takes each action once, in order, the creatures removed exactly those decided | proved, 11 and 19 s |
-| the actions of a pass, each its own proof: players losing for their life or their draws (704.5a-b); which creatures die (704.5f-h: the kernel's rule asked of each, of a toughness from the layers or the object's own) and what is done to them (to the graveyard for toughness, which nothing stops; left if indestructible as the pass began; regenerated with a shield; destroyed otherwise); an attachment's legality (704.5m-n, 301.5, 303.4, 702.5d, 702.16c-d, each enchant) and an illegal Equipment coming off what it is on, an illegal Aura to the graveyard; +1/+1 and -1/-1 counters annihilating (704.5q); the first state trigger whose condition holds (603.8); a planeswalker with no loyalty to the graveyard (704.5i); the legend rule's question (704.5j) and its answer (the rest to the graveyard, each death captured); a token elsewhere ceasing to exist (704.5d), and an object ceasing to exist gone from the board and every library; the game ending with one player left or none (104.2a); and control effects ending with their condition (611.2b, 613.7a) | proved, 17 to 188 s each: the control effects' once the engine read the effects that end where they lie, and the legend rule's question (alone at 7 GB) once its groups were read so too |
+| state-based actions (`check_state_based_actions`, 704.3): checked pass after pass until one does nothing or stops for a state trigger or a legend-rule question, and not at all in the middle of a resolution but for the choice of what a permanent enters as a copy of (614.12a); a pass (`one_pass`) takes each action once, in order, the creatures removed exactly those decided | proved, 11 and 19 s |
+| the actions of a pass, each its own proof: players losing for their life or their draws (704.5a-b); which creatures die (704.5f-h: the kernel's rule asked of each, of a toughness from the layers or the object's own) and what is done to them (to the graveyard for toughness, which nothing stops; left if indestructible as the pass began; regenerated with a shield; destroyed otherwise); an attachment's legality (704.5m-n, 301.5, 303.4, 702.5d, 702.16c-d, each enchant) and an illegal Equipment coming off what it is on, an illegal Aura to the graveyard; +1/+1 and -1/-1 counters annihilating (704.5q); the first state trigger whose condition holds (603.8); a planeswalker with no loyalty to the graveyard (704.5i); the legend rule's question (704.5j) and its answer (the rest to the graveyard, each death captured); a token elsewhere ceasing to exist (704.5d), and an object ceasing to exist gone from the board and every library; the game ending with one player left or none (104.2a); and control effects ending with their condition (611.2b, 613.7) | proved, 17 to 188 s each: the control effects' once the engine read the effects that end where they lie, and the legend rule's question (alone at 7 GB) once its groups were read so too |
 | declaring blockers (509.1-2): which of the blocks submitted stand (the board read into the kernel's terms, each pair allowed exactly when the attacker attacks, the blocker is the defending player's and `can_block_attacker` lets it, each attacker's fewest blockers `minimum_blockers`; exactly what the kernel accepts recorded, in order); the blocks recorded (each attacker's blockers in order, blocked for the combat, a creature a blocking creature exactly when declared on an attacker attacking (509.1g, #983), the one event listing them); and the declaration as a whole (judged, the prompt answered, nothing more asked: 509.2 gives the active player priority) | proved: which blocks stand, 38 to 138 s each, and their recording; the declaration as a whole is rewritten to the rules in force, which have no damage assignment order to announce (#982), and not run since. The standing of no blocks, and six harnesses of that announcement now gone with it, ran out of memory even at 12 GB until two traps in their own boards were found: a declaration handed over as an array of no length (a slice of an object of no size, which CBMC follows as a pointer to anything; now an array of room, `cards::in_room`), and attackers made in a loop over an array of slices by value, whose slices, read back out of the iterator, the solver could not follow, so each object made after might have replaced another (now made one by one) |
 | a creature removed from combat (`remove_from_combat`, 506.4): out of every part of the combat, and every other creature where it was, so an attacker it blocked stays blocked (509.1h) and a creature that blocked it stays a blocking creature, blocking nothing (510.1d, #983); a harness per combat and creature removed (with either open the combat's sets were built or shifted every way, out of 5 GB) | proved, eight harnesses, 29 to 78 s each |
-| the turn-based actions of each step (502-514): the untap step's untapping, summoning sickness and land play; the draw; the declarations asked; a combat damage step's first-strike and regular halves (510.4-5); the end of combat step leaving the creatures in combat (511.3); priority in the steps with none of their own; the cleanup's discard first (514.1), and the rest of it after (514.2-3a); the discard that answers it; and stepping on as the turn kernel says, with combat ending as the end of combat step ends | proved, 20 to 203 s each |
-| one combat damage step's damage (510.1-510.5, 702.4, 702.7, 702.19b): which creatures deal damage in the step, to whom and how much, the division stood in by any division the kernel is proved to give; and the division question the step asks first (510.1c) | rewritten to the rules in force, which have no damage assignment order (#982), and not run since; proved before, 17 to 317 s each: the blocked attackers' once a damage step read its blockers where they lie and the recorder wrote each slot by its index; three of a first-strike step's, run alone at 7 GB, stopped by Kani, not by any assertion, on a copy into a list allocated on one path and not another (`memcpy destination region writeable`) |
+| the turn-based actions of each step (502-514): the untap step's untapping, summoning sickness and land play; the draw; the declarations asked; a combat damage step's first-strike and regular halves (510.4); the end of combat step leaving the creatures in combat (511.3); priority in the steps with none of their own; the cleanup's discard first (514.1), and the rest of it after (514.2-3a); the discard that answers it; and stepping on as the turn kernel says, with combat ending as the end of combat step ends | proved, 20 to 203 s each |
+| one combat damage step's damage (510.1-510.4, 702.4, 702.7, 702.19b): which creatures deal damage in the step, to whom and how much, the division stood in by any division the kernel is proved to give; and the division question the step asks first (510.1c) | rewritten to the rules in force, which have no damage assignment order (#982), and not run since; proved before, 17 to 317 s each: the blocked attackers' once a damage step read its blockers where they lie and the recorder wrote each slot by its index; three of a first-strike step's, run alone at 7 GB, stopped by Kani, not by any assertion, on a copy into a list allocated on one path and not another (`memcpy destination region writeable`) |
 | what a player with priority is offered: the timing a card may be cast at, from a hand or a graveyard (117.1a, 307.1, 702.8a), every set of types; their loyalty abilities and land plays (606.3-4, 305.1-3); what restricts an activated ability beyond its mana (602.5b, 601.2h, 302.6) | proved, 4 to 644 s each, the loyalty abilities a harness for each player |
 | answering a "choose a target" question (601.2c, 608.2: an offered target taken, an unoffered one or a refused decline leaving the question as it was) and what a token entering attacking attacks (508.4) | proved, 74 to 107 s each |
 | the spells cast in a turn (601.2i), what a Werewolf's "last turn" reads: casting a spell counts it to its caster, the other player's count as it was; leaving the cleanup step makes this turn's counts last turn's and starts the next at none, a repeated cleanup step keeping both | proved, 82 and 264 s |
 | what an ability's costs leave its resolution (602.2b via 601.2h, 608.2h): the costs paid in order (the {T}, the creatures a cost taps, the counters, then the sacrifice), which creature was sacrificed and its toughness read before it was, a once-each-turn ability marked; the sacrifices offered (each creature the activator controls, but the source for "another", no offer with none); the ability put on the stack carrying them and its source's transforms; and its resolution reading them back, and its activator as its controller, whatever another ability left | proved: the sacrifices offered, the ability put on the stack and its resolution, 25 to 49 s each; the costs paid, a harness for each kind of sacrifice, 162 to 200 s each, once the log line for the creatures a cost taps (its names joined over a list of open length, half of what symbolic execution did) was moved into a function of its own (`tapped_for_cost_line`) the proof stands in for; out of memory even at 12 GB before |
-| a spell's resolution's end (608.2n, 608.3, 306.5b, 702.34a, 701.5a): a card with no resolution of its own onto the battlefield if a permanent, legendary as printed, a planeswalker with its loyalty or X in counters; a spell done with into exile if cast with flashback, the graveyard otherwise, resolved or countered; moved off the stack unless its resolution put it somewhere, left resolving while a question it asked waits | proved, 14 to 34 s each |
+| a spell's resolution's end (608.2n, 608.3, 306.5b, 702.34a, 701.6a): a card with no resolution of its own onto the battlefield if a permanent, legendary as printed, a planeswalker with its loyalty or X in counters; a spell done with into exile if cast with flashback, the graveyard otherwise, resolved or countered; moved off the stack unless its resolution put it somewhere, left resolving while a question it asked waits | proved, 14 to 34 s each |
 | who has priority after each action the game loop plays (`hand_on_priority`, 117.3-117.4): a pass hands it on, ends the step, or resolves the top of the stack and gives it to the active player, as the turn kernel says; a declaration gives it to the active player; an answer to the caster if part of a cast, the active player otherwise; anything else leaves it | proved, 13 to 21 s each |
-| the answers to questions asked mid-resolution or mid-cast (`resolve_choice`), each reply its own harness: the creatures a cost taps (601.2h), a set of objects for an effect (Curse of Oblivion's), a library search's card (701.19a-b, defect 21), a yes or no and a card type handed to the card that asked, which damage effect applies first (616.1), an X funded for an ability or a spell (601.2b, 601.2f-h, 107.3), a cast's exile cost and its "up to N" targets (601.2b-c); each accepted exactly as the rules allow, and anything else refused with the question standing (or, at cast time, the cast cancelled with nothing paid) | the yes or no, the card type, the library search, the damage effect, the X of an ability and of a spell (the cast's log line stood in for), the tap replies, the set of objects (alone at 7 GB) and four of the "up to N" targets (at 12) proved, 34 to 193 s each; the two "up to N" answers that accept a target failed on their list of targets growing, and are run again since it is made with room for them (43f4fe1); the exile cost's six, 78 to 101 s each, once the check for a card named twice compared each with those before it rather than sorting a copy (out of time at 1800 s each before) |
+| the answers to questions asked mid-resolution or mid-cast (`resolve_choice`), each reply its own harness: the creatures a cost taps (601.2h), a set of objects for an effect (Curse of Oblivion's), a library search's card (701.23a-b, defect 21), a yes or no and a card type handed to the card that asked, which damage effect applies first (616.1), an X funded for an ability or a spell (601.2b, 601.2f-h, 107.3), a cast's exile cost and its "up to N" targets (601.2b-c); each accepted exactly as the rules allow, and anything else refused with the question standing (or, at cast time, the cast cancelled with nothing paid) | the yes or no, the card type, the library search, the damage effect, the X of an ability and of a spell (the cast's log line stood in for), the tap replies, the set of objects (alone at 7 GB) and four of the "up to N" targets (at 12) proved, 34 to 193 s each; the two "up to N" answers that accept a target failed on their list of targets growing, and are run again since it is made with room for them (43f4fe1); the exile cost's six, 78 to 101 s each, once the check for a card named twice compared each with those before it rather than sorting a copy (out of time at 1800 s each before) |
 | combat's answer: the damage one blocker is assigned (510.1c), any amount offered and none past it | proved, 65 to 84 s each, and not run since the question says what is lethal (#982) |
 | abilities that triggered together going on the stack (`process_pending_trigger_pushes`, 603.3b, 101.4): the active player's first, each player's own in the order they choose, asked when two can be told apart and are not yet ordered; and the answer, a whole order or one trigger to put on now | the five of the queue proved, 42 to 51 s each, once each case's queue was built by a plain loop and not through `flatten` over a table (655 thousand steps and out of memory at 3 GB, 226 thousand so); the seven answers out of memory in symbolic execution at 3.5 GB, the whole order's after 940 to 990 s. The whole order is put back in place by swaps now, where lifting the triggers into `Option`s ran a crate of that shape alone out of memory; the answers by index share none of that code, so what is left is in what every answer of the question shares, and the seven are run alone at 7 and 12 GB. At 7 GB all seven still run out of memory (the whole order's after 900 to 1,020 s and 1.37 million steps, those by index in symbolic execution after 215 s). What they share is not the dispatch: an answer of the wrong kind to the same question, through the same `resolve_choice`, proves in 69 s (284 thousand steps). Nor is it the log lines: `std::fmt::format` stubbed out, the whole order still takes 1.37 million steps, and reading the prompt's positions by a plain loop does not save the answer by index either. It is in the two arms' own work on the queue |
 | a spell's additional costs paid as named (601.2b, 601.2h, 118.3): a sacrifice made once, the creature cards named for an exile exiled in order, and an exile of X exiling the cards named, or as many as there are for an X past them, and counting them | proved, 57 to 89 s each |
-| a permanent entering as a copy (614.1c, 707.9): asked among the creatures there, those it may copy pruned to those still there, and the choice recorded finishing the entry under its owner or the controller held for it | proved, 30 to 63 s each |
+| a permanent entering as a copy (614.1c, 707.5): asked among the creatures there, those it may copy pruned to those still there, and the choice recorded finishing the entry under its owner or the controller held for it | proved, 30 to 63 s each |
 | the check of a submitted cast's or activation's targets (`targets_are_legal`, 601.2c, 602.2b) for each shape of requirement: none, one, up to two, and a modal one, each target named legal under the requirement (defect 22) | proved, 13 to 16 s each: the modal one as the choice it is, each mode asked in turn with the targets as named until one says yes, what a mode says the other three proofs' (`legal_under_mode`, split out of `targets_are_legal` for it); followed through each mode it ran out of memory at 12 GB |
 
 A card proof ends at what the card leaves on the board: Giant Growth's
@@ -2365,13 +2364,13 @@ so each night starts from everything the last one reached.
 | 4 | combat damage was divided silently whenever the power did not exceed the blockers' total lethal, though 4 power on two 2-toughness blockers may go 2-2, 3-1 or 4-0 | the completeness property; restoring the old rule makes the proof fail | over the same 608 seeded fuzz games the question came up 273 times, where it had come up 143 |
 | 5 | X paid from floating mana took all of one type first, the same as 2 | proving the allocator by reuse | every seat's X answer: CLI, fuzzer, page |
 | 6 | the autotap planner gave each coloured pip the best free source in turn and never revisited a choice, so three duals that pay `{W}{U}{B}` only in a cycle got no plan | the exhaustive small-board check, at three sources | latent: no card in the pool costs three colours |
-| 7 | an ability transformed its own source again after the source had transformed since it went on the stack (CR 701.28f): Moonmist in response to a werewolf's upkeep trigger was undone by the trigger, a second Bloodline Keeper activation held under the first turned Lord of Lineage back, and held Ludevic's Test Subject activations flipped the Abomination back. A test asserted the first | writing the reference's "transform this creature" for Thraben Sentry, from 701.28f | any response that transforms a permanent whose own transform ability is on the stack |
+| 7 | an ability transformed its own source again after the source had transformed since it went on the stack (CR 701.27g): Moonmist in response to a werewolf's upkeep trigger was undone by the trigger, a second Bloodline Keeper activation held under the first turned Lord of Lineage back, and held Ludevic's Test Subject activations flipped the Abomination back. A test asserted the first | writing the reference's "transform this creature" for Thraben Sentry, from 701.27g | any response that transforms a permanent whose own transform ability is on the stack |
 | 8 | Daybreak Ranger chose between its faces' abilities, both index 0, by the face up at resolution, so Moonmist in response to "deal 2 damage to target creature with flying" made Nightfall Predator fight it; Homicidal Brute's end-step ability did nothing at all once turned back in response | the check of every double-faced ability with its source transformed in response | Moonmist, or any transform, in response to either |
 | 9 | Unbreathing Horde entered with a counter for each Zombie of the player who last controlled it, not of the player it was entering under: returned by an opponent's Grimoire of the Dead, it counted its owner's Zombies | writing its Kani card proof, whose replacement is offered the Horde entering under either player | any effect that puts the Horde onto the battlefield under a player other than its last controller |
 | 10 | Garruk, the Veil-Cursed's −1 sacrificed the activator's creature and then searched the library of whoever controlled Garruk as it resolved, not the activator's (CR 602.2a) | writing its Kani card proof, which separates the activator from the controller | a Garruk whose control changes with the ability on the stack |
 | 11 | an ability an Aura grants was offered only to a player controlling the Aura, so a Skeletal Grimace on an opponent's creature gave its regeneration to no one (CR 602.2: the enchanted creature's controller activates it) | reviewing Skeletal Grimace for its Kani card proof | any Skeletal Grimace on a creature its controller does not control |
 | 12 | finishing a library search cleared the summoning sickness of whatever it put onto the battlefield, so a creature card a search put there could have attacked, or paid a {T} cost, the turn it arrived (CR 302.6) | the Kani proof of `finish_library_search`, which says nothing is done to the card but what entering does | latent: the pool's one search onto the battlefield is Ghost Quarter's, for a basic land |
-| 13 | a replacement that answered a count of none still created one token: the copies were made in a loop of one fewer and the last outside it (CR 614.1b: the count the replacement answers is the count created) | the Kani proof of token creation, which takes every answer the replacement layer may give | latent: the pool's one token replacement, Parallel Lives, only doubles |
+| 13 | a replacement that answered a count of none still created one token: the copies were made in a loop of one fewer and the last outside it (CR 614.1a: the count the replacement answers is the count created) | the Kani proof of token creation, which takes every answer the replacement layer may give | latent: the pool's one token replacement, Parallel Lives, only doubles |
 | 14 | a triggered ability's target was re-checked on resolution for its requirement, hexproof and the card's restriction, never for protection (CR 608.2b, 702.16b), so Spare from Evil in response to Reaper from the Abyss's end-step ability, or Grimgrin's attack, gave the target protection from non-Human creatures and the Demon destroyed it anyway | setting the three re-checks side by side to write the trigger resolution proof: an activated ability's asked `can_be_targeted_by` | any targeted trigger of a non-Human creature's at a creature given Spare from Evil in response |
 | 15 | a spell's re-check asked the same two halves and not protection, so a spell whose only target gained protection from it resolved, its target marked illegal, where the rules counter it | the same comparison | latent: every protection the pool grants is from creatures or creature types, which no spell here has |
 | 16 | the check of the targets a submitted cast or activation names (CR 601.2c, 602.2b), there because neither client submits a whole offered action, asked the same two halves and not protection, so a creature with protection from the source, which no list offers, could be named, and the spell went onto the stack | reading the check while scoping the proof of casting | an action assembled by hand, a test or a replay: the clients build theirs from the offered lists |
@@ -2379,25 +2378,25 @@ so each night starts from everything the last one reached.
 | 18 | the cleanup step discarded to hand size last, after damage was removed and "until end of turn" effects had ended and after the state-based check (CR 514.1 puts it first), and asked for the discard with the active player holding priority: through `submit_action` they kept it after answering, and a Giant Growth cast then lasted into the next turn | splitting the turn-based actions into a proof per step, reading the cleanup's against 514.1-514.3 | every cleanup step with more than seven cards in the active player's hand: a creature held up until end of turn died before the discard, not after |
 | 19 | combat was cleared as the end of combat step began, where CR 511.3 removes creatures from combat as it ends: through the step nothing was attacking or blocking, so Instigator Gang's and Wildblood Pack's "attacking creatures get +N/+0" ended a step early and nothing could target an attacking or blocking creature then | the same split, the end of combat step's | every combat with an attacking creature's bonus, or a flash "attacking or blocking creature" target (Hollowhenge Spirit) in that step |
 | 20 | a cast from a graveyard checked its timing with its own copy of the check, which left out artifacts and planeswalkers, so a card of either type that its text lets be cast from a graveyard was never offered | proving the timing once, for a hand and a graveyard alike | latent: the pool's one such card, Skaab Ruinator, is a creature |
-| 21 | a library search's answer was taken on trust: the card named was found whether or not the search had offered it, so answering "search for a basic land card" with any card id found that card (CR 701.19a-b), as the looked-at choice once did | writing the proofs of each answer to a question asked mid-resolution, setting the three answers by card side by side: the other two check the card against what was offered | any seat that builds its answer rather than picking a row: the game loop admits any answer to a standing question and leaves its contents to `resolve_choice` (Traveler's Amulet, Caravan Vigil, Ghost Quarter, Garruk) |
+| 21 | a library search's answer was taken on trust: the card named was found whether or not the search had offered it, so answering "search for a basic land card" with any card id found that card (CR 701.23a-b), as the looked-at choice once did | writing the proofs of each answer to a question asked mid-resolution, setting the three answers by card side by side: the other two check the card against what was offered | any seat that builds its answer rather than picking a row: the game loop admits any answer to a standing question and leaves its contents to `resolve_choice` (Traveler's Amulet, Caravan Vigil, Ghost Quarter, Garruk) |
 | 22 | the check of a submitted cast's targets asked an "up to N" requirement's targets their requirement and the card's restriction and not whether the source may target them, the half defect 16 added to every other requirement's: a Feeling of Dread at a creature with protection from instants went onto the stack | writing the proof of that check, which `casting` and `activating` stood in for as any answer | as 16, for the pool's three "up to two target creatures" spells; latent but for a test, as every protection the pool grants is from creatures |
-| 23 | the autotap planner counted each Deranged Assistant's ability as it is before any of the plan runs, so two over a one-card library were both planned for `{2}`: a cast was offered and then refused, and a resolving "you may pay {2}" was asked, and paying it tapped the first, milled the card and then could not pay (CR 701.17b, 118.3) | proving the planner sound for every board: asking what a step can change that the next step reads | two Deranged Assistants and one card left in the library |
+| 23 | the autotap planner counted each Deranged Assistant's ability as it is before any of the plan runs, so two over a one-card library were both planned for `{2}`: a cast was offered and then refused, and a resolving "you may pay {2}" was asked, and paying it tapped the first, milled the card and then could not pay (CR 701.17b, 118.3); the Assistant's is no mana ability (CR 605.1a), and is in no plan now | proving the planner sound for every board: asking what a step can change that the next step reads | two Deranged Assistants and one card left in the library |
 | 24 | a greedy plan that did not pay was handed on as it was: with nothing in hand to keep payable it was never run, and with something it was run, found not to pay, and returned all the same | the same: reading every way out of `keep_the_hand_castable` | latent: no board of up to three sources reaches it |
 | 25 | the auto-pass gate's count took the most of any one of a source's produced entries for a type, so an ability listing a type twice (`{C}` and `{C}`) counted once, and a cost it pays was ruled out | proving the count necessary in Verus, which asks what an ability adds of each type | latent: every mana ability in the pool adds one kind (`proofs::cards::mana`) |
-| 26 | a token copy of a card that chooses what it enters as was built onto the battlefield, where that choice was never asked: Back from the Brink copying an Evil Twin card made a 0/0 that died, though the token's copiable text is the card's, the choice among it (CR 614.12b, 707.2) | reading Back from the Brink in the `card_semantics` reference, whose token enters as a cast creature would, each way it can | Back from the Brink with Evil Twin in its controller's graveyard, and Cackling Counterpart on an Evil Twin that declined and lives (under Glorious Anthem, say) |
+| 26 | a token copy of a card that chooses what it enters as was built onto the battlefield, where that choice was never asked: Back from the Brink copying an Evil Twin card made a 0/0 that died, though the token's copiable text is the card's, the choice among it (CR 614.12a, 707.2) | reading Back from the Brink in the `card_semantics` reference, whose token enters as a cast creature would, each way it can | Back from the Brink with Evil Twin in its controller's graveyard, and Cackling Counterpart on an Evil Twin that declined and lives (under Glorious Anthem, say) |
 | 27 | the state-based actions read each dying creature's last known information just before its own move, after the moves of those dying with it, so a toughness that counts the creature cards in a graveyard counted one dying beside it, and indestructible was read after the creatures of no toughness had gone (CR 704.3, 608.2h) | Abattoir Ghoul in the `card_semantics` reference's every-fight run: attacking into a first-striking blocker under Wreath of Geists, both dying, it gained 4 for a blocker that died a 3/3 | Abattoir Ghoul's life, the one trigger that reads a dead creature's toughness, for a creature dying beside a creature card that counts towards it; and indestructible from a creature dying of no toughness in the same pass |
-| 28 | a creature card that chooses what it enters as, returned with others at once (Grimoire of the Dead, Moldgraf Monstrosity), was asked once the others had entered, and offered them as copies, though Evil Twin's ruling allows only "a creature that's already on the battlefield" (CR 614.12b) | reading Grimoire of the Dead's return with an Evil Twin card in a graveyard into the `card_semantics` reference | an Evil Twin card in a graveyard that Grimoire of the Dead or Moldgraf Monstrosity returns from |
+| 28 | a creature card that chooses what it enters as, returned with others at once (Grimoire of the Dead, Moldgraf Monstrosity), was asked once the others had entered, and offered them as copies, though Evil Twin's ruling allows only "a creature that's already on the battlefield" (CR 614.12a) | reading Grimoire of the Dead's return with an Evil Twin card in a graveyard into the `card_semantics` reference | an Evil Twin card in a graveyard that Grimoire of the Dead or Moldgraf Monstrosity returns from |
 | 29 | Grimoire of the Dead's "They're black Zombies" was never given to the card whose entry waited on that choice: the return moved on past it, and it entered, as itself or a copy, neither black nor a Zombie (CR 613.1d-e) | the same | as 28, for Grimoire of the Dead |
 | 30 | "Whenever this creature deals combat damage to a creature" was raised for combat damage to any object, a planeswalker among them: Creepy Doll attacking Garruk Relentless flipped its coin, and a won flip destroyed him (CR 510.1a-c) | the `card_semantics` reference's attacks on a planeswalker, whose Doll flips only for a creature it damages | Creepy Doll, the one card printing such a trigger, attacking an opponent's planeswalker and not blocked |
 | 31 | a creature card milled while Undead Alchemist was on the battlefield set off nothing when the state-based actions took the Alchemist after the same step: the collector looked for watchers on the battlefield once they were done, not as the card was milled, though the damage collector beside it had looked back (CR 603.2) | the `card_semantics` reference's two attackers in the exhaustive run: Makeshift Mauler and Undead Alchemist attacking, Typhoid Rats blocking the Alchemist, Moon Heron milled and left in the graveyard with no Zombie made | Undead Alchemist killed in the combat damage step in which another Zombie's damage is milled instead |
 | 32 | Curiosity's draw was not offered when the creature it enchants dealt damage to an opponent and died in the same step: its condition asked for the Aura on the battlefield when the triggers were collected, after the state-based actions had put it into the graveyard beside its creature (CR 603.10) | the `card_semantics` reference's Aura fights, once the reference read what combat damage sets off as it is dealt: Festerhide Boar with Curiosity trampling over Ambush Viper | a creature with Curiosity dying in the step in which it damages an opponent: a trampler, or one blocked by a first striker it also hits |
-| 33 | a death watcher that left the battlefield in the same event as the creature it saw die raised its trigger under its owner, not the controller it had: a Falkenrath Noble its owner's opponent had taken, dying beside another creature, gave its owner the drain for that death (CR 603.3a, 608.2g) | reading the trigger collectors for the last-known-information slips defects 31 and 32 were | a creature-death watcher under its owner's opponent's control (Olivia Voldaren, Traitorous Blood) dying beside another creature. The face is still read off the moved object: a Thraben Militia dying so raises Thraben Sentry's trigger, which then does nothing |
+| 33 | a death watcher that left the battlefield in the same event as the creature it saw die raised its trigger under its owner, not the controller it had: a Falkenrath Noble its owner's opponent had taken, dying beside another creature, gave its owner the drain for that death (CR 603.3a, 608.2h) | reading the trigger collectors for the last-known-information slips defects 31 and 32 were | a creature-death watcher under its owner's opponent's control (Olivia Voldaren, Traitorous Blood) dying beside another creature. The face is still read off the moved object: a Thraben Militia dying so raises Thraben Sentry's trigger, which then does nothing |
 | 34 | a triggered ability's "you" was its source's controller as it resolved, not the player who controlled the source as it triggered: Sturmgeist taken in response to its draw drew for the player who had taken it, and Murder of Crows asked them its "you may draw" (CR 603.3a). An activated ability's controller was already set for its resolution; a trigger's was never set, and 32 cards' trigger hooks read their source's controller | the `card_semantics` reference's borrowed attackers: a mutant giving a combat damage trigger to its source's owner went uncaught, because Sturmgeist's hook read its controller again as it resolved | a source changing controllers between its trigger and its resolution: Olivia Voldaren taking it in response (after making it a Vampire), or leaving the battlefield and handing back what she took |
 | 35 | Tree of Redemption's "exchange your life total with this creature's toughness" exchanged the life of the Tree's controller as it resolved, not its activator's: a Tree taken in response exchanged the taker's life (CR 602.2a) | the same sweep of what each card's resolution reads as "you", made for defect 34 | the Tree changing controllers between activation and resolution, by Olivia Voldaren once it is a Vampire |
 | 36 | a spell's, an activated ability's or a triggered ability's target that left its zone and came back before it resolved was still its target: an object id outlives the object's zone changes, and nothing compared the object with the one targeted, so a Giant Growth whose creature was sacrificed and returned in response pumped the creature that came back (CR 400.7, 608.2b) | reading the target re-checks beside the zone-change count the engine keeps for nothing but a staleness check no code made, after the source-gone sweep | a target returned to its zone at instant speed while what targets it waits: Grimoire of the Dead's activation after the creature is sacrificed or killed, or Moldgraf Monstrosity's random return |
 | 37 | a player's view listed their own library in the order it lies, top first, so every seat was sent its next draw, and the browser page's library overlay, headed "order unknown", showed it (CR 401.2); the terminal counts the library by name and the LLM seat only looks names up in it | a test that a player's view is the same however each library is ordered and whatever the other player holds or draws (`mtg-engine/tests/view_hidden_information.rs`), written to check that hidden information stays hidden | every game, every seat: the list is now by name |
-| 38 | the names of the cards a pending question chose among were put in both players' views, whoever was asked: while one player chose the card of their hand to discard (Liliana of the Veil, Frightful Delusion, Murder of Crows), looked at the top of their library (Delver of Secrets) or searched it, the other seat was sent those cards' names (CR 402.3, 701.16, 701.19) | the same test, with each kind of question put to the other player | every game where one player discards from a hand of two or more, looks or searches: the names now go to the player asked alone |
-| 39 | a death watcher that left the battlefield in the same event as the creature it saw die was read on the face it had in the graveyard, not the one it had on the battlefield: leaving turns a double-faced card face up (CR 712.8a), so a Thraben Militia dying beside another creature, in any combat or to a board wipe, raised Thraben Sentry's "whenever another creature you control dies", which sat on the stack doing nothing (603.10a) | the known-and-not-fixed list defect 33 left, worked | a transformed death watcher dying with another creature: Thraben Militia, the pool's one back face of a death watcher's card |
+| 38 | the names of the cards a pending question chose among were put in both players' views, whoever was asked: while one player chose the card of their hand to discard (Liliana of the Veil, Frightful Delusion, Murder of Crows), looked at the top of their library (Delver of Secrets) or searched it, the other seat was sent those cards' names (CR 402.3, 701.20e, 701.23) | the same test, with each kind of question put to the other player | every game where one player discards from a hand of two or more, looks or searches: the names now go to the player asked alone |
+| 39 | a death watcher that left the battlefield in the same event as the creature it saw die was read on the face it had in the graveyard, not the one it had on the battlefield: leaving turns a double-faced card face up (CR 712.6a), so a Thraben Militia dying beside another creature, in any combat or to a board wipe, raised Thraben Sentry's "whenever another creature you control dies", which sat on the stack doing nothing (603.10a) | the known-and-not-fixed list defect 33 left, worked | a transformed death watcher dying with another creature: Thraben Militia, the pool's one back face of a death watcher's card |
 | 40 | an ability whose source left and came back before it resolved acted on the object that came back, whose id is the old one's: Champion of the Parish's trigger put its counter on a Champion exiled by Fiend Hunter and returned by the Hunter's death in response, Mikaeus, the Lunarch's "{T}: put a +1/+1 counter on Mikaeus" on a Mikaeus sacrificed and returned, Darkthicket Wolf's pump on the Wolf back, a werewolf's upkeep trigger transformed the one back, and Moldgraf Monstrosity's "exile it" exiled one that had died, come back and died again (CR 400.7) | the known-and-not-fixed list defect 36 left, worked: each ability's entry now carries its source's zone change count as it went on the stack, as it carries the targets' (`GameState::is_new_object`); the counters, shields, taps, untaps, transforms and until-end-of-turn effects an ability puts on its source each refuse a new object, and Fiend Hunter keeps no link on one | a source returned at instant speed while its ability waits: Fiend Hunter's exile undone by its death, Grimoire of the Dead's activation, Moldgraf Monstrosity's random return |
 | 41 | a token with no name of its own was named after its subtypes alone ("Spirit"), where CR 111.4 names it after its subtypes plus the word "Token" ("Spirit Token"; the rule's example is "Dwarf Berserker Token"): issues #331 and #334 had moved the engine there, quoting an older edition of the rule, and the object invariant checked that reading. A card copying a token took the wrong name: Evil Twin entering as a copy of a Spirit token was a card named "Spirit" | casting every card on generated boards (`card_semantics.rs`, `docs/plans/cards-in-the-loop.md`): the first token on a board Evil Twin could copy | the name of every unnamed token, as same-name effects and copies read it; nothing in the pool plays differently but a copy's name |
 | 42 | Corpse Lunge's "damage equal to the exiled card's power" read the card's power in exile as the spell resolved, not as it last existed in the graveyard it was exiled from to pay the cost: Boneyard Wurm, whose power counts the creature cards in its owner's graveyard, left itself out, and exiled alone dealt nothing. Issue #576 had chosen the reading in exile on purpose; Corpse Explosion's ruling (2022-04-29) is "Use the card's power as it last existed in the graveyard". The automatic pick of the card to exile ranked by power in exile the same way | casting every card on generated boards: a Corpse Lunge with a Boneyard Wurm in the graveyard | Corpse Lunge exiling a card whose power is defined by where it is (Boneyard Wurm, Splinterfright, Sturmgeist) |

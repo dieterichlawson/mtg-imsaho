@@ -89,7 +89,7 @@ impl DivineReckoning {
     /// creature and stopping to ask anyone with a real choice. When nobody is
     /// left, "destroy the rest".
     ///
-    /// Spell cleanup is engine-owned (CR 608.2m) and runs once the choice
+    /// Spell cleanup is engine-owned (CR 608.2n) and runs once the choice
     /// chain finishes, so this deliberately does not move the spell itself.
     fn advance(
         state: &mut GameState,
@@ -149,7 +149,7 @@ impl DivineReckoning {
         // outcome.
         let doomed = state.all_ids_in_zone(Zone::Battlefield,
             |o| state.is_creature(o.id, registry) && !kept.contains(&o.id));
-        // "Destroy the rest" is one event (CR 700.2c). Destroying them one at
+        // "Destroy the rest" is one event (CR 608.2f). Destroying them one at
         // a time lets each death change the answer for the next — an Angelic
         // Overseer and the last Human its controller has are both doomed here,
         // and the Overseer must survive because that Human is still alive when

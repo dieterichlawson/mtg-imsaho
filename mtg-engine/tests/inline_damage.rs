@@ -1,7 +1,7 @@
 //! Damage from a card effect goes through the engine's pipeline, so the
 //! checks a permanent is entitled to still happen: protection from the source
-//! (CR 702.16e), "prevent that damage, remove a +1/+1 counter" (CR 614.1a),
-//! and loyalty removal rather than marked damage on a planeswalker
+//! (CR 702.16e), "prevent that damage and remove a +1/+1 counter" (CR 615.1a,
+//! 615.5), and loyalty removal rather than marked damage on a planeswalker
 //! (CR 120.3c).
 //!
 //! These used to be eleven tests, one per card that had once written
@@ -74,9 +74,9 @@ fn protection_from_the_source_prevents_its_damage() {
     }
 }
 
-/// "If damage would be dealt to Unbreathing Horde, prevent that damage and
-/// remove a +1/+1 counter from it instead" (CR 614.1a) — a replacement effect,
-/// so it applies however the damage arrives.
+/// Unbreathing Horde's "If this creature would be dealt damage, prevent that
+/// damage and remove a +1/+1 counter from it" (CR 615.1a, 615.5) is a
+/// prevention effect, so it applies however the damage arrives.
 #[test]
 fn prevent_and_remove_a_counter_replaces_the_damage() {
     let reg = registry();
@@ -114,7 +114,7 @@ fn the_damage_is_prevented_even_with_no_counter_left_to_remove() {
     let horde = named_permanent(&mut state, &reg, "Unbreathing Horde", P0);
     // No counters, and alive only because something raised its toughness —
     // the situation the ruling describes. (A printed 0/0 with no counters
-    // would otherwise be put into its owner's graveyard by CR 704.5a.)
+    // would otherwise be put into its owner's graveyard by CR 704.5f.)
     state.get_object_mut(horde).unwrap().toughness = Some(3);
     assert_eq!(counters_of(&state, horde, CounterType::PlusOnePlusOne), 0,
         "test setup: no +1/+1 counters to remove");
@@ -170,7 +170,7 @@ fn a_planeswalker_keeps_its_loyalty_when_the_damage_is_prevented() {
     assert_eq!(counters_of(&state, protected, CounterType::Loyalty), 4,
         "CR 702.16e: protection prevents the damage, so no loyalty is lost");
     assert_eq!(counters_of(&state, replacing, CounterType::Loyalty), 4,
-        "CR 614.1a: the replacement prevents it too");
+        "CR 615.1a: the Horde's effect prevents it too");
     assert_eq!(counters_of(&state, replacing, CounterType::PlusOnePlusOne), 1,
         "and consumes a +1/+1 counter doing so");
 }
@@ -197,7 +197,7 @@ fn blasphemous_act_consults_each_creature_separately() {
     let state = cast_and_resolve(&state, &reg, spell, vec![]);
 
     assert_eq!(state.get_object(horde).unwrap().damage_marked, 0,
-        "the Horde's replacement applies to its share of the damage");
+        "the Horde's effect applies to its share of the damage");
     assert_eq!(counters_of(&state, horde, CounterType::PlusOnePlusOne), 2,
         "consuming one of its counters");
     assert_eq!(state.get_object(vanilla).unwrap().damage_marked, 13,
@@ -206,7 +206,7 @@ fn blasphemous_act_consults_each_creature_separately() {
 
 /// Harvest Pyre's amount is chosen while casting (exile X cards from your
 /// graveyard), so the damage is dealt with a value the spell carries rather
-/// than a constant — the pipeline still gets to replace it.
+/// than a constant — the pipeline still gets to prevent it.
 #[test]
 fn harvest_pyres_chosen_x_still_goes_through_the_pipeline() {
     let reg = registry();
@@ -222,7 +222,7 @@ fn harvest_pyres_chosen_x_still_goes_through_the_pipeline() {
     let state = cast_and_resolve(&state, &reg, pyre, vec![Target::Object(horde)]);
 
     assert_eq!(state.get_object(horde).unwrap().damage_marked, 0,
-        "CR 614.1a: the Horde's replacement applies to Harvest Pyre's X as well");
+        "CR 615.1a: the Horde's effect applies to Harvest Pyre's X as well");
     assert_eq!(counters_of(&state, horde, CounterType::PlusOnePlusOne), 2,
-        "one counter removed instead of the damage");
+        "and one counter is removed (CR 615.5)");
 }

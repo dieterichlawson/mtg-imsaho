@@ -84,7 +84,7 @@ fn color_requirement(name: &str, registry: &CardRegistry) -> Option<Vec<Color>> 
 /// those cards ask for.
 ///
 /// The result is always legal: at least `MIN_DECK_SIZE` cards, every
-/// non-land drawn from `pool`, and basics only (CR 100.2b, 100.4).
+/// non-land drawn from `pool`, and basics only (CR 100.2b, 100.4b).
 #[must_use]
 pub fn fallback_deck(pool: &[String], registry: &CardRegistry) -> DraftDeck {
     // What each pool card demands. A card the registry does not know is

@@ -1,4 +1,4 @@
-//! CR 109.1: a token is not a card.
+//! CR 108.2b: a token is not a card.
 //!
 //! Oracle text is precise about this. "Each Zombie card in your graveyard"
 //! counts cards; "each other Zombie you control" counts permanents, tokens
@@ -6,7 +6,7 @@
 //! `is_token` check, so a token sitting in the graveyard was counted as a
 //! card.
 //!
-//! That window is real. CR 704.5e removes a token from a non-battlefield zone
+//! That window is real. CR 704.5d removes a token from a non-battlefield zone
 //! as a state-based action, and SBAs are a discrete pass that runs when a
 //! player would receive priority — not the instant the token arrives. Anything
 //! that reads the graveyard mid-resolution (an ETB replacement effect
@@ -63,7 +63,7 @@ fn zombie_token_in_graveyard_not_counted() {
     // count, not about whether an entry is recorded.
     let total: u32 = counters.iter().map(|(_, n)| *n).sum();
     assert_eq!(total, 0,
-        "a Zombie TOKEN in the graveyard is not a Zombie card (CR 109.1); got {counters:?}");
+        "a Zombie TOKEN in the graveyard is not a Zombie card (CR 108.2b); got {counters:?}");
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn cda_does_not_count_tokens_in_graveyard() {
     creature_token_in_graveyard(&mut state, &reg, "Spirit", vec!["Spirit".into()], P0);
 
     assert_eq!(state.effective_power(fright, &reg), Some(0),
-        "a creature token in the graveyard is not a creature card (CR 109.1)");
+        "a creature token in the graveyard is not a creature card (CR 108.2b)");
 
     named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P0);
     assert_eq!(state.effective_power(fright, &reg), Some(1),
@@ -278,7 +278,7 @@ fn two_undead_alchemists_each_make_a_token_and_only_one_exiles() {
         "but each ability still creates a Zombie token");
 }
 
-/// CR 109.1: a token is not a card. Every ISD card whose text counts or picks
+/// CR 108.2b: a token is not a card. Every ISD card whose text counts or picks
 /// "creature **cards** in your graveyard" has to skip a token sitting there.
 ///
 /// A token in a graveyard is not a hypothetical state — CR 111.7 removes it as
@@ -310,7 +310,7 @@ fn a_token_in_a_graveyard_is_not_a_creature_card() {
             "{name}: test premise — the token is in the graveyard until SBAs run");
 
         assert_eq!(state.effective_power(pt_source, &reg), before,
-            "{name}: a token in the graveyard is not a creature card (CR 109.1), \
+            "{name}: a token in the graveyard is not a creature card (CR 108.2b), \
              so the count must not move");
         checked += 1;
     }
@@ -345,7 +345,7 @@ fn a_token_in_a_graveyard_is_not_offered_as_a_card_to_choose() {
             Some(AwaitingAction::ResolutionChoice {
                 choice: ResolutionChoiceKind::ChooseTarget { options, .. }, .. })
             if options.contains(&Target::Object(token))),
-        "\"exiles a card from their graveyard\" must not offer a token (CR 109.1); \
+        "\"exiles a card from their graveyard\" must not offer a token (CR 108.2b); \
          got {:?}", state.awaiting_action);
     assert_eq!(state.get_object(real).unwrap().zone, Zone::Exile,
         "the one actual card is the one exiled");
@@ -367,7 +367,7 @@ fn moldgraf_does_not_return_a_token_from_the_graveyard() {
 
     assert_ne!(state.get_object(token).unwrap().zone, Zone::Battlefield,
         "a token in the graveyard is not a creature card, so it cannot be \
-         returned to the battlefield (CR 109.1)");
+         returned to the battlefield (CR 108.2b)");
 }
 
 /// Woodland Sleuth returns "a creature **card** at random". Its filter fell
@@ -386,7 +386,7 @@ fn woodland_sleuth_does_not_return_a_token_from_the_graveyard() {
         .on_enter_battlefield(&mut state, sleuth, &[], &reg);
 
     assert_ne!(state.get_object(token).unwrap().zone, Zone::Hand,
-        "a token in the graveyard is not a creature card (CR 109.1)");
+        "a token in the graveyard is not a creature card (CR 108.2b)");
 }
 
 /// "Target **card** in a graveyard" does not offer a token, and does not
@@ -418,7 +418,7 @@ fn a_token_in_a_graveyard_is_not_a_targetable_card() {
     assert!(offered.contains(&Target::Object(real)),
         "control: the actual card in the graveyard is offered; got {offered:?}");
     assert!(!offered.contains(&Target::Object(token)),
-        "a token in a graveyard is not a card (CR 109.1), so it is not a legal \
+        "a token in a graveyard is not a card (CR 108.2b), so it is not a legal \
          target for \"exile target card from a graveyard\"; got {offered:?}");
 }
 

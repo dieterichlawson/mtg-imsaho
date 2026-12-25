@@ -299,7 +299,7 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
             }
         }
 
-        // CR 509.1b: a creature blocks at most one attacker, once. A blocker
+        // CR 509.1a: a creature blocks at most one attacker, once. A blocker
         // listed under two attackers (or twice under one) is two blocks from
         // one creature — the shape of the duplicate-declaration family
         // (issue #108 was the attacker side of it).
@@ -314,7 +314,7 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
                 if let Some(prev) = blocker_of.insert(b, attacker) {
                     if prev != attacker {
                         v.push(format!(
-                            "blocker {} assigned to attackers {} and {} at once (CR 509.1b)",
+                            "blocker {} assigned to attackers {} and {} at once (CR 509.1a)",
                             b.0, prev.0, attacker.0));
                     }
                 }
@@ -326,7 +326,7 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
     // action) are an oracle too — triggers fire once per event, so a
     // malformed event multiplies effects even when the state maps look fine.
     //
-    // CR 508.1a/508.2: declaring attackers chooses a SET; an id repeated in
+    // CR 508.1a: declaring attackers chooses a SET; an id repeated in
     // AttackersDeclared fires the creature's attack trigger once per repeat.
     // Combat's own maps dedupe, so this was invisible to every state check
     // while tripling Kessig Cagebreakers' wolves (issue #108).
@@ -507,7 +507,7 @@ pub fn check_settled(state: &GameState, registry: &CardRegistry) -> Vec<String> 
     // toughness kills even that.
     //
     // Nothing is exempt: a permanent whose enters-as-a-copy choice is still
-    // outstanding has not entered the battlefield at all (CR 614.12b), so
+    // outstanding has not entered the battlefield at all (CR 614.12a), so
     // there is no window here to carve one for.
     for obj in state.objects_in_id_order() {
         if obj.zone != Zone::Battlefield || !state.is_creature(obj.id, registry) {
@@ -539,7 +539,7 @@ pub fn check_settled(state: &GameState, registry: &CardRegistry) -> Vec<String> 
         v.push(format!("combat state present in step {:?}", state.step));
     }
 
-    // CR 508.1a / 506.4d: an attacker still on the battlefield is controlled
+    // CR 508.1a / 506.4: an attacker still on the battlefield is controlled
     // by the active player — a creature whose controller changed left combat
     // the moment it changed hands. The same for a live blocker and the
     // defending player of the attack it blocks.
@@ -686,7 +686,7 @@ pub fn check_settled(state: &GameState, registry: &CardRegistry) -> Vec<String> 
         }
     }
 
-    // CR 704.5n: +1/+1 and -1/-1 counters annihilate in pairs; nothing
+    // CR 704.5q: +1/+1 and -1/-1 counters annihilate in pairs; nothing
     // holds both once SBAs have settled.
     for obj in state.objects_in_id_order() {
         if obj.zone == Zone::Battlefield
