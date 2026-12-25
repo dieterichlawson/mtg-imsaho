@@ -555,7 +555,8 @@ fn a_permanent_that_is_no_creature_is_tapped_the_turn_it_comes() {
         let id = g.hand(name, who);
         g.start();
         g.fund(who, 9);
-        let from = if reg.card_data(g.state.get_object(id).unwrap().card_id).unwrap().card_types.contains(&CardType::Land) {
+        let land = reg.card_data(g.state.get_object(id).unwrap().card_id).unwrap().card_types.contains(&CardType::Land);
+        let from = if land {
             g.act(who, &Action::PlayLand { object_id: id });
             id
         } else {
