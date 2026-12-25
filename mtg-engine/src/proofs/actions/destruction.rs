@@ -195,7 +195,7 @@ fn destroying_one(way: Way, gone: bool) {
     std::mem::forget((registry, state));
 }
 
-/// "Destroy all creatures" (CR 701.8a, 700.2c): each permanent comes to
+/// "Destroy all creatures" (CR 701.8a, 608.2f): each permanent comes to
 /// the outcome destroying it alone would, decided before any of them has
 /// moved, and the outcomes come back in the order asked. For two
 /// permanents as `a_permanent` makes them, through `try_destroy_all` or,

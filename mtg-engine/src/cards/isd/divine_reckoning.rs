@@ -149,7 +149,7 @@ impl DivineReckoning {
         // outcome.
         let doomed = state.all_ids_in_zone(Zone::Battlefield,
             |o| state.is_creature(o.id, registry) && !kept.contains(&o.id));
-        // "Destroy the rest" is one event (CR 700.2c). Destroying them one at
+        // "Destroy the rest" is one event (CR 608.2f). Destroying them one at
         // a time lets each death change the answer for the next — an Angelic
         // Overseer and the last Human its controller has are both doomed here,
         // and the Overseer must survive because that Human is still alive when

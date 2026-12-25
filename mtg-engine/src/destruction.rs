@@ -54,7 +54,7 @@ pub fn try_destroy(state: &mut GameState, id: ObjectId, registry: &CardRegistry)
 ///
 /// Deciding is separate from applying for two reasons, and both have callers:
 /// a simultaneous destruction has to decide for every permanent against the
-/// same battlefield (CR 700.2c, see `try_destroy_all`), and a caller that
+/// same battlefield (CR 608.2f, see `try_destroy_all`), and a caller that
 /// names itself in the log has to know the outcome *before* the outcome is
 /// written, so the line that names the cause comes before the line that
 /// records the consequence (`try_destroy_by`, and `sacrifice_by` for the same
@@ -142,7 +142,7 @@ pub fn try_destroy_all_by(
     apply_destroy_all(state, &decisions, registry)
 }
 
-/// Destroy several permanents simultaneously (CR 700.2c, CR 608.2f).
+/// Destroy several permanents simultaneously (CR 608.2f).
 ///
 /// "Destroy all creatures" is one event, not a sequence of them, and the
 /// difference is observable. Angelic Overseer is "indestructible as long as
