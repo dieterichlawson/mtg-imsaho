@@ -116,7 +116,9 @@ impl CardBehavior for MayorOfAvabruck {
         // face when they are collected (`face_trigger_description`), and the
         // front face declares no end-step ability, so this hook is only ever
         // reached for a card that was Howlpack Alpha when the end step began.
-        let controller = state.last_known_controller(self_id);
+        // The Wolf is created by the player who controlled it then (CR 109.5,
+        // 113.8), whoever has taken it since.
+        let controller = crate::cards::helpers::ability_controller(state, self_id);
         state.create_token_with_subtypes(
             "",
             controller,
