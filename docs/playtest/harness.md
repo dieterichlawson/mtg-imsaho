@@ -477,12 +477,10 @@ say what your stub says.
   stands still, so a prompt whose unusable answer CHANGES the state is invisible
   to it by construction — and it keeps only the previous fingerprint, resetting
   on any change, so a cycle of period >= 2 is invisible too. The mulligan is the
-  archetype: CR 103.5 caps nothing, `legal/awaiting.rs` offers the mull
-  unconditionally at every count, and each one shuffles and redraws seven, so a
-  seat answering "mull" forever resets the fingerprint every decision and would
-  run to the 50,000-action cap. It is bounded today by `mulligan_is_dominated`
-  in `mtg-player/src/llm.rs` — a policy floor in ONE seat, and the comment
-  beside it says so. Method: list every prompt a seat can refuse where the
+  archetype: each one shuffles and redraws seven, so a seat answering "mull"
+  resets the fingerprint every decision. The rules end it, and so does
+  `legal/awaiting.rs`: no mulligan is offered once the opening hand would be
+  zero cards (CR 103.5). Method: list every prompt a seat can refuse where the
   refusal mutates state, and for each check whether a floor exists in all four
   answering surfaces (`llm.rs`, `random.rs`, `cli.rs`, and
   `mtg-draft-runner`'s loop). Then check the remedy rather than assuming it: the
