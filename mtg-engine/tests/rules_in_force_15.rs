@@ -1280,6 +1280,35 @@ fn activated(card: &Printed) -> Vec<(usize, bool)> {
     all.enumerate().filter(|(_, (mana, _))| !mana).map(|(k, (_, sorcery))| (k, sorcery)).collect()
 }
 
+/// The other abilities of the pool that are activated and make no mana: those
+/// of a back face, and those another object is given. The card, its cost, the
+/// name of what has it here, which of that one's abilities it is, and whether
+/// it is a loyalty ability.
+const OTHERS: &[(&str, &str, &str, usize, bool)] = &[
+    ("Blazing Torch", "{T}, Sacrifice Blazing Torch", "Riot Devils", 1, false),
+    ("Bloodline Keeper", "{T}", "Lord of Lineage", 0, false),
+    ("Daybreak Ranger", "{R}, {T}", "Nightfall Predator", 1, false),
+    ("Evil Twin", "{U}{B}, {T}", "Fortress Crab", 0, false),
+    ("Garruk Relentless", "+1", "Garruk, the Veil-Cursed", 10, true),
+    ("Garruk Relentless", "\u{2212}1", "Garruk, the Veil-Cursed", 11, true),
+    ("Garruk Relentless", "\u{2212}3", "Garruk, the Veil-Cursed", 12, true),
+    ("Skeletal Grimace", "{B}", "Savannah Lions", 0, false),
+    ("Ulvenwald Mystics", "{G}", "Ulvenwald Primordials", 0, false),
+];
+
+/// The same as the Oracle records print them: the card and the cost.
+fn others_printed() -> BTreeSet<(String, String)> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/oracle_cache.json");
+    let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let pool: BTreeSet<&str> = reg().all_names().into_iter().collect();
+    json["cards"].as_object().unwrap().iter().filter(|(name, _)| pool.contains(name.as_str())).flat_map(|(name, card)| {
+        let quoted = card["oracle_text"].as_str().unwrap_or_default().lines().filter_map(|l| l.split('"').nth(1));
+        let behind = card["back_face"]["oracle_text"].as_str().unwrap_or_default().lines().filter(|l| !l.contains('"'));
+        quoted.chain(behind).filter_map(|said| said.split_once(": ")).filter(|(_, effect)| !effect.starts_with("Add "))
+            .map(|(cost, _)| (name.clone(), cost.to_string())).collect::<Vec<_>>()
+    }).collect()
+}
+
 /// CR 117.1a: "A player may cast an instant spell any time they have
 /// priority. A player may cast a noninstant spell during their main phase any
 /// time they have priority and the stack is empty." 117.1b: "A player may
@@ -1299,14 +1328,16 @@ fn activated(card: &Printed) -> Vec<(usize, bool)> {
 fn every_card_and_ability_is_there_to_use_when_the_rules_say_and_at_no_other_time() {
     let cards: Vec<Printed> = printed();
     let of_hand: Vec<&Printed> = cards.iter().collect();
-    let sources: Vec<(String, usize, bool)> = cards.iter().filter(|c| !c.is("Instant") && !c.is("Sorcery"))
+    let on_the_front: Vec<(String, usize, bool)> = cards.iter().filter(|c| !c.is("Instant") && !c.is("Sorcery"))
         .flat_map(|c| activated(c).into_iter().map(|(k, sorcery)| (c.name.clone(), k, sorcery)).collect::<Vec<_>>()).collect();
-    assert!(sources.len() > 50, "{sources:?}");
+    assert!(on_the_front.len() > 50, "{on_the_front:?}");
+    assert_eq!(OTHERS.iter().map(|o| (o.0.to_string(), o.1.to_string())).collect::<BTreeSet<_>>(), others_printed());
+    let sources: Vec<(String, usize, bool)> = on_the_front.iter().cloned().chain(OTHERS.iter().map(|o| (o.2.to_string(), o.3, o.4))).collect();
 
     struct Offered { spells: BTreeSet<String>, lands: BTreeSet<String>, abilities: BTreeSet<(String, usize, bool)> }
     let way = Way::new();
     let ever = std::cell::RefCell::new(BTreeSet::new());
-    every("each card of the pool in hand, and each activated ability of a permanent of the pool that makes no mana, its source controlled by the player with priority or by the other; at each step in which a player gets priority, of either player's turn, the one or the other having it, with nothing on the stack or a spell of either player's; a land played that turn or none yet, where there has been a main phase",
+    every("each card of the pool in hand, and each activated ability of a permanent of the pool that makes no mana, those of a back face and those another object is given among them, its source controlled by the player with priority or by the other; at each step in which a player gets priority, of either player's turn, the one or the other having it, with nothing on the stack or a spell of either player's; a land played that turn or none yet, where there has been a main phase",
         |e| {
             let active = e.one(&[P0, P1]);
             let step = e.one(&STEPS);
@@ -1341,7 +1372,7 @@ fn every_card_and_ability_is_there_to_use_when_the_rules_say_and_at_no_other_tim
                     }
                 }
                 t.state.creature_died_this_turn = true;
-                for (name, ..) in &sources {
+                for (name, ..) in &on_the_front {
                     for p in [P0, P1] {
                         if t.state.objects_in_id_order().iter().any(|o| o.zone == Zone::Battlefield && o.controller == p && o.name == *name) { continue; }
                         let s = t.put(name, p);
@@ -1349,6 +1380,19 @@ fn every_card_and_ability_is_there_to_use_when_the_rules_say_and_at_no_other_tim
                         if name == "Mikaeus, the Lunarch" { t.with(s, |s| { s.counters.insert(CounterType::PlusOnePlusOne, 3); }); }
                         if name == "Liliana of the Veil" { t.with(s, |s| { s.counters.insert(CounterType::Loyalty, 6); }); }
                     }
+                }
+                for p in [P0, P1] {
+                    for front in ["Bloodline Keeper", "Daybreak Ranger", "Garruk Relentless", "Ulvenwald Mystics"] {
+                        let s = t.put(front, p);
+                        mtg_engine::cards::helpers::apply_transform(&mut t.state, s, reg());
+                        if front == "Garruk Relentless" { t.with(s, |s| { s.counters.insert(CounterType::Loyalty, 6); }); }
+                    }
+                    for (gives, given) in [("Blazing Torch", "Riot Devils"), ("Skeletal Grimace", "Savannah Lions")] {
+                        let host = t.put(given, p);
+                        t.put_on(gives, p, host);
+                    }
+                    let crab = t.put("Fortress Crab", other(p));
+                    enters_as_copy_of(&mut t.state, reg(), "Evil Twin", p, Some(crab));
                 }
                 // "Activate only if you control five or more Vampires", and
                 // "only if a creature died this turn".
