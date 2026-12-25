@@ -14,6 +14,7 @@
 //! any answer here, each its own proof elsewhere.
 
 use crate::proofs::held::Held;
+use super::action_proof;
 use crate::actions::Target;
 use crate::cards::{CardBehavior, CardData, CardRegistry, TargetRequirement};
 use crate::events::{GameEvent, LossReason};
@@ -193,9 +194,13 @@ fn removing(zero: &[u64], destroyed: &[u64], legends: &[u64]) {
     }
     let events = state.events.len();
     let died = state.creature_died_this_turn;
+    // Room for the legends, which join those of `zero` (a list grown stands
+    // in as a failure, `no_growing`).
+    let mut leaving = Vec::with_capacity(zero.len() + legends.len());
+    leaving.extend(zero.iter().map(|&i| ObjectId(i)));
 
     let acted = crate::sba::remove_creatures(&mut state,
-        zero.iter().map(|&i| ObjectId(i)).collect(), destroyed.iter().map(|&i| ObjectId(i)).collect(),
+        leaving, destroyed.iter().map(|&i| ObjectId(i)).collect(),
         legends.iter().map(|&i| ObjectId(i)).collect(), &registry);
 
     let (mut gone, mut moved) = ([0; 3], 0);
@@ -1391,7 +1396,7 @@ fn the_check_goes_on(state: &mut GameState, _: &CardRegistry) -> bool {
     true
 }
 
-card_proof! {
+action_proof! {
     #[kani::stub(crate::sba::check_state_based_actions, the_check_goes_on)]
     /// The legend rule's answer (`engine::apply_pending_effect` of
     /// `LegendRuleKeep`, CR 704.5j, 704.3): the one kept is noted and the
