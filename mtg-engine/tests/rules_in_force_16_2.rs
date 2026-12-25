@@ -261,6 +261,79 @@ fn every_cast_that_is_illegal_leaves_the_game_as_it_was() {
     });
 }
 
+/// CR 601.2a: "To propose the casting of a spell, a player first moves that
+/// card [...] from where it is to the stack." The costs are paid after that
+/// (601.2h), so a spell cast from a graveyard is no card there to be exiled
+/// for its own cost.
+#[test]
+fn every_spell_cast_from_the_graveyard_is_no_card_there_to_pay_its_own_cost_with() {
+    const COST: &str = "As an additional cost to cast this spell, exile ";
+    let cards = printed();
+    let exiling: Vec<(&Printed, &str)> = cards.iter().filter(|c| c.is("Instant") || c.is("Sorcery") || from_the_graveyard(c))
+        .filter_map(|c| c.lines.iter().find_map(|l| Some((c, l.strip_prefix(COST)?.strip_suffix(" from your graveyard.")?)))).collect();
+    assert_eq!(exiling.len(), 3);
+    every("each card of the pool with an additional cost of exiling cards from its owner's graveyard that something lets them cast from \
+           there: its own text, or for an instant or a sorcery the flashback Snapcaster Mage gives it; cast by either player with none to \
+           four creature cards beside it and a Divination or not; and where it may be cast, itself named among the cards to exile, and then \
+           as many of the others as it says", |e| {
+        let (card, price) = e.one(&exiling);
+        let who = e.one(&[P0, P1]);
+        let (creatures, another) = (e.of(5), e.yes());
+        let mut t = Table::new(Step::PrecombatMain, who);
+        t.put("Grizzly Bears", other(who));
+        t.graveyard("Walking Corpse", other(who));
+        let spell = t.graveyard(&card.name, who);
+        let mut payers: Vec<ObjectId> = (0..creatures).map(|_| t.graveyard("Walking Corpse", who)).collect();
+        let divination = another.then(|| t.graveyard("Divination", who));
+        t.start();
+        if !from_the_graveyard(card) {
+            t.play_through(who, "Snapcaster Mage", &[]);
+            if t.state.awaiting_action.is_some() { t.choose(&obj(spell)); }
+            t.resolve_top();
+        }
+        t.rich();
+        t.give_priority(who);
+        let need = match price {
+            "a creature card" => Some(1),
+            "three creature cards" => Some(3),
+            "X cards" => { payers.extend(divination); None }
+            other => panic!("{other}"),
+        };
+        let enough = need.is_none_or(|n| payers.len() >= n);
+        let offered = t.legal().actions.into_iter().find(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == spell));
+        assert_eq!(offered.is_some(), enough, "{} beside {}\n{}", card.name, payers.len(), t.log());
+        let Some(offered) = offered else { return };
+
+        let n = need.unwrap_or_else(|| e.of(payers.len() + 1));
+        let with = payers[payers.len() - n..].to_vec();
+        let with_itself: Vec<ObjectId> = payers.iter().copied().take(n.saturating_sub(1)).chain([spell]).collect();
+        let mut then = t.zones();
+        // Cast, and those named as it asks which: whether it did.
+        let cast = |t: &mut Table, these: &[ObjectId]| {
+            let mut asked = false;
+            t.act(who, &offered);
+            while t.state.awaiting_action.is_some() {
+                if let ResolutionChoiceKind::ChooseExileFromGraveyard { options, .. } = t.prompt().1 {
+                    assert_eq!(options, payers, "{}", card.name);
+                    asked = true;
+                    t.answer(ResolvedChoice::ChosenExileSet(these.to_vec()));
+                } else { t.answer_somehow(); }
+            }
+            asked
+        };
+        if !payers.is_empty() {
+            let before = whole(&t.state);
+            assert!(cast(&mut t, &with_itself));
+            unchanged(&whole(&t.state), &before, &format_args!("{} exiling {with_itself:?}", card.name));
+        }
+        assert_eq!(cast(&mut t, &with), !payers.is_empty());
+        then.graveyard[at(who)].retain(|c| *c != spell && !with.contains(c));
+        then.exile.extend(with);
+        then.stack.push(spell);
+        assert_eq!(t.zones(), then, "{}\n{}", card.name, t.log());
+    });
+}
+
 /// What a spell may name as a target, by the words of its text.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Names {
