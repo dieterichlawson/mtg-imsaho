@@ -763,3 +763,168 @@ fn every_pair_of_legends_of_each_player_is_asked_about_the_active_players_first(
         g.settled();
     });
 }
+
+// ----------------------------------------- 704.5j: each legend beside itself
+
+fn data(name: &str) -> mtg_engine::cards::CardData {
+    CARDS.with(|reg| reg.card_data(reg.get_id_by_name(name).unwrap()).unwrap())
+}
+
+/// CR 704.5j, of every legendary permanent of the pool: "If two or more
+/// legendary permanents with the same name are controlled by the same
+/// player, that player chooses one of them, and the rest are put into their
+/// owners' graveyards." The name is that of the face that is up (712.6c-d),
+/// so a Garruk, the Veil-Cursed and a Garruk Relentless are no pair. What
+/// goes has died if it is a creature (700.4), which "whenever a creature
+/// dies" and morbid ask, and has not if it is an artifact or a planeswalker.
+/// A planeswalker cast enters with its printed loyalty (306.5b), or it would
+/// go at the first check (704.5i).
+#[test]
+fn every_legend_cast_beside_another_of_its_name_is_chosen_between_and_only_a_creature_dies() {
+    let mut legends: Vec<String> = CARDS.with(|reg| reg.all_names().iter().map(|n| (*n).to_string()).collect());
+    legends.retain(|n| data(n).supertypes.contains(&Supertype::Legendary));
+    legends.sort();
+    assert_eq!(legends, ["Garruk Relentless", "Geist of Saint Traft", "Grimgrin, Corpse-Born", "Grimoire of the Dead",
+        "Liliana of the Veil", "Mikaeus, the Lunarch", "Olivia Voldaren"], "every legendary permanent of the pool");
+    every("each legendary permanent of the pool cast by either player for exactly its cost, with an X of 1 to 3 for Mikaeus, \
+           beside another card of it, of either player's, put there by hand, cast for the same the turn before, or for Garruk \
+           put there with his back face up; with a legend of another name beside it or none, a Falkenrath Noble and a \
+           Lumberknot of either player's or none, and each of the two kept where one must be", |e| {
+        let name = e.one(&legends);
+        let (garruk, mikaeus) = (name.starts_with("Garruk"), name.starts_with("Mikaeus"));
+        let x = if mikaeus { e.number(1..=3) } else { 0 };
+        let who = player(e);
+        let whose = player(e);
+        let how = e.one(if garruk { &["by hand", "cast", "back"][..] } else { &["by hand", "cast"] });
+        let beside = e.yes();
+        let watch = e.one(&[None, Some(P0), Some(P1)]);
+
+        let mut g = Game::new(Step::PrecombatMain, if how == "cast" { whose } else { who });
+        for p in [P0, P1] {
+            g.library("Grizzly Bears", p, 4);
+            g.library("Forest", p, 1);
+        }
+        if beside { g.put(if name == "Olivia Voldaren" { "Grimgrin, Corpse-Born" } else { "Olivia Voldaren" }, who); }
+        let watchers = watch.map(|p| [g.put("Falkenrath Noble", p), g.put("Lumberknot", p)]);
+        let ux = u32::try_from(x).unwrap();
+        let one = if how == "cast" { g.hand(&name, whose) } else { g.put(&name, whose) };
+        if how == "by hand" && mikaeus { g.state.add_counters(one, CounterType::PlusOnePlusOne, 2); }
+        if how == "back" {
+            apply_transform(&mut g.state, one, &g.reg.clone());
+            set_loyalty(&mut g.state, one, 2);
+        }
+        g.start();
+        if how == "cast" {
+            g.cast_for(whose, one, &[], ux);
+            g.resolve_top();
+            assert!(g.here(one) && !g.asked(), "{}", g.log());
+            g.on_to(who, Step::PrecombatMain);
+        }
+        let two = g.hand(&name, who);
+        let vigil = g.hand("Caravan Vigil", who);
+        let mut wanted = g.table();
+        g.cast_for(who, two, &[], ux);
+        g.resolve_top();
+
+        // It is there as it is printed.
+        let printed = data(&name);
+        let creature = printed.card_types.contains(&CardType::Creature);
+        let counters = match name.as_str() {
+            "Garruk Relentless" | "Liliana of the Veil" => vec![("Loyalty".to_string(), 3)],
+            "Mikaeus, the Lunarch" => vec![("PlusOnePlusOne".to_string(), ux)],
+            _ => vec![],
+        };
+        wanted.hands[at(who)].retain(|&id| id != two);
+        wanted.battlefield.insert(two, Thing {
+            name: name.clone(), controller: who, damage: 0, counters, on: None, on_player: None,
+            pt: creature.then(|| (printed.power.unwrap() + x, printed.toughness.unwrap() + x)),
+            tapped: name == "Grimgrin, Corpse-Born",
+        });
+        same(g.table(), wanted.clone(), &g.log());
+        assert!(g.state.stack.is_empty());
+        let pair = whose == who && how != "back";
+        assert_eq!(g.legends_asked(), pair.then(|| (who, if one < two { vec![one, two] } else { vec![two, one] })), "{name}\n{}", g.log());
+        if pair {
+            let (kept, not) = if e.yes() { (one, two) } else { (two, one) };
+            g.choose(who, obj(kept));
+            wanted.dies(not, who);
+        }
+        let died = pair && creature;
+        assert_eq!(g.state.creature_died_this_turn, died, "{name}");
+        if let (Some(p), Some([noble, knot])) = (watch, watchers) {
+            g.stacked(&Target::Player(other(p)));
+            assert_eq!((g.state.stack.len(), g.triggers_of(noble), g.triggers_of(knot)), if died { (2, 1, 1) } else { (0, 0, 0) }, "{name}\n{}", g.log());
+            g.resolve_all();
+            if died {
+                wanted.life[at(other(p))] -= 1;
+                wanted.life[at(p)] += 1;
+                wanted.on(knot).counters = vec![("PlusOnePlusOne".to_string(), 1)];
+                wanted.on(knot).pt = Some((2, 2));
+            }
+        }
+        assert!(!g.asked() && g.state.stack.is_empty(), "{:?}\n{}", g.state.awaiting_action, g.log());
+        same(g.table(), wanted, &g.log());
+        g.settled();
+
+        // Morbid: "if a creature died this turn".
+        let forest = *g.library_of(who).last().unwrap();
+        g.cast_for(who, vigil, &[], 0);
+        g.resolve_top();
+        g.choose(who, obj(forest));
+        if died { g.say(who, true); }
+        assert!(!g.asked(), "{:?}", g.state.awaiting_action);
+        assert_eq!(g.zone(forest), Some(if died { Zone::Battlefield } else { Zone::Hand }), "{name}\n{}", g.log());
+    });
+}
+
+/// CR 712.6d: "While a nonmodal double-faced permanent has its back face up,
+/// it has only the characteristics of its back face", its name among them.
+/// So a player may have one Garruk with each face up, until the one with the
+/// front up has two loyalty counters: when his state-triggered ability
+/// (603.8) has resolved, the two are both Garruk, the Veil-Cursed, and the
+/// one that is not kept is in the graveyard Garruk Relentless (712.6a).
+#[test]
+fn every_garruk_that_turns_beside_a_turned_one_is_chosen_between_as_he_has() {
+    every("a Garruk Relentless with each face up under either player, the turned one with one to four loyalty counters, the \
+           other by hand or cast that turn, either there first, dealt 1 damage by either player's Geistflame, and each of \
+           the two kept", |e| {
+        let who = player(e);
+        let shooter = player(e);
+        let loyalty = u32::try_from(e.number(1..=4)).unwrap();
+        let comes = e.one(&["first", "second", "cast"]);
+        let mut g = Game::new(Step::PrecombatMain, who);
+        let before = (comes == "first").then(|| g.put("Garruk Relentless", who));
+        let back = g.put("Garruk Relentless", who);
+        apply_transform(&mut g.state, back, &g.reg.clone());
+        set_loyalty(&mut g.state, back, loyalty);
+        let cast = comes == "cast";
+        let front = before.unwrap_or_else(|| if cast { g.hand("Garruk Relentless", who) } else { g.put("Garruk Relentless", who) });
+        g.start();
+        if cast {
+            g.cast_for(who, front, &[], 0);
+            g.resolve_top();
+        }
+        assert_eq!((g.asked(), g.name(front).as_str(), g.name(back).as_str()), (false, "Garruk Relentless", "Garruk, the Veil-Cursed"));
+        let flame = g.hand("Geistflame", shooter);
+        g.cast_for(shooter, flame, &[obj(front)], 0);
+        let mut wanted = g.table();
+        g.resolve_top();
+        wanted.graveyards[at(shooter)].push(flame);
+        wanted.on(front).counters = vec![("Loyalty".to_string(), 2)];
+        assert!(!g.asked(), "{:?}", g.state.awaiting_action);
+        same(g.table(), wanted.clone(), &g.log());
+        assert_eq!((g.state.stack.len(), g.triggers_of(front)), (1, 1), "{}", g.log());
+        g.resolve_top();
+        wanted.on(front).name = "Garruk, the Veil-Cursed".into();
+        same(g.table(), wanted.clone(), &g.log());
+        let both = if front < back { vec![front, back] } else { vec![back, front] };
+        assert_eq!(g.legends_asked(), Some((who, both)), "{}", g.log());
+        let (kept, not) = if e.yes() { (front, back) } else { (back, front) };
+        g.choose(who, obj(kept));
+        wanted.dies(not, who);
+        assert!(!g.asked() && g.state.stack.is_empty() && !g.state.creature_died_this_turn);
+        same(g.table(), wanted, &g.log());
+        assert_eq!((g.name(not).as_str(), g.state.get_object(not).unwrap().is_transformed), ("Garruk Relentless", false));
+        g.settled();
+    });
+}
