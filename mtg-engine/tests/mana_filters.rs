@@ -2,8 +2,9 @@
 //!
 //! Shimmering Grotto is "{T}: Add {C}" and "{1}, {T}: Add one mana of any
 //! color". The second is a mana ability under CR 605.1a — an activated ability
-//! that could put mana into a pool, with no target and no loyalty cost — and
-//! only mana abilities are visible to `gather_mana_sources`. Exposing it
+//! that could add mana to a pool, with no target, no loyalty cost and no card
+//! moved to or from a library — and only mana abilities are visible to
+//! `gather_mana_sources`. Exposing it
 //! through `activated_abilities` meant the auto-tap planner never knew the
 //! Grotto could make colored mana: with three Plains and a Grotto, a {2}{G}
 //! spell produced no CastSpell action at all, even though the mana is there.

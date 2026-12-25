@@ -1097,9 +1097,9 @@ pub(crate) fn perform_turn_based_actions(state: &mut GameState, registry: &CardR
         Step::Draw => {
             // CR 504.1: the active player draws. The first turn's skip is the
             // whole STEP (CR 103.8a, handled in advance_step), so a draw step
-            // that is entered always draws — in a multiplayer game the first
-            // player doesn't skip it at all (CR 103.8a applies only to
-            // two-player games).
+            // that is entered always draws. CR 103.8a is of a two-player
+            // game: a multiplayer game's first player draws (103.8c), but
+            // for the first team of a Two-Headed Giant game (103.8b).
             let _ = draw_cards(state, active, 1, registry);
             state.priority_player = Some(active);
         }

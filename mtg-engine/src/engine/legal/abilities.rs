@@ -122,10 +122,10 @@ pub(crate) fn activated(ctx: &Ctx, actions: &mut Vec<Action>) {
                 // That pair used to be filtered out, on the reasoning that
                 // sacrificing the target fizzles the ability and no rational
                 // player would pick it. Both halves are true and the
-                // conclusion still does not follow: CR 601.2b chooses targets
+                // conclusion still does not follow: CR 601.2c chooses targets
                 // before CR 601.2h pays costs, so the activation is legal, the
-                // sacrifice happens, and only the ability is countered on
-                // resolution (CR 608.2b). The sacrifice can be the entire
+                // sacrifice happens, and only the ability does not resolve
+                // (CR 608.2b). The sacrifice can be the entire
                 // point. Demonmail Hauberk's "Equip—Sacrifice a creature" is a
                 // free sorcery-speed sac outlet: with one creature on the
                 // battlefield, equipping it and sacrificing it is how you turn

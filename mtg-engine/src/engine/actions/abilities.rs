@@ -112,8 +112,9 @@ pub(crate) fn tapped_for_cost_line(state: &GameState, player: crate::ids::Player
     format!("p{} tapped {} to pay for {source_name}'s ability", player.0, names.join(" and "))
 }
 
-/// Pay a deferred activation cost, in the order CR 601.2h fixes: mana (the
-/// tap plan first), then the `{T}`, then counters, then the sacrifice.
+/// Pay a deferred activation cost. CR 601.2h allows any order, and this is
+/// the engine's: mana (the tap plan first), then the `{T}`, then the
+/// creatures to tap, then counters, then the sacrifice.
 ///
 /// Split out because the funding handler now runs it — the payment happens
 /// after X is announced, not before it (issue #290).

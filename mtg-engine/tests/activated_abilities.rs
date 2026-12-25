@@ -60,7 +60,7 @@ fn a_pump_ability_changes_the_creature_it_is_activated_on() {
     }
 }
 
-/// Lantern Spirit's "{U}: Return Lantern Spirit to its owner's hand" — the
+/// Lantern Spirit's "{U}: Return this creature to its owner's hand" — the
 /// ability moves the permanent that has it, so it is gone by the time the
 /// activation finishes.
 #[test]
@@ -75,9 +75,9 @@ fn lantern_spirit_returns_itself_to_hand() {
     assert_eq!(state.get_object(spirit).unwrap().zone, Zone::Hand);
 }
 
-/// Manor Skeleton's "{1}{B}: Regenerate Manor Skeleton" — the shield is placed
-/// on activation and spent by the next lethal state-based check (CR 701.19),
-/// clearing the damage rather than the creature.
+/// Manor Skeleton's "{1}{B}: Regenerate this creature" — the shield is there
+/// once the ability has resolved and spent by the next lethal state-based
+/// check (CR 701.19a), clearing the damage rather than the creature.
 #[test]
 fn manor_skeleton_regenerates_out_of_lethal_damage() {
     let reg = registry();
@@ -87,7 +87,7 @@ fn manor_skeleton_regenerates_out_of_lethal_damage() {
     add_mana(&mut state, P0, &[(ManaType::Colorless, 1), (ManaType::Black, 1)]);
     state = activate_only_offered_ability(&state, &reg);
     assert_eq!(state.get_object(skeleton).unwrap().regeneration_shields, 1,
-        "activating places a regeneration shield");
+        "the ability resolving makes a regeneration shield");
 
     state.get_object_mut(skeleton).unwrap().damage_marked = 1; // lethal for a 1/1
     check_state_based_actions(&mut state, &reg);

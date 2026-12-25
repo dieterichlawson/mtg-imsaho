@@ -418,7 +418,7 @@ fn contract(state: &GameState, registry: &CardRegistry, v: &mut Violations) {
             }
         }
 
-        // CR 701.19: a regeneration shield is on a creature.
+        // CR 701.19: what regenerates in this pool is a creature.
         if obj.regeneration_shields > 0 && !state.is_creature(id, registry) {
             v.push(format!("{tag} has {} regeneration shield(s) but is no creature (CR 701.19)", obj.regeneration_shields));
         }

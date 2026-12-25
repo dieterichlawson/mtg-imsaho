@@ -1318,9 +1318,10 @@ fn a_double_striker_deals_damage_in_both_steps() {
         "2 in the first-strike step and 2 in the regular step");
 }
 
-/// CR 702.19b: "lethal damage" counts the damage already marked. A blocker
-/// that came into the damage step wounded needs less, and the excess is free
-/// to kill the next blocker in order.
+/// CR 510.1c: the attacking player divides the damage among the blockers. The
+/// division the engine makes itself gives each lethal damage in turn, counting
+/// the damage already marked: a blocker that came into the damage step wounded
+/// needs less, and the excess is free to kill the next.
 #[test]
 fn lethal_assignment_counts_damage_already_marked() {
     let reg = registry();
