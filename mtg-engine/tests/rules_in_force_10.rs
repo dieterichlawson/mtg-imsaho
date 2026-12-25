@@ -432,11 +432,15 @@ impl Game {
             match no { Some(c) => self.answer(c), None => self.answer_somehow() }
         }
     }
+    /// The main phase it is now is `who`'s.
+    fn turn_of(&mut self, who: PlayerId) {
+        assert!(self.state.stack.is_empty() && self.state.awaiting_action.is_none());
+        (self.state.active_player, self.state.priority_player, self.state.consecutive_passes) = (who, Some(who), 0);
+    }
     /// `who` casts it in their own main phase, which it is now, and it
     /// resolves.
     fn play_on_their_turn(&mut self, who: PlayerId, name: &str) -> ObjectId {
-        assert!(self.state.stack.is_empty() && self.state.awaiting_action.is_none());
-        (self.state.active_player, self.state.priority_player, self.state.consecutive_passes) = (who, Some(who), 0);
+        self.turn_of(who);
         self.play_through(who, name, &[])
     }
 }
@@ -1152,7 +1156,7 @@ fn an_ooze_is_as_large_as_the_slime_on_its_own_grime_and_nothing_once_that_is_go
     /// A Gutter Grime as the rules have it: the object, the counters put on
     /// it, and whether it is there still.
     struct Grime { id: ObjectId, slime: i32, there: bool }
-    every("a Gutter Grime of either player's, with a Glorious Anthem or without, under which none to three creatures of that player's die; a second Grime there after them or not; then the first stays, is destroyed, is returned to its owner's hand, or is returned and cast again, with the abilities of one more death on the stack or none; and another creature dies afterwards or not",
+    every("a Gutter Grime of either player's, with a Glorious Anthem or without, under which none to three creatures of that player's die; the first Ooze copied by Cackling Counterpart or not; a second Grime there after that or not; then the first stays, is destroyed, is returned to its owner's hand, or is returned and cast again, with the abilities of one more death on the stack or none; and another creature dies afterwards or not",
         |e| {
             let who = e.one(&[P0, P1]);
             let anthem = i32::from(e.yes());
@@ -1195,6 +1199,14 @@ fn an_ooze_is_as_large_as_the_slime_on_its_own_grime_and_nothing_once_that_is_go
             for _ in 0..before {
                 dies(&mut g, &mut dead);
                 slimed(&mut g, &mut grimes, &mut oozes, 0);
+                held(&g, &grimes, &oozes, dead);
+            }
+            // The copy has the Ooze's ability, and the name in it means the
+            // same Grime (CR 201.5a).
+            if before > 0 && e.yes() {
+                let copy = ObjectId(g.state.next_object_id + 1);
+                g.play_through(who, "Cackling Counterpart", &[obj(oozes[0].0)]);
+                oozes.push((copy, 0));
                 held(&g, &grimes, &oozes, dead);
             }
             if second {
@@ -1398,18 +1410,21 @@ fn returned(hunters: &mut [Hunter], at: usize) {
 #[test]
 fn each_fiend_hunter_gives_back_what_it_exiled_itself_and_nothing_else() {
     let kept = Kept::new();
-    every("three Fiend Hunters of one player's: a card that exiled an opponent's creature; a second one, itself a card, a token copy of the first or an Evil Twin of it; and a third, a card, or a token copy or an Evil Twin of the second; the second and the third each exile nothing, a creature of their controller's, one of the opponent's or a token of the opponent's, the third the second too, each destroyed with that on the stack or not; and then one of the three is destroyed, exiled or returned to its owner's hand, or all die at once with every other creature",
+    every("three Fiend Hunters: a card of either player's that exiled a creature of the second player's; another of the first player's, itself a card, a token copy of the first if that is theirs, or an Evil Twin of it; and a third of theirs, a card, or a token copy or an Evil Twin of the one before it that is still there; the second and the third each exile nothing, a creature of their controller's, one of the opponent's or a token of the opponent's, the third the second too, each destroyed with that on the stack or not; and then one of the three is destroyed, exiled or returned to its owner's hand, or all die at once with every other creature",
         |e| {
             // What the second and the third are, what each exiles (nothing,
             // the Bears, the Tusker, the Spirit, the second Hunter) and
             // whether it is gone by then. What the second exiled is not there
             // for the third.
-            let second = (e.one(&FORMS), e.of(4), e.yes());
+            // Cackling Counterpart copies a creature its caster controls.
+            let whose = e.one(&[P0, P1]);
+            let forms = |own: bool| if own { &FORMS[..] } else { &[Form::Card, Form::Twin][..] };
+            let second = (e.one(forms(whose == P0)), e.of(4), e.yes());
             let mut left = vec![0, 1, 2, 3];
             left.retain(|&p| p == 0 || p != second.1);
             if !second.2 { left.push(4); }
-            let third = (e.one(&FORMS), e.one(&left), e.yes());
-            let (mut g, mut hunters, lost, [bears, tusker, corpse, spirit]) = kept.board([second, third], || {
+            let third = (e.one(forms(whose == P0 || !second.2)), e.one(&left), e.yes());
+            let (mut g, mut hunters, lost, [bears, tusker, corpse, spirit]) = kept.board((whose, second, third), || {
                 let mut g = Game::new(Step::PrecombatMain, P0);
                 let bears = g.put("Grizzly Bears", P0);
                 let (tusker, corpse) = (g.put("Kalonian Tusker", P1), g.put("Walking Corpse", P1));
@@ -1419,10 +1434,11 @@ fn each_fiend_hunter_gives_back_what_it_exiled_itself_and_nothing_else() {
                 assert!(g.there(spirit) && g.state.get_object(spirit).unwrap().is_token);
                 let mut hunters: Vec<Hunter> = Vec::new();
                 let mut lost: Vec<ObjectId> = Vec::new(); // exiled for good, or a token exiled
-                let first = g.play_through(P0, "Fiend Hunter", &[]);
+                let first = g.play_on_their_turn(whose, "Fiend Hunter");
                 g.choose(corpse);
                 g.resolve_top();
                 g.choose(corpse);
+                g.turn_of(P0);
                 hunters.push(Hunter { id: first, twin: false, there: true, exiled: Some(corpse) });
                 assert_eq!(g.zone(corpse), Some(Zone::Exile), "{}", g.log());
                 for (at, (form, prey, gone)) in [(1, second), (2, third)] {
@@ -1562,6 +1578,75 @@ fn a_nevermore_stops_the_name_it_chose_itself_and_no_other() {
                     assert_eq!(offered, who == p && !stopped, "{n} of p{} for p{}, chosen {chosen:?}\n{}", who.0, p.0, g.log());
                 }
             }
+        });
+}
+
+/// The pairs that a spell of the pool has: the additional cost of Corpse
+/// Lunge ("exile a creature card from your graveyard") and "damage equal to
+/// the exiled card's power"; that of Harvest Pyre ("exile X cards from your
+/// graveyard") and "X damage", the value chosen as it was cast (CR 607.2j).
+#[test]
+fn a_spell_deals_the_damage_of_what_was_exiled_for_it_and_for_nothing_else() {
+    /// What is exiled: the creature card of this power for a Lunge, as many
+    /// cards for a Pyre.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Exiling { Lunge(usize), Pyre(usize) }
+    use Exiling::*;
+    const COSTS: [Exiling; 7] = [Lunge(1), Lunge(2), Lunge(3), Pyre(0), Pyre(1), Pyre(2), Pyre(3)];
+    const POWERS: [&str; 3] = ["Doomed Traveler", "Riot Devils", "Kalonian Tusker"];
+    let kept = Kept::new();
+    every("two spells, one on the stack above the other, each of either player's and each a Corpse Lunge that a creature card of power one, two or three is exiled for or a Harvest Pyre that none to three cards are; and once both have resolved the first is cast again by Past in Flames, with any of these exiled for it: the damage each deals to its own target, and what is in exile",
+        |e| {
+            let first = (e.one(&[P0, P1]), e.one(&COSTS));
+            let second = (e.one(&[P0, P1]), e.one(&COSTS));
+            // `who` casts it at `at`, with this exiled for it.
+            let cast = |g: &mut Game, who: PlayerId, spell: ObjectId, what: Exiling, at: ObjectId| {
+                let exiled = |g: &Game| -> BTreeSet<ObjectId> { [P0, P1].iter().flat_map(|&p| g.state.objects_in_zone(Zone::Exile, p)).map(|o| o.id).collect() };
+                let before = exiled(g);
+                g.rich();
+                g.give_priority(who);
+                g.act_on(who, (what, at), |a| matches!(a, Action::CastSpell { object_id, targets, .. } if *object_id == spell && targets.as_slice() == [obj(at)]));
+                let ResolutionChoiceKind::ChooseExileFromGraveyard { options, .. } = g.prompt().1 else { panic!("nothing asked to exile\n{}", g.log()) };
+                assert!(options.iter().all(|&o| g.state.get_object(o).is_some_and(|o| o.owner == who && o.zone == Zone::Graveyard)), "{}", g.log());
+                let cards: Vec<ObjectId> = match what {
+                    Lunge(power) => options.iter().copied().filter(|&o| g.name(o) == POWERS[power - 1]).take(1).collect(),
+                    // From the end, so that a Pyre and a Lunge do not take
+                    // the same cards first.
+                    Pyre(n) => options.iter().rev().take(n).copied().collect(),
+                };
+                assert_eq!(cards.len(), match what { Lunge(_) => 1, Pyre(n) => n });
+                g.answer(ResolvedChoice::ChosenExileSet(cards.clone()));
+                assert_eq!(exiled(g), before.into_iter().chain(cards).collect(), "{}", g.log());
+                assert_eq!(g.zone(spell), Some(Zone::Stack), "{}", g.log());
+            };
+            let deals = |what: Exiling| match what { Lunge(n) | Pyre(n) => u32::try_from(n).unwrap() };
+            let name = |what: Exiling| match what { Lunge(_) => "Corpse Lunge", Pyre(_) => "Harvest Pyre" };
+            let marked = |g: &Game, trees: [ObjectId; 2], due: [u32; 2]| {
+                assert_eq!(trees.map(|t| g.state.get_object(t).unwrap().damage_marked), due, "{first:?}, {second:?}\n{}", g.log());
+                assert_eq!((g.life(P0), g.life(P1)), (20, 20));
+            };
+            let (mut g, spell, trees) = kept.board((first, second), || {
+                let mut g = Game::new(Step::PrecombatMain, P0);
+                let trees = [P0, P1].map(|p| g.put("Tree of Redemption", p));
+                for p in [P0, P1] { for name in POWERS { for _ in 0..5 { g.graveyard(name, p); } } }
+                let spells = [first, second].map(|(who, what)| g.hand(name(what), who));
+                g.start();
+                cast(&mut g, first.0, spells[0], first.1, trees[0]);
+                cast(&mut g, second.0, spells[1], second.1, trees[1]);
+                g.resolve_top();
+                marked(&g, trees, [0, deals(second.1)]);
+                g.resolve_top();
+                marked(&g, trees, [deals(first.1), deals(second.1)]);
+                g.play_on_their_turn(first.0, "Past in Flames");
+                (g, spells[0], trees)
+            });
+            // The same card, and another spell: what was exiled for the first
+            // is nothing to it (CR 400.7).
+            let costs = if matches!(first.1, Lunge(_)) { &COSTS[..3] } else { &COSTS[3..] };
+            let again = e.one(costs);
+            cast(&mut g, first.0, spell, again, trees[1]);
+            g.resolve_top();
+            marked(&g, trees, [deals(first.1), deals(second.1) + deals(again)]);
         });
 }
 
@@ -1932,14 +2017,20 @@ enum Cant {
     Intimidate,
     /// Spare from Evil gives the attacker protection from what blocks it.
     Protection,
+    /// Moonmist turns the Delver of Secrets over: it flies, and the blocker
+    /// has neither flying nor reach.
+    Flying,
+    /// Cackling Counterpart makes another Crossway Vampire: "When this
+    /// creature enters, target creature can't block this turn."
+    Crossway,
 }
 
 #[test]
 fn what_can_t_attack_or_block_now_has_attacked_and_blocked_all_the_same() {
     use Cant::*;
-    every("either player's attack, the attacker or its one blocker coming to be under a \"can't\": Bonds of Faith on a Human that is one no longer, attacking or blocking; a blocker that becomes a Vampire before the bearer of a Blazing Torch; an attacker of one blocker that gains menace, of its own or from a Werewolf beside it; intimidate; or protection from what blocks it; in the main phase, once attackers are declared or once blockers are: what may attack and block, what does, and the damage",
+    every("either player's attack, the attacker or its one blocker coming to be under a \"can't\": Bonds of Faith on a Human that is one no longer, attacking or blocking; a blocker that becomes a Vampire before the bearer of a Blazing Torch; an attacker of one blocker that gains menace, of its own or from a Werewolf beside it, intimidate, flying or protection from what blocks it; or a blocker that a token copy of a Crossway Vampire says can't block this turn; in the main phase, once attackers are declared or once blockers are: what may attack and block, what does, and the damage",
         |e| {
-            let what = e.one(&[BoundAttacker, BoundBlocker, Torch, Menace, MenaceBeside, Intimidate, Protection]);
+            let what = e.one(&[BoundAttacker, BoundBlocker, Torch, Menace, MenaceBeside, Intimidate, Protection, Flying, Crossway]);
             let a = e.one(&[P0, P1]);
             let d = if a == P0 { P1 } else { P0 };
             let when = e.one(&[Step::PrecombatMain, Step::DeclareAttackers, Step::DeclareBlockers]);
@@ -1947,7 +2038,7 @@ fn what_can_t_attack_or_block_now_has_attacked_and_blocked_all_the_same() {
             for p in [P0, P1] { g.library("Forest", p, 8); }
             let attacker = g.put(match what {
                 BoundAttacker | MenaceBeside => "Villagers of Estwald", Menace => "Kruin Outlaw", Intimidate => "Gatstaf Shepherd",
-                BoundBlocker | Torch | Protection => "Grizzly Bears" }, a);
+                Flying => "Delver of Secrets", BoundBlocker | Torch | Protection | Crossway => "Grizzly Bears" }, a);
             let blocker = match what {
                 BoundAttacker => None,
                 BoundBlocker => Some(g.put("Villagers of Estwald", d)),
@@ -1959,10 +2050,16 @@ fn what_can_t_attack_or_block_now_has_attacked_and_blocked_all_the_same() {
             if what == Torch { g.put_on("Blazing Torch", a, attacker); }
             let olivia = (what == Torch).then(|| g.put("Olivia Voldaren", a));
             if what == MenaceBeside { g.put("Kruin Outlaw", a); }
+            let crossway = (what == Crossway).then(|| g.put("Crossway Vampire", a));
             g.start();
             let now = |g: &mut Game| match what {
                 Torch => { g.activate(a, olivia.unwrap(), 0, &[obj(blocker.unwrap())]); g.resolve_top(); }
                 Protection => { g.play_through(a, "Spare from Evil", &[]); }
+                Crossway => {
+                    g.play_through(a, "Cackling Counterpart", &[obj(crossway.unwrap())]);
+                    g.choose(blocker.unwrap());
+                    g.resolve_top();
+                }
                 _ => { g.play_through(d, "Moonmist", &[]); }
             };
             if when == Step::PrecombatMain { now(&mut g); }
@@ -2006,6 +2103,8 @@ fn what_can_t_attack_or_block_now_has_attacked_and_blocked_all_the_same() {
                 MenaceBeside => (4, 0, 6, 0),
                 Intimidate => (3, 0, 3, 0),
                 Protection => (2, 0, 2, 0),
+                Flying => (0, 0, 2, 0),
+                Crossway => (2, 3, 2, 0),
             };
             if blocked {
                 let b = blocker.unwrap();
@@ -2551,7 +2650,15 @@ fn a_copy_stays_what_it_copied_whatever_becomes_of_the_original() {
     let all = faces();
     let copied = copied_faces();
     let kept = Kept::new();
-    every("each creature of the pool but Evil Twin and Essence of the Wild, each double-faced one with either face up, copied by Cackling Counterpart, by an Evil Twin, and by an Evil Twin token of Back from the Brink; the original as printed or with two +1/+1 counters, a Giant Growth and three damage on it as it is copied; and then it stays, turns over if it can, is taken by Traitorous Blood unless it is the opponent's and has hexproof, is exiled, or is returned to its owner's hand: what the copy is before that and after",
+    // Whether Olivia has made the original a Vampire "in addition to its
+    // other types", and what it is with that.
+    let vampire = |face: &Printed, changed: bool| changed && !face.lines.iter().any(|l| l.contains("rotection from Vampires"));
+    let besides = |is: &Is, vampire: bool| {
+        let mut is = is.clone();
+        if vampire && !is.up.subtypes.iter().any(|t| t == "Vampire") { is.up.subtypes.push("Vampire".into()); }
+        is
+    };
+    every("each creature of the pool but Evil Twin and Essence of the Wild, each double-faced one with either face up, copied by Cackling Counterpart, by an Evil Twin, and by an Evil Twin token of Back from the Brink; the original as printed, or tapped with two +1/+1 counters, a Giant Growth and three damage on it and a Vampire besides by Olivia Voldaren (but where it has protection from her) as it is copied; and then it stays, turns over if it can, is taken by Traitorous Blood unless it is the opponent's and has hexproof, is exiled, or is returned to its owner's hand: what the copy is before that and after",
         |e| {
             let face = e.one(&copied);
             let way = e.one(&[Way::Counterpart, Way::Twin, Way::BrinkTwin]);
@@ -2563,18 +2670,31 @@ fn a_copy_stays_what_it_copied_whatever_becomes_of_the_original() {
                 let whose = if way == Way::Counterpart { P0 } else { P1 };
                 let original = g.put(&face.card, whose);
                 if face.back { mtg_engine::cards::helpers::transform_quietly(&mut g.state, original, reg()); }
+                // An Olivia of the original's controller, whose creature may
+                // have hexproof, or of the other's beside another Olivia.
+                let hers = if (face.name == "Olivia Voldaren") == (whose == P0) { P1 } else { P0 };
+                let olivia = vampire(&face, changed).then(|| g.put("Olivia Voldaren", hers));
                 g.start();
                 if changed {
                     g.state.add_counters(original, CounterType::PlusOnePlusOne, 2);
+                    if let Some(olivia) = olivia {
+                        g.activate(hers, olivia, 0, &[obj(original)]);
+                        g.resolve_top();
+                        g.state.cease_to_exist(olivia);
+                        g.finish_sparing(&[original]);
+                        assert!(g.state.subtypes_of(original, reg()).iter().any(|t| t == "Vampire"), "{}", g.log());
+                    }
                     g.play_through(whose, "Giant Growth", &[obj(original)]);
                     g.finish_sparing(&[original]);
-                    g.state.get_object_mut(original).unwrap().damage_marked = 3;
+                    let o = g.state.get_object_mut(original).unwrap();
+                    (o.damage_marked, o.tapped) = (3, true);
                 }
                 let base = Is::card(&face, &all);
-                is_what(&g, original, &base, "the card itself");
+                is_what(&g, original, &besides(&base, vampire(&face, changed)), "the card itself");
                 let copy = g.copy(way, original);
                 let due = base.copied(way, &all);
                 is_what(&g, copy, &due, "as it enters");
+                assert_eq!(g.state.get_object(copy).unwrap().tapped, due.up.lines.iter().any(|l| l.contains("enters tapped")), "{}", g.log());
                 g.finish_sparing(&[original, copy]);
                 is_what(&g, copy, &due, "once what its entering does is done");
                 (g, original, copy, base)
@@ -2590,7 +2710,7 @@ fn a_copy_stays_what_it_copied_whatever_becomes_of_the_original() {
                 0 => {}
                 1 => { mtg_engine::cards::helpers::transform_quietly(&mut g.state, original, reg()); g.settle();
                     let turned = base.under.as_ref().map_or(base.clone(), |u| Is::card(u, &all));
-                    is_what(&g, original, &turned, "the original"); }
+                    is_what(&g, original, &besides(&turned, vampire(&face, changed)), "the original"); }
                 2 => { g.play_through(P0, "Traitorous Blood", &[obj(original)]); }
                 3 => { g.play_through(whose, "Swords to Plowshares", &[obj(original)]); }
                 _ => g.mist(whose, original),
@@ -2662,6 +2782,174 @@ fn a_copy_of_a_copy_is_what_the_first_copied_with_what_it_was_given() {
                 assert!(g.state.get_object(it).unwrap().tapped);
                 g.resolve_top();
                 assert_eq!(g.there(t), holds, "{}", g.log());
+            }
+        });
+}
+
+/// A kind of creature token, in the words of the ability that creates it: "a
+/// 1/1 white Spirit creature token with flying".
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Kind {
+    /// `None` for Gutter Grime's Ooze, whose ability says how large it is.
+    size: Option<(i32, i32)>,
+    color: String,
+    subtype: String,
+    /// The keyword it has, or the whole of the ability in quotation marks.
+    has: String,
+}
+
+/// The kinds of creature token the abilities of the pool create, off the
+/// Oracle records.
+fn kinds(all: &[Printed]) -> BTreeSet<Kind> {
+    let mut out = BTreeSet::new();
+    for line in all.iter().flat_map(|f| &f.lines) {
+        for (at, found) in line.match_indices(" creature token") {
+            let mut words = line[..at].rsplit(' ');
+            let mut word = || words.next().unwrap_or_default().to_string();
+            let (subtype, color, size) = (word(), word(), word());
+            let size = size.split_once('/').and_then(|(p, t)| Some((p.parse().ok()?, t.parse().ok()?)));
+            let after = line[at + found.len()..].trim_start_matches('s');
+            let has = after.strip_prefix(" with ").map_or(String::new(), |rest| match rest.strip_prefix('"') {
+                Some(quoted) => quoted.split('"').next().unwrap().to_string(),
+                None => rest.chars().take_while(char::is_ascii_alphabetic).collect(),
+            });
+            out.insert(Kind { size, color, subtype, has });
+        }
+    }
+    out
+}
+
+/// P0 has a card of the pool create a token of this kind. The board has two
+/// Grizzly Bears of P0's.
+fn create(g: &mut Game, kind: &Kind, bears: [ObjectId; 2]) {
+    let use_it = |g: &mut Game, name: &str, index: usize| {
+        let it = g.put(name, P0);
+        g.start();
+        g.state.creature_died_this_turn = true;
+        g.activate(P0, it, index, &[]);
+        while g.state.awaiting_action.is_some() { g.answer_somehow(); }
+        g.resolve_top();
+    };
+    let garruk = |g: &mut Game, back: bool, index: usize| {
+        let it = g.put("Garruk Relentless", P0);
+        if back { mtg_engine::cards::helpers::transform_quietly(&mut g.state, it, reg()); }
+        set_loyalty(&mut g.state, it, 3);
+        g.start();
+        g.act_on(P0, index, |a| matches!(a, Action::ActivateLoyaltyAbility { object_id, ability_index, .. } if *object_id == it && *ability_index == index));
+        g.resolve_top();
+    };
+    match (kind.color.as_str(), kind.subtype.as_str()) {
+        ("white", "Spirit") => { g.start(); g.play_through(P0, "Midnight Haunting", &[]); }
+        ("black", "Zombie") => { g.start(); g.play_through(P0, "Moan of the Unhallowed", &[]); }
+        ("green", "Spider") => { g.start(); g.play_through(P0, "Spider Spawning", &[]); }
+        ("black", "Vampire") => use_it(g, "Bloodline Keeper", 0),
+        ("black", "Demon") => use_it(g, "Skirsdag High Priest", 0),
+        ("blue", "Homunculus") => { use_it(g, "Stitcher's Apprentice", 0); g.choose(bears[0]); }
+        ("green", "Wolf") => garruk(g, false, 1),
+        ("black", "Wolf") => garruk(g, true, 10),
+        ("white", "Angel") => {
+            let geist = g.put("Geist of Saint Traft", P0);
+            g.start();
+            while g.state.awaiting_action.is_none() { g.pass(); }
+            g.attack(&[geist]);
+            g.resolve_top();
+        }
+        ("green", "Ooze") => {
+            g.put("Gutter Grime", P0);
+            g.start();
+            g.play_through(P1, "Doom Blade", &[obj(bears[0])]);
+            g.resolve_top();
+        }
+        _ => panic!("nothing here makes {kind:?}"),
+    }
+}
+
+/// CR 111.3: the characteristic values that an effect gives a token it creates
+/// "are functionally equivalent to the characteristic values that are printed
+/// on a card; for example, they define the token's copiable values."
+#[test]
+fn a_copy_of_a_token_is_what_the_token_was_created_as() {
+    let all = faces();
+    let kinds: Vec<Kind> = kinds(&all).into_iter().collect();
+    assert_eq!(kinds.len(), 10, "{kinds:#?}");
+    let kept = Kept::new();
+    every("each kind of creature token the pool creates, by a card that creates it, copied by Cackling Counterpart, by an Evil Twin and by an Evil Twin token of Back from the Brink, the Angel, which attacks and is gone after combat, by Cackling Counterpart alone; what is copied being as it was made, or a Vampire besides by Olivia Voldaren; the token then stays or is exiled, and of the Ooze another creature dies or the Gutter Grime is destroyed; and the copy is copied in none or in each of those ways: what each of them is",
+        |e| {
+            let kind = e.one(&kinds);
+            let (angel, ooze) = (kind.subtype == "Angel", kind.subtype == "Ooze");
+            let way = if angel { Way::Counterpart } else { e.one(&[Way::Counterpart, Way::Twin, Way::BrinkTwin]) };
+            let changed = e.yes();
+            // "It becomes a Vampire in addition to its other types", which is
+            // no part of what is copied of it. The damage is not left on it.
+            let made_a_vampire = |g: &mut Game, id: ObjectId| if changed {
+                let olivia = g.put("Olivia Voldaren", P1);
+                g.rich();
+                g.activate(P1, olivia, 0, &[obj(id)]);
+                g.resolve_top();
+                g.state.cease_to_exist(olivia);
+                g.state.get_object_mut(id).unwrap().damage_marked = 0;
+                assert!(g.state.has_subtype(id, "Vampire", reg()), "{}", g.log());
+            };
+            // Under two Glorious Anthems of P0's, everything two larger, so
+            // that an Ooze of no slime survives the damage.
+            let held = |g: &Game, id: ObjectId, slime: i32, vampire: bool, twin: bool, token: bool, when: &str| {
+                let what = format!("{when}: {} of {kind:?}\n{}", g.name(id), g.log());
+                assert!(g.there(id), "{what}");
+                let (power, toughness) = kind.size.unwrap_or((slime, slime));
+                assert_eq!(g.pt(id), (power + 2, toughness + 2), "{what}");
+                assert_eq!(g.name(id), format!("{} Token", kind.subtype), "{what}");
+                let mut subtypes = vec![kind.subtype.clone()];
+                if vampire && kind.subtype != "Vampire" { subtypes.push("Vampire".into()); }
+                assert_eq!(g.state.subtypes_of(id, reg()), subtypes, "{what}");
+                assert_eq!(g.state.card_types_of(id, reg()), vec![CardType::Creature], "{what}");
+                assert_eq!(g.state.colors_of(id, reg()).iter().map(|c| format!("{c:?}").to_lowercase()).collect::<Vec<_>>(), vec![kind.color.clone()], "{what}");
+                assert_eq!(g.state.keywords_among(id, &Keyword::ALL, reg()).iter().map(|k| format!("{k:?}").to_lowercase()).collect::<Vec<_>>(),
+                    if ooze || kind.has.is_empty() { vec![] } else { vec![kind.has.clone()] }, "{what}");
+                let view = mtg_engine::view::GameView::for_player(&g.state, P1, reg());
+                let v = view.battlefield.iter().find(|p| p.object_id == id).expect("there");
+                assert_eq!((v.granted_abilities.len(), v.is_token), (usize::from(twin), token), "{what}");
+                // With its Grime gone the Ooze has nothing left to read.
+                if ooze && slime > 0 { assert_eq!(v.oracle_text, kind.has, "{what}"); }
+            };
+            let (mut g, original, copy, bears) = kept.board((kind.clone(), way, changed), || {
+                let mut g = copy_board("");
+                g.put("Glorious Anthem", P0);
+                let bears = [g.put("Grizzly Bears", P0), g.put("Grizzly Bears", P0)];
+                create(&mut g, &kind, bears);
+                let original = g.state.objects_in_id_order().iter().rfind(|o| o.is_token && o.zone == Zone::Battlefield).expect("a token").id;
+                held(&g, original, 1, false, false, true, "the token");
+                made_a_vampire(&mut g, original);
+                held(&g, original, 1, changed, false, true, "the token a Vampire");
+                let copy = g.copy(way, original);
+                held(&g, copy, 1, false, way != Way::Counterpart, way != Way::Twin, "the copy");
+                assert!(g.state.stack.is_empty() && g.state.awaiting_action.is_none(), "{}", g.log());
+                (g, original, copy, bears)
+            });
+            let mut slime = 1;
+            if angel {
+                // "Exile that token at end of combat": that token, and not
+                // the copy of it.
+                g.advance(Step::PostcombatMain, &[], &[]);
+                assert_eq!(g.zone(original), None, "{}", g.log());
+            } else {
+                match e.of(if ooze { 4 } else { 2 }) {
+                    0 => {}
+                    1 => { g.play_through(P1, "Swords to Plowshares", &[obj(original)]); assert_eq!(g.zone(original), None); }
+                    2 => { g.play_through(P1, "Doom Blade", &[obj(bears[1])]); g.resolve_top(); slime = 2; }
+                    _ => {
+                        let grime = g.state.objects_in_id_order().iter().find(|o| o.name == "Gutter Grime").expect("there").id;
+                        g.play_through(P1, "Naturalize", &[obj(grime)]);
+                        slime = 0;
+                    }
+                }
+            }
+            if g.there(original) { held(&g, original, slime, changed, false, true, "the token, after that"); }
+            held(&g, copy, slime, false, way != Way::Counterpart, way != Way::Twin, "the copy, after that");
+            if let Some(&second) = [None, Some(Way::Counterpart), Some(Way::Twin), Some(Way::BrinkTwin)][e.of(4)].as_ref() {
+                made_a_vampire(&mut g, copy);
+                let last = g.copy(second, copy);
+                held(&g, last, slime, false, way != Way::Counterpart || second != Way::Counterpart, second != Way::Twin, "the copy of the copy");
+                held(&g, copy, slime, changed, way != Way::Counterpart, way != Way::Twin, "and the copy");
             }
         });
 }
