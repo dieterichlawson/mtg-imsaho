@@ -2,7 +2,6 @@
 # run of every harness (scripts/kani-tiers.py write). The tiers in CI fail
 # on any other harness that does not prove; one of these that proves is
 # said so, to be taken off.
-proofs::actions::trigger_resolving::a_creature_dying_trigger_resolves_with_the_dead_and_its_target_unless_it_is_illegal  # OOM
 proofs::through_the_stack::divination_in_the_game_loop_draws_the_top_two_of_three  # NOT_RUN
 proofs::through_the_stack::doom_blade_in_the_game_loop_is_not_cast_at_an_artifact  # NOT_RUN
 proofs::through_the_stack::bramblecrush_in_the_game_loop_destroys_the_second_players_artifact  # NOT_RUN

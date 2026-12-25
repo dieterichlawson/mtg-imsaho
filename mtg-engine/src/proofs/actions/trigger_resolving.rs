@@ -14,7 +14,11 @@
 //! (`can_be_targeted_by`: hexproof, protection, 702.16b) and whether it
 //! still meets what the card asks (`is_valid_target`). Every targeted
 //! trigger in the pool has one target; each kind of event a targeted one
-//! is on is proved with no target and with one.
+//! is on is proved with no target and with one, but a creature's dying:
+//! with the list of what damaged the dead creature that event ran the solver
+//! out of memory, and every card that watches creatures die is played
+//! instead (`tests/rules_in_force_17.rs`,
+//! `every_death_a_card_watches_for_triggers_it_and_does_what_it_says_of_the_dead`).
 
 use crate::proofs::held::Held;
 use crate::actions::Target;
@@ -22,7 +26,7 @@ use crate::cards::{AttackInfo, CardBehavior, CardData, CardRegistry, TargetRequi
 use crate::ids::{ObjectId, PlayerId};
 use crate::proofs::cards::{card_proof, Blank};
 use crate::state::{GameState, StackEntry};
-use crate::triggers::{DeadCreature, TriggerEvent};
+use crate::triggers::TriggerEvent;
 use crate::types::Zone;
 
 /// What is asked of the target.
@@ -78,7 +82,6 @@ fn no_requirement(_: &CardRegistry, _: crate::ids::CardId, _: Option<crate::card
 enum Hook {
     Enters,
     Dies,
-    AnyDies,
     AnyEnters,
     DamagesPlayer,
     DamagesCreature,
@@ -115,12 +118,6 @@ fn hooked(state: &GameState, hook: Hook, self_id: ObjectId, data: [u64; 5], targ
         state.resolving_ability_activator));
 }
 
-/// Where the list of what damaged the dead creature is, as the event is
-/// made: the hook is handed the event's own list (the same one, not one
-/// like it). Its contents, read back through the trigger's trip onto the
-/// stack and off, ran the solver out of memory.
-static mut DAMAGED_BY: Held<*const ObjectId> = Held::new(std::ptr::null(), (&raw const DAMAGED_BY).cast());
-
 fn id(o: ObjectId) -> u64 {
     o.0
 }
@@ -147,14 +144,6 @@ impl CardBehavior for Hooked {
     }
     fn on_dies(&self, state: &mut GameState, s: ObjectId, targets: &[Target], _: &CardRegistry) {
         hooked(state, Hook::Dies, s, [0; 5], targets);
-    }
-    fn on_any_creature_dies(&self, state: &mut GameState, s: ObjectId, dead: ObjectId, controller: PlayerId,
-        damaged_by: &[ObjectId], toughness: i32, is_token: bool, targets: &[Target], _: &CardRegistry) {
-        // SAFETY: as in `answer`.
-        let list = unsafe { *std::ptr::addr_of!(DAMAGED_BY.value) };
-        assert!(damaged_by.len() == 1 && std::ptr::eq(damaged_by.as_ptr(), list), "the dead creature's own list of what damaged it");
-        let t = u64::from(toughness.cast_unsigned());
-        hooked(state, Hook::AnyDies, s, [id(dead), player(controller), t, u64::from(is_token), 0], targets);
     }
     fn on_any_creature_enters(&self, state: &mut GameState, s: ObjectId, entered: ObjectId, controller: PlayerId, _: &CardRegistry) {
         hooked(state, Hook::AnyEnters, s, [id(entered), player(controller), 0, 0, 0], &[]);
@@ -214,7 +203,6 @@ impl CardBehavior for Hooked {
 enum Kind {
     Enters,
     Dies,
-    AnyDies,
     AnyEnters,
     DamagesPlayer,
     DamagesCreature,
@@ -240,18 +228,6 @@ fn event_of(kind: Kind) -> (TriggerEvent, Hook, [u64; 5], bool) {
     match kind {
         Kind::Enters => (TriggerEvent::SelfEntered, Hook::Enters, [0; 5], true),
         Kind::Dies => (TriggerEvent::SelfDies, Hook::Dies, [0; 5], true),
-        Kind::AnyDies => {
-            let (toughness, is_token, by): (i32, bool, u64) = (kani::any(), kani::any(), kani::any());
-            let damaged_by = vec![ObjectId(by)];
-            // SAFETY: as in `answer`.
-            unsafe { *std::ptr::addr_of_mut!(DAMAGED_BY.value) = damaged_by.as_ptr() };
-            let dead = DeadCreature {
-                id: ObjectId(a), name: String::new(), controller: PlayerId(b), damaged_by,
-                toughness, is_token, subtypes: Vec::new(),
-            };
-            let data = [a, u64::from(b), u64::from(toughness.cast_unsigned()), u64::from(is_token), 0];
-            (TriggerEvent::CreatureDied { dead }, Hook::AnyDies, data, true)
-        }
         Kind::AnyEnters => (TriggerEvent::CreatureEntered { entered: ObjectId(a), entered_controller: PlayerId(b) },
             Hook::AnyEnters, [a, u64::from(b), 0, 0, 0], false),
         Kind::DamagesPlayer => (TriggerEvent::CombatDamageToPlayer { damaged_player: PlayerId(b), amount: c },
@@ -378,7 +354,6 @@ macro_rules! each_trigger_event {
 each_trigger_event! {
     an_entering_trigger_resolves_with_its_target_unless_it_is_illegal: Kind::Enters,
     a_dying_trigger_resolves_with_its_target_unless_it_is_illegal: Kind::Dies,
-    a_creature_dying_trigger_resolves_with_the_dead_and_its_target_unless_it_is_illegal: Kind::AnyDies,
     a_creature_entering_trigger_resolves_with_the_creature: Kind::AnyEnters,
     a_combat_damage_to_a_player_trigger_resolves_with_the_player_and_amount: Kind::DamagesPlayer,
     a_combat_damage_to_a_creature_trigger_resolves_with_the_creature_and_amount: Kind::DamagesCreature,

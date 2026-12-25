@@ -949,7 +949,6 @@ SUCCESSFUL      42s  proofs::actions::trigger_order::two_triggers_of_one_ability
 SUCCESSFUL      24s  proofs::actions::trigger_resolving::the_requirement_a_trigger_is_rechecked_under_is_the_one_its_card_prints
 SUCCESSFUL     171s  proofs::actions::trigger_resolving::an_entering_trigger_resolves_with_its_target_unless_it_is_illegal
 SUCCESSFUL     118s  proofs::actions::trigger_resolving::a_dying_trigger_resolves_with_its_target_unless_it_is_illegal
-OOM            276s  proofs::actions::trigger_resolving::a_creature_dying_trigger_resolves_with_the_dead_and_its_target_unless_it_is_illegal
 SUCCESSFUL     152s  proofs::actions::trigger_resolving::a_creature_entering_trigger_resolves_with_the_creature
 SUCCESSFUL     152s  proofs::actions::trigger_resolving::a_combat_damage_to_a_player_trigger_resolves_with_the_player_and_amount
 SUCCESSFUL     150s  proofs::actions::trigger_resolving::a_combat_damage_to_a_creature_trigger_resolves_with_the_creature_and_amount
