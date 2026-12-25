@@ -15,7 +15,7 @@ use crate::types::{ManaCost, ManaSymbol, Color, CardType, Keyword, Zone};
 /// the owner's library that is shuffled and revealed, and the owner who ends
 /// up with it (Scryfall, 2011-09-22: "You can only activate the ability if you
 /// control Mirror-Mad Phantasm, even if you don't own it"). And **card**, not
-/// permanent: a token copy is not a card (CR 109.1), so it is never what the
+/// permanent: a token copy is not a card (CR 108.2b), so it is never what the
 /// reveal stops on — the same ruling says a library with no *card* named
 /// Mirror-Mad Phantasm in it is milled entirely.
 ///
@@ -95,7 +95,7 @@ impl CardBehavior for MirrorMadPhantasm {
                 Some(card_id) => {
                     let name = state.get_object(card_id).map(|o| o.name.clone()).unwrap_or_default();
                     // "until **a card** named Mirror-Mad Phantasm is revealed"
-                    // — CR 109.1, a token is not a card. A token copy shuffled
+                    // — CR 108.2b, a token is not a card. A token copy shuffled
                     // in is still sitting in the library here, because
                     // state-based actions do not run mid-resolution (CR
                     // 704.3), so without this the reveal would stop on it and

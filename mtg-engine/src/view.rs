@@ -259,7 +259,7 @@ pub struct PermanentView {
     /// True when the printed P/T is `*`/`*` and a characteristic-defining
     /// ability fills it in (CR 208.2, 604.3).
     pub star_pt: bool,
-    /// CR 111.1: a token is not a card. Anything counting cards has to know
+    /// CR 108.2b: a token is not a card. Anything counting cards has to know
     /// — the deck browser counted tokens into its header and then could not
     /// list them, so the total disagreed with the rows (issue #241).
     pub is_token: bool,

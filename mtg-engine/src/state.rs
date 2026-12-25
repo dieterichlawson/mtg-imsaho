@@ -5010,8 +5010,9 @@ impl GameState {
         true
     }
 
-    /// CR 109.1: a "card" is a physical game object. A token is not one, so
-    /// any effect whose text says "card" must exclude tokens.
+    /// CR 108.2: "card" means a Magic card, or an object one represents. A
+    /// token is not one (108.2b), so any effect whose text says "card" must
+    /// exclude tokens.
     ///
     /// This matters in the graveyard specifically. SBA removes a token from a
     /// non-battlefield zone (CR 704.5d), but that is a discrete pass, not

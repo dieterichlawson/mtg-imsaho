@@ -139,7 +139,7 @@ card_proof! {
     /// Garruk, the Veil-Cursed's −3: each creature the player who
     /// activated it controls as it resolves (CR 611.2c) gets +X/+X and
     /// trample until end of turn, X the number of creature cards (no
-    /// token, CR 109.1) in that player's graveyard then. Nothing else.
+    /// token, CR 108.2b) in that player's graveyard then. Nothing else.
     fn garruk_the_veil_cursed_overruns() {
         let mut b = planeswalker(Box::new(isd::garruk_relentless::GarrukRelentless));
         let you = b.you;

@@ -1276,7 +1276,7 @@ pub fn shuffle_library(state: &mut GameState, player: PlayerId) {
 /// words. Back from the Brink paid this silently and then said "exiled" at
 /// resolution, after the token, as if the effect had done it (#760).
 pub fn exile_from_graveyard_for_ability(state: &mut GameState, card: ObjectId, source: ObjectId, registry: &CardRegistry) {
-    // CR 109.1: the cost names a card, and a token in a graveyard is not one.
+    // CR 108.2b: the cost names a card, and a token in a graveyard is not one.
     let Some(who) = state.get_object(card).filter(|o| o.zone == Zone::Graveyard && state.is_card(card)).map(|o| o.owner) else {
         return;
     };

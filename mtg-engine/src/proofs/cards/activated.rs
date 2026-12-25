@@ -605,7 +605,7 @@ impl Brink {
 }
 
 /// Back from the Brink's abilities: one for each creature card in its
-/// controller's graveyard (no token, CR 109.1), two cards of one name
+/// controller's graveyard (no token, CR 108.2b), two cards of one name
 /// being one ability (the same cost, the same token, CR 707.2), each
 /// costing that card's mana cost with X as 0 (CR 107.3h: no X is
 /// announced, the card not being cast) and activated only as a

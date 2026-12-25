@@ -55,7 +55,7 @@ impl CardBehavior for BackFromTheBrink {
         let mut seen: Vec<&str> = Vec::new();
         let mut creatures: Vec<(&crate::state::GameObject, &ManaCost)> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
-            // "exile a creature **card**" — CR 109.1: a token in a graveyard
+            // "exile a creature **card**" — CR 108.2b: a token in a graveyard
             // is not a card, and is only there until the next SBA check.
             //
             // `&&` binds tighter than `||`, so the second half of this used

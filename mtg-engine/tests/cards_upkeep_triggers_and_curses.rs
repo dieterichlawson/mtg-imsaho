@@ -612,7 +612,7 @@ fn angel_of_flight_alabaster_is_removed_from_the_stack_with_no_spirit() {
 }
 
 /// "target Spirit **card**" — a Spirit token that died is in the graveyard
-/// until the next state-based-action check, and is not a card (CR 109.1).
+/// until the next state-based-action check, and is not a card (CR 108.2b).
 /// Doomed Traveler makes one.
 #[test]
 fn angel_of_flight_alabaster_cannot_target_a_spirit_token() {

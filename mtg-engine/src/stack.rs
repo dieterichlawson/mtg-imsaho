@@ -83,7 +83,7 @@ pub(crate) fn is_target_legal(state: &GameState, target: &Target, target_req: &c
             match state.get_object(*id) {
                 Some(obj) => {
                     // Check zone legality.
-                    // CR 109.1: every one of these says "card", and a token
+                    // CR 108.2b: every one of these says "card", and a token
                     // sits in a graveyard until the next state-based action
                     // pass — so it can be there when the target is chosen and
                     // still be there when the spell resolves.

@@ -173,7 +173,7 @@ card_proof! {
 
 card_proof! {
     /// Wreath of Geists: its X, the number of creature cards (no token,
-    /// CR 109.1) in its controller's graveyard, for both power and
+    /// CR 108.2b) in its controller's graveyard, for both power and
     /// toughness (which creature gets it is the engine's: the one the Aura
     /// enchants, `proofs::actions`).
     fn wreath_of_geists_counts_your_creature_cards() {

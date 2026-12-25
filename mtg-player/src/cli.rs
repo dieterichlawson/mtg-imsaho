@@ -6861,7 +6861,7 @@ return",
             if perm.controller != view.you {
                 continue;
             }
-            // CR 111.1: a token is not a card and does not belong in a deck
+            // CR 108.2b: a token is not a card and does not belong in a deck
             // count. And a permanent showing its back face is still the card
             // it was printed as — counting it under the back face's name put
             // it in the header's total and then dropped it from the list,

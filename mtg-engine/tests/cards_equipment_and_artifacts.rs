@@ -196,7 +196,7 @@ fn runechanters_pike_counts_only_instants_and_sorceries_in_its_own_graveyard() {
         "a creature card in the graveyard adds nothing");
 
     // Nor is a token, whatever its types: "instant and sorcery *cards*"
-    // (CR 109.1), and a token sits in the graveyard until the next
+    // (CR 108.2b), and a token sits in the graveyard until the next
     // state-based action pass.
     let token = state.create_token_with_subtypes(
         "", P0, 0, 0, vec![], vec![CardType::Instant], vec![], vec![], &reg)[0];

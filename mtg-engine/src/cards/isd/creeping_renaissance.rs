@@ -74,7 +74,7 @@ impl CardBehavior for CreepingRenaissance {
             "Planeswalker" => Some(CardType::Planeswalker),
             _ => None,
         };
-        // "all **cards** of the chosen type from **your** graveyard": CR 109.1
+        // "all **cards** of the chosen type from **your** graveyard": CR 108.2b
         // excludes a token, and a graveyard is keyed by owner (CR 400.3).
         // In the graveyard's order, by a loop rather than a filter collected
         // (Bitterheart Witch's search says why).

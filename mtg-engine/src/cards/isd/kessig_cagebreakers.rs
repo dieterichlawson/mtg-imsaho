@@ -39,7 +39,7 @@ impl CardBehavior for KessigCagebreakers {
         let creature_count = state.objects_in_zone(Zone::Graveyard, controller)
             .iter()
             .filter(|o| {
-                // "for each creature **card** in your graveyard" — CR 109.1.
+                // "for each creature **card** in your graveyard" — CR 108.2b.
                 state.is_card(o.id) && state.is_creature(o.id, registry)
             })
             .count();

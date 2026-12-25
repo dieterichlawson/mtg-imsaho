@@ -332,7 +332,7 @@ fn answer_choices_with(
 /// battlefield."
 ///
 /// The Hunter says "return the exiled **card**", and a token is not a card
-/// (CR 111.1). It never gets that far here — CR 704.5d makes a token that is
+/// (CR 108.2b). It never gets that far here — CR 704.5d makes a token that is
 /// not on the battlefield cease to exist, so by the time the Hunter leaves
 /// there is nothing left to look for.
 #[test]

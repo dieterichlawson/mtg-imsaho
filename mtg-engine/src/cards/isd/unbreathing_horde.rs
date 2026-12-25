@@ -75,7 +75,7 @@ impl CardBehavior for UnbreathingHorde {
         // with." That makes the count a plain one — it used to exclude
         // `self_id` and then add a `self_count` back, which is the same number
         // by a longer road.
-        // "each Zombie CARD" — CR 109.1: a token is not a card. The
+        // "each Zombie CARD" — CR 108.2b: a token is not a card. The
         // battlefield count above says just "Zombie", so it correctly
         // includes tokens; this one must not.
         let gy_count = u32::try_from(state.count_in_zone(Zone::Graveyard, controller,

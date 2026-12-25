@@ -62,7 +62,7 @@ impl CardBehavior for MoldgrafMonstrosity {
         let mut creatures_in_gy: Vec<ObjectId> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
             // "return two creature **cards** at random from your graveyard" —
-            // CR 109.1, so a token waiting on the next SBA check is not one.
+            // CR 108.2b, so a token waiting on the next SBA check is not one.
             if state.is_card(o.id) && state.is_creature(o.id, registry) {
                 creatures_in_gy.push(o.id);
             }

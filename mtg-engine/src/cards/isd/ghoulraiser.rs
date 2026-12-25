@@ -53,7 +53,7 @@ impl CardBehavior for Ghoulraiser {
         // (Bitterheart Witch's search says why).
         let mut zombies: Vec<ObjectId> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
-            // "a Zombie **card**" — CR 109.1, said rather than left to
+            // "a Zombie **card**" — CR 108.2b, said rather than left to
             // `face_data` happening to be None for a token.
             if state.is_card(o.id) && state.face_subtypes(o.id, registry).iter().any(|s| s == "Zombie") {
                 zombies.push(o.id);

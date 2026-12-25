@@ -1664,7 +1664,7 @@ fn back_from_the_brink_ignores_an_alternative_cost_for_casting() {
          does not apply (cost was {:?})", ability.cost);
 }
 
-/// CR 109.1: a token is not a card, and it sits in a graveyard until the next
+/// CR 108.2b: a token is not a card, and it sits in a graveyard until the next
 /// state-based-action check — so it must never be offered as something to
 /// exile.
 #[test]
@@ -3653,7 +3653,7 @@ fn still_deals_damage_to_others() {
 /// your graveyard", counted the two ways a permanent can be a Zombie.
 ///
 /// The battlefield half says just "Zombie", so it includes tokens; the
-/// graveyard half says "Zombie card", so it must not (CR 109.1). This was two
+/// graveyard half says "Zombie card", so it must not (CR 108.2b). This was two
 /// tests fifteen hundred lines apart in this file with the same assertion and
 /// nothing saying what made them different.
 #[test]

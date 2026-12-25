@@ -851,7 +851,7 @@ pub(crate) fn valid_targets_for_req(
             targets
         }
         TargetRequirement::GraveyardCard => {
-            // All cards in all graveyards. CR 109.1: a token is not a card, and
+            // All cards in all graveyards. CR 108.2b: a token is not a card, and
             // CR 704.5d leaves one in a graveyard until the next state-based
             // action pass, so an enumeration taken in between can see one.
             //
@@ -1100,7 +1100,7 @@ pub(crate) fn matches_target_filter(
 /// choosing targets for an activated ability step 601.2c of casting a spell,
 /// so there is one answer, not two. This used to be a second `match` over
 /// `TargetRequirement` and the two drifted: the ability copy offered a token
-/// in a graveyard for "target card in a graveyard" (CR 109.1 — a token is not
+/// in a graveyard for "target card in a graveyard" (CR 108.2b — a token is not
 /// a card), knew nine of the sixteen requirements and silently returned no
 /// targets for the rest, which is indistinguishable from "the ability has no
 /// legal target" and would have removed the ability from the offer entirely.

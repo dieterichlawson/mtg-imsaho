@@ -123,7 +123,7 @@ fn ghoulraiser_returns_only_a_zombie_card() {
     let mut state = game_at_step(Step::PrecombatMain, P0);
 
     let not_a_zombie = named_card_in_graveyard(&mut state, &reg, "Grizzly Bears", P0);
-    // CR 109.1: a token in a graveyard is not a card, however Zombie it is.
+    // CR 108.2b: a token in a graveyard is not a card, however Zombie it is.
     let token = *state.create_token_with_subtypes(
         "Zombie", P0, 2, 2, vec![Color::Black], vec![CardType::Creature],
         vec![], vec!["Zombie".into()], &reg)
