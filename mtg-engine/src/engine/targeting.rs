@@ -821,21 +821,21 @@ pub(crate) fn valid_targets_for_req(
             targets
         }
         TargetRequirement::PlayerOnly => {
-            let mut v: Vec<Target> = state.players.iter()
-                .filter(|p| can_target_player(state, p.id, caster, Some(spell_id), registry))
-                .map(|p| Target::Player(p.id))
-                .filter(|t| behavior.is_valid_target(state, caster, t, registry))
-                .collect();
             // The chooser reads this list as "You / Opponent". Emitting
             // players in seat order made the order flip with the choosing
             // seat — '0: You' on one card, '0: Opponent' on the next — and
             // muscle memory mis-targeted a trigger (issue #138). The
-            // chooser always comes first.
-            v.sort_by_key(|t| match t {
-                Target::Player(p) if *p == caster => 0,
-                _ => 1,
-            });
-            v
+            // chooser always comes first: two walks, where a sort of a list
+            // of any length ran a proof of it past its time.
+            let mut targets = Vec::new();
+            for first in [true, false] {
+                push_player_targets(&mut targets, state, |p| {
+                    (p == caster) == first
+                        && can_target_player(state, p, caster, Some(spell_id), registry)
+                        && behavior.is_valid_target(state, caster, &Target::Player(p), registry)
+                });
+            }
+            targets
         }
         // CR 102.2: "target opponent" is every player but the controller.
         TargetRequirement::OpponentOnly => {
