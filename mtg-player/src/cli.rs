@@ -3130,7 +3130,7 @@ impl CliPlayer {
         // '[S]' read as "cannot attack" on a creature whose attack
         // was perfectly legal (issue #139).
         let sick = c.affected_by_summoning_sickness;
-        // CR 506.3a/509.1a: attacking and blocking are public state,
+        // CR 508.1k/509.1g: attacking and blocking are public state,
         // and `[T]` — the same mark a creature gets for tapping for
         // mana — was the only thing the pane said about either
         // (issue #245).
@@ -4220,7 +4220,7 @@ impl CliPlayer {
     /// What may be cut is the ability list — long, and the only part with a
     /// natural middle. What may not is the name and P/T (which say what the
     /// creature is), what the creature may not do this turn (#504, #510),
-    /// the attack target (CR 508.1a: it decides how the creature should be
+    /// the attack target (CR 508.1b: it decides how the creature should be
     /// blocked) and the `(#id)` disambiguator, which is the whole reason
     /// two identical rows can be told apart (#136).
     fn combat_entry_parts(view: &GameView, id: ObjectId, others: &[ObjectId])
@@ -4249,7 +4249,7 @@ impl CliPlayer {
             if p.damage_marked > 0 {
                 tail.push_str(&format!(" ({}d)", p.damage_marked));
             }
-            // CR 508.1a: each attacker attacks a player or a planeswalker of
+            // CR 508.1b: each attacker attacks a player or a planeswalker of
             // its own, and which one decides how it should be blocked.
             if let Some(mtg_engine::view::AttackTarget::Planeswalker(walker)) = &p.attacking {
                 let name = view.battlefield.iter()
@@ -7038,7 +7038,7 @@ return",
     /// when every index names something on the screen.
     ///
     /// `N` and `N>pwM` index two different lists — the eligible attackers
-    /// and the planeswalkers the defender controls (CR 508.1a). The two
+    /// and the planeswalkers the defender controls (CR 508.1b). The two
     /// range checks used to be OR'd into one bucket keyed by the ATTACKER
     /// index, so `0>pw1` against one planeswalker answered "Invalid
     /// attacker(s): 0. Valid range is 0-1." — naming an index that was
@@ -11904,7 +11904,7 @@ Wolves or Werewolves is prevented".into()];
         assert!(!CliPlayer::menu_hints(&resolution, true).contains("[enter="));
     }
 
-    /// Issue #287: `N` and `N>pwM` draw on two index spaces (CR 508.1a —
+    /// Issue #287: `N` and `N>pwM` draw on two index spaces (CR 508.1b —
     /// each attacker is sent at the defending player or at a planeswalker
     /// that player controls). The refusal names the half that was actually
     /// wrong; a legal creature index is never blamed for a mistyped `pwM`.
@@ -13983,7 +13983,7 @@ Wolves or Werewolves is prevented".into()];
     }
 
     /// The row keeps the tail a block decision cannot do without — which
-    /// planeswalker an attacker is aimed at (CR 508.1a) and the id that
+    /// planeswalker an attacker is aimed at (CR 508.1b) and the id that
     /// tells two identical rows apart (#136) — and, now that nothing is
     /// cut, the ability list too.
     #[test]

@@ -536,7 +536,7 @@ pub fn check_settled(state: &GameState, registry: &CardRegistry) -> Vec<String> 
         v.push(format!("combat state present in step {:?}", state.step));
     }
 
-    // CR 508.1a / 506.4d: an attacker still on the battlefield is controlled
+    // CR 508.1a / 506.4: an attacker still on the battlefield is controlled
     // by the active player — a creature whose controller changed left combat
     // the moment it changed hands. The same for a live blocker and the
     // defending player of the attack it blocks.

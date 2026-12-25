@@ -3871,7 +3871,7 @@ impl GameState {
             }
             _ => None,
         };
-        // CR 506.4d: an attacking or blocking creature whose controller
+        // CR 506.4: an attacking or blocking creature whose controller
         // changes is removed from combat — a stolen attacker deals no combat
         // damage for its old controller's attack.
         if let Some(from) = changed {
@@ -3956,7 +3956,7 @@ impl GameState {
     }
 
     /// Remove a creature from the current combat (if any) — regeneration
-    /// (CR 701.19a), control changes (CR 506.4d), and anything else that
+    /// (CR 701.19a), control changes (CR 506.4), and anything else that
     /// pulls a creature out of combat.
     ///
     /// Every piece of combat bookkeeping that names the creature goes with
@@ -5777,7 +5777,7 @@ pub struct SetPtEffect {
 pub struct CombatState {
     /// Map of attacker `ObjectId` -> defending `PlayerId`. Every attacker is
     /// in here — one attacking a planeswalker defends against its controller
-    /// (CR 508.1a), and additionally appears in `planeswalker_defenders`.
+    /// (CR 506.2), and additionally appears in `planeswalker_defenders`.
     pub attackers: IdMap<PlayerId>,
     /// Attackers sent at a planeswalker rather than at the player:
     /// attacker -> the planeswalker it attacks.

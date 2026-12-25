@@ -16,7 +16,7 @@ pub fn declare_attackers(
     let mut combat = CombatState::new();
 
     // An attacker sent at a planeswalker still has a defending PLAYER — the
-    // planeswalker's controller (CR 508.1a) — so it joins the same list, and
+    // planeswalker's controller (CR 506.2) — so it joins the same list, and
     // the walker is remembered separately for the damage step.
     let mut attackers: Vec<(ObjectId, PlayerId)> = attackers.to_vec();
     for &(attacker_id, walker) in planeswalker_attacks {

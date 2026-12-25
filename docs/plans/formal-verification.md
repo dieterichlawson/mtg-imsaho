@@ -899,7 +899,7 @@ else.
 - **Attacks on a planeswalker**: every kind of fighter attacks each
   planeswalker face in the pool instead of its controller, at its printed
   loyalty, unblocked and against each probe as a lone blocker (1,110
-  combats). The engine must offer it as what may be attacked (CR 508.1a);
+  combats). The engine must offer it as what may be attacked (CR 508.1b);
   combat damage to it removes loyalty (120.3c), a trampler's excess over
   its blocker reaches it (702.19b), nothing it is dealt counts as damage
   to its controller, a planeswalker left with none goes to the graveyard

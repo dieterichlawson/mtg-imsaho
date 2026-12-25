@@ -1,5 +1,5 @@
 //! A creature removed from combat (`GameState::remove_from_combat`: by
-//! regenerating, CR 701.19a; by changing control, 506.4d; or by
+//! regenerating, CR 701.19a; by changing control, 506.4; or by
 //! anything else that removes it, 506.4), which the card proofs' recorders
 //! and the damage proofs take for granted.
 

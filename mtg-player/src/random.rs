@@ -491,7 +491,7 @@ impl<R: Rng> RandomPlayer<R> {
                 // Each other eligible creature has a 50% chance of attacking, and
                 // each attacker picks uniformly among the legal defenders:
                 // the defending player, or any planeswalker they control
-                // (CR 508.1a).
+                // (CR 508.1b).
                 //
                 // Sending every attacker at the player was a hard-coded empty
                 // `planeswalker_attacks`, which made the walker-combat path
@@ -726,7 +726,7 @@ mod tests {
     ///
     /// `planeswalker_attacks` was hard-coded empty, so across 30 seeded games
     /// with 464 planeswalkers on the battlefield and 303 attack declarations,
-    /// a walker was attacked exactly zero times — leaving every CR 508.1a
+    /// a walker was attacked exactly zero times — leaving every CR 508.1b
     /// property invisible to the fuzzer that is supposed to be hunting them
     /// (issue #220).
     #[test]

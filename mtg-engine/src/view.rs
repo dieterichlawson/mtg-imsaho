@@ -162,7 +162,7 @@ pub struct CardView {
     pub flashback_costs: Vec<ManaCost>,
 }
 
-/// What an attacking creature is attacking (CR 508.1a).
+/// What an attacking creature is attacking (CR 508.1b).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum AttackTarget {
     Player(PlayerId),

@@ -57,7 +57,7 @@ Put it in the file for that rule. If none fits, make one, named for the rule.
 | an answer the prompt never offered is not played (CR 508.1, 104.3a) | `unoffered_answers.rs` |
 | a set of cards is checked against the prompt that asked for it (CR 514.2, 103.5) | `set_prompt_contents.rs` |
 | combat damage division among blockers (CR 510.1c, 702.19b) | `combat_damage_division.rs` |
-| attacking planeswalkers (CR 508.1a, 702.19b, 702.19f) | `planeswalker_combat.rs` |
+| attacking planeswalkers (CR 508.1b, 702.19b, 702.19f) | `planeswalker_combat.rs` |
 | damage | `damage_pipeline.rs`, `damage_helper.rs` (any target includes planeswalkers), `inline_damage.rs` |
 | choosing among replacement and prevention effects on one damage event (CR 616.1) | `damage_effect_choice.rs` |
 | state-based actions (CR 704) | `state_based_actions.rs`, `attachment_legality_sba.rs` |

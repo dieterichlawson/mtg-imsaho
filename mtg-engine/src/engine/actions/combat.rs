@@ -57,7 +57,7 @@ pub(crate) fn who_attacks(state: &GameState, attackers: &[(ObjectId, PlayerId)],
                 named.push((id, def));
             }
         }
-        // CR 508.1a: an attacker may instead be sent at a planeswalker the
+        // CR 508.1b: an attacker may instead be sent at a planeswalker the
         // defending player controls. Same authority rule: an entry naming an
         // ineligible attacker, a non-planeswalker, someone else's
         // planeswalker, or an attacker already attacking the player is
@@ -110,7 +110,7 @@ pub(crate) fn declare_attackers(state: &mut GameState, attackers: &[(ObjectId, P
         if attackers.is_empty() && planeswalker_attacks.is_empty() {
             state.log(LogLevel::Debug, "No attackers declared".into());
         } else {
-            // CR 508.1a: each attacker is declared against a player or a
+            // CR 508.1b: each attacker is declared against a player or a
             // planeswalker of its own, so each entry names its own defender.
             // Rendering the player-attackers bare and only the walker ones
             // with an arrow made "A, B -> Liliana" — which reads as both

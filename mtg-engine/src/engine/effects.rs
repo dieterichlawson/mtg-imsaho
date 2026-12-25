@@ -279,7 +279,7 @@ pub fn apply_pending_effect(state: &mut GameState, target: &crate::actions::Targ
                 }
                 Target::Object(walker_id) => {
                     // Attacking a planeswalker: the attacker still defends
-                    // against the walker's controller (CR 508.1a), and the
+                    // against the walker's controller (CR 506.2), and the
                     // walker is recorded in `planeswalker_defenders`, which is
                     // where the combat damage step looks.
                     let walker_controller = state.get_object(*walker_id).map(|o| o.controller);

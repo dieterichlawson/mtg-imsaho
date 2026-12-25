@@ -818,7 +818,7 @@ fn every_restriction_the_pool_can_impose_is_visible() {
     for (card, why) in [
         ("Invisible Stalker", "can't be blocked (CR 509.1b) — nothing can block it"),
         ("Orchard Spirit", "can't be blocked except by fliers and reach"),
-        ("Bloodcrazed Neonate", "attacks each combat if able (CR 508.1a)"),
+        ("Bloodcrazed Neonate", "attacks each combat if able (CR 508.1d)"),
     ] {
         let mut state = game_at_step(Step::PrecombatMain, P0);
         let id = named_permanent(&mut state, &reg, card, P0);

@@ -138,7 +138,7 @@ hangs, stuck prompts, corrupted state and nonsense output do.
   no panic, no hang, no stuck or missing prompt and no invariant violation in
   10,310 log lines under `--check-invariants`. The rules held at every extreme:
   zero creatures on both seats gives 20 BeginCombat and 20 DeclareAttackers
-  steps with 0 DeclareBlockers and 0 CombatDamage (CR 506.5) and no prompt ever
+  steps with 0 DeclareBlockers and 0 CombatDamage (CR 508.8) and no prompt ever
   drawn; Claustrophobia sat in hand all game with nine untapped lands and was
   never offered, because it has no legal target (CR 601.2c); the legend rule
   fired 30 times in one 108-turn game across both seats and its chooser refused

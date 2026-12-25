@@ -1021,7 +1021,7 @@ fn combats_maps_only_name_declared_attackers() {
     s.combat.as_mut().unwrap().planeswalker_defenders.insert(bystander, attacker);
     assert_flags(&s, &reg, "planeswalker_defenders holds");
 
-    // CR 508.1a: combat exists only in the combat steps.
+    // CR 506.1: combat exists only in the combat steps.
     let mut s = state.clone();
     s.step = Step::PrecombatMain;
     assert_flags(&s, &reg, "combat state present in step PrecombatMain");

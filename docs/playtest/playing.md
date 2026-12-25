@@ -158,7 +158,7 @@ contradict the CR.
 - C24 [tried 2026-10-31 → #980, #981; every CR claim held, trample onto the
   walker (702.19b) included] planeswalkers as a combat target: attack a walker, defend it, and
   kill it. Verify the attack target is chosen per attacker at declare
-  attackers and the CLI offers it per attacker (CR 508.1a), that combat
+  attackers and the CLI offers it per attacker (CR 508.1b), that combat
   damage removes that many loyalty counters (CR 306.7, 120.3c) and stays
   removed rather than clearing at cleanup, that 0 loyalty sends it to its
   owner's graveyard at the next SBA check (CR 704.5i), that a trampler
@@ -322,7 +322,7 @@ contradict the CR.
   player's triggers go on the stack first (CR 101.4) — the only route is the
   opponent casting Curse of Stalked Prey on THEMSELVES, which is legal and
   reaches the split in one turn; that combat damage to a blocking creature and to
-  a planeswalker fire nothing at all (CR 508.1a) while trample excess reaching
+  a planeswalker fire nothing at all (CR 120.3c) while trample excess reaching
   the player DOES fire it (CR 702.19b) even when the trampler dies in the same
   step and CR 122.6 then drops the counter; that a first-striker deals damage
   once and gets one set of counters (CR 510.4/510.5); and that counters survive
@@ -633,7 +633,7 @@ illegal or dubious resolutions do.
   only to the chooser and never echoed into the shared log; library
   order not leaked; face-down exile stays hidden
 - L26 planeswalker
-  combat leftovers (CR 506.4c, 508.1a, 510.4, 702.19b): send TWO attackers at
+  combat leftovers (CR 506.4c, 508.1b, 510.4, 702.19b): send TWO attackers at
   once, one at the player and one at a walker, and verify the blocker prompt
   and the damage split are right for each; kill or bounce the attacked walker
   after blockers are declared and verify the attacker deals no damage at all
@@ -659,13 +659,13 @@ illegal or dubious resolutions do.
   real ordered zone exists. Needs reanimation or theft, Auras, Equipment,
   flashback and a sweeper; no coverage pairing has all of these, so write
   one-off decks
-- L28 change-of-control effects (CR 613.1b layer 2, 506.4d, 302.6, 404.3,
+- L28 change-of-control effects (CR 613.1b layer 2, 506.4, 302.6, 404.3,
   611.2b): Olivia Voldaren's {3}{B}{B}, Traitorous Blood and Grimoire of the
   Dead are the only three ways in, and layer 2 had never been exercised before
   2026-09-05. Steal a creature under an anthem and verify it loses the bonus
   (613.1b); verify summoning sickness under the new controller; steal an
   attacker AND a blocker after declarations and verify each leaves combat
-  while the attacker stays blocked (506.4d, 509.1h); kill the stolen creature
+  while the attacker stays blocked (506.4, 509.1h); kill the stolen creature
   and verify it reaches its OWNER's graveyard (404.3); let Traitorous Blood
   expire at cleanup and kill Olivia mid-steal (611.2b). Stack two control
   effects of different durations on one creature — that is where #253 lives.

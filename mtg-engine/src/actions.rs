@@ -78,7 +78,7 @@ pub enum Action {
     /// `planeswalker_attacks` names attackers sent at a planeswalker instead
     /// of at the player: (attacker, planeswalker). Such an attacker appears
     /// ONLY here, not in `attackers` — the engine works out the defending
-    /// player (the planeswalker's controller, CR 508.1a).
+    /// player (the planeswalker's controller, CR 506.2).
     DeclareAttackers {
         attackers: Vec<(ObjectId, PlayerId)>,
         #[serde(default)]
@@ -209,7 +209,7 @@ pub enum CombatPrompt {
         must_attack: Vec<ObjectId>,
         defending_player: PlayerId,
         /// Planeswalkers the defending player controls — each may be attacked
-        /// instead of the player (CR 508.1a).
+        /// instead of the player (CR 508.1b).
         #[serde(default)]
         defending_planeswalkers: Vec<ObjectId>,
     },

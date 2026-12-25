@@ -1,4 +1,4 @@
-//! Attacking planeswalkers (CR 508.1a, 510.1a, 510.1c, 702.19b).
+//! Attacking planeswalkers (CR 508.1b, 510.1a, 510.1c, 702.19b).
 //!
 //! Garruk Relentless and Liliana of the Veil are in the pool, so a
 //! planeswalker on the defending side is a legal attack target: the attacker
@@ -296,7 +296,7 @@ fn geists_angel_can_be_sent_at_a_planeswalker() {
 
     let angel = find_token_named(&state, "Angel Token").expect("the Angel exists");
     assert_eq!(state.combat.as_ref().and_then(|c| c.attackers.get(&angel).copied()), Some(P1),
-        "the Angel still defends against the walker's controller (CR 508.1a)");
+        "the Angel still defends against the walker's controller (CR 506.2)");
     assert_eq!(
         state.combat.as_ref().and_then(|c| c.planeswalker_defenders.get(&angel).copied()),
         Some(liliana),
@@ -472,7 +472,7 @@ fn blocked_trample_overflow_lands_nowhere_when_the_walker_left() {
         "and the overflow at the departed walker is not dealt");
 }
 
-/// CR 508.1a: one declaration can send some creatures at the defending
+/// CR 508.1b: one declaration can send some creatures at the defending
 /// player and another at that player's planeswalker; the walker entry must
 /// not be dropped just because other attackers exist. (The submit path
 /// drops a walker entry whose attacker is *already attacking the player* —

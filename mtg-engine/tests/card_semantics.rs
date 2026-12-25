@@ -11836,7 +11836,7 @@ struct Asked {
     eligible: Vec<ObjectId>,
     must_attack: Vec<ObjectId>,
     /// The planeswalkers the defending player controls, each of which may
-    /// be attacked instead (CR 508.1a).
+    /// be attacked instead (CR 508.1b).
     planeswalkers: Vec<ObjectId>,
     blocks: Option<(std::collections::HashMap<ObjectId, Vec<ObjectId>>, std::collections::HashMap<ObjectId, u32>)>,
 }
@@ -13702,7 +13702,7 @@ fn every_keyword_creature_fights_as_its_keywords_say() {
 /// Every kind of fighter attacks the opponent's planeswalker instead of
 /// the opponent: each planeswalker face in the pool at its printed
 /// loyalty, unblocked and against each probe as a lone blocker. The engine
-/// must offer the planeswalker as what may be attacked (CR 508.1a) and end
+/// must offer the planeswalker as what may be attacked (CR 508.1b) and end
 /// the combat every way the reference does and no other: damage dealt to
 /// it removing that many loyalty counters (120.3c), a trampler's excess
 /// over its blocker going to it (702.19b), none to its controller and so

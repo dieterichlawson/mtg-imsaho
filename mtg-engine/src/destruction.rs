@@ -404,7 +404,7 @@ pub fn destroy_sba(state: &mut GameState, id: ObjectId, death: Option<GameEvent>
 
 /// Remove a creature from the current combat (if any).
 /// Used by regeneration and other effects that pull a creature out of combat.
-/// The implementation lives on `GameState` so `change_control` (CR 506.4d)
+/// The implementation lives on `GameState` so `change_control` (CR 506.4)
 /// can reach it too.
 pub fn remove_from_combat(state: &mut GameState, id: ObjectId) {
     state.remove_from_combat(id);

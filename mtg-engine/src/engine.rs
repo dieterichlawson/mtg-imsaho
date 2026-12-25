@@ -1322,7 +1322,7 @@ pub(crate) fn end_until_end_of_turn_effects(state: &mut GameState) {
         // `change_control`, not a direct assignment: it is the single
         // correct way to reassign an in-play permanent's controller,
         // and it carries the summoning-sickness reset (CR 302.6) and
-        // the removal from combat (CR 506.4d) with it (issue #256).
+        // the removal from combat (CR 506.4) with it (issue #256).
         state.change_control(target, controller);
         if changing {
             // The other duration (`expire_control_effects`) says so;

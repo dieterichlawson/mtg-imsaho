@@ -422,7 +422,7 @@ fn damage(state: &GameState, registry: &CardRegistry, events: &[GameEvent], quie
                         let gone = !on_bf(state, *o) || state.get_object(*o).is_some_and(|x| x.damage_marked == 0);
                         // A blocker that changed controller AFTER this hit
                         // was blocking when it was hit: the control change
-                        // removed it from combat (CR 506.4d), so the combat
+                        // removed it from combat (CR 506.4), so the combat
                         // state now says nothing about it, and the damage
                         // is still marked. Olivia Voldaren dying to the
                         // same damage step ends her steal as a state-based
