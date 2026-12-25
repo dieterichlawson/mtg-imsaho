@@ -4671,13 +4671,15 @@ fn every_attacker_village_bell_ringer_untaps_still_attacks_and_deals_its_damage(
         for &a in &attackers { assert!(g.state.get_object(a).unwrap().tapped); }
         let blocks: Vec<(ObjectId, ObjectId)> = (0..n).filter(|&i| blocked[i]).map(|i| (blockers[i], attackers[i])).collect();
         let ring = |g: &mut Game| {
-            let combat = g.state.combat.clone();
+            let combat = |g: &Game| {
+                let c = g.state.combat.as_ref().unwrap();
+                (c.attackers.clone(), c.planeswalker_defenders.clone(), c.blocked_attackers.clone())
+            };
+            let before = combat(g);
             g.cast_new(by, "Village Bell-Ringer", &[]);
             g.resolve_all();
             for &a in &attackers { assert_eq!(g.state.get_object(a).unwrap().tapped, by != who); }
-            let now = g.state.combat.clone();
-            let of = |c: &Option<mtg_engine::state::CombatState>| c.as_ref().map(|c| (c.attackers.clone(), c.planeswalker_defenders.clone(), c.blocked_attackers.clone()));
-            assert_eq!(of(&now), of(&combat), "nothing of the combat has changed");
+            assert_eq!(combat(g), before, "nothing of the combat has changed");
         };
         if !late { ring(&mut g); }
         g.block(&blocks);
