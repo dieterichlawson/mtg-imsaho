@@ -920,6 +920,52 @@ fn every_spell_past_in_flames_gives_flashback_is_exiled_however_it_leaves_the_st
         taken away");
 }
 
+/// "If the flashback cost was paid, exile this card": of each cast on its
+/// own. Every card with flashback, cast by flashback and exiled, returned to
+/// its owner's hand by the pool's one card that does ("Return target exiled
+/// card with flashback you own to your hand", Runic Repetition), cast from
+/// there for its mana cost, and by flashback again; the first and the second
+/// cast each resolving or countered. The second goes to the graveyard, from
+/// where it may be flashed back as before, and the third is exiled.
+#[test]
+fn every_flashback_card_returned_and_cast_from_the_hand_goes_to_the_graveyard_again() {
+    let its = flashback_cards("\"Flashback [cost]\" means");
+    every("each card with flashback, cast by either player by flashback, returned to their hand by a Runic Repetition, cast \
+        from there for its mana cost and by flashback once more, the first and the second cast resolving or countered", |e| {
+        let card = e.one(&its);
+        let me = e.one(&[P0, P1]);
+        let you = other(me);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        Rich::on(&mut g, me);
+        // Enough for each of the three casts to have something to aim at.
+        for name in ["Sol Ring", "Sol Ring", "Coral Merfolk", "Kalonian Tusker", "Fortress Crab"] { g.put(name, you); }
+        for name in ["Savannah Lions", "Goblin Piker", "Fortress Crab"] { g.put(name, me); g.graveyard(name, me); }
+        for _ in 0..16 { g.library("Forest", me); g.library("Forest", you); }
+        let spell = g.graveyard(&card.name, me);
+        g.start();
+        let (cost, back) = (card.cost.clone().unwrap(), card.flashback.clone().unwrap());
+        for (n, instead) in [Some(&back), None, Some(&back)].into_iter().enumerate() {
+            let ways = g.ways_with_plenty(me, spell);
+            assert_eq!(ways, BTreeSet::from([instead.cloned()]), "{}, cast {n}\n{}", card.name, g.log());
+            g.mana(me, instead.unwrap_or(&cost).just(1));
+            g.cast_for(me, spell, instead, None, 1, &[]);
+            assert_eq!(g.pool(me), [0; 6]);
+            if n < 2 && e.yes() {
+                let counter = g.hand("Counterspell", you);
+                g.cast(you, counter, &[obj(spell)]);
+            }
+            g.resolve_all();
+            assert_eq!(g.zone(spell), Some(if n == 1 { Zone::Graveyard } else { Zone::Exile }), "{}, cast {n}\n{}", card.name, g.log());
+            if n == 0 {
+                let repetition = g.hand("Runic Repetition", me);
+                g.cast(me, repetition, &[obj(spell)]);
+                g.resolve_top();
+                assert_eq!(g.zone(spell), Some(Zone::Hand), "{}", g.log());
+            }
+        }
+    });
+}
+
 /// "'Flashback [cost]' means 'You may cast this card from your graveyard by
 /// paying [cost] rather than paying its mana cost' and 'If the flashback
 /// cost was paid, exile this card instead of putting it anywhere else any
@@ -1008,6 +1054,7 @@ fn every_flashback_card_is_cast_from_its_owners_graveyard_for_its_flashback_cost
             let seen = GameView::for_player(&g.state, who, g.reg);
             let it = seen.stack.iter().find(|i| i.object_id == spell).expect("the stack is public");
             assert_eq!((it.name.as_str(), it.cost.as_ref().map(Cost::of)), (card.name.as_str(), Some(cost.clone())));
+            assert_eq!(it.cost.as_ref().unwrap().mana_value(), cost.total(), "its mana value, but for X");
         }
         g.resolve_all();
         assert_eq!(g.zone(spell), Some(if place == "my hand" { Zone::Graveyard } else { Zone::Exile }), "{}", g.log());
@@ -1069,6 +1116,57 @@ fn every_spell_given_flashback_costs_its_mana_cost() {
         let seen = GameView::for_player(&g.state, other(me), g.reg);
         let it = seen.stack.iter().find(|i| i.object_id == spell).expect("the stack is public");
         assert_eq!(it.cost.as_ref().map(Cost::of), card.cost, "the mana cost is the printed one");
+        assert_eq!(it.cost.as_ref().unwrap().mana_value(), card.cost.as_ref().unwrap().total(), "and so is the mana value");
+    });
+}
+
+/// "The mana value of the spell is determined only by its mana cost, no
+/// matter what the total cost to cast the spell was." (CR 202.3; 202.3e:
+/// "X is treated as 0 while the object is not on the stack") And of a
+/// double-faced card, what is not on the battlefield is its front face.
+///
+/// No card of the pool reads the mana value of a spell. The two that read a
+/// mana value read that of cards just milled: Mindshrieker, which "gets +X/+X
+/// until end of turn, where X is the milled card's mana value", and Heretic's
+/// Punishment, which "deals damage to that permanent or player equal to the
+/// greatest mana value among the milled cards". Every instant and sorcery
+/// card and every double-faced card these rulings are of, milled by either,
+/// its owner with the two cards that take from what a spell costs and ten
+/// creatures, which take {8} from a Blasphemous Act, or without: it counts
+/// for what the symbols of its mana cost come to.
+#[test]
+fn every_card_milled_counts_for_its_mana_cost_and_not_for_what_it_would_cost() {
+    let mut all: Vec<(String, u32)> = spells().iter().map(|c| (c.name.clone(), c.cost.as_ref().unwrap().total())).collect();
+    all.extend(double_faced().iter().map(|c| (c.front.name.clone(), c.cost.total())));
+    assert_eq!(all.len(), 69 + 13);
+    every("each instant and sorcery card and each of the thirteen double-faced cards, milled by either player's Mindshrieker \
+        or by its owner's Heretic's Punishment aimed at either player, beside the pool's two cards that make spells \
+        cheaper and ten creatures, or none of these, either player its owner", |e| {
+        let (name, value) = e.one(&all);
+        let me = e.one(&[P0, P1]);
+        let cheaper = e.yes();
+        let punishment = e.yes();
+        let whose = e.one(&[P0, P1]);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let by = g.put(if punishment { "Heretic's Punishment" } else { "Mindshrieker" }, if punishment { me } else { whose });
+        let card = g.library(&name, me);
+        for _ in 0..4 { g.library("Forest", me); }
+        // "Creatures you control get -1/-1", a Heartless Summoning.
+        if !punishment { g.state.add_counters(by, CounterType::PlusOnePlusOne, 1); }
+        if cheaper {
+            for name in ["Heartless Summoning", "Rooftop Storm"] { g.put(name, me); }
+            for _ in 0..10 { g.put("Kalonian Tusker", me); }
+        }
+        g.start();
+        let power = |g: &Game| if punishment { 0 } else { g.size(by).0 };
+        let was = power(&g);
+        if punishment { g.activate(me, by, 0, &[Target::Player(whose)]); } else { g.activate(whose, by, 0, &[Target::Player(me)]); }
+        g.resolve_top();
+        assert_eq!(g.zone(card), Some(Zone::Graveyard), "{name}
+{}", g.log());
+        let counted = if punishment { 20 - g.state.get_player(whose).life } else { power(&g) - was };
+        assert_eq!(counted, value as i32, "{name}
+{}", g.log());
     });
 }
 
