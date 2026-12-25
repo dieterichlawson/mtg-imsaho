@@ -124,7 +124,7 @@ fn player_only_reaches_both_seats_the_caster_first() {
         vec![Target::Player(P0), Target::Player(P1)]);
 }
 
-/// CR 102.1: "target opponent" is every player but the controller — which is
+/// CR 102.2: "target opponent" is every player but the controller — which is
 /// what makes it a different word from "target player".
 #[test]
 fn opponent_only_leaves_the_caster_out() {

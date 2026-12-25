@@ -1,5 +1,5 @@
 //! Activated abilities on creatures: what activating one does, and the
-//! restrictions on activating it again (CR 602.2a).
+//! restrictions on activating it again (CR 602.5).
 //!
 //! Cards covered (6), so this is greppable by name as well as by rule:
 //!
@@ -149,7 +149,7 @@ fn a_pump_ability_wears_off_at_end_of_turn() {
 }
 
 // ══════════════════════════════════════════════════════════════════
-// When it can be activated again (CR 602.2a)
+// When it can be activated again (CR 602.5)
 // ══════════════════════════════════════════════════════════════════
 
 /// Feral Ridgewolf's ability has no restriction, so paying twice pumps twice.

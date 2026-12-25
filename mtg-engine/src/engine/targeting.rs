@@ -828,7 +828,7 @@ pub(crate) fn valid_targets_for_req(
             });
             v
         }
-        // CR 102.1: "target opponent" is every player but the controller.
+        // CR 102.2: "target opponent" is every player but the controller.
         TargetRequirement::OpponentOnly => {
             state.players.iter()
                 .filter(|p| p.id != caster)

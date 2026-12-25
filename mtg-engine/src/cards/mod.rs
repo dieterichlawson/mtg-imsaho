@@ -546,8 +546,8 @@ pub enum TargetRequirement {
     /// Target an opponent of the spell's or ability's controller (Bump in the
     /// Night, Tribute to Hunger).
     ///
-    /// "Target opponent" is not "target player" (CR 102.1: your opponents are
-    /// the players you are not teamed with). Both cards that say it used to
+    /// "Target opponent" is not "target player" (CR 102.2: in a two-player
+    /// game your opponent is the other player). Both cards that say it used to
     /// declare `PlayerOnly` and then subtract themselves in an
     /// `is_valid_target` of `*pid != caster` — the same sentence written twice,
     /// and one the resolution-time re-check reached only because
