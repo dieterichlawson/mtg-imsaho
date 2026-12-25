@@ -38,6 +38,11 @@ struct Stood {
     library: usize,
     graveyard: usize,
     hand: usize,
+    /// The other player's, whose turn it is not: nothing of the turn's own
+    /// draws, mills or discards theirs.
+    other_library: usize,
+    other_graveyard: usize,
+    other_hand: usize,
     /// A creature of each player that was tapped as the turn began.
     tapped: [bool; 2],
     attacker_tapped: bool,
@@ -79,6 +84,7 @@ fn every_turn_asks_whom_the_rules_name_after_the_turn_has_done_its_part() {
             for p in [P0, P1] { t.library("Kindercatch", p, 9); }
             // Two of the cards in hand are cast if a creature is to die.
             for _ in 0..hand - if dies { 2 } else { 0 } { t.hand("Kindercatch", a); }
+            for _ in 0..7 { t.hand("Kindercatch", o); }
             let spells = if dies { vec![t.hand("Giant Growth", a), t.hand("Dead Weight", a)] } else { vec![] };
             for land in ["Forest", "Swamp"] { t.put(land, a); }
             let bears = [P0, P1].map(|p| { let b = t.put("Grizzly Bears", p); t.with(b, |b| b.tapped = true) });
@@ -97,7 +103,7 @@ fn every_turn_asks_whom_the_rules_name_after_the_turn_has_done_its_part() {
             t.pass();
 
             // What the rules have happen.
-            let mut now = Stood { lives: [20, 20], library: 9, hand, tapped: [true, true], corpse: Some((2, 2)), ..Stood::default() };
+            let mut now = Stood { lives: [20, 20], library: 9, hand, other_library: 9, other_hand: 7, tapped: [true, true], corpse: Some((2, 2)), ..Stood::default() };
             now.tapped[at(a)] = false;
             let mut asks = Vec::new();
             let steps = STEPS.into_iter().filter(|s| fight != Fight::None || !matches!(s, Step::DeclareBlockers | Step::CombatDamage));
@@ -132,6 +138,7 @@ fn every_turn_asks_whom_the_rules_name_after_the_turn_has_done_its_part() {
                             // another cleanup step follows (514.3a).
                             if !(dies && now.corpse.is_some()) { continue; }
                             now.corpse = None;
+                            now.other_graveyard = 1;
                         }
                         _ => {}
                     }
@@ -187,6 +194,8 @@ fn every_turn_asks_whom_the_rules_name_after_the_turn_has_done_its_part() {
                     as_it_stood: Stood {
                         lives: [P0, P1].map(|p| s.get_player(p).life),
                         library: s.get_player(a).library_order.len(), graveyard: s.get_player(a).graveyard_order.len(), hand: pile(Zone::Hand),
+                        other_library: s.get_player(o).library_order.len(), other_graveyard: s.get_player(o).graveyard_order.len(),
+                        other_hand: s.objects_in_zone(Zone::Hand, o).len(),
                         tapped: bears.map(|b| is(b).tapped), attacker_tapped: is(tusker).tapped,
                         marked: [is(tusker).damage_marked, is(crab).damage_marked],
                         corpse: (is(corpse).zone == Zone::Battlefield)
