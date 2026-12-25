@@ -650,7 +650,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
     quiet_about(&s, P0, &legal, &reg, "(CR 118.3)");
 }
 
-/// CR 602.2/602.5/701.17a: an activation offer names an ability its source
+/// CR 602.2/602.5/701.21a: an activation offer names an ability its source
 /// actually has, whose costs its controller can actually pay.
 #[test]
 fn an_activation_offer_names_an_ability_its_source_has() {
@@ -1466,7 +1466,7 @@ fn an_offered_target_is_a_legal_target_now() {
     let _ = mine;
 }
 
-/// CR 602.2/602.5/701.17a: an activation offer's own costs — the counters
+/// CR 602.2/602.5/701.21a: an activation offer's own costs — the counters
 /// it removes, the timing it demands, and the creature it sacrifices.
 #[test]
 fn an_activation_offer_can_pay_the_costs_its_ability_asks_for() {

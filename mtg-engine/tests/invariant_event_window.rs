@@ -750,7 +750,7 @@ fn an_entry_event_describes_the_permanent_that_arrived() {
     flags(&s, &reg, "(CR 306.5b)");
 }
 
-/// CR 121.1/701.8a/701.17a: what the zone-change events say about where the
+/// CR 121.1/701.9a/701.17a: what the zone-change events say about where the
 /// card they name ended up.
 #[test]
 fn a_zone_change_event_leaves_the_card_where_it_says() {
