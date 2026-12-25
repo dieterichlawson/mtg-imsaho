@@ -5354,7 +5354,7 @@ pub struct GameObject {
     // Curse aura: attached to a player (instead of an object).
     pub attached_to_player: Option<PlayerId>,
     /// Who this was attached to immediately before it left the battlefield —
-    /// last known information (CR 608.2) for a Curse whose triggered ability
+    /// last known information (CR 608.2h) for a Curse whose triggered ability
     /// is still on the stack after the Curse is destroyed. The object-valued
     /// counterpart is `card_state["last_attached_to"]`.
     #[serde(default)]
