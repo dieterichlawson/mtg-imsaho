@@ -177,6 +177,9 @@ impl<'a> Game<'a> {
         self.act(defender, &Action::DeclareBlockers { assignments: blocks.to_vec() });
     }
 
+    fn pt(&self, id: ObjectId) -> (i32, i32) {
+        (self.state.effective_power(id, self.reg).unwrap(), self.state.effective_toughness(id, self.reg).unwrap())
+    }
     fn zone(&self, id: ObjectId) -> Option<Zone> { self.state.get_object(id).map(|o| o.zone) }
     fn log(&self) -> String {
         self.state.game_log.iter().rev().take(40).rev().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n")
@@ -1020,6 +1023,208 @@ fn the_angel_is_exiled_at_end_of_combat_by_an_ability_of_the_geists_controllers_
             assert_eq!(tokens(&g).len(), left);
             if g.state.step == Step::DeclareAttackers && matches!(g.state.awaiting_action, Some(AwaitingAction::DeclareAttackers)) { g.attack(&[]); }
             g.pass_or_declare_nothing();
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// CR 604.4: "If an Aura, Equipment, or Fortification is moved to a different
+// object, the ability stops applying to the original object and starts
+// modifying the new one."
+// ---------------------------------------------------------------------------
+
+/// Each Equipment of the pool that changes the creature it is on, equipped to
+/// one creature, moved to a second and moved again: what each then is.
+#[test]
+fn an_equipment_that_is_moved_leaves_the_first_creature_as_it_was_and_makes_the_second_what_it_says() {
+    use Keyword::{FirstStrike, Flying, Hexproof, Lifelink};
+    // Power and toughness, more for a Human, a keyword, and one a Human alone has.
+    type Gives = (&'static str, (i32, i32), (i32, i32), Option<Keyword>, Option<Keyword>);
+    const EQUIPMENT: [Gives; 8] = [("Butcher's Cleaver", (3, 0), (0, 0), None, Some(Lifelink)), ("Cobbled Wings", (0, 0), (0, 0), Some(Flying), None),
+        ("Demonmail Hauberk", (4, 2), (0, 0), None, None), ("Mask of Avacyn", (1, 2), (0, 0), Some(Hexproof), None),
+        ("Runechanter's Pike", (2, 0), (0, 0), Some(FirstStrike), None), ("Sharpened Pitchfork", (0, 0), (1, 1), Some(FirstStrike), None),
+        ("Silver-Inlaid Dagger", (2, 0), (1, 0), None, None), ("Wooden Stake", (1, 0), (0, 0), None, None)];
+    let reg = registry();
+    every("each Equipment of the pool that changes the power, toughness or keywords of the creature it is on, of either player's, equipped \
+           three times over to any of that player's Grizzly Bears, Doomed Traveler and Stromkirk Patrol, two instant cards in their graveyard", |e| {
+        let (name, gives, human, keyword, human_keyword) = e.one(&EQUIPMENT);
+        let who = e.one(&BOTH);
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let creatures = [(g.put("Grizzly Bears", who), 2, 2, false), (g.put("Doomed Traveler", who), 1, 1, true), (g.put("Stromkirk Patrol", who), 4, 3, false)];
+        for _ in 0..2 { g.graveyard("Think Twice", who); }
+        let equipment = g.put(name, who);
+        for _ in 0..3 { g.put("Village Bell-Ringer", who); } // to sacrifice for the Hauberk
+        g.start();
+        for _ in 0..3 {
+            let on = e.of(3);
+            g.fund(who, 9);
+            if name == "Demonmail Hauberk" {
+                let bell = g.state.objects_in_zone(Zone::Battlefield, who).iter().find(|o| o.name == "Village Bell-Ringer").unwrap().id;
+                let equip = g.legal().actions.into_iter().find(|a| matches!(a, Action::ActivateAbility { object_id, targets, sacrifice: Some(s), .. }
+                    if *object_id == equipment && targets.as_slice() == [obj(creatures[on].0)] && *s == bell));
+                g.act(who, &equip.expect("a Bell-Ringer may be sacrificed"));
+            } else {
+                g.activate(who, equipment, 0, &[obj(creatures[on].0)]);
+            }
+            g.resolve_top();
+            for (i, &(id, p, t, is_human)) in creatures.iter().enumerate() {
+                let bears = i == on;
+                let more = |x: i32, y: i32| if bears { x + if is_human { y } else { 0 } } else { 0 };
+                assert_eq!(g.pt(id), (p + more(gives.0, human.0), t + more(gives.1, human.1)), "{name} on {on}, creature {i}\n{}", g.log());
+                for k in [FirstStrike, Flying, Hexproof, Lifelink] {
+                    assert_eq!(g.state.has_keyword(id, k, &reg), bears && (keyword == Some(k) || is_human && human_keyword == Some(k)), "{name} on {on}, creature {i}, {k:?}");
+                }
+            }
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// CR 613.8: "If a dependency exists, it will override the timestamp system."
+// CR 613.8a: "(b) applying the other would change [...] the existence of the
+// first effect". CR 613.8b: "An effect dependent on one or more other effects
+// waits to apply until just after all of those effects have been applied."
+// ---------------------------------------------------------------------------
+
+/// Manor Gargoyle: "This creature has indestructible as long as it has
+/// defender" and "{1}: Until end of turn, this creature loses defender and
+/// gains flying", the one older than the other and applied after it.
+#[test]
+fn a_gargoyle_is_indestructible_exactly_while_it_has_defender() {
+    let reg = registry();
+    every("a Manor Gargoyle of either player's in either player's turn, and three times over, one of: its ability resolves, it is the target \
+           of a Victim of Night, it is dealt thirteen damage by a Blasphemous Act, a Cackling Counterpart of its controller's copies it, or \
+           the turn ends", |e| {
+        let (who, active) = (e.one(&BOTH), e.one(&BOTH));
+        let mut g = Game::new(&reg, Step::PrecombatMain, active);
+        let gargoyle = g.put("Manor Gargoyle", who);
+        for p in BOTH { g.library("Forest", p, 6); }
+        g.start();
+        // Each Gargoyle: whether it is there, whether it has lost defender, and
+        // the damage marked on it.
+        let mut all = vec![(gargoyle, true, false, 0)];
+        for _ in 0..3 {
+            let turn_player = g.state.active_player;
+            let what = e.one(&["wing", "destroy", "burn", "copy", "turn"]);
+            if !all[0].1 && matches!(what, "wing" | "destroy" | "copy") { return; } // nothing to do it to
+            match what {
+                "wing" => {
+                    g.give_priority(who);
+                    g.fund(who, 1);
+                    g.activate(who, gargoyle, 0, &[]);
+                    g.resolve_top();
+                    all[0].2 = true;
+                }
+                "destroy" => {
+                    let id = g.hand("Victim of Night", turn_player);
+                    g.fund(turn_player, 2);
+                    g.cast(turn_player, id, &[obj(gargoyle)]);
+                    g.resolve_top();
+                    if all[0].2 { all[0].1 = false; }
+                }
+                "burn" => {
+                    let id = g.hand("Blasphemous Act", turn_player);
+                    g.fund(turn_player, 9);
+                    g.cast(turn_player, id, &[]);
+                    g.resolve_top();
+                    for a in &mut all { a.3 += 13; }
+                }
+                "copy" => {
+                    let before = g.state.objects_in_id_order().iter().map(|o| o.id).max().unwrap();
+                    let id = g.hand("Cackling Counterpart", who);
+                    g.give_priority(who);
+                    g.fund(who, 3);
+                    g.cast(who, id, &[obj(gargoyle)]);
+                    g.resolve_top();
+                    let copy = g.state.objects_in_id_order().iter().find(|o| o.id > before && o.is_token).expect("a copy").id;
+                    all.push((copy, true, false, 0));
+                }
+                _ => {
+                    g.next_main();
+                    for a in &mut all { a.2 = false; a.3 = 0; }
+                }
+            }
+            for a in &mut all { if a.2 && a.3 >= 4 { a.1 = false; } }
+            for &(id, there, winged, damage) in &all {
+                assert_eq!(g.zone(id) == Some(Zone::Battlefield), there, "{what}: {all:?}\n{}", g.log());
+                if !there { continue; }
+                let has = |k| g.state.has_keyword(id, k, &reg);
+                assert_eq!((has(Keyword::Defender), has(Keyword::Indestructible), has(Keyword::Flying)), (!winged, !winged, winged), "{what}: {all:?}\n{}", g.log());
+                assert_eq!(g.state.get_object(id).unwrap().damage_marked, damage, "{what}");
+            }
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// CR 613.9: "Sometimes the results of one effect determine whether another
+// effect applies or what another effect does."
+// ---------------------------------------------------------------------------
+
+/// Lord of Lineage gives "Other Vampire creatures you control" +2/+2: which
+/// those are, Olivia Voldaren's "becomes a Vampire in addition to its other
+/// types" says of the type and Traitorous Blood of the controller.
+#[test]
+fn what_an_effect_made_a_vampire_or_took_is_what_a_lord_of_lineage_finds_it() {
+    let reg = registry();
+    every("a Grizzly Bears, a Doomed Traveler and a Vampire Interloper of either player's, a Lord of Lineage of either player's, an Olivia \
+           Voldaren of either's, in either player's turn; three times over, one of: Olivia's first ability makes the creature a Vampire, the \
+           active player takes it with Traitorous Blood, or the turn ends", |e| {
+        let (name, power, toughness, born) = e.one(&[("Grizzly Bears", 2, 2, false), ("Doomed Traveler", 1, 1, false), ("Vampire Interloper", 2, 1, true)]);
+        let (owner, lords, olivias, active) = (e.one(&BOTH), e.one(&BOTH), e.one(&BOTH), e.one(&BOTH));
+        let mut g = Game::new(&reg, Step::PrecombatMain, active);
+        let creature = g.put(name, owner);
+        let keeper = g.put("Bloodline Keeper", lords);
+        let court: Vec<ObjectId> = (0..4).map(|_| g.put("Stromkirk Patrol", lords)).collect();
+        let olivia = g.put("Olivia Voldaren", olivias);
+        for p in BOTH { g.library("Forest", p, 6); }
+        g.start();
+        g.give_priority(lords);
+        g.fund(lords, 1);
+        g.activate(lords, keeper, 1, &[]);
+        g.resolve_top();
+        assert_eq!(g.state.name_of(keeper, &reg), "Lord of Lineage", "{}", g.log());
+        let (mut there, mut vampire, mut controller, mut damage, mut pings) = (true, born, owner, 0, 0);
+        for round in 0..=3 {
+            if round > 0 {
+                match e.one(&["ping", "blood", "turn"]) {
+                    "ping" => {
+                        g.give_priority(olivias);
+                        g.fund(olivias, 2);
+                        g.activate(olivias, olivia, 0, &[obj(creature)]);
+                        g.resolve_top();
+                        vampire = true;
+                        damage += 1;
+                        pings += 1;
+                    }
+                    "blood" => {
+                        let thief = g.state.active_player;
+                        let id = g.hand("Traitorous Blood", thief);
+                        g.fund(thief, 9);
+                        g.cast(thief, id, &[obj(creature)]);
+                        g.resolve_top();
+                        controller = thief;
+                    }
+                    _ => {
+                        // "This turn" and the damage end together (514.2).
+                        g.next_main();
+                        damage = 0;
+                        controller = owner;
+                    }
+                }
+            }
+            let lord = |p: PlayerId, is: bool| if is && p == lords { 2 } else { 0 };
+            if damage >= toughness + lord(controller, vampire) { there = false; }
+            assert_eq!(g.zone(creature) == Some(Zone::Battlefield), there, "{name}\n{}", g.log());
+            if there {
+                let more = lord(controller, vampire);
+                assert_eq!(g.pt(creature), (power + more, toughness + more), "{name}, a Vampire {vampire}, under p{}\n{}", controller.0, g.log());
+                assert_eq!(g.state.has_subtype(creature, "Vampire", &reg), vampire);
+            }
+            assert_eq!(g.pt(olivia), (3 + pings + lord(olivias, true), 3 + pings + lord(olivias, true)), "{}", g.log());
+            assert_eq!(g.pt(keeper), (5, 5), "\"other\"");
+            for &c in &court { assert_eq!(g.pt(c), (6, 5)); }
+            if !there { return; }
         }
     });
 }
