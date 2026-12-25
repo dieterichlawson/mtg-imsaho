@@ -373,7 +373,7 @@ fn cast(state: &GameState, acting: PlayerId, id: ObjectId, targets: &[Target], s
         return;
     };
     if obj.owner != acting || !matches!(obj.zone, Zone::Hand | Zone::Graveyard) {
-        v.push(format!("{what} from {:?} owned by p{} offered to p{} (CR 601.3a)", obj.zone, obj.owner.0, acting.0));
+        v.push(format!("{what} from {:?} owned by p{} offered to p{} (CR 601.3)", obj.zone, obj.owner.0, acting.0));
     }
     let Some(face) = state.face_data(id, registry) else { return };
     if face.card_types.contains(&CardType::Land) {
@@ -384,7 +384,7 @@ fn cast(state: &GameState, acting: PlayerId, id: ObjectId, targets: &[Target], s
             || state.until_end_of_turn.iter().any(|e| matches!(e, crate::state::TemporaryEffect::GrantFlashback { target, .. } if *target == id))
             || registry.get(obj.card_id).is_some_and(|b| b.can_cast_from_graveyard());
         if !permitted {
-            v.push(format!("{what} from the graveyard with no permission (CR 601.3a)"));
+            v.push(format!("{what} from the graveyard with no permission (CR 601.3)"));
         }
     }
     let instant_speed = face.card_types.contains(&CardType::Instant) || face.keywords.contains(&Keyword::Flash);

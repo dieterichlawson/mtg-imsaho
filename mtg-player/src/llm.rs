@@ -6095,7 +6095,7 @@ impl LlmPlayer {
                                 .unwrap_or_default();
                             let cost_note = cs.additional_cost_label.as_deref().unwrap_or("");
                             // A graveyard cast pays the printed cost (CR
-                            // 601.3a); saying which zone is what tells it
+                            // 601.3); saying which zone is what tells it
                             // apart from the copy in hand (issue #300).
                             let zone_note = if cs.from_graveyard { " from graveyard" } else { "" };
                             let mut extras = Vec::new();

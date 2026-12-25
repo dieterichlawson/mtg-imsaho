@@ -707,7 +707,7 @@ struct Spec {
     /// target, among the creatures there before it, or none and itself.
     /// What the exception gives the copy is not observed here.
     may_enter_as_a_copy: bool,
-    /// "You may cast this card from your graveyard" (CR 601.3a): for its
+    /// "You may cast this card from your graveyard" (CR 601.3): for its
     /// printed cost and timing, from its owner's graveyard.
     castable_from_graveyard: bool,
     /// What it says about attacking, blocking and combat damage.
@@ -13287,7 +13287,7 @@ fn every_copy_of_an_exiled_card_is_what_its_text_says() {
 /// Every creature card the grammar reads that may be cast from its owner's
 /// graveyard (Skaab Ruinator): there, beside the caster's three creature
 /// cards, with its mana cost floating, it is offered cast from the
-/// graveyard for its printed cost (CR 601.3a), and enters as a cast from
+/// graveyard for its printed cost (CR 601.3), and enters as a cast from
 /// a hand would, its additional cost exiling the other three, never itself;
 /// with the opponent's spell on the stack it is not offered (307.1); and
 /// Skaab Goliath beside it, with no such permission, is not offered at all.

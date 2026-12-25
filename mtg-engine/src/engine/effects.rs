@@ -83,7 +83,7 @@ pub(crate) struct CastPayment<'a> {
     /// The announced value of X (CR 601.2b), when the spell had one.
     pub x: Option<u32>,
     /// Cast from the owner's graveyard under the card's own permission
-    /// (CR 601.3a) — Skaab Ruinator. Recorded because it is otherwise
+    /// (CR 601.3) — Skaab Ruinator. Recorded because it is otherwise
     /// indistinguishable from a hand cast of the same card, and the two are
     /// materially different: they exile different cards (issue #300).
     pub from_graveyard: bool,

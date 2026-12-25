@@ -1031,7 +1031,7 @@ forks each flip (705.2). Fiend Hunter is the first link between
 abilities read (607.2a): it enters twelve ways, each of the eleven other
 creatures exiled or none, and a death is checked from each way, the
 exiled card returning under its owner's control as a new object. Skaab
-Ruinator is cast from its graveyard for its printed cost (601.3a),
+Ruinator is cast from its graveyard for its printed cost (601.3),
 exiling three of the four other creature cards there every way and never
 itself, not with a spell on the stack, and Skaab Goliath beside it, with
 no such permission, not at all. Back from the Brink is checked beside

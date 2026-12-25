@@ -1134,7 +1134,7 @@ fn snapcaster_cannot_reach_an_instant_in_an_opponents_graveyard() {
 }
 
 /// Snapcaster Mage's grant is for the card it targeted, and no other. The
-/// grant is looked up by target id when the cast is priced (CR 601.3a), and
+/// grant is looked up by target id when the cast is priced (CR 601.2f), and
 /// with two instants in the same graveyard a lookup that matched either one
 /// makes both castable for a cost only one of them was given.
 #[test]

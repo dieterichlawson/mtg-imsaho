@@ -182,7 +182,7 @@ fn a_combat_prompt_is_the_whole_offer() {
     flags(&state, P1, &l, &reg, "blockers prompt without a ChooseBlockers prompt");
 }
 
-/// CR 601.3a/305.9/307.1: a cast offer names a card its owner may cast,
+/// CR 601.3/305.9/307.1: a cast offer names a card its owner may cast,
 /// from a zone they may cast it from, at a time they may cast it.
 #[test]
 fn a_cast_offer_names_a_castable_card() {
@@ -223,12 +223,12 @@ fn a_cast_offer_names_a_castable_card() {
     l.actions.insert(1, cast_action(forest, vec![]));
     flags(&s, P0, &l, &reg, "is a land (CR 305.9)");
 
-    // CR 601.3a: from the graveyard only with permission.
+    // CR 601.3: from the graveyard only with permission.
     let mut s = state.clone();
     let buried = named_card_in_graveyard(&mut s, &reg, "Moment of Heroism", P0);
     let mut l = legal.clone();
     l.actions.insert(1, cast_action(buried, vec![Target::Object(bear)]));
-    flags(&s, P0, &l, &reg, "from the graveyard with no permission (CR 601.3a)");
+    flags(&s, P0, &l, &reg, "from the graveyard with no permission (CR 601.3)");
 
     // Nevermore's ban is part of what may be offered.
     let mut s = state.clone();
@@ -344,7 +344,7 @@ fn a_cast_offer_names_a_castable_card() {
     flags(&s, P0, &exiling(vec![theirs_gy]), &reg, "which is not in p0's graveyard");
     flags(&s, P0, &exiling(vec![pump]), &reg, "which is not in p0's graveyard");
 
-    // CR 601.3a: each permission to cast from a graveyard, alone.
+    // CR 601.3: each permission to cast from a graveyard, alone.
     let from_gy = |s: &GameState, id: ObjectId| {
         let mut l = legal.clone();
         l.actions.insert(1, cast_action(id, vec![Target::Object(bear)]));
@@ -354,13 +354,13 @@ fn a_cast_offer_names_a_castable_card() {
     // A printed flashback cost.
     let mut s = state.clone();
     let flashback = named_card_in_graveyard(&mut s, &reg, "Silent Departure", P0);
-    quiet_about(&s, P0, &from_gy(&s, flashback), &reg, "(CR 601.3a)");
+    quiet_about(&s, P0, &from_gy(&s, flashback), &reg, "(CR 601.3)");
     // A granted one (Snapcaster Mage).
     let mut s = state.clone();
     let granted = named_card_in_graveyard(&mut s, &reg, "Moment of Heroism", P0);
     s.until_end_of_turn.push(mtg_engine::state::TemporaryEffect::GrantFlashback {
         target: granted, cost: ManaCost::new(vec![ManaSymbol::Colored(Color::White)]) });
-    quiet_about(&s, P0, &from_gy(&s, granted), &reg, "(CR 601.3a)");
+    quiet_about(&s, P0, &from_gy(&s, granted), &reg, "(CR 601.3)");
 }
 
 /// CR 118.3/602.2b/606.3: the rest of what an activation offer promises —

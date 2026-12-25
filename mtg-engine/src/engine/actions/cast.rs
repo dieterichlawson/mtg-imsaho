@@ -106,7 +106,7 @@ pub(crate) fn cast_spell(state: &mut GameState, object_id: ObjectId, targets: &[
                     .find_map(|e| if let crate::state::TemporaryEffect::GrantFlashback { target, cost } = e {
                         if *target == object_id { Some(cost.clone()) } else { None }
                     } else { None });
-                // CR 601.3a: without granted or printed flashback (and no
+                // CR 601.3: without granted or printed flashback (and no
                 // cast-from-graveyard permission, ruled out above), there is
                 // no way to cast this card from the graveyard. A submitted
                 // action can name any object, so refuse rather than panic.
@@ -114,7 +114,7 @@ pub(crate) fn cast_spell(state: &mut GameState, object_id: ObjectId, targets: &[
                     Some(c) => CastMethod::Alternative(c),
                     None => {
                         state.log(crate::state::LogLevel::Debug, format!(
-                            "{}: cast refused, no permission to cast from the graveyard (CR 601.3a)",
+                            "{}: cast refused, no permission to cast from the graveyard (CR 601.3)",
                             data.name));
                         return Applied::ReturnNow;
                     }

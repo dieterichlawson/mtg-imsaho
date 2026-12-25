@@ -5968,7 +5968,7 @@ pub struct PendingSpellCast {
     /// True if this is a flashback cast.
     pub is_flashback: bool,
     /// True if this is a cast from the graveyard under the card's own
-    /// permission (CR 601.3a) rather than from hand. Recorded here because
+    /// permission (CR 601.3) rather than from hand. Recorded here because
     /// by the time the cast finalizes the spell is on the stack and the zone
     /// it came from can no longer be read off it.
     #[serde(default)]

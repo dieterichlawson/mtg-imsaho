@@ -364,7 +364,7 @@ pub struct CastableSpell {
     /// Player implementations must carry this into the CastSpell they build.
     pub alternative_cost: Option<crate::types::ManaCost>,
     /// Cast from the owner's graveyard under the card's own permission
-    /// ("You may cast this card from your graveyard", CR 601.3a) — Skaab
+    /// ("You may cast this card from your graveyard", CR 601.3) — Skaab
     /// Ruinator. That is permission to cast from another zone, NOT an
     /// alternative cost: the mana cost is the printed one. A flashback cast
     /// is also from the graveyard but says so through `is_flashback`, which

@@ -308,7 +308,7 @@ fn a_reduced_cast_reports_what_was_actually_paid() {
         "Heartless Summoning took {{2}} off; got {cast_line:?}");
 }
 
-/// A cast from the graveyard under the card's own permission (CR 601.3a) is
+/// A cast from the graveyard under the card's own permission (CR 601.3) is
 /// not an alternative cost — Skaab Ruinator pays its printed {1}{U}{U}. The
 /// menu row said "(alternative cost {1}{U}{U})", which is the card's own cost
 /// announced as a replacement for itself, and the log recorded it exactly as

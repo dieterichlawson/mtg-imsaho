@@ -3139,7 +3139,7 @@ fn the_priority_offer_shape_and_sorcery_timing_are_checked() {
 
     let mut s = state.clone();
     s.get_object_mut(creature).unwrap().owner = P1;
-    flags_legal(&s, P0, &legal, &reg, "owned by p1 offered to p0 (CR 601.3a)");
+    flags_legal(&s, P0, &legal, &reg, "owned by p1 offered to p0 (CR 601.3)");
 
     let mut l = legal.clone();
     l.actions.insert(1, Action::ActivateManaAbility { object_id: bear, ability_index: 0 });

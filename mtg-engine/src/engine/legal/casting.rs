@@ -314,7 +314,7 @@ fn graveyard_casts(
     // Each way to cast from the graveyard, and WHICH way it is. A
     // graveyard cast under the card's own permission (Skaab Ruinator)
     // is not an alternative cost — it is permission to cast from
-    // another zone at the printed cost (CR 601.3a). Routing it
+    // another zone at the printed cost (CR 601.3). Routing it
     // through the flashback plumbing labelled it "(alternative cost
     // {1}{U}{U})" for a {1}{U}{U} card, which reads as a discount
     // that is not there, and left the hand copy and the graveyard
@@ -339,7 +339,7 @@ fn graveyard_casts(
         //
         // It replaces the mana cost of a cast that is otherwise
         // permitted, though: an alternative cost is not permission to
-        // cast from the graveyard (CR 601.3a), and a flashback cast
+        // cast from the graveyard (CR 601.3), and a flashback cast
         // already IS an alternative cost, so only one applies
         // (CR 601.2b). Extending unconditionally here offered a
         // "flashback" of every Zombie card in the graveyard while
@@ -423,7 +423,7 @@ enum GyCast {
     /// a name of its own.
     Flashback,
     /// "You may cast this card from your graveyard": permission to cast from
-    /// another zone (CR 601.3a), at the printed mana cost.
+    /// another zone (CR 601.3), at the printed mana cost.
     Permitted,
     /// A genuine alternative cost that applies to that permitted cast
     /// (Rooftop Storm's {0} for a Zombie Skaab Ruinator, CR 601.2b).
@@ -594,7 +594,7 @@ mod tests {
         }
     }
 
-    /// CR 601.3a, 307.1: a card its own text lets be cast from a graveyard
+    /// CR 601.3, 307.1: a card its own text lets be cast from a graveyard
     /// is offered there at the timing its type allows. The graveyard's
     /// timing check left artifacts and planeswalkers out, so one was never
     /// offered; no card in the pool is either, so no game reached it.
