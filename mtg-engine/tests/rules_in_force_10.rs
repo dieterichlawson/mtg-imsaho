@@ -1658,7 +1658,7 @@ fn a_spell_deals_the_damage_of_what_was_exiled_for_it_and_for_nothing_else() {
 
 #[test]
 fn a_tree_of_redemption_exchanges_both_or_neither() {
-    every("a Tree of Redemption of either player's, its controller at one to 27 life, the Tree as printed, with two +1/+1 counters, under a Glorious Anthem or with three damage on it; with its ability on the stack the Tree stays, grows by a Giant Growth, is destroyed, exiled, returned to its owner's hand, gone and back as a new object, or taken by the opponent's Olivia Voldaren",
+    every("a Tree of Redemption of either player's, its controller at one to 27 life, the Tree as printed, with two +1/+1 counters, under a Glorious Anthem, with three damage on it, or of the toughness an exchange before at five life left it; with its ability on the stack the Tree stays, grows by a Giant Growth, is destroyed, exiled, returned to its owner's hand, gone and back as a new object, or taken by the opponent's Olivia Voldaren",
         |e| {
             let who = e.one(&[P0, P1]);
             let other = if who == P0 { P1 } else { P0 };
@@ -1668,7 +1668,10 @@ fn a_tree_of_redemption_exchanges_both_or_neither() {
             let tree = g.put("Tree of Redemption", who);
             let olivia = g.put("Olivia Voldaren", other);
             let (mut more, mut later, mut damage) = (0, 0, 0);
-            let state = e.of(4);
+            // What its toughness is worked out from: as printed, or the life
+            // total it was last exchanged with.
+            let mut set = 13;
+            let state = e.of(5);
             if state == 2 { g.put("Glorious Anthem", who); more = 1; later = 1; }
             g.start();
             if state == 1 {
@@ -1676,6 +1679,14 @@ fn a_tree_of_redemption_exchanges_both_or_neither() {
                 more = 2;
             }
             if state == 3 { g.play_through(other, "Lightning Bolt", &[obj(tree)]); damage = 3; }
+            if state == 4 {
+                set = 5;
+                g.state.get_player_mut(who).life = set;
+                g.activate(who, tree, 0, &[]);
+                g.resolve_top();
+                assert_eq!((g.life(who), g.pt(tree)), (13, (0, set)), "{}", g.log());
+                g.state.get_object_mut(tree).unwrap().tapped = false;
+            }
             g.state.get_player_mut(who).life = life;
             let its = g.state.get_player(other).life;
             g.activate(who, tree, 0, &[]);
@@ -1714,7 +1725,7 @@ fn a_tree_of_redemption_exchanges_both_or_neither() {
                 assert_eq!(g.zone(tree), Some(zone));
                 if fate == 5 { assert_eq!(g.pt(tree), (later, 13 + later), "a new object, and nothing exchanged\n{}", g.log()); }
             } else {
-                assert_eq!(g.life(who), 13 + more, "its toughness\n{}", g.log());
+                assert_eq!(g.life(who), set + more, "its toughness\n{}", g.log());
                 // The life total sets its toughness, and what adds to that
                 // adds to it still (CR 613.4b-c).
                 assert_eq!(g.there(tree), life + more > damage, "toughness {life} and {more}, damage {damage}\n{}", g.log());
