@@ -16,8 +16,10 @@ use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
 use mtg_engine::cards::helpers::apply_transform;
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, LegalActions};
+use mtg_engine::events::DamageTarget;
 use mtg_engine::funding::FundingResponse;
-use mtg_engine::state::{AwaitingAction, GameResult, ResolutionChoiceKind, StackEntry};
+use mtg_engine::replacement::{ReplaceableEvent, Replacement};
+use mtg_engine::state::{AwaitingAction, GameResult, GameState, ResolutionChoiceKind, StackEntry};
 use mtg_engine::types::*;
 use mtg_engine::view::GameView;
 use std::collections::BTreeMap;
@@ -2658,7 +2660,7 @@ fn every_curse_of_oblivion_has_two_cards_exiled_or_the_one_there_is() {
 /// damage gets redirected somehow)."
 ///
 /// With two players and nothing in the pool to redirect damage, the creatures
-/// are the other player's, whoever's the Curse is.
+/// are the other player's, whoever's the Curse is. The next test redirects it.
 #[test]
 fn every_creature_that_damages_a_player_under_curse_of_stalked_prey_gets_a_counter() {
     every("Curse of Stalked Prey of each player on each player, and each set of three attackers of each player, one a token and one with double strike, unblocked or blocked", |e| {
@@ -2684,6 +2686,70 @@ fn every_creature_that_damages_a_player_under_curse_of_stalked_prey_gets_a_count
             if g.here(c) { assert_eq!(g.counters(c, CounterType::PlusOnePlusOne), hits, "{}", g.log()); }
         }
         assert!(g.here(curse));
+    });
+}
+
+/// "If a creature would deal combat damage to its controller's opponent, it
+/// deals that damage to its controller instead.", a card for a test: none of
+/// the pool redirects damage.
+struct TurnedBlades;
+impl TurnedBlades {
+    fn turned(state: &GameState, event: &ReplaceableEvent) -> Option<ReplaceableEvent> {
+        let ReplaceableEvent::DealsDamage { source, target: DamageTarget::Player(hurt), amount, combat: true } = event else { return None };
+        let its = state.get_object(*source)?.controller;
+        (*hurt != its).then_some(ReplaceableEvent::DealsDamage { source: *source, target: DamageTarget::Player(its), amount: *amount, combat: true })
+    }
+}
+impl mtg_engine::cards::CardBehavior for TurnedBlades {
+    fn card_data(&self) -> mtg_engine::cards::CardData {
+        mtg_engine::cards::CardData {
+            name: "Turned Blades".into(),
+            cost: Some(ManaCost::new(vec![ManaSymbol::Generic(2)])),
+            card_types: vec![CardType::Enchantment],
+            oracle_text: "If a creature would deal combat damage to its controller's opponent, it deals that damage to its controller instead.".into(),
+            ..Default::default()
+        }
+    }
+    fn replacement_offer(&self, state: &GameState, _: ObjectId, event: &ReplaceableEvent, _: &CardRegistry) -> Option<String> {
+        Self::turned(state, event).map(|_| "Turned Blades: to its controller instead".into())
+    }
+    fn replace_event(&self, state: &mut GameState, _: ObjectId, event: &ReplaceableEvent, _: &CardRegistry) -> Option<Replacement> {
+        Self::turned(state, event).map(Replacement::Modified)
+    }
+}
+
+/// The same ruling's "or even by the enchanted player (if combat damage gets
+/// redirected somehow)".
+#[test]
+fn every_creature_whose_damage_is_turned_on_its_cursed_controller_gets_a_counter() {
+    let reg = Rc::new({ let mut r = registry(); r.register(Box::new(TurnedBlades)); r });
+    every("Curse of Stalked Prey of each player on each player, and each set of three attackers of each player, one a token and one with double strike, under an effect that has them deal their combat damage to their own controller, or without it", |e| {
+        let who = player(e);
+        let cursed = player(e);
+        let active = player(e);
+        let turned = e.yes();
+        let mut g = Game::with(Rc::clone(&reg), Step::PrecombatMain, active);
+        attach_curse_to_player(&mut g.state, &reg, "Curse of Stalked Prey", who, cursed);
+        if turned { g.put("Turned Blades", other(active)); }
+        let bears = g.put("Grizzly Bears", active);
+        let double = g.put("Fortress Crab", active);
+        grant_keyword(&mut g.state, double, Keyword::DoubleStrike);
+        let token = g.put("Goblin Piker", active);
+        g.state.get_object_mut(token).unwrap().is_token = true;
+        g.start();
+        let attackers = e.some(&[bears, double, token]);
+        g.attack(&attackers);
+        g.advance_to(Step::EndCombat);
+        let hurt = if turned { active } else { other(active) };
+        let grows = hurt == cursed;
+        let mut damage = 0;
+        for (c, power, strikes) in [(bears, 2, 1), (double, 1, 2), (token, 2, 1)] {
+            let strikes = if attackers.contains(&c) { strikes } else { 0 };
+            assert_eq!(g.counters(c, CounterType::PlusOnePlusOne), if grows { strikes } else { 0 }, "{}", g.log());
+            // The second strike has the counter of the first.
+            damage += power * strikes + if grows && strikes == 2 { 1 } else { 0 };
+        }
+        assert_eq!((g.life(hurt), g.life(other(hurt))), (20 - damage as i32, 20), "{}", g.log());
     });
 }
 
