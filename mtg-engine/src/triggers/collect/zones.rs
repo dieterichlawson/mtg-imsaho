@@ -122,7 +122,7 @@ pub(super) fn creature_died(
     // drain for that death. Read off the object in hand, as the milled-card
     // collector below reads it. And from the face each had: leaving turned a
     // double-faced one face up, and a Thraben Militia dying beside another
-    // creature raised Thraben Sentry's trigger (CR 712.8a, 603.10a).
+    // creature raised Thraben Sentry's trigger (CR 712.6a, 603.10a).
     // The card it was too: a copy is its printed card again by now.
     let watchers: Vec<(ObjectId, CardId, PlayerId, bool)> = state.objects_in_id_order().into_iter()
         .filter(|o| o.id != dead_id && super::was_on_the_battlefield(state, events, o.id))

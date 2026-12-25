@@ -1410,7 +1410,7 @@ impl CardRegistry {
     }
 
     /// The continuous effects printed on a card's active face — the back
-    /// face when `transformed` and the card has one (CR 712.8a), the front
+    /// face when `transformed` and the card has one (CR 712.6c-d), the front
     /// face otherwise.
     ///
     /// The one hot read of `printed_effects`; see the field for why it
@@ -1534,7 +1534,7 @@ impl CardRegistry {
         self.printed_face(id, transformed).map_or(&[], |f| f.color_indicator.as_slice())
     }
 
-    /// The face `GameState::face_data` reads (CR 712.8a, and a transformed
+    /// The face `GameState::face_data` reads (CR 712.6, and a transformed
     /// card with no back face showing its front).
     fn printed_face(&self, id: CardId, transformed: bool) -> Option<&PrintedFace> {
         let card = self.printed_card(id)?;
