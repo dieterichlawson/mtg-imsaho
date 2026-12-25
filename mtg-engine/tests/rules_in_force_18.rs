@@ -642,3 +642,124 @@ fn every_legend_home_in_the_cleanup_step_is_chosen_between_in_that_step() {
         g.settled();
     });
 }
+
+// ------------------------------- 704.3, 704.5j, 101.4: two pairs of legends
+
+/// The pool's legendary creatures.
+const LEGENDS: [&str; 4] = ["Geist of Saint Traft", "Grimgrin, Corpse-Born", "Mikaeus, the Lunarch", "Olivia Voldaren"];
+
+/// Nothing of the check that asks has been done: no ability waits, and no
+/// creature has died.
+fn nothing_yet(g: &Game, before: &Table) {
+    same(g.table(), before.clone(), &g.log());
+    let s = &g.state;
+    assert!(s.stack.is_empty() && s.pending_triggers.is_empty() && s.pending_trigger_pushes_ap.is_empty()
+        && s.pending_trigger_pushes_nap.is_empty() && !s.creature_died_this_turn, "{}", g.log());
+}
+/// What has died since the last answer went in one state-based check.
+fn died_at_once(g: &Game) -> Vec<ObjectId> {
+    let deaths: Vec<(usize, ObjectId)> = g.state.events.iter().enumerate()
+        .filter_map(|(i, e)| match e { GameEvent::CreatureDied { object, .. } => Some((i, *object)), _ => None }).collect();
+    let check = |i: usize| g.state.sba_check_starts.iter().filter(|&&start| start <= i).count();
+    assert!(deaths.iter().all(|&(i, _)| check(i) == check(deaths[0].0)), "{:?}, {:?}", g.state.events, g.state.sba_check_starts);
+    let mut died: Vec<ObjectId> = deaths.into_iter().map(|(_, id)| id).collect();
+    died.sort();
+    died
+}
+
+/// CR 704.3: the state-based actions of one check are performed
+/// "simultaneously as a single event", and 704.5j, which asks a player to
+/// choose for each two legends of one name, is one for each name. So a
+/// player with two pairs is asked twice before anything goes, and what goes
+/// with them is a Mikaeus that has no toughness (704.5f), kept or not.
+///
+/// The four come back by one ability: "Put all creature cards from all
+/// graveyards onto the battlefield under your control."
+#[test]
+fn every_two_pairs_of_legends_are_asked_about_before_any_goes_and_go_at_once() {
+    every("two cards of each of two of the pool's four legendary creatures, each in either player's graveyard, returned by a \
+           Grimoire of the Dead of either player's, with a Glorious Anthem of theirs or none, a Falkenrath Noble of theirs, \
+           of the other player's or none, and each answer to each question", |e| {
+        let who = player(e);
+        let a = e.of(3);
+        let names = [LEGENDS[a], LEGENDS[a + 1 + e.of(3 - a)]];
+        let anthem = e.yes();
+        let nobles = e.one(&[None, Some(P0), Some(P1)]);
+        let mut g = Game::new(Step::PrecombatMain, who);
+        let cards: Vec<(ObjectId, &str, PlayerId)> = [names[0], names[0], names[1], names[1]].into_iter().map(|name| {
+            let owner = player(e);
+            (g.graveyard(name, owner), name, owner)
+        }).collect();
+        if anthem { g.put("Glorious Anthem", who); }
+        let noble = nobles.map(|p| g.put("Falkenrath Noble", p));
+        let book = g.put("Grimoire of the Dead", who);
+        g.state.add_counters(book, CounterType::Study, 3);
+        g.start();
+        g.activate(who, book, 1, &[]);
+        g.resolve_top();
+
+        let before = g.table();
+        let mut pairs = [vec![cards[0].0, cards[1].0], vec![cards[2].0, cards[3].0]].to_vec();
+        let mut gone = Vec::new();
+        for _ in 0..2 {
+            let (asked, two) = g.legends_asked().unwrap_or_else(|| panic!("{:?}\n{}", g.state.awaiting_action, g.log()));
+            assert_eq!(asked, who);
+            let i = pairs.iter().position(|p| *p == two).unwrap_or_else(|| panic!("{two:?} of {pairs:?}"));
+            pairs.remove(i);
+            nothing_yet(&g, &before);
+            let kept = e.one(&two);
+            gone.extend(two.iter().copied().filter(|&id| id != kept));
+            g.choose(who, obj(kept));
+        }
+        gone.extend(cards.iter().filter(|(id, name, _)| name.starts_with("Mikaeus") && !anthem && !gone.contains(id)).map(|c| c.0).collect::<Vec<_>>());
+        gone.sort();
+        assert_eq!(died_at_once(&g), gone, "{}", g.log());
+        g.stacked(&Target::Player(other(who)));
+        let mut wanted = before;
+        for &(id, _, owner) in &cards {
+            if gone.contains(&id) { wanted.dies(id, owner); }
+        }
+        same(g.table(), wanted, &g.log());
+        assert_eq!(g.state.stack.len(), noble.map_or(0, |_| gone.len()), "{}", g.log());
+        if let Some(noble) = noble { assert_eq!(g.triggers_of(noble), gone.len()); }
+        assert_eq!(g.holder(), who);
+        g.settled();
+    });
+}
+
+/// CR 101.4: "If multiple players would make choices and/or take actions at
+/// the same time, the active player (the player whose turn it is) makes any
+/// choices required, then the next player in turn order [...]. Then the
+/// actions happen simultaneously." Each player has two of a legend, put
+/// there by hand before anyone has had priority.
+#[test]
+fn every_pair_of_legends_of_each_player_is_asked_about_the_active_players_first() {
+    every("two of one legendary creature under each player, for each two of the pool's four, the same among them, in either \
+           player's turn, and each answer to each question", |e| {
+        let active = player(e);
+        let names = [e.one(&LEGENDS), e.one(&LEGENDS)];
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let pairs = [P0, P1].map(|p| {
+            let name = names[at(p)];
+            [(); 2].map(|()| g.grown(name, p, u32::from(name.starts_with("Mikaeus"))))
+        });
+        g.start();
+        let before = g.table();
+        let mut wanted = before.clone();
+        let mut gone = Vec::new();
+        for p in [active, other(active)] {
+            assert_eq!(g.legends_asked(), Some((p, pairs[at(p)].to_vec())), "{}", g.log());
+            nothing_yet(&g, &before);
+            let first = e.yes();
+            let [kept, not] = if first { pairs[at(p)] } else { [pairs[at(p)][1], pairs[at(p)][0]] };
+            g.choose(p, obj(kept));
+            wanted.dies(not, p);
+            gone.push(not);
+        }
+        gone.sort();
+        assert_eq!(died_at_once(&g), gone, "{}", g.log());
+        same(g.table(), wanted, &g.log());
+        assert_eq!((g.asked(), g.state.stack.len(), g.state.priority_player), (false, 0, Some(active)));
+        g.settled();
+    });
+}
