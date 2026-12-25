@@ -378,3 +378,46 @@ fn a_wide_board_that_cannot_block_a_flier_does_not_stall_the_game() {
         assert!(asked < games * 3 / 2, "{zombies} Zombies: {asked} declarations asked for in {games} games");
     }
 }
+
+/// A declaration of blockers the rules refuse is refused whole and asked
+/// for again (CR 509.1), and a harness stops a game whose last 100
+/// decisions changed nothing. So how often the seat has one refused does
+/// not grow with its board: 80 Walking Corpses facing a Chapel Geist, which
+/// flies, beside a Grizzly Bears used to name the Geist with one Corpse in
+/// 13, and so in nearly every declaration, a hundred times over.
+#[test]
+fn a_random_seat_with_a_wide_board_gets_its_blocks_declared() {
+    use mtg_player::watchdog::ProgressWatchdog;
+    let reg = registry();
+    let mut refused = 0;
+    for (wide, seed) in [1, 20, 80].into_iter().flat_map(|n| (0..30u64).map(move |s| (n, s))) {
+        let mut state = game_at_step(Step::DeclareAttackers, P0);
+        state.turn_number = 3;
+        state.awaiting_action = Some(mtg_engine::state::AwaitingAction::DeclareAttackers);
+        let attackers = [named_permanent(&mut state, &reg, "Chapel Geist", P0), named_permanent(&mut state, &reg, "Grizzly Bears", P0)];
+        for _ in 0..wide { named_permanent(&mut state, &reg, "Walking Corpse", P1); }
+        let (mut seat, mut watchdog) = (RandomPlayer::with_seed("r", seed), ProgressWatchdog::new());
+        let (mut asked, mut allowed) = (0, false);
+        mtg_engine::engine::resume_game_loop(&mut state, &reg, |gs, who, legal| {
+            assert!(!watchdog.observe(gs), "{wide} Corpses, seed {seed}: stopped after {asked} declarations, none allowed");
+            match &legal.combat_prompt {
+                _ if allowed => Action::AbandonGame,
+                Some(mtg_engine::actions::CombatPrompt::ChooseAttackers { .. }) => Action::DeclareAttackers {
+                    attackers: attackers.map(|a| (a, P1)).to_vec(), planeswalker_attacks: vec![] },
+                Some(prompt) => {
+                    assert_eq!(who, P1);
+                    asked += 1;
+                    let declared = seat.choose_combat(prompt);
+                    allowed = prompt.accepts(&declared);
+                    declared
+                }
+                None => Action::PassPriority,
+            }
+        });
+        assert!(allowed, "{wide} Corpses, seed {seed}: {asked} declarations");
+        refused += asked - 1;
+    }
+    println!("{refused} declarations refused on the way to 90 allowed");
+    assert!(refused > 0, "and the engine's refusal of one is still played");
+    assert!(refused < 45, "{refused} declarations refused on the way to 90 allowed");
+}
