@@ -632,7 +632,7 @@ fn an_activation_offer_can_pay_what_the_ability_costs() {
 
     let mut s = state.clone();
     set_loyalty(&mut s, liliana, 1);
-    flags(&s, P0, &legal, &reg, "(CR 118.3)");
+    flags(&s, P0, &legal, &reg, "loyalty of 1 (CR 118.3)");
 
     // CR 118.3 lets a walker pay its loyalty down to exactly zero, so the
     // ability that costs everything it has is still a legal offer.
