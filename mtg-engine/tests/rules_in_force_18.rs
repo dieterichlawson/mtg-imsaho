@@ -1372,3 +1372,241 @@ fn every_damage_protection_meets_another_effect_on_is_prevented_as_its_controlle
         g.settled();
     });
 }
+
+// ------------------------- 704.5m-n: attachments on what they may not be on
+
+/// "You have protection from red." No card of the pool gives a player
+/// protection; the rules give what it does (702.16c).
+struct WardOfRed;
+
+impl CardBehavior for WardOfRed {
+    fn card_data(&self) -> CardData {
+        CardData {
+            name: "Ward of Red".into(),
+            cost: Some(ManaCost::new(vec![ManaSymbol::Generic(2)])),
+            card_types: vec![CardType::Enchantment],
+            oracle_text: "You have protection from red.".into(),
+            ..CardData::default()
+        }
+    }
+    fn grants_player_protection_from(&self) -> Vec<Color> { vec![Color::Red] }
+}
+
+/// "Search your library for a basic land card, put it onto the battlefield
+/// tapped, then shuffle", or the same without "tapped". No card of the pool
+/// puts what it finds onto the battlefield tapped.
+struct Surveyor {
+    tapped: bool,
+}
+
+impl CardBehavior for Surveyor {
+    fn card_data(&self) -> CardData {
+        CardData {
+            name: if self.tapped { "Slow Surveyor" } else { "Swift Surveyor" }.into(),
+            cost: Some(ManaCost::new(vec![ManaSymbol::Colored(Color::Green)])),
+            card_types: vec![CardType::Sorcery],
+            oracle_text: format!("Search your library for a basic land card, put it onto the battlefield{}, then shuffle.",
+                if self.tapped { " tapped" } else { "" }),
+            ..CardData::default()
+        }
+    }
+    fn on_resolve(&self, state: &mut GameState, object_id: ObjectId, _targets: &[Target], registry: &CardRegistry) {
+        let who = state.get_object(object_id).expect("it resolves").controller;
+        let lands: Vec<ObjectId> = state.get_player(who).library_order.iter().copied()
+            .filter(|&id| state.has_card_type(id, CardType::Land, registry) && state.face_supertypes(id, registry).contains(&Supertype::Basic))
+            .collect();
+        search_library(state, object_id, who, lands, Zone::Battlefield, self.tapped, "Search for a basic land card");
+    }
+}
+
+thread_local! {
+    /// The pool and the three cards above.
+    static MORE_CARDS: Rc<CardRegistry> = Rc::new({
+        let mut reg = registry();
+        reg.register(Box::new(WardOfRed));
+        reg.register(Box::new(Surveyor { tapped: true }));
+        reg.register(Box::new(Surveyor { tapped: false }));
+        reg
+    });
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Attached { Aura, Curse, Equipment }
+
+/// Every Aura and Equipment of the pool, by name, and what it is put on:
+/// "Enchant creature", "Enchant player", or a creature (301.5).
+fn attachments(reg: &CardRegistry) -> Vec<(String, Attached)> {
+    let mut all: Vec<(String, Attached)> = reg.all_names().into_iter().filter_map(|name| {
+        let data = reg.card_data(reg.get_id_by_name(name)?)?;
+        let is = |subtype: &str| data.subtypes.iter().any(|s| s == subtype);
+        let kind = if is("Equipment") { Attached::Equipment }
+            else if !is("Aura") { return None }
+            else if data.oracle_text.starts_with("Enchant creature") { Attached::Aura }
+            else if data.oracle_text.starts_with("Enchant player") { Attached::Curse }
+            else { panic!("what may {name} be on? {}", data.oracle_text) };
+        Some((name.to_string(), kind))
+    }).collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    all
+}
+
+/// The Curses that are red: {1}{R}, {2}{R} and {1}{R}.
+const RED: [&str; 3] = ["Curse of Stalked Prey", "Curse of the Nightly Hunt", "Curse of the Pierced Heart"];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Host {
+    Creature,
+    /// A creature with protection from a card type.
+    ProtectedFrom(CardType),
+    /// A creature with protection from non-Human creatures, which no attachment is.
+    ProtectedFromNonHumans,
+    Land,
+    Artifact,
+    CardInGraveyard,
+    Nothing,
+    Player(PlayerId),
+}
+
+/// CR 704.5m: "If an Aura is attached to an illegal object or player, or is
+/// not attached to an object or player, that Aura is put into its owner's
+/// graveyard." 704.5n: "If an Equipment or Fortification is attached to an
+/// illegal permanent or to a player, it becomes unattached from that
+/// permanent or player. It remains on the battlefield." What is illegal is
+/// said by what each may be on (303.4a, 301.5) and by protection from the
+/// attachment (702.16c, 702.16d), and nothing else moves.
+#[test]
+fn every_attachment_on_what_it_may_not_be_on_comes_off_and_no_other() {
+    let reg = MORE_CARDS.with(Rc::clone);
+    let all = attachments(&reg);
+    every("each Aura and each Equipment of the pool, owned by either player and controlled by either, on a Kindercatch, on one \
+           with protection from enchantments, from artifacts or from non-Human creatures, on a Forest, a Sol Ring, a creature \
+           card in a graveyard, on nothing, or on either player, with a Ward of Red under that player, under the other or \
+           nowhere; with another attachment on the same creature or player that may stay or none; and with a creature that has \
+           lethal damage or none", |e| {
+        let (name, kind) = e.one(&all);
+        let (owner, who) = (player(e), player(e));
+        let host = e.one(&[Host::Creature, Host::ProtectedFrom(CardType::Enchantment), Host::ProtectedFrom(CardType::Artifact),
+            Host::ProtectedFromNonHumans, Host::Land, Host::Artifact, Host::CardInGraveyard, Host::Nothing, Host::Player(P0), Host::Player(P1)]);
+        let ward = if matches!(host, Host::Player(_)) { e.one(&[None, Some(P0), Some(P1)]) } else { None };
+        let (beside, dying) = (e.yes(), e.yes());
+
+        let mut g = Game::with(Rc::clone(&reg), Step::PrecombatMain, who);
+        let creature = g.put("Kindercatch", who);
+        let bears = g.put("Grizzly Bears", who);
+        let (forest, ring) = (g.put("Forest", who), g.put("Sol Ring", who));
+        let dead = g.graveyard("Grizzly Bears", who);
+        if let Some(p) = ward { g.put("Ward of Red", p); }
+        let from = match host {
+            Host::ProtectedFrom(kind) => Some(CreatureFilter::HasCardType(kind)),
+            Host::ProtectedFromNonHumans => Some(CreatureFilter::And(vec![CreatureFilter::HasCardType(CardType::Creature),
+                CreatureFilter::Not(Box::new(CreatureFilter::HasSubtype("Human".into())))])),
+            _ => None,
+        };
+        if let Some(filter) = from { g.state.until_end_of_turn.push(TemporaryEffect::GrantProtection { target: creature, filter }); }
+        if beside {
+            match host {
+                Host::Player(p) => {
+                    let curse = g.put("Curse of Oblivion", who);
+                    g.state.get_object_mut(curse).unwrap().attached_to_player = Some(p);
+                }
+                Host::ProtectedFrom(CardType::Enchantment) => { g.put_on("Cobbled Wings", who, creature); }
+                _ => { g.put_on("Spectral Flight", who, creature); }
+            }
+        }
+        let doomed = dying.then(|| {
+            let id = g.put("Grizzly Bears", other(who));
+            g.state.get_object_mut(id).unwrap().damage_marked = 2;
+            id
+        });
+
+        let without = g.table();
+        let it = g.put(&name, owner);
+        let object = g.state.get_object_mut(it).unwrap();
+        (object.controller, object.base_controller) = (who, who);
+        match host {
+            Host::Creature | Host::ProtectedFrom(_) | Host::ProtectedFromNonHumans => object.attached_to = Some(creature),
+            Host::Land => object.attached_to = Some(forest),
+            Host::Artifact => object.attached_to = Some(ring),
+            Host::CardInGraveyard => object.attached_to = Some(dead),
+            Host::Nothing => {}
+            Host::Player(p) => object.attached_to_player = Some(p),
+        }
+        let stays = match (kind, host) {
+            (Attached::Aura, Host::ProtectedFrom(from)) => from != CardType::Enchantment,
+            (Attached::Equipment, Host::ProtectedFrom(from)) => from != CardType::Artifact,
+            (Attached::Aura | Attached::Equipment, Host::Creature | Host::ProtectedFromNonHumans) => true,
+            (Attached::Curse, Host::Player(p)) => ward != Some(p) || !RED.contains(&name.as_str()),
+            _ => false,
+        };
+        let mut wanted = g.table();
+        if !stays {
+            // As if it had never been there, but that it is somewhere.
+            let was = wanted.battlefield[&it].clone();
+            wanted = without;
+            if kind == Attached::Equipment {
+                wanted.battlefield.insert(it, Thing { on: None, on_player: None, ..was });
+            } else {
+                wanted.graveyards[at(owner)].push(it);
+            }
+        }
+        if let Some(id) = doomed { wanted.dies(id, other(who)); }
+
+        g.start();
+        let why = format!("{name} on {host:?}, the Ward under {ward:?}\n{}", g.log());
+        assert_eq!(g.holder(), who);
+        assert!(g.state.stack.is_empty(), "{why}");
+        same(g.table(), wanted.clone(), &why);
+        g.settled();
+        let mut again = g.state.clone();
+        assert!(!check_state_based_actions(&mut again, &reg), "a second check does something: {why}");
+
+        // Off what it was on, an Equipment can be put on a creature.
+        if kind == Attached::Equipment && !stays {
+            g.rich(who);
+            let equip = g.activations_of(it).into_iter()
+                .find(|a| matches!(a, Action::ActivateAbility { targets, .. } if targets[..] == [obj(bears)])).expect("equip");
+            g.act(who, &equip);
+            g.resolve_top();
+            assert_eq!(g.state.get_object(it).unwrap().attached_to, Some(bears), "{why}");
+            g.settled();
+        }
+    });
+}
+
+/// CR 702.16c: "Such Auras attached to the permanent or player with
+/// protection will be put into their owners' graveyards as a state-based
+/// action", as the protection comes about.
+#[test]
+fn every_curse_of_the_colour_leaves_a_player_as_they_get_protection_from_it() {
+    let reg = MORE_CARDS.with(Rc::clone);
+    let curses: Vec<String> = attachments(&reg).into_iter().filter(|a| a.1 == Attached::Curse).map(|a| a.0).collect();
+    every("each Curse of the pool, or all of them, on each player, owned by either player and controlled by either; and a Ward of \
+           Red cast by either player", |e| {
+        let caster = player(e);
+        let which = e.of(curses.len() + 1);
+        let (owner, controller) = (player(e), player(e));
+        let mut g = Game::with(Rc::clone(&reg), Step::PrecombatMain, caster);
+        let mut going = Vec::new();
+        for on in [P0, P1] {
+            for (i, name) in curses.iter().enumerate() {
+                if which != i && which != curses.len() { continue; }
+                let curse = g.put(name, owner);
+                let object = g.state.get_object_mut(curse).unwrap();
+                (object.controller, object.base_controller, object.attached_to_player) = (controller, controller, Some(on));
+                if on == caster && RED.contains(&name.as_str()) { going.push(curse); }
+            }
+        }
+        let ward = g.hand("Ward of Red", caster);
+        g.start();
+        let mut wanted = g.table();
+        g.cast_for(caster, ward, &[], 0);
+        g.resolve_top();
+        wanted.hands[at(caster)].clear();
+        wanted.battlefield.insert(ward, Thing { name: "Ward of Red".into(), controller: caster, pt: None, damage: 0, tapped: false,
+            counters: vec![], on: None, on_player: None });
+        for curse in going { wanted.dies(curse, owner); }
+        same(g.table(), wanted, &g.log());
+        assert!(!g.asked() && g.state.stack.is_empty());
+        g.settled();
+    });
+}
