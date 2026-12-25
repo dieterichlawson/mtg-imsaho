@@ -175,8 +175,8 @@ contradict the CR.
   recomputes in every zone and at every instant: change the graveyard during
   declare-blockers and check power BEFORE damage (CR 510.1a), exile creature
   cards and check the creature dies at the next SBA check when toughness hits
-  0 (CR 704.5f), and stack an anthem and a counter on top to check 7a→7c→7d
-  order. No coverage pairing has both halves; write one-off decks
+  0 (CR 704.5f), and stack an anthem and a counter on top, both of which go on
+  it in 7c. No coverage pairing has both halves; write one-off decks
 - C26 [tried 2026-10-31 → #978, #979; every CR claim held] alternative costs and cost reduction: Rooftop Storm ("cast Zombie
   creature spells without paying their mana costs", CR 118.9) and Heartless
   Summoning ({2} less, and -1/-1 that kills your own X/1s). Verify the free
@@ -272,7 +272,7 @@ contradict the CR.
   One-Eyed Scarecrow, with Gavony Township as the slow win condition, against a
   real aggro deck that will attack into it. The exchange is a layer-7b set (CR
   613.4b): verify the value handed to the player is the MODIFIED toughness, that
-  anthems and +1/+1 counters re-apply on top of the set value (7b→7c→7d), that
+  anthems and +1/+1 counters re-apply on top of the set value (7b→7c), that
   marked damage is neither laundered nor mistaken for toughness, and that a Tree
   whose new toughness is at or below its marked damage dies at the next SBA check
   (704.5g). All of that held; what did not is that the ability writes the
@@ -293,8 +293,8 @@ contradict the CR.
   Temblor, Sever the Bloodline, Curse of Death's Hold and Tribute to Hunger.
   Verify Parallel Lives replaces the creation event exactly once and only for its
   own controller (CR 614.1a — cast the SAME card from both seats with one
-  Parallel Lives out and compare 4 tokens to 2), that 7c anthems stack on a token
-  and 7d Township counters go on top of them, and that a nontoken creature gets
+  Parallel Lives out and compare 4 tokens to 2), that anthems and Township
+  counters add up on a token (7c, both), and that a nontoken creature gets
   the anthems but not Intangible Virtue. The sharpest reachable states: a Curse
   of Death's Hold that turns every 1/1 token into a 0/0 dying on arrival (614.1a
   → 7c → 704.5f in one resolution), a graveyard that has swallowed six dead
@@ -329,7 +329,7 @@ contradict the CR.
   cleanup, tap/untap and Vampiric Fury expiring while vanishing on a zone change
   (a Marauders with 8 counters reads 2/2 in exile, CR 122.2). Bloodline
   Keeper's transform is correctly absent at four Vampires and offered at five,
-  and layer 7c/7d stacked right (2/2 base + counters + Lord of Lineage anthem +
+  and layer 7c stacked right (2/2 base + counters + Lord of Lineage anthem +
   Vampiric Fury = 9/7). `decks/rb-vampires.txt` is adequate but too thin on
   Rakish Heir and the Curse to reach the stacking cases reliably — write one-offs.
   Unreached: a double-striker's two damage steps (no double strike in these decks
@@ -514,7 +514,7 @@ illegal or dubious resolutions do.
   don't redo it] layers (CR 613). Five games under `--check-invariants`, no invariant
   ever fired, and every layer claim held. The board that reached most of it at once: a
   Wolf token reading **8/5** as 2/2 base + Howlpack Alpha's 7c anthem + Butcher's
-  Cleaver's +3/+0 + a Travel Preparations 7d counter + Intangible Virtue. Removal
+  Cleaver's +3/+0 + a Travel Preparations counter + Intangible Virtue. Removal
   recomputes rather than un-adding a stale number in all three directions tried — the
   Alpha transforming back to Mayor of Avabruck dropped both Wolves by exactly one in the
   same frame, exiling Gutter Grime took its Ooze's 7a base to 0 with Intangible Virtue
@@ -531,8 +531,9 @@ illegal or dubious resolutions do.
   **The scoping fact that makes a repeat pointless**: ISD has exactly one layer-7b
   effect (Tree of Redemption's exchange), one token-borne 7a CDA (Gutter Grime's Ooze),
   four card 7a CDAs (Geist-Honored Monk, Boneyard Wurm, Splinterfright, Sturmgeist) and
-  one 7c self-mod (Scourge of Geier Reach). All of 7a/7b/7c/7d and 613.7 are now
-  verified at runtime. 613.8 dependency remains unreachable, as C37 already recorded.
+  one 7c self-mod (Scourge of Geier Reach). All of 7a/7b/7c and 613.7 are now
+  verified at runtime; no ISD card switches power and toughness (7d), and 613.8
+  dependency remains unreachable, as C37 already recorded.
   All three defects are reporting and presentation, and two are the same hole:
   `PermanentView` has `keywords` and `protections` and no field at all for
   `PreventAttack`/`PreventBlock`/`ForceAttack`/`PreventUntap`/`CantBeBlocked`/
@@ -736,8 +737,8 @@ illegal or dubious resolutions do.
   the Grave exiling a Zombie card from your own graveyard) and verify it enters
   with the count at RESOLUTION, not at announcement. Put Mentor of the Meek out
   and verify it triggers on a Mikaeus entering with 1 counter and does NOT on one
-  entering with 3 (603.6b). Add Heartless Summoning for the 7c-vs-7d layer check
-  — and read the X-funding cap while it is out, which is where #298 lives. Feed
+  entering with 3 (603.6b). Add Heartless Summoning, whose -1/-1 and the counters
+  add up in 7c — and read the X-funding cap while it is out, which is where #298 lives. Feed
   the Horde one damage source at a time and verify ALL of it is prevented for
   exactly one counter. Untried: two sources damaging the Horde simultaneously
   (CR 614.5 — one counter or two?), and Ludevic's Test Subject's transform.
