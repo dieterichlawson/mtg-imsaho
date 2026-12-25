@@ -401,30 +401,52 @@ fn a_loop_of_fiend_hunters_is_ended_by_the_player_the_rule_names() {
         });
 }
 
+/// What else is on the battlefield as the Ghoulraiser goes round, and what
+/// each of its deaths does there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Watches {
+    /// Unruly Mob: "Whenever another creature you control dies, put a +1/+1
+    /// counter on this creature."
+    Mob,
+    /// Falkenrath Noble: "Whenever this creature or another creature dies,
+    /// target player loses 1 life and you gain 1 life."
+    Noble,
+    /// Selhoff Occultist: "Whenever this creature or another creature dies,
+    /// target player mills a card."
+    Occultist,
+}
+
 /// Rooftop Storm lets a Ghoulraiser be cast for nothing, two Heartless
-/// Summonings kill it as it enters, and dying it is a Zombie card for its
-/// own ability to return, at random among the Zombie cards there are. What
-/// the position is, is which cards are in hand and in the graveyard, how
-/// many spells were cast this turn (none, one, or more, which is all that
-/// anything asks), and what counters an Unruly Mob has, which counts each
-/// other creature its controller loses, so that with one of the player's own
-/// no position comes back and nothing may be taken from them.
+/// Summonings kill it as it enters (and take the {1} off its cost where there
+/// is no Storm, leaving {B}{B}), and dying it is a Zombie card for its own
+/// ability to return, at random among the Zombie cards there are. What the
+/// position is, is which cards are in hand, in the graveyard and in each
+/// library, how many spells were cast this turn (none, one, or more, which is
+/// all that anything asks), both players' life, which lands are tapped, and
+/// what counters an Unruly Mob has. Where a death or the cast changes one of
+/// these each time, no position comes back and nothing may be taken from
+/// them, until there is no more to change: an Occultist's opponent has five
+/// cards to mill and no more.
 #[test]
 fn a_loop_a_player_makes_alone_is_ended_by_them_and_no_other() {
-    every("a Ghoulraiser cast for nothing that dies and returns a Zombie card, for either player, \
-        with one or two Zombie cards to return, five states of the random numbers, and no Unruly Mob, \
-        one of the player's, or one of the other player's",
+    use Watches::*;
+    every("a Ghoulraiser cast for nothing, or for two of six Swamps each time, that dies and returns a Zombie card, for \
+        either player, with one or two Zombie cards to return, five states of the random numbers, and none of Unruly Mob, \
+        Falkenrath Noble and Selhoff Occultist there or one of them, of either player's",
         |e| {
+            const MOST: u32 = 9;
             let who = e.one(&[P0, P1]);
-            let mob = e.one(&[None, Some(who), Some(opponent(who))]);
-            let corpse = e.yes();
+            let watcher = e.one(&[None, Some(Mob), Some(Noble), Some(Occultist)]).map(|w| (w, e.one(&[who, opponent(who)])));
+            let (corpse, storm) = (e.yes(), e.yes());
             let mut g = Game::new(Step::PrecombatMain, who);
             let raiser = g.hand("Ghoulraiser", who);
-            for name in ["Rooftop Storm", "Heartless Summoning", "Heartless Summoning"] { g.put(name, who); }
-            let mob = mob.map(|p| {
-                let mob = g.put("Unruly Mob", p);
-                g.state.add_counters(mob, CounterType::PlusOnePlusOne, 4);
-                (p, mob)
+            for _ in 0..2 { g.put("Heartless Summoning", who); }
+            if storm { g.put("Rooftop Storm", who); } else { g.lands("Swamp", who, 6); }
+            let watching = watcher.map(|(w, p)| {
+                let id = g.put(match w { Mob => "Unruly Mob", Noble => "Falkenrath Noble", Occultist => "Selhoff Occultist" }, p);
+                // The Summonings are of its creatures too.
+                g.state.add_counters(id, CounterType::PlusOnePlusOne, 4);
+                id
             });
             if corpse { g.graveyard("Walking Corpse", who); }
             // Something else to do, so that a turn is not passed for them.
@@ -435,7 +457,7 @@ fn a_loop_a_player_makes_alone_is_ended_by_them_and_no_other() {
             g.start();
             g.state.observe_every_submit = false;
 
-            let mut casts = 0;
+            let mut casts: u32 = 0;
             let mut been = std::collections::BTreeSet::new();
             let mut ended = false;
             let step = g.state.step;
@@ -444,10 +466,13 @@ fn a_loop_a_player_makes_alone_is_ended_by_them_and_no_other() {
                 let out = offered_but(s, reg, legal);
                 if s.step != step { return Action::AbandonGame; }
                 if s.awaiting_action.is_some() {
-                    // The Mob's trigger and the Ghoulraiser's own, in either
-                    // order: nothing returns to a position here.
-                    assert!(out.is_empty() && p == who && mob.is_some_and(|(p, _)| p == who), "{:?}", s.awaiting_action);
-                    return legal.actions[0].clone();
+                    // The order of the watcher's trigger and the Ghoulraiser's
+                    // own, and the player it targets, its controller's
+                    // opponent: nothing returns to a position here.
+                    let (w, theirs) = watcher.expect("nothing else asks");
+                    assert!(out.is_empty() && p == theirs, "{:?}", s.awaiting_action);
+                    let at = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(Target::Player(opponent(theirs)))) };
+                    return if w != Mob && legal.actions.contains(&at) { at } else { legal.actions[0].clone() };
                 }
                 if p != who || !s.stack.is_empty() {
                     assert!(out.is_empty(), "{out:?}");
@@ -459,26 +484,34 @@ fn a_loop_a_player_makes_alone_is_ended_by_them_and_no_other() {
                     ended = true;
                     return Action::AbandonGame;
                 }
-                let counted = match mob { Some((p, _)) if p == who => casts, _ => 0 };
-                let position = (casts.min(2), counted);
+                // What each cast before this one has changed.
+                let changed = match watcher {
+                    Some((Mob, p)) if p == who => casts,
+                    Some((Noble, _)) => casts,
+                    Some((Occultist, _)) => casts.min(5),
+                    _ => 0,
+                };
+                let swamps = if storm { 0 } else { 2 * casts };
+                let position = (casts.min(2), changed, swamps);
                 let again = !been.insert(position);
                 let cast = |a: &Action| matches!(a, Action::CastSpell { object_id, .. } if *object_id == raiser);
                 let offer = legal.actions.iter().find(|a| cast(a)).cloned();
-                assert_eq!(offer.is_some(), !again, "after {casts} casts");
+                assert_eq!(offer.is_some(), !again && swamps < 6, "after {casts} casts");
                 assert_eq!(out.iter().filter(|a| cast(a)).count(), out.len(), "nothing else is taken from them");
-                ended = again;
+                assert_eq!(out.is_empty(), !again, "after {casts} casts");
                 match offer {
-                    Some(cast) if casts < 9 => { casts += 1; cast }
-                    Some(_) => { ended = true; Action::AbandonGame }
-                    None => Action::PassPriority,
+                    Some(cast) if casts < MOST => { casts += 1; cast }
+                    _ => { ended = true; Action::AbandonGame }
                 }
             });
             assert!(ended, "{}", g.log());
-            match mob {
-                Some((p, mob)) if p == who =>
-                    assert_eq!(counters_of(&g.state, mob, CounterType::PlusOnePlusOne), 4 + casts, "a death each time"),
-                _ => assert!(casts <= 3, "{casts}"),
-            }
+            let deaths = i32::try_from(casts).unwrap();
+            let counters = watching.map_or(0, |id| counters_of(&g.state, id, CounterType::PlusOnePlusOne));
+            let life = |p: PlayerId| 20 + match watcher { Some((Noble, theirs)) => if p == theirs { deaths } else { -deaths }, _ => 0 };
+            let milled = |p: PlayerId| match watcher { Some((Occultist, theirs)) if p != theirs => casts.min(5), _ => 0 };
+            assert_eq!(counters, match watcher { None => 0, Some((Mob, p)) if p == who => 4 + casts, _ => 4 }, "a death each time");
+            assert_eq!([P0, P1].map(|p| g.life(p)), [P0, P1].map(life), "{}", g.log());
+            assert_eq!([P0, P1].map(|p| g.library_of(p).len()), [P0, P1].map(|p| 5 - milled(p) as usize), "{}", g.log());
         });
 }
 
