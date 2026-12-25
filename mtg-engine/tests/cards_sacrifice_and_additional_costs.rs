@@ -901,7 +901,7 @@ fn corpse_lunge_deals_the_power_the_card_had_as_the_cost_was_paid() {
     let state = cast_onto_stack(&state, &reg, spell, vec![Target::Object(target)]);
     let mut state = resolve_exile_choice_max_power(&state, &reg);
     assert_eq!(state.get_object(wurm).unwrap().zone, Zone::Exile,
-        "test setup: the cost is paid as the spell is cast (CR 601.2f)");
+        "test setup: the cost is paid as the spell is cast (CR 601.2h)");
     assert_eq!(state.effective_power(wurm, &reg), Some(2),
         "test setup: two creature cards left in the graveyard, and the spell \
          is still on the stack");

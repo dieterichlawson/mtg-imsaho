@@ -80,7 +80,7 @@ impl CardBehavior for MikaeusTheLunarch {
         // Ability 1: {T}, Remove a +1/+1 counter from Mikaeus: Put a +1/+1
         // counter on each other creature you control.
         //
-        // Everything before the colon is cost (CR 602.2b), so the removal is
+        // Everything before the colon is cost (CR 602.1a), so the removal is
         // declared as `counter_cost` and paid on activation. It used to be
         // done by hand in `resolve_activated_ability`, which put it on the
         // wrong side of the priority window — an opponent responding still saw

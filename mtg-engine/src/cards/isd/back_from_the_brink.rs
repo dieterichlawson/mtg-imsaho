@@ -105,7 +105,7 @@ impl CardBehavior for BackFromTheBrink {
     }
 
     /// "Exile a creature card from your graveyard and pay its mana cost:" —
-    /// everything before the colon is cost (CR 602.2b), so the exile happens on
+    /// everything before the colon is cost (CR 602.1a), so the exile happens on
     /// activation, before the ability goes on the stack.
     fn pay_activation_cost(&self, state: &mut GameState, object_id: ObjectId, ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         let controller = match state.get_object(object_id) {

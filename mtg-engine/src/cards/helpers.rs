@@ -1270,7 +1270,7 @@ pub fn shuffle_library(state: &mut GameState, player: PlayerId) {
 }
 
 /// Exile `card` from a graveyard to pay for an activated ability of `source`
-/// (CR 602.2b: everything before the colon is cost, paid on activation),
+/// (CR 602.1a: everything before the colon is cost, paid on activation),
 /// saying so as it happens: "p0 exiled Grizzly Bears (#13) from graveyard to
 /// pay for Back from the Brink (#3)'s ability", in `sacrifice_for_ability`'s
 /// words. Back from the Brink paid this silently and then said "exiled" at

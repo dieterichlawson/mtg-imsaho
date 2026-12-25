@@ -1175,7 +1175,7 @@ pub(crate) fn perform_turn_based_actions(state: &mut GameState, registry: &CardR
                     combat::combat_damage_step(state, registry, false);
                 }
             }
-            // Players get priority after combat damage is dealt (CR 510.4).
+            // Players get priority after combat damage is dealt (CR 510.3).
             state.priority_player = Some(active);
         }
 
