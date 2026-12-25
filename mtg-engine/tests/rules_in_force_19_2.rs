@@ -1,10 +1,10 @@
 //! Ranges of what is prevented where two effects would, of what is paid as
 //! something resolves, and of what an Aura may stay on: the rest of what the
 //! proofs of the engine's functions take for granted of one another that
-//! `rules_in_force_19` begins with. Each test plays every combination its
-//! `every(...)` line states (`common/every.rs`), through the engine's own
-//! loop, and works out what must come of it from the text of the rule and of
-//! the cards.
+//! `rules_in_force_19` begins with; and of blocks of a creature with menace.
+//! Each test plays every combination its `every(...)` line states
+//! (`common/every.rs`), through the engine's own loop, and works out what must
+//! come of it from the text of the rule and of the cards.
 
 mod common;
 #[path = "common/every.rs"]
@@ -1285,4 +1285,55 @@ fn take_for_the_turn(state: &mut GameState, id: ObjectId, to: PlayerId) {
     let timestamp = state.next_control_timestamp();
     state.until_end_of_turn.push(TemporaryEffect::ChangeControl { target: id, controller: to, timestamp });
     state.change_control(id, to);
+}
+
+// ------------------------------- 702.111: menace, once and more
+
+/// CR 702.111b: "A creature with menace can't be blocked except by two or more
+/// creatures." 702.111c: "Multiple instances of menace on the same creature
+/// are redundant." Terror of Kruin Pass: "Werewolves you control have menace",
+/// itself among them; so with two or three of them a Werewolf has it so often,
+/// and two creatures may block it as before.
+#[test]
+fn every_block_of_a_creature_with_menace_is_by_none_or_by_two_or_more_however_often_it_has_it() {
+    let seen = RefCell::new(BTreeSet::new());
+    every("a Villagers of Estwald, a Grizzly Bears or a Terror of Kruin Pass of either player's attacks beside a Goblin Piker, with none \
+           to two more Terrors under its controller and none or one under the other player, each of whose three creatures blocks \
+           the one, the other or neither", |e| {
+        let active = e.one(&[P0, P1]);
+        let name = e.one(&["Villagers of Estwald", "Grizzly Bears", "Terror of Kruin Pass"]);
+        let (beside, theirs) = (e.of(3), e.of(2));
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let terror = |g: &mut Game, whose: PlayerId| {
+            let id = g.put("Kruin Outlaw", whose);
+            let o = g.state.get_object_mut(id).unwrap();
+            (o.is_transformed, o.name) = (true, "Terror of Kruin Pass".into());
+            id
+        };
+        let attacker = if name == "Terror of Kruin Pass" { terror(&mut g, active) } else { g.put(name, active) };
+        let piker = g.put("Goblin Piker", active);
+        for _ in 0..beside { terror(&mut g, active); }
+        for _ in 0..theirs { terror(&mut g, other(active)); }
+        let blockers = [(); 3].map(|()| g.put("Coral Merfolk", other(active)));
+        g.start();
+        g.attack(&[attacker, piker]);
+        while !matches!(g.state.awaiting_action, Some(AwaitingAction::DeclareBlockers { .. })) { g.pass(); }
+
+        let blocks: Vec<(ObjectId, ObjectId)> = blockers.iter().filter_map(|&b| Some((b, e.one(&[None, Some(attacker), Some(piker)])?))).collect();
+        let on = |a: ObjectId| blocks.iter().filter(|(_, of)| *of == a).count();
+        // "Werewolves you control": the Villagers are Humans and Werewolves.
+        let times = if name == "Grizzly Bears" { 0 } else { beside + usize::from(name == "Terror of Kruin Pass") };
+        let may = times == 0 || on(attacker) != 1;
+        assert_eq!(g.legal().permits(&Action::DeclareBlockers { assignments: blocks.clone() }), may,
+            "{} on a {name} that has menace {times} times: {}", on(attacker), g.asked());
+        seen.borrow_mut().insert((times, on(attacker), may));
+        if may {
+            g.block(&blocks);
+            for a in [attacker, piker] {
+                assert_eq!(g.state.combat.as_ref().unwrap().blocker_assignments.get(&a).map_or(0, Vec::len), on(a), "{}", g.asked());
+            }
+        }
+    });
+    let want = (0..=3).flat_map(|times| (0..=3).map(move |n| (times, n, times == 0 || n != 1))).collect();
+    assert_eq!(seen.into_inner(), want);
 }
