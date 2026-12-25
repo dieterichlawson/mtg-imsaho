@@ -10,8 +10,13 @@ use crate::state::{GameState, LogLevel};
 use crate::types::{Zone, CounterType};
 use super::super::*;
 
+/// CR 117.4: a step ends, or the top of the stack resolves, "if all players
+/// pass without taking any actions in between passing". Activating a mana
+/// ability is an action, though it uses no stack (605.3b) and its player
+/// keeps priority: whoever passed before it is given priority again.
 pub(crate) fn activate_mana_ability(state: &mut GameState, object_id: ObjectId, ability_index: usize, registry: &CardRegistry) -> Applied {
-        activate_mana_source(&mut *state, object_id, ability_index, registry);
+    state.consecutive_passes = 0;
+    activate_mana_source(&mut *state, object_id, ability_index, registry);
     Applied::Continue
 }
 
