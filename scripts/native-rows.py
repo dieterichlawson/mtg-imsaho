@@ -96,7 +96,8 @@ def run(build):
     """What came of each in `build`, as the test runner printed it, and the
     ranges those that play every combination of one said they played."""
     out = subprocess.run(['cargo', 'test', '-p', 'mtg-engine', '--lib', '--tests', '--no-fail-fast', *BUILDS[build], '--', '--show-output'],
-                         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+                         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace',
+                         env={**os.environ, 'CARGO_TERM_COLOR': 'never'})
     results, ranges, file = {}, {}, None
     for line in out.stdout.splitlines():
         if m := re.match(r'\s*Running (?:unittests )?(\S+) \(', line):
