@@ -423,10 +423,11 @@ fn dealer(g: &mut Game, kind: Dealer, whose: PlayerId) -> Fighter {
 #[test]
 fn every_damage_an_unbreathing_horde_would_be_dealt_is_prevented_by_the_effect_its_controller_chooses() {
     let questions = std::cell::Cell::new(0);
-    every("an Unbreathing Horde of either player's with one to three counters, attacking and blocked by one, two or three, \
+    every("an Unbreathing Horde of either player's with one to three counters, or one or two where more than one creature deals \
+           it damage, attacking and blocked by one, two or three, \
            blocking one, in a fight by Prey Upon of either player's, or dealt damage by Balefire Dragon's ability beside another \
            creature; what deals the damage a Zombie, a Human, a Werewolf, a Human Werewolf, one with first strike or another \
-           Horde; Spare from Evil, Ghostly Possession on either side, Moonmist, two of them or none; a second Horde of the \
+           Horde, every two of these in order, and every two beside a Zombie; Spare from Evil, Ghostly Possession on either side, Moonmist, two of them or none; a second Horde of the \
            same player's in the same combat, or dealt the Dragon's damage, or not; each question answered each way", |e| {
         let who = e.one(&[P0, P1]);
         let by = e.one(&[By::Blocked(1), By::Blocked(2), By::Blocked(3), By::Blocking, By::Fight, By::Dragon]);
