@@ -6010,6 +6010,7 @@ macro_rules! engine_under_card {
         #[kani::unwind($n)]
         #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
         #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
+        #[kani::stub(crate::state::GameState::resolving_source_name, crate::proofs::cards::no_name)]
         #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
         #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
         #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
@@ -6894,6 +6895,7 @@ engine_under_card! {
 #[kani::unwind(16)]
 #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
 #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
+#[kani::stub(crate::state::GameState::resolving_source_name, crate::proofs::cards::no_name)]
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
 fn army_of_the_damned_makes_thirteen_tapped_zombies() {

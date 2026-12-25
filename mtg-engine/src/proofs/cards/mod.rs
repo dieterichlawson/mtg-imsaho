@@ -1094,6 +1094,9 @@ pub fn no_format(_: std::fmt::Arguments<'_>) -> String {
 /// string whatever the object, and this is that string without looking the
 /// object up and copying its name for `format!` to drop. Log lines name
 /// their objects so, and in a damage proof that was a third of the work.
+/// `GameState::resolving_source_name`, by which the damage pipeline names what
+/// deals the damage, is that string too, and stood in for where a proof runs
+/// the pipeline itself: it looks the source up among all that has left.
 #[allow(dead_code)] // named only by `kani::stub`
 pub fn no_name(_: &GameState, _: crate::ids::ObjectId) -> String {
     String::new()
