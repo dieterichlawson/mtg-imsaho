@@ -960,7 +960,7 @@ creatures a way to pay it, and its morbid restriction on the board and
 after a death. Heartless Summoning's cost reduction is read and checked
 on its own: each of five creature cards offered with its cost less {2}
 of generic floating and not with one mana fewer, the opponent's at full
-price (CR 601.2f, 118.7d). Witchbane Orb's "You have hexproof" is read
+price (CR 601.2f, 118.7a). Witchbane Orb's "You have hexproof" is read
 and checked on its own: every spell read that targets a player is
 offered without the Orb's controller when the Orb is the opponent's, and
 with them when it is the caster's own (702.11c); and its enters trigger

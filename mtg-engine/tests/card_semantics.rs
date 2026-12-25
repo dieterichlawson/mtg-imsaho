@@ -604,7 +604,7 @@ struct Spec {
     cheaper_per_creature: bool,
     /// "Creature spells you cast cost {N} less to cast": N, taken from the
     /// generic part of its controller's creature spells' costs while it
-    /// is on the battlefield (CR 601.2f, 118.7d).
+    /// is on the battlefield (CR 601.2f, 118.7a).
     creature_spells_cost_less: Option<u32>,
     /// "You may pay {0} rather than pay the mana cost for Zombie creature
     /// spells you cast": the subtype whose creature spells its controller
@@ -12362,7 +12362,7 @@ fn every_enter_watcher_sees_what_its_text_says() {
     assert!(failures.is_empty(), "{} of {casts} casts disagree with the text:\n  {}", failures.len(), failures.join("\n  "));
 }
 
-/// `cost` less `n` of its generic mana (CR 601.2f, 118.7d: a reduction
+/// `cost` less `n` of its generic mana (CR 601.2f, 118.7a: a reduction
 /// takes no coloured mana and leaves no less than none).
 fn less_generic(cost: &ManaCost, n: u32) -> ManaCost {
     let mut left = n;
@@ -12384,7 +12384,7 @@ fn less_generic(cost: &ManaCost, n: u32) -> ManaCost {
 /// on the caster's side with every mana source tapped: each of a few
 /// creature cards is offered with exactly its cost less the reduction
 /// floating, and not with one mana fewer; the opponent's, cast in their
-/// own turn, cost what they print (CR 601.2f, 118.7d).
+/// own turn, cost what they print (CR 601.2f, 118.7a).
 #[test]
 fn every_cost_reduction_is_what_its_text_says() {
     let registry = registry();
