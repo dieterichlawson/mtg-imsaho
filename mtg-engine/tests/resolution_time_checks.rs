@@ -56,7 +56,7 @@ fn moldgraf_simultaneous_death_second_trigger_does_not_exile_live_creature() {
 }
 
 /// The return happens even when the exile can't: an ability does as much as
-/// it can (CR 608.2).
+/// it can (CR 609.3).
 #[test]
 fn moldgraf_exile_skipped_when_already_exiled_still_returns_creatures() {
     let reg = registry();

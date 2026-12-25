@@ -52,9 +52,9 @@ impl CardBehavior for LanternSpirit {
         // this, killing the Spirit in response to its own ability rescued the
         // card out of the graveyard and into its owner's hand.
         //
-        // The ability still resolves — it is not countered, there being no
-        // target to become illegal — it just does as much as it can, which is
-        // nothing (CR 608.2). Moldgraf Monstrosity guards its own zone change
+        // The ability still resolves — it has no target that could have
+        // become illegal — and does as much as it can, which is
+        // nothing (CR 609.3). Moldgraf Monstrosity guards its own zone change
         // for the same reason, in the other direction.
         if !crate::cards::helpers::still_on_battlefield(state, object_id) {
             return;

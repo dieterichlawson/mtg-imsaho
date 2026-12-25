@@ -808,7 +808,7 @@ fn curse_of_oblivion_exiles_from_graveyard() {
 
 /// Ruling: "If the enchanted player has only one card in their graveyard, they
 /// exile that card." Not "no cards are exiled" — the effect does as much as it
-/// can (CR 608.2).
+/// can (CR 609.3).
 #[test]
 fn curse_of_oblivion_exiles_the_only_card_when_there_is_just_one() {
     let reg = registry();
