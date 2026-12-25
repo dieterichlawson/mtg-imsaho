@@ -177,45 +177,106 @@ const STEPS: [Step; 10] = [Step::Upkeep, Step::Draw, Step::PrecombatMain, Step::
 /// CR 103.3: "each player shuffles their deck so that the cards are in a
 /// random order. [...] The players' decks become their libraries."
 ///
-/// Two decks of twelve cards, one of them marked in each, set up from each
-/// seed of a range: every card of a deck is in its owner's library or hand
-/// and no other is, and the two marked cards come up in every pair of
-/// places, so neither deck's order hangs on the other's.
+/// Two decks of twelve different cards, set up from each seed of a range:
+/// every card of a deck is in its owner's library or hand and no other is,
+/// each card of each deck comes up in each place, whichever place it has in
+/// the list, and one card of each deck in every pair of places, so neither
+/// deck's order hangs on the other's.
 #[test]
 fn every_start_puts_each_card_anywhere_in_its_owners_library() {
     let reg = cards();
-    let decks = [("Forest", "Grizzly Bears"), ("Swamp", "Walking Corpse")];
-    // Where the marked card of a deck is: in the opening hand, or at which
-    // of the five places of the library left.
+    let decks = [
+        ["Forest", "Grizzly Bears", "Plains", "Divination", "Walking Corpse", "Lightning Bolt", "Chapel Geist", "Doom Blade",
+            "Cobbled Wings", "Think Twice", "Fortress Crab", "Moonmist"],
+        ["Swamp", "Island", "Elite Inquisitor", "Mountain", "Geistflame", "Sol Ring", "Village Cannibals", "Moan of the Unhallowed",
+            "Riot Devils", "Intangible Virtue", "Festerhide Boar", "Dream Twist"],
+    ];
+    // Where each card of each deck has been: in the opening hand, or at
+    // which of the five places of the library left; and the last of the one
+    // deck with the last of the other.
     let seen = RefCell::new(BTreeSet::new());
-    every("two decks of twelve cards with one marked in each, set up from each seed from 0 to 799, either player starting",
+    let together = RefCell::new(BTreeSet::new());
+    every("two decks of twelve different cards, set up from each seed from 0 to 799, either player starting",
         |e| {
             let seed = e.number(0..=799);
             let starter = e.one(&[P0, P1]);
             let s = engine::setup_game(&GameConfig {
                 player_names: vec!["P0".into(), "P1".into()],
-                decklists: decks.iter().map(|(plain, marked)|
-                    Decklist { entries: vec![((*plain).into(), 11), ((*marked).into(), 1)] }).collect(),
+                decklists: decks.iter().map(|deck| Decklist { entries: deck.iter().map(|&card| (card.into(), 1)).collect() }).collect(),
                 starting_life: 20,
                 starting_player: Some(starter),
                 rng_seed: Some(u64::try_from(seed).unwrap()),
             }, &reg);
-            let places: Vec<Option<usize>> = [P0, P1].into_iter().zip(decks).map(|(p, (plain, marked))| {
+            let places: Vec<Option<usize>> = [P0, P1].into_iter().zip(decks).map(|(p, deck)| {
                 let library = &s.get_player(p).library_order;
                 let hand: Vec<ObjectId> = s.objects_in_zone(Zone::Hand, p).iter().map(|o| o.id).collect();
                 assert_eq!((hand.len(), library.len()), (7, 5));
                 let all: BTreeSet<ObjectId> = hand.iter().chain(library).copied().collect();
                 let mut names: Vec<String> = all.iter().map(|&c| s.name_of(c, &reg)).collect();
                 names.sort();
-                let mut deck: Vec<String> = std::iter::repeat_n(plain.to_string(), 11).chain([marked.to_string()]).collect();
-                deck.sort();
-                assert_eq!(names, deck, "each card of the deck once, and no other");
+                let mut listed = deck.map(String::from);
+                listed.sort();
+                assert_eq!(names, listed, "each card of the deck once, and no other");
                 assert!(all.iter().all(|&c| s.get_object(c).unwrap().owner == p));
-                library.iter().position(|&c| s.name_of(c, &reg) == marked)
+                let place = |card: &str| library.iter().position(|&c| s.name_of(c, &reg) == card);
+                seen.borrow_mut().extend(deck.map(|card| (card, place(card))));
+                place(deck[11])
             }).collect();
-            seen.borrow_mut().insert((places[0], places[1]));
+            together.borrow_mut().insert((places[0], places[1]));
         });
-    assert_eq!(seen.borrow().len(), 6 * 6, "every pair of places comes up");
+    assert_eq!(seen.borrow().len(), 2 * 12 * 6, "every card comes up in every place");
+    assert_eq!(together.borrow().len(), 6 * 6, "every pair of places comes up");
+}
+
+/// CR 103.5: "a player shuffles the cards in their hand back into their
+/// library, draws a new hand of cards equal to their starting hand size".
+/// Wherever a card was before, in the hand or at a place of the library, it
+/// comes up in the new hand and at each place of the library.
+#[test]
+fn every_mulligan_shuffles_the_hand_into_the_library() {
+    let reg = cards();
+    let deck = ["Forest", "Grizzly Bears", "Plains", "Divination", "Walking Corpse", "Lightning Bolt", "Chapel Geist", "Doom Blade",
+        "Cobbled Wings", "Think Twice", "Fortress Crab", "Moonmist"];
+    // Whose card, with who took a mulligan, was in the hand or at which of
+    // the five places of the library, and is now.
+    let seen = RefCell::new(BTreeSet::new());
+    every("a mulligan taken by the first player, by the second or by both, either starting, two decks of twelve different cards set up \
+           from each seed from 0 to 99", |e| {
+        let seed = e.number(0..=99);
+        let starter = e.one(&[P0, P1]);
+        let takers = e.one(&[vec![P0], vec![P1], vec![P0, P1]]);
+        let list = Decklist { entries: deck.iter().map(|&card| (card.into(), 1)).collect() };
+        let mut g = Game { reg: reg.clone(), state: engine::setup_game(&GameConfig {
+            player_names: vec!["P0".into(), "P1".into()],
+            decklists: vec![list.clone(), list],
+            starting_life: 20,
+            starting_player: Some(starter),
+            rng_seed: Some(u64::try_from(seed).unwrap()),
+        }, &reg) };
+        // Each card, and at which place of the library if it is not in the hand.
+        let places = |g: &Game, p: PlayerId| -> Vec<(ObjectId, Option<usize>)> {
+            let library = &g.state.get_player(p).library_order;
+            let hand = g.state.objects_in_zone(Zone::Hand, p);
+            assert_eq!((hand.len(), library.len()), (7, 5));
+            let mut all: Vec<(ObjectId, Option<usize>)> = hand.iter().map(|o| (o.id, None))
+                .chain(library.iter().enumerate().map(|(i, &c)| (c, Some(i)))).collect();
+            all.sort();
+            all
+        };
+        let before = [P0, P1].map(|p| places(&g, p));
+        for p in [starter, other(starter)] {
+            g.act(p, &if takers.contains(&p) { Action::MulliganMull } else { Action::MulliganKeep });
+        }
+        for p in [P0, P1] {
+            let now = places(&g, p);
+            if !takers.contains(&p) { assert_eq!(now, before[at(p)], "who keeps has what they had"); continue; }
+            for ((card, was), (same, is)) in before[at(p)].iter().zip(&now) {
+                assert_eq!(card, same, "the twelve cards of the deck are there and no other");
+                seen.borrow_mut().insert((at(p), takers.len(), *was, *is));
+            }
+        }
+    });
+    assert_eq!(seen.borrow().len(), 2 * 2 * 6 * 6, "from every place to every place");
 }
 
 /// CR 103.5: "a player shuffles the cards in their hand back into their
