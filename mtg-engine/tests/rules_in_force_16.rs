@@ -377,6 +377,61 @@ fn every_ability_of_the_attack_waits_on_the_stack_before_priority_and_is_done_be
         });
 }
 
+/// CR 603.3a: "A triggered ability is controlled by the player who controlled
+/// its source at the time it triggered": of what is attached to a creature,
+/// the attachment's controller, not the creature's.
+///
+/// Trepanation Blade: "Whenever equipped creature attacks"; Wooden Stake:
+/// "Whenever equipped creature blocks or becomes blocked by a Vampire, destroy
+/// that creature"; Curiosity: "Whenever enchanted creature deals damage to an
+/// opponent", who is an opponent of Curiosity's controller, "you may draw a
+/// card."
+#[test]
+fn every_ability_of_an_attachment_is_its_controllers_whoever_has_the_creature() {
+    every("a Trepanation Blade, a Wooden Stake or a Curiosity of either player's on a Crossway Vampire of theirs, or on one that the other player's \
+           Olivia Voldaren has taken, which attacks the other player and is not blocked, or is, by a Crossway Vampire, or which blocks one", |e| {
+        let name = e.one(&["Trepanation Blade", "Wooden Stake", "Curiosity"]);
+        let (whose, has) = (e.one(&[P0, P1]), e.one(&[P0, P1]));
+        let (attacks, fights) = e.one(&[(true, false), (true, true), (false, true)]);
+        let mut t = Table::new(Step::PrecombatMain, if attacks { has } else { other(has) });
+        for p in [P0, P1] { t.library("Forest", p, 3); }
+        let bearer = t.put("Crossway Vampire", whose);
+        let on = t.put_on(name, whose, bearer);
+        let met = t.put("Crossway Vampire", other(has));
+        if has != whose {
+            let olivia = t.put("Olivia Voldaren", has);
+            t.state.gain_control_while_source_controlled(bearer, olivia, reg());
+        }
+        t.with(bearer, |o| o.summoning_sick = false);
+        t.start();
+        assert_eq!((t.zones().battlefield[&bearer], t.zones().battlefield[&on]), (has, whose));
+
+        // What waits on the stack is this, or nothing.
+        let waits = |t: &mut Table, ought: bool| {
+            assert_eq!(t.triggers(), &[(on, whose)][..usize::from(ought)], "{name} in {:?}\n{}", t.state.step, t.log());
+            if ought {
+                t.resolve_top();
+                if t.state.awaiting_action.is_some() {
+                    assert_eq!(t.prompt().0, whose, "\"you may draw a card\"");
+                    t.answer_somehow();
+                }
+            }
+            assert!(t.stack().is_empty(), "{}", t.log());
+        };
+        t.reach_attack();
+        t.attack(&[if attacks { bearer } else { met }]);
+        waits(&mut t, name == "Trepanation Blade" && attacks);
+        t.pass();
+        t.pass();
+        t.block(match (attacks, fights) { (true, false) => vec![], (true, true) => vec![(met, bearer)], _ => vec![(bearer, met)] }.as_slice());
+        let staked = name == "Wooden Stake" && fights;
+        waits(&mut t, staked);
+        assert_eq!((t.there(met), t.there(bearer)), (!staked, true), "{}", t.log());
+        t.reach(Step::CombatDamage, &[], &[]);
+        waits(&mut t, name == "Curiosity" && !fights && whose == has);
+    });
+}
+
 /// A creature with an ability of blocking, or that one is about.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Kind { Captain, Hound, Staked, Vampire }
