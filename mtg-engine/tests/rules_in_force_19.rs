@@ -721,6 +721,9 @@ struct Crowd {
     others: &'static [&'static str],
     buried: &'static [&'static str],
     exiled: &'static [&'static str],
+    /// Creatures no other has the name of, and what has been done to them:
+    /// they are not what their cards say.
+    changed: &'static [(&'static str, &'static [Change])],
     /// A creature given protection from the source by the test: from its card
     /// type, no permanent of the pool having protection from a color. And a
     /// card in each hand and each library to be named.
@@ -736,6 +739,7 @@ const ALL: Crowd = Crowd {
     others: &["Forest", "Ghoulcaller's Bell", "Silver-Inlaid Dagger", "Heretic's Punishment", "Pacifism", "Garruk Relentless", "Liliana of the Veil"],
     buried: &["Walking Corpse", "Ghoulraiser", "Grizzly Bears", "Lightning Bolt", "Forest", "Invisible Stalker", "Elite Inquisitor"],
     exiled: &["Think Twice", "Silent Departure", "Grizzly Bears"],
+    changed: &[],
     more: true,
 };
 /// One of each kind only, for what resolves.
@@ -744,6 +748,7 @@ const FEW: Crowd = Crowd {
     others: &["Forest", "Ghoulcaller's Bell", "Pacifism", "Garruk Relentless", "Liliana of the Veil"],
     buried: &["Walking Corpse", "Ghoulraiser", "Moon Heron", "Chapel Geist", "Lightning Bolt", "Giant Growth"],
     exiled: &["Think Twice", "Silent Departure", "Grizzly Bears"],
+    changed: &[],
     more: false,
 };
 const FEW_CREATURES: Crowd = Crowd { others: &[], ..FEW };
@@ -753,7 +758,17 @@ const SMALL: Crowd = Crowd {
     others: &["Forest"],
     buried: &["Walking Corpse", "Ghoulraiser"],
     exiled: &["Think Twice"],
+    changed: &[],
     more: false,
+};
+/// Bears of power 6 that fly, a Kindercatch of power 3, a Chapel Geist that
+/// does not fly, a Crab that is a black Vampire, Riot Devils the other player
+/// has taken and that have hexproof; and Sturmgeist, whose power is the number
+/// of cards in its controller's hand.
+const CHANGED: Crowd = Crowd {
+    changed: &[("Grizzly Bears", &[Change::Grows, Change::TakesWing]), ("Kindercatch", &[Change::Shrinks]), ("Chapel Geist", &[Change::Lands]),
+        ("Fortress Crab", &[Change::Becomes("Vampire"), Change::TurnsBlack]), ("Riot Devils", &[Change::TakenWithHexproof]), ("Sturmgeist", &[])],
+    ..FEW
 };
 const SHIELDED: &str = "Kalonian Tusker";
 
@@ -907,6 +922,22 @@ fn board(asker: &Asker, who: PlayerId, guard: Guard, attack: PlayerId, crowd: &C
     let (word, from) = card_type(&source);
     for id in shielded { do_it(&mut g.state, &CARDS.with(Rc::clone), &obj(id), Change::Protected, from, 'R'); world.changed(&obj(id), Change::Protected, &word, 'R'); }
     let color = source.colors.first().copied().unwrap_or('R');
+    for (name, changes) in crowd.changed {
+        for p in [P0, P1] {
+            let id = g.put(name, p);
+            world.things.push(Thing::new(id, face(name), Zone::Battlefield, p));
+            for &c in *changes {
+                do_it(&mut g.state, &CARDS.with(Rc::clone), &obj(id), c, from, color);
+                world.changed(&obj(id), c, &word, color);
+            }
+            // Four cards in hand and the one that is cast: three once it is
+            // on the stack, where its targets are chosen (CR 601.2a, 601.2c).
+            if *name == "Sturmgeist" {
+                for _ in 0..2 { g.hand("Grizzly Bears", p); }
+                world.thing_mut(id).power = 3;
+            }
+        }
+    }
     match guard {
         Guard::No => {}
         Guard::Orb(p) => {
@@ -1325,6 +1356,29 @@ fn every_one_thing_named_as_a_target_is_taken_exactly_if_the_words_allow_it() {
     assert_eq!(tally.past.len(), 3, "{:?}", tally.past);
 }
 
+/// What the words ask is asked of a creature as it is, and not as its card
+/// has it (CR 109.3, 613); and "you control" and hexproof of who controls it,
+/// and not of whose card it is (CR 109.4, 702.11b).
+#[test]
+fn every_creature_that_is_not_what_its_card_says_is_taken_as_a_target_exactly_if_the_words_allow_what_it_is() {
+    let among = cast_or_activated();
+    let tally = play_lists(&format!("each of the {} spells, casts by flashback, activated and loyalty abilities of the pool that have a \
+        target, either player's, at each of six creatures of each player's cards: one with more power and flying until end of turn, one \
+        with less power, one that has lost flying, one that is a black Vampire, one with hexproof that the other player controls, and a \
+        Sturmgeist with three cards in its controller's hand beside the one cast", among.len()),
+        &among, &[Guard::No], &CHANGED, |e, b, _, _| {
+            let names = CHANGED.changed.iter().map(|(name, _)| *name);
+            let there: Vec<Target> = names.flat_map(|n| b.world.things.iter().filter(move |t| there(t) && t.name == n).map(|t| obj(t.id))).collect();
+            assert_eq!(there.len(), 2 * CHANGED.changed.len());
+            vec![e.one(&there)]
+        });
+    for w in ["creature with power 4 or greater", "creature with flying", "Vampire", "nonblack creature", "creature you control"] {
+        let [no, yes] = tally.words[w];
+        assert!(no > 0 && yes > 0, "\"target {w}\": {yes} taken, {no} refused");
+    }
+    assert!(tally.wrong.contains_key(&Wrong::Hexproof) && tally.past.contains_key("one's own hexproof"), "{:?}, {:?}", tally.wrong, tally.past);
+}
+
 /// Those of the pool that may have two targets or more.
 fn with_two() -> Vec<Asker> { cast_or_activated().into_iter().filter(|a| most(a) >= 2).collect() }
 
@@ -1515,6 +1569,9 @@ enum Change {
     LeavesCombat,
     /// What keeps it from being a target at all.
     Hexproof,
+    /// Hexproof is against the opponents of its controller, whoever owns it
+    /// (CR 702.11b).
+    TakenWithHexproof,
     Protected,
     /// Protection, but not from this source.
     ProtectedFromOthers,
@@ -1531,7 +1588,7 @@ fn changes(t: &Thing) -> Vec<Change> {
     let mut all = if t.zone == Zone::Stack { vec![Nothing] } else { vec![Nothing, GoneAndBack] };
     all.extend([Zone::Battlefield, Zone::Graveyard, Zone::Exile, Zone::Hand, Zone::Library].into_iter()
         .filter(|&z| z != t.zone && z != Zone::Battlefield).map(Into));
-    if there(t) { all.extend([Taken, Hexproof, Protected, ProtectedFromOthers]); }
+    if there(t) { all.extend([Taken, Hexproof, TakenWithHexproof, Protected, ProtectedFromOthers]); }
     if creature(t) { all.extend([Becomes("Vampire"), Becomes("Human"), Becomes("Demon"), TurnsBlack, Grows, Shrinks, TakesWing, Lands]); }
     if t.attacking { all.push(LeavesCombat); }
     all
@@ -1588,6 +1645,7 @@ fn do_it(state: &mut GameState, reg: &CardRegistry, target: &Target, change: Cha
         Change::Lands => last(state, TemporaryEffect::RemoveKeyword { target: id, keyword: Keyword::Flying }),
         Change::LeavesCombat => mtg_engine::destruction::remove_from_combat(state, id),
         Change::Hexproof => last(state, TemporaryEffect::GrantKeyword { target: id, keyword: Keyword::Hexproof }),
+        Change::TakenWithHexproof => for c in [Change::Taken, Change::Hexproof] { do_it(state, reg, target, c, from, color); },
         Change::Protected => last(state, TemporaryEffect::GrantProtection { target: id, filter: CreatureFilter::HasCardType(from) }),
         Change::ProtectedFromOthers => {
             let not = if from == CardType::Land { CardType::Artifact } else { CardType::Land };
@@ -1619,6 +1677,7 @@ fn done_to(t: &mut Thing, change: Change, from: &str) {
         Change::Lands => t.flying = false,
         Change::LeavesCombat => t.attacking = false,
         Change::Hexproof => t.hexproof = true,
+        Change::TakenWithHexproof => for c in [Change::Taken, Change::Hexproof] { done_to(t, c, from); },
         Change::Protected => t.from.push(Quality::Type(from.into())),
         Change::ProtectedFromOthers => t.from.push(Quality::Type(if from == "Land" { "Artifact" } else { "Land" }.into())),
         Change::Orb | Change::Warded | Change::WardedFromOthers => panic!("{change:?} of an object"),
@@ -1631,7 +1690,7 @@ impl World {
         match target {
             Target::Object(id) => {
                 let taken = self.thing(*id).clone();
-                if change == Change::Taken && taken.is("Legendary") {
+                if matches!(change, Change::Taken | Change::TakenWithHexproof) && taken.is("Legendary") {
                     for t in self.things.iter_mut().filter(|t| there(t) && t.name == taken.name && t.controller != taken.controller) {
                         done_to(t, Change::Into(Zone::Exile), "");
                     }
