@@ -556,16 +556,15 @@ pub fn ability_controller(state: &GameState, source_id: ObjectId) -> PlayerId {
         .unwrap_or_else(|| controller_of(state, source_id))
 }
 
-/// The controller of an ability's source — the player the ability's "you"
-/// refers to.
+/// The controller of a spell or a permanent, now or as it last was on the
+/// battlefield. An ability's "you" is not this but [`ability_controller`]:
+/// who activated it, or who controlled its source as it triggered (CR 109.5).
 ///
-/// CR 608.2h: an ability that resolves after its source has left the
-/// battlefield uses the source's last known information, and that includes who
+/// CR 608.2h: what is asked about a permanent that has left the battlefield
+/// is answered from its last known information, and that includes who
 /// controlled it. Reading `o.controller` instead gave the wrong answer in
 /// exactly that case, because leaving the battlefield resets `controller` to
-/// `owner` — so a card whose comment said "this still happens if the source is
-/// destroyed in response" (CR 113.7a) handed the effect to the owner. For a
-/// source still on the battlefield the two are the same.
+/// `owner`. For a permanent still on the battlefield the two are the same.
 #[must_use]
 pub fn controller_of(state: &GameState, object_id: ObjectId) -> PlayerId {
     state.last_known_controller(object_id)
@@ -592,7 +591,7 @@ pub fn controller_of(state: &GameState, object_id: ObjectId) -> PlayerId {
 /// Splitting the two makes each card say which one it meant. An ability whose
 /// effect genuinely needs the permanent — Tree of Redemption exchanging a life
 /// total with *its* toughness — asks this; everything else just asks
-/// `controller_of` and lets the individual effects (`add_counters`,
+/// `ability_controller` and lets the individual effects (`add_counters`,
 /// `apply_transform`) decline on their own, which they already do.
 #[must_use]
 pub fn still_on_battlefield(state: &GameState, object_id: ObjectId) -> bool {

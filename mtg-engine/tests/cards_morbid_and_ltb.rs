@@ -87,10 +87,10 @@ fn hollowhenge_scavenger_gains_five_life_only_if_a_creature_died() {
     }
 }
 
-/// CR 109.5: "you" is the Scavenger's last known controller. A permanent that
-/// has left the battlefield has its `controller` reset to its owner (CR 400.7),
-/// so a Scavenger killed in response to its own morbid trigger is the case
-/// where reading the field and reading last-known information differ.
+/// CR 109.5: "you" is who controlled the Scavenger as its ability triggered. A
+/// permanent that has left the battlefield has its `controller` reset to its
+/// owner (CR 108.4), so a Scavenger killed in response to its own morbid
+/// trigger is the case where reading the field gives another player.
 ///
 /// CR 113.7a: killing it does not counter the trigger — the life is still
 /// gained.
@@ -862,8 +862,8 @@ fn elder_cathar_gives_one_counter_to_non_human() {
 ///
 /// The Cathar is in the graveyard by the time its own death trigger goes on
 /// the stack, and leaving the battlefield resets `controller` to `owner`
-/// (CR 400.7). So a Cathar whose owner and controller agree cannot tell a
-/// correct read of the *last known* controller (CR 608.2h) from a read of the
+/// (CR 108.4). So a Cathar whose owner and controller agree cannot tell a
+/// correct read of who controlled it as it died (CR 603.3a) from a read of the
 /// reset field — both give the same answer. Here they disagree.
 #[test]
 fn elder_cathar_counters_a_creature_its_last_controller_controlled() {
@@ -881,7 +881,7 @@ fn elder_cathar_counters_a_creature_its_last_controller_controlled() {
     triggers::process_triggers(&mut state, &reg);
 
     assert_eq!(state.get_counter_count(mine, CounterType::PlusOnePlusOne), 1,
-        "'you' is the Cathar's last known controller, not its owner");
+        "'you' is who controlled the Cathar as it died, not its owner");
     assert_eq!(state.get_counter_count(theirs, CounterType::PlusOnePlusOne), 0,
         "'target creature you control' never reaches an opponent's creature");
 }

@@ -129,8 +129,8 @@ fn elder_of_laurels_bonus_does_not_follow_the_creature_count() {
 }
 
 /// The Elder destroyed in response to its own ability: the ability still
-/// resolves (CR 113.7a), "you" is the player who last controlled it
-/// (CR 109.5), and it is no longer one of the creatures that player controls.
+/// resolves (CR 113.7a), "you" is the player who activated it (CR 109.5),
+/// and the Elder is no longer one of the creatures that player controls.
 #[test]
 fn elder_of_laurels_killed_in_response_no_longer_counts_itself() {
     let reg = registry();

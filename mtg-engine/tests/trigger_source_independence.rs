@@ -20,9 +20,9 @@ use mtg_engine::types::*;
 /// would have, then remove the source and resolve.
 ///
 /// The source is given a different owner first. Leaving the battlefield resets
-/// `controller` to `owner` (CR 400.7), so a source whose two agree cannot tell
-/// `helpers::controller_of` — which answers CR 608.2h with the *last known*
-/// controller — from a raw read of the reset field. Every test in this file
+/// `controller` to `owner` (CR 108.4), so a source whose two agree cannot tell
+/// `helpers::ability_controller` — who controlled it as it triggered, CR
+/// 603.3a — from a raw read of the reset field. Every test in this file
 /// passed against code that read the raw field until this line existed.
 fn resolve_after_source_dies(
     state: &mut mtg_engine::state::GameState,
@@ -106,7 +106,7 @@ fn rakish_heir_gives_its_counter_after_trading_in_combat() {
 //
 // The Captain is owned by P1 and controlled by P0, because leaving the
 // battlefield resets `controller` to `owner` — with the two the same, a test
-// cannot tell `controller_of` (CR 608.2h) from the reset field.
+// cannot tell `ability_controller` (CR 603.3a) from the reset field.
 #[test]
 fn hamlet_captain_pumps_the_team_after_being_killed_in_response() {
     let reg = registry();
@@ -121,7 +121,7 @@ fn hamlet_captain_pumps_the_team_after_being_killed_in_response() {
 
     assert_eq!(state.effective_power(human, &reg).unwrap(), before + 1,
         "CR 113.7a: the attack trigger resolves without its source, and \
-         CR 109.5 makes \"you control\" the Captain's last known controller");
+         CR 109.5 makes \"you\" who controlled the Captain as it triggered");
 }
 
 // Ghoulraiser: "When this creature enters, return a Zombie card at random from
@@ -140,8 +140,8 @@ fn ghoulraiser_returns_its_zombie_after_being_killed_in_response() {
 
     assert_eq!(state.get_object(zombie).unwrap().zone, Zone::Hand,
         "CR 113.7a: killing Ghoulraiser with its enters trigger on the stack \
-         does not counter the trigger, and \"your graveyard\" is its last \
-         known controller's (CR 109.5)");
+         does not counter the trigger, and \"your graveyard\" is that of who \
+         controlled it as it triggered (CR 109.5)");
 }
 
 // Balefire Dragon: "Whenever Balefire Dragon deals combat damage to a player,
@@ -223,9 +223,9 @@ fn curiosity_offers_its_draw_after_the_aura_is_destroyed() {
                 must still present the 'you may draw a card' choice; got {:?}",
                state.awaiting_action);
     };
-    // CR 109.5: the ability uses the source's last known information, which
-    // includes who controlled it. Leaving the battlefield resets `controller`
-    // to `owner`, so reading that field offered the draw to the wrong player.
+    // CR 109.5: "you" is who controlled Curiosity as its ability triggered.
+    // Leaving the battlefield resets `controller` to `owner`, so reading that
+    // field offered the draw to the wrong player.
     assert_eq!(*player, P0,
         "the draw is offered to the player who controlled Curiosity, not its owner");
 }
@@ -514,7 +514,7 @@ fn undead_alchemist_exiles_and_makes_its_zombie_after_dying() {
     assert_eq!(state.get_object(milled).unwrap().zone, Zone::Exile,
         "CR 113.7a: the exile still happens after the Alchemist is destroyed");
     assert_eq!(count_tokens_named_by(&state, "Zombie Token", P0), 1,
-        "and so does the token, under the Alchemist's last known controller");
+        "and so does the token, under who controlled the Alchemist as it triggered");
 }
 
 // Mentor of the Meek: "Whenever a creature with power 2 or less enters the

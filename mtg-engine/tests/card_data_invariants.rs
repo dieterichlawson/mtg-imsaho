@@ -693,9 +693,9 @@ fn no_card_announces_its_own_transform() {
         offenders.len(), offenders.join("\n  "));
 }
 
-/// An ability's "you" is its source's controller, and CR 109.5 says that is
-/// the *last known* controller once the source has left the battlefield —
-/// which `helpers::controller_of` answers.
+/// An ability's "you" is who activated it, or who controlled its source as it
+/// triggered (CR 109.5), whatever has become of the source since — which
+/// `helpers::ability_controller` answers.
 ///
 /// Reading `o.controller` off the source instead is wrong in exactly the case
 /// cards keep commenting about (CR 113.7a, "the ability still resolves if the
@@ -742,7 +742,7 @@ fn no_card_reads_its_sources_controller_by_hand() {
     }
     assert!(offenders.is_empty(),
         "{} site(s) read a source's controller by hand:\n  {}\n\n\
-         Use `helpers::controller_of`, which answers CR 109.5.",
+         Use `helpers::ability_controller`, which answers CR 109.5.",
         offenders.len(), offenders.join("\n  "));
 }
 
@@ -816,9 +816,9 @@ fn no_card_reaches_into_the_counter_map_by_hand() {
 /// Hamlet Captain stopped pumping the rest of the team; Ghoulraiser stopped
 /// returning a Zombie, so removal in response ate the card advantage as well
 /// as the body. And once the source *has* left, `o.controller` is reset to
-/// `o.owner`, so the read is wrong on its own terms too (CR 608.2h).
+/// `o.owner`, so the read is wrong on its own terms too (CR 603.3a).
 ///
-/// Ask them separately: `helpers::controller_of` for the first,
+/// Ask them separately: `helpers::ability_controller` for the first,
 /// `helpers::still_on_battlefield` for the second. Most effects need neither
 /// guard — `add_counters` and `apply_transform` already decline on a permanent
 /// that is not there.
@@ -899,7 +899,7 @@ fn no_card_conflates_its_controller_with_still_being_on_the_battlefield() {
         "only {scanned} battlefield-guarded match arm(s) in src/cards — this invariant has stopped covering anything");
     assert!(offenders.is_empty(),
         "{} site(s) read a controller through a battlefield guard:\n  {}\n\n\
-         Split them: `helpers::controller_of` for who \"you\" is (CR 109.5), \
+         Split them: `helpers::ability_controller` for who \"you\" is (CR 109.5), \
          and `helpers::still_on_battlefield` only if the effect genuinely \
          needs the permanent to be there.",
         offenders.len(), offenders.join("\n  "));

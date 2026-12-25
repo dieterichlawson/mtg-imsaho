@@ -42,7 +42,7 @@ impl CardBehavior for RakishHeir {
     /// an opponent's, a non-Vampire's — put a Heir trigger on the stack that
     /// then did nothing.
     ///
-    /// CR 608.2h: "you" is the Heir's last known controller. Reading
+    /// CR 603.3a: "you" is who controls the Heir as the damage is dealt. Reading
     /// `o.controller` off the object gave the owner once the Heir had left the
     /// battlefield — the case where a Heir trades with a blocker in the same
     /// combat damage step, and would have compared the attacking Vampire
