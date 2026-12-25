@@ -1064,7 +1064,7 @@ fn no_equipment_attaches_itself_by_hand() {
             }
             // Player attachment is a different question: Bitterheart Witch
             // puts a Curse onto the battlefield attached to a player straight
-            // out of a library, which is CR 303.4h rather than a curse spell
+            // out of a library, which is CR 303.4i rather than a curse spell
             // resolving, and has its own "can this player be enchanted" check.
             if code.contains("attached_to = Some") {
                 offenders.push(format!("{name}:{}: {}", n + 1, code));

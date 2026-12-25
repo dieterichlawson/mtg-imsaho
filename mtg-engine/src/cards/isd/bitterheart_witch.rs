@@ -148,7 +148,7 @@ impl BitterheartWitch {
         let name = state.obj_name(curse_id);
 
         if let Some(pid) = Self::curse_target(state, self_id) {
-            // CR 303.4h: an Aura that would enter attached to something it
+            // CR 303.4i: an Aura that would enter attached to something it
             // can't legally enchant doesn't enter the battlefield — it stays
             // where it is. Ruling: "The Curse must be legally able to enchant
             // the player. For example, if the player has protection from red,

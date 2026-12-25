@@ -4199,7 +4199,7 @@ impl GameState {
     /// Whether `aura_id` can legally be attached to `player`.
     ///
     /// CR 702.16c: a player with protection from a color can't be enchanted by
-    /// Auras of that color. CR 303.4h: an Aura that would enter the
+    /// Auras of that color. CR 303.4i: an Aura that would enter the
     /// battlefield attached to something it can't legally enchant doesn't
     /// enter at all — so this is checked both when offering the choice and
     /// again when the attachment is actually made.
