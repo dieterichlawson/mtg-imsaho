@@ -207,7 +207,7 @@ fn bug_bt_abattoir_ghoul_gains_life_on_simultaneous_death() {
         life_after - life_before,
         1,
         "Abattoir Ghoul should gain 1 life from a simultaneously-dying \
-         creature it dealt damage to (CR 603.6d: triggered ability \
+         creature it dealt damage to (CR 113.7a: triggered ability \
          continues to resolve even if its source has left the \
          battlefield). Bug BT: the handler early-returns because the \
          Ghoul is no longer on the battlefield. Life: {life_before} -> {life_after}",
