@@ -35,12 +35,14 @@ pub fn resolve_aura(state: &mut GameState, aura_id: ObjectId, targets: &[Target]
 /// four identical lines each, with no shared place for the two rules that are
 /// not in those four lines to live.
 ///
-/// The first is target legality on resolution (CR 608.2b): the engine's
-/// re-check runs `is_target_legal` and the card's own `is_valid_target`, and
-/// for `CreatureWithFilter` the former only re-runs the *filter* — it accepts
-/// a target in the Stack zone and asks nothing about creature-ness. So the
-/// check is re-run here, where the attachment actually happens, rather than
-/// trusted to have happened.
+/// The first is what it may be attached to: "An Aura, Equipment, or
+/// Fortification can't be attached to an object or player it couldn't
+/// enchant, equip, or fortify" (CR 701.3a), which for an Equipment is a
+/// creature. Whose creature is a matter of the target, and the engine has
+/// asked it again of the ability's controller (CR 608.2b, 301.5b): the player
+/// who activated it, whoever has the Equipment by now (CR 113.8, 301.5d).
+/// Asked here of the Equipment's controller, an Equipment another player had
+/// taken in response to its own equip ability stayed off the creature.
 ///
 /// The second is CR 301.5c: an Equipment that is also a creature does not
 /// become attached. Nothing in this set animates an Equipment, so this has
@@ -55,12 +57,11 @@ pub fn resolve_equip(
     let Some(Target::Object(creature_id)) = targets.first() else { return false };
     // CR 702.6a, 400.7: the ability attaches "this permanent", and an
     // Equipment destroyed in response to it is a new object, which must not
-    // become "attached" from its graveyard.
-    if !state.get_object(equipment_id).is_some_and(|o| o.zone == Zone::Battlefield) {
+    // become "attached" from its graveyard, nor when it has come back.
+    if !state.get_object(equipment_id).is_some_and(|o| o.zone == Zone::Battlefield) || state.is_new_object(equipment_id) {
         return false;
     }
-    let controller = controller_of(state, equipment_id);
-    if !equip_target_is_legal(state, controller, &Target::Object(*creature_id), registry) {
+    if !state.get_object(*creature_id).is_some_and(|o| o.zone == Zone::Battlefield) || !state.is_creature(*creature_id, registry) {
         return false;
     }
     // CR 301.5c: an Equipment that's also a creature can't equip a creature.

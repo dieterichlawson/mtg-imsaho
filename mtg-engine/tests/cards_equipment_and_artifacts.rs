@@ -247,10 +247,9 @@ fn runechanters_pike_counts_its_own_controllers_graveyard_after_the_creature_is_
 /// CR 608.2b: equip does nothing if its target is no longer a creature you
 /// control when the ability resolves.
 ///
-/// The engine's re-check for a `CreatureWithFilter` requirement only re-runs
-/// the filter — it accepts a target in the Stack zone and asks nothing about
-/// creature-ness — so the check at the moment of attaching is the card's, and
-/// now lives once in `helpers::resolve_equip`.
+/// The engine looks at the target again, and `helpers::resolve_equip` attaches
+/// to nothing but a creature on the battlefield. Every way a target of an
+/// equip ability changes is `rules_in_force_19.rs`'s.
 #[test]
 fn equip_does_not_attach_to_a_creature_that_left_in_response() {
     let reg = registry();
@@ -300,6 +299,55 @@ fn equip_does_not_attach_an_equipment_that_left_in_response() {
     assert_eq!(pike_obj.zone, Zone::Graveyard);
     assert_eq!(pike_obj.attached_to, None,
         "a dead Equipment attaches to nothing (CR 400.7)");
+}
+
+/// CR 702.6a, 400.7: "Attach **this permanent**". A Pike that left and came
+/// back in response is another one, and was attached.
+#[test]
+fn equip_does_not_attach_an_equipment_that_came_back_in_response() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+
+    let pike = named_permanent(&mut state, &reg, "Runechanter's Pike", P0);
+    let creature = ready_creature(&mut state, P0, 2, 2);
+    state.get_player_mut(P0).mana_pool.add(ManaType::Colorless, 2);
+
+    let mut state = mtg_engine::engine::submit_action(&state, &Action::ActivateAbility {
+        object_id: pike, ability_index: 0, targets: vec![Target::Object(creature)],
+        tap_plan: vec![], sacrifice: None, x_value: None, source_card_id: None,
+    }, &reg);
+
+    state.move_object(pike, Zone::Exile, &reg);
+    state.move_object(pike, Zone::Battlefield, &reg);
+    mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+
+    let pike = state.get_object(pike).unwrap();
+    assert_eq!((pike.zone, pike.attached_to), (Zone::Battlefield, None));
+}
+
+/// CR 113.8: "The controller of an activated ability on the stack is the
+/// player who activated it", so the creature "you control" of the ability is
+/// still theirs once another player has the Pike, which goes onto it (CR
+/// 301.5d). It was asked whether the new controller of the Pike had it.
+#[test]
+fn equip_attaches_an_equipment_the_other_player_took_in_response() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+
+    let pike = named_permanent(&mut state, &reg, "Runechanter's Pike", P0);
+    let creature = ready_creature(&mut state, P0, 2, 2);
+    state.get_player_mut(P0).mana_pool.add(ManaType::Colorless, 2);
+
+    let mut state = mtg_engine::engine::submit_action(&state, &Action::ActivateAbility {
+        object_id: pike, ability_index: 0, targets: vec![Target::Object(creature)],
+        tap_plan: vec![], sacrifice: None, x_value: None, source_card_id: None,
+    }, &reg);
+
+    state.change_control(pike, P1);
+    mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+
+    let pike = state.get_object(pike).unwrap();
+    assert_eq!((pike.controller, pike.attached_to), (P1, Some(creature)));
 }
 
 // ══════════════════════════════════════════════════════════════════
