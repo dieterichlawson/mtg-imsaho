@@ -1632,7 +1632,7 @@ fn nobody_has_priority_at_any_question_of_a_resolution() {
 ///
 /// Each way there is of casting the card is taken, and the mana it takes is
 /// one of the costs it may be cast for, whole; each of them can be had, and
-/// what else it costs is paid whichever that is (118.9d).
+/// what else it costs is paid whichever that is (118.8, 118.9d).
 #[test]
 fn every_spell_with_other_costs_is_cast_for_one_of_them_and_never_for_two() {
     let cards = printed();
@@ -1644,7 +1644,7 @@ fn every_spell_with_other_costs_is_cast_for_one_of_them_and_never_for_two() {
             let mut t = board_for_any_card(Step::PrecombatMain, who);
             let mut costs: Vec<Cost> = Vec::new();
             let (card, spell);
-            let mut from_graveyard = false;
+            let mut from_graveyard = true;
             if e.yes() {
                 let ruinator = e.yes();
                 from_graveyard = ruinator;
@@ -1686,9 +1686,10 @@ fn every_spell_with_other_costs_is_cast_for_one_of_them_and_never_for_two() {
             }
             let mut paid: Vec<Cost> = Vec::new();
             for way in &ways {
+                let before = &t;
                 let mut t = t.clone();
                 let had = t.pool(who);
-                let graves = t.zones().graveyard[at(who)].len();
+                let (graves, alive) = (t.zones().graveyard[at(who)].len(), t.creatures());
                 t.act(who, way);
                 // An X of two is paid beside the rest.
                 t.answer_all();
@@ -1701,8 +1702,28 @@ fn every_spell_with_other_costs_is_cast_for_one_of_them_and_never_for_two() {
                     whole.paid_by(&took) && took.values().sum::<u32>() == whole.value()
                 }).unwrap_or_else(|| panic!("{} took {took:?}, none of {costs:?}\n{}", card.name, t.log()));
                 paid.push(cost.clone());
-                let exiled = match &card.name[..] { "Skaab Ruinator" => 3, "Skaab Goliath" => 2, "Makeshift Mauler" | "Stitched Drake" => 1, _ => continue };
-                assert_eq!(t.zones().graveyard[at(who)].len(), graves - exiled - usize::from(from_graveyard), "{} exiles as many cards for either cost", card.name);
+                // Creature cards exiled from the graveyard, or a creature
+                // sacrificed; the X of Harvest Pyre may be none.
+                let (exiled, sacrificed) = match &card.name[..] {
+                    "Skaab Ruinator" => (3, 0),
+                    "Skaab Goliath" => (2, 0),
+                    "Makeshift Mauler" | "Stitched Drake" | "Corpse Lunge" => (1, 0),
+                    "Altar's Reap" | "Infernal Plunge" => (0, 1),
+                    _ => (0, 0),
+                };
+                if card.name == "Harvest Pyre" { continue; }
+                // Any creature of theirs may be the one, whichever cost is paid.
+                if sacrificed == 1 {
+                    let Action::CastSpell { alternative_cost: this, .. } = way else { unreachable!() };
+                    let may: BTreeSet<ObjectId> = before.legal().actions.iter().filter_map(|a| match a {
+                        Action::CastSpell { object_id, alternative_cost, sacrifice, .. } if *object_id == spell && alternative_cost == this => *sacrifice,
+                        _ => None,
+                    }).collect();
+                    let theirs = before.state.objects_in_zone(Zone::Battlefield, who).into_iter().filter(|o| before.state.is_creature(o.id, reg())).map(|o| o.id).collect();
+                    assert_eq!(may, theirs, "{} for {cost:?}\n{}", card.name, t.log());
+                }
+                assert_eq!((t.zones().graveyard[at(who)].len(), usize::try_from(alive - t.creatures()).unwrap()),
+                    (graves + sacrificed - exiled - usize::from(from_graveyard), sacrificed), "{} pays its additional cost beside {cost:?}\n{}", card.name, t.log());
             }
             for c in &costs { assert!(paid.contains(c), "{} is not to be had for {c:?}, only for {paid:?}", card.name); }
             assert!(!costs.is_empty() || ways.is_empty(), "{} has no flashback", card.name);
