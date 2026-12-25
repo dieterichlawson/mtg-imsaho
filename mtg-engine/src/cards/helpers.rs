@@ -1232,7 +1232,7 @@ pub fn finish_library_search(
     // attacked, or paid a {T} cost, the turn it arrived.
     if destination == Zone::Battlefield && tapped {
         // "put it onto the battlefield tapped" — the land arrives tapped
-        // rather than being tapped by anything (CR 614.1c).
+        // rather than being tapped by anything (CR 110.5b).
         state.arrives_tapped(found);
     }
     // Every search into a hand in the pool reveals the card it finds

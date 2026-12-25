@@ -534,7 +534,7 @@ fn _use(_: CardId) {}
 
 // ── The 2026-09-02 batch's oracle additions ─────────────────────────
 
-/// CR 508.1a/508.2: a repeated id in AttackersDeclared fires the attack
+/// CR 508.1a: a repeated id in AttackersDeclared fires the attack
 /// trigger once per repeat (issue #108's shape). The event buffer is the
 /// only place this is visible — combat's own maps dedupe.
 #[test]

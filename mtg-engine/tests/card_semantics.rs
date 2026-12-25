@@ -636,7 +636,7 @@ struct Spec {
     /// until end of turn. The flashback cost is equal to its mana cost"
     /// (CR 702.34a, 611.2c): the cards there as it resolves, and only those.
     grants_flashback_to_your_graveyard: bool,
-    /// "This creature enters tapped" (CR 614.1c).
+    /// "This creature enters tapped" (CR 614.1d).
     enters_tapped: bool,
     /// "Morbid — This creature enters with N +1/+1 counters on it if a
     /// creature died this turn" (CR 614.1c).
@@ -14318,7 +14318,7 @@ fn flash_is_exactly_the_creatures_that_print_it() {
 }
 
 /// A land played from hand enters tapped exactly when its text says (CR
-/// 614.1c; the caster controls a Plains and no other land), and every
+/// 614.1d; the caster controls a Plains and no other land), and every
 /// permanent with mana abilities, tapped for mana every way the engine
 /// offers, makes exactly the mana its text says, one option of one ability
 /// per tap, having paid that ability's cost (CR 106.1, 305.6, 605): any

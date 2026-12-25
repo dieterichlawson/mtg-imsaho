@@ -285,7 +285,7 @@ fn attaching_takes_it_off_the_player_it_was_on() {
     assert_eq!(o.attached_to_player, None, "taken from where it was, a player");
 }
 
-/// CR 614.1c: "enters tapped" is a permanent's state as it arrives.
+/// CR 614.1d: "enters tapped" is a permanent's state as it arrives.
 /// `arrives_tapped` tapped whatever it was given, a card in a graveyard
 /// included; every caller hands it a permanent that has just entered, so no
 /// game reached it, and the proof in `proofs::actions` holds for every

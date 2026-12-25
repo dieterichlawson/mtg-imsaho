@@ -12,7 +12,7 @@ use mtg_engine::state::{AwaitingAction, EnterAsCopyChoice, ResolutionChoiceKind}
 use mtg_engine::types::*;
 
 /// The consequence the old ETB-trigger implementation could not reach: the
-/// copied card's own "enters tapped" replacement (CR 614.1c) applies, because
+/// copied card's own "enters tapped" replacement (CR 614.1d) applies, because
 /// the permanent already *is* that card as it enters.
 #[test]
 fn a_copy_of_a_creature_that_enters_tapped_enters_tapped() {
@@ -24,7 +24,7 @@ fn a_copy_of_a_creature_that_enters_tapped_enters_tapped() {
 
     assert_eq!(state.name_of(twin, &reg), "Grimgrin, Corpse-Born");
     assert!(state.get_object(twin).unwrap().tapped,
-        "the copied card's 'enters tapped' applies to the copy (CR 614.1c)");
+        "the copied card's 'enters tapped' applies to the copy (CR 614.1d)");
 }
 
 /// A declined copy is a printed 0/0 and enters untapped — the same card,

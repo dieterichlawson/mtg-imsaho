@@ -187,7 +187,7 @@ contradict the CR.
   stack does not rebill it (CR 601.2f)
 - C27 [tried 2026-10-31; held] the nonbasic mana base: the five check lands (Isolated Chapel, Clifftop
   Retreat, Woodland Cemetery, Hinterland Harbor, Sulfur Falls) enter tapped or
-  untapped as a replacement checked AS they enter (CR 614.1c) and are never
+  untapped as a replacement checked AS they enter (CR 614.1d) and are never
   re-evaluated later; Ghost Quarter's search belongs to the DESTROYED land's
   controller, is optional, finds only basics, enters untapped and does not eat
   their land drop (CR 701.23, 305.2); the utility lands (Gavony Township,
@@ -292,11 +292,11 @@ contradict the CR.
   Anthem and Gavony Township, against Divine Reckoning, Blasphemous Act, Rolling
   Temblor, Sever the Bloodline, Curse of Death's Hold and Tribute to Hunger.
   Verify Parallel Lives replaces the creation event exactly once and only for its
-  own controller (CR 614.1b — cast the SAME card from both seats with one
+  own controller (CR 614.1a — cast the SAME card from both seats with one
   Parallel Lives out and compare 4 tokens to 2), that 7c anthems stack on a token
   and 7d Township counters go on top of them, and that a nontoken creature gets
   the anthems but not Intangible Virtue. The sharpest reachable states: a Curse
-  of Death's Hold that turns every 1/1 token into a 0/0 dying on arrival (614.1b
+  of Death's Hold that turns every 1/1 token into a 0/0 dying on arrival (614.1a
   → 7c → 704.5f in one resolution), a graveyard that has swallowed six dead
   tokens and one creature card so Spider Spawning must count exactly ONE (111.7 —
   tokens are not creature cards), and Army of the Damned doubled to 26 Zombie
@@ -863,7 +863,7 @@ illegal or dubious resolutions do.
   removing Claustrophobia AFTER the untap step leaves the creature tapped for a whole
   turn cycle while removing it BEFORE lets the creature untap; a Juggernaut untaps
   mid-combat from its own death trigger and stays a legal attacker (506.4); Grimgrin
-  enters tapped (614.1c), is absent from the attacker list while tapped, and its
+  enters tapped (614.1d), is absent from the attacker list while tapped, and its
   sacrifice ability leaves the menu when it is the only creature (601.2h); summoning
   sickness clears at the untap step even for permanents that did not untap (302.6);
   vigilance means there is nothing to undo. Both defects are in the log. UNREACHABLE

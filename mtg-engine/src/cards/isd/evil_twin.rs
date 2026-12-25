@@ -38,7 +38,7 @@ impl CardBehavior for EvilTwin {
     /// printed 0/0 onto the battlefield with the choice sitting on the
     /// stack: it survived state-based actions only because of a bespoke
     /// exemption, the copied creature's "enters tapped" never applied
-    /// (CR 614.1c), and both players got a priority window that the rules
+    /// (CR 614.1d), and both players got a priority window that the rules
     /// do not have.
     fn chooses_copy_as_it_enters(&self) -> bool { true }
 

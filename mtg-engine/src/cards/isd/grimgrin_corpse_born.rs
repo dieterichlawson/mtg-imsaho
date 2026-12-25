@@ -45,13 +45,13 @@ impl CardBehavior for GrimgrinCorpseBorn {
         }
     }
 
-    /// "Grimgrin enters tapped" is a replacement effect (CR 614.1c), not
+    /// "Grimgrin enters tapped" is a replacement effect (CR 614.1d), not
     /// something to do to it after it has arrived.
     ///
     /// This used to override `on_resolve` to `move_object` and then set
     /// `tapped = true`. `move_object` emits `EnteredBattlefield` as part of the
     /// move, so every ETB watcher saw an untapped Grimgrin and the tap happened
-    /// afterwards — the ordering CR 614.1c exists to prevent, and the same
+    /// afterwards — the ordering CR 614.1d exists to prevent, and the same
     /// override also re-did the trait default's "move a permanent to the
     /// battlefield" and its `is_legendary` stamping.
     fn replace_event(

@@ -100,7 +100,7 @@ pub enum DamageEffect {
     /// "It deals double that damage instead" — Inquisitor's Flail, which is
     /// `by`, on the source or on the target.
     Double { by: ObjectId },
-    /// A card's own replacement effect (CR 614.1b): offered through
+    /// A card's own replacement effect (CR 614.1a): offered through
     /// `CardBehavior::replacement_offer` and applied through
     /// `CardBehavior::replace_event`. `by` is the permanent whose effect it
     /// is — Undead Alchemist.

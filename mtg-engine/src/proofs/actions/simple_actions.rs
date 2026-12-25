@@ -411,7 +411,7 @@ fn a_regeneration_shield_goes_on_a_permanent() {
 #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
 #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
 #[kani::stub(crate::state::GameState::log, crate::proofs::cards::no_log)]
-/// "Enters tapped" (CR 614.1c), "put onto the battlefield tapped", "tapped
+/// "Enters tapped" (CR 614.1d), "put onto the battlefield tapped", "tapped
 /// and attacking": the permanent is tapped, and since nothing tapped it,
 /// no tap is announced; anything else (a card off the battlefield, an
 /// object no longer in the game) is left as it was.

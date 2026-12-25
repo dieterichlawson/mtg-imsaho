@@ -72,7 +72,7 @@ fn searching_asks_among_the_cards_with_the_quality() {
 #[kani::stub(crate::state::GameState::arrives_tapped, crate::proofs::cards::record_arrives_tapped)]
 #[kani::stub(crate::cards::helpers::shuffle_library, crate::proofs::cards::record_shuffle)]
 /// The card found is put where the search says (CR 701.23a), onto the
-/// battlefield tapped if it says so (614.1c: it arrives tapped, nothing
+/// battlefield tapped if it says so (110.5b: it arrives tapped, nothing
 /// taps it), and then the library is shuffled. Nothing else is done to
 /// the card: whether it is summoning sick is what entering made it
 /// (`move_object` makes a permanent that enters so, 302.6). For either

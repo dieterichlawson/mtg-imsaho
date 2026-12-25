@@ -5660,7 +5660,7 @@ fn in_hand(state: &mut GameState, registry: &crate::cards::CardRegistry, card: C
 
 /// Diregraf Ghoul ("This creature enters tapped.") put onto the
 /// battlefield from its owner's hand: it is there tapped, under its
-/// owner (CR 614.1c).
+/// owner (CR 614.1d).
 fn diregraf_ghoul(_: ()) {
     let (registry, mut state, _, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::diregraf_ghoul::DiregrafGhoul));
     let ghoul = in_hand(&mut state, &registry, card);
@@ -5676,7 +5676,7 @@ fn diregraf_ghoul(_: ()) {
 /// put onto the battlefield from its owner's hand beside a basic land of
 /// one of the two types, its controller's (`yours`) or the other
 /// player's: untapped beside its controller's own, tapped beside the
-/// other player's (CR 614.1c).
+/// other player's (CR 614.1d).
 fn check_land((card, basic, yours): (Box<dyn CardBehavior>, Box<dyn CardBehavior>, bool)) {
     let (mut registry, mut state, _, card) = crate::proofs::cards::board(card);
     let basic = registry.register(basic);

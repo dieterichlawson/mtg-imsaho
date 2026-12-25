@@ -323,7 +323,7 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
     // action) are an oracle too — triggers fire once per event, so a
     // malformed event multiplies effects even when the state maps look fine.
     //
-    // CR 508.1a/508.2: declaring attackers chooses a SET; an id repeated in
+    // CR 508.1a: declaring attackers chooses a SET; an id repeated in
     // AttackersDeclared fires the creature's attack trigger once per repeat.
     // Combat's own maps dedupe, so this was invisible to every state check
     // while tripling Kessig Cagebreakers' wolves (issue #108).

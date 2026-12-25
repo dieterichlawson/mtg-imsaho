@@ -310,7 +310,7 @@ fn move_object_emits_creature_card_milled_for_any_library_to_graveyard_move() {
          cards did exactly this by hand and lost the event");
 }
 
-/// CR 614.1c/302.6: a library search that puts the card onto the
+/// CR 110.5b/302.6: a library search that puts the card onto the
 /// battlefield lands it there ready to use, and tapped when the card says
 /// so — and a search that puts it into hand touches neither.
 ///
@@ -341,7 +341,7 @@ fn a_library_search_only_touches_the_card_it_puts_onto_the_battlefield() {
     assert!(state.can_pay_tap_cost(found, &reg), "a land fetched onto the battlefield is usable");
     assert!(!o.tapped, "and arrives untapped when the card does not say otherwise");
 
-    // "...tapped" arrives tapped (CR 614.1c).
+    // "...tapped" arrives tapped (CR 110.5b).
     let (state, found) = searched(Zone::Battlefield, true);
     assert!(state.get_object(found).unwrap().tapped,
         "a search that says 'tapped' puts it onto the battlefield tapped");

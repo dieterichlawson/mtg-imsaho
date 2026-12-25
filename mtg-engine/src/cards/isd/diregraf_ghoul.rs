@@ -23,7 +23,7 @@ impl CardBehavior for DiregrafGhoul {
         }
     }
 
-    /// CR 614.1c: "enters tapped" is a replacement effect — the permanent never
+    /// CR 614.1d: "enters tapped" is a replacement effect — the permanent never
     /// enters untapped and is then turned. Moving it to the battlefield and
     /// setting `tapped` afterwards, as this used to, fires `EnteredBattlefield`
     /// with an untapped Ghoul for every watcher to see, and does the engine's

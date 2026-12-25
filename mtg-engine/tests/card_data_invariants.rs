@@ -941,7 +941,7 @@ fn no_card_reads_its_controller_off_its_own_source_while_resolving() {
         "should_transform", "pay_activation_cost", "mana_abilities",
         "card_data", "back_face_data", "step_trigger_scope", "loyalty_abilities",
         // The dual lands' "unless you control a Mountain or a Plains" check,
-        // run as the land itself enters (CR 614.1c).
+        // run as the land itself enters (CR 614.1d).
         "controller_has_matching_land",
     ];
     // Two sorceries that ask something as they resolve, and Nevermore, whose

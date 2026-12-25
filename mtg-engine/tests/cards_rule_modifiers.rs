@@ -155,7 +155,7 @@ fn a_laboratory_maniac_loss_names_the_maniac_and_cr_104_2b() {
 // ── Parallel Lives ──────────────────────────────────────────
 
 /// "If one or more tokens would be created under your control, twice that many
-/// of those tokens are created instead" (CR 614.1c) — a replacement effect, so
+/// of those tokens are created instead" (CR 614.1a) — a replacement effect, so
 /// it applies to whoever would create them, not to whoever asks for them.
 #[test]
 fn parallel_lives_doubles_only_its_controllers_tokens() {
@@ -224,7 +224,7 @@ fn doubled_token_creation_logs_the_real_count() {
 /// log understated a lethal board by thirteen attackers.
 ///
 /// It is also the card that shows why the count belongs to the helper: the
-/// creation is one event (CR 614.1b), so it meets Parallel Lives once and is
+/// creation is one event (CR 700.1), so it meets Parallel Lives once and is
 /// reported once, whatever the card believes about its own arithmetic.
 #[test]
 fn a_card_that_creates_many_tokens_at_once_reports_what_entered() {
@@ -254,7 +254,7 @@ fn a_card_that_creates_many_tokens_at_once_reports_what_entered() {
 /// "If one or more tokens would be created, that many minus two are created
 /// instead": a replacement that can leave none. The set prints no such card,
 /// but a replacement may answer any count, and the count it answers is the
-/// count created (CR 614.1b).
+/// count created (CR 614.1a).
 struct Dwindling;
 
 impl mtg_engine::cards::CardBehavior for Dwindling {

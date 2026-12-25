@@ -1114,7 +1114,7 @@ impl GameState {
     /// The same, for an effect that creates several at once.
     ///
     /// "Create thirteen 2/2 black Zombie creature tokens" is ONE event
-    /// (CR 614.1b), so it meets a doubler once and is reported once. Calling
+    /// (CR 700.1), so it meets a doubler once and is reported once. Calling
     /// the single-token helper in a loop gives the same total — Parallel
     /// Lives doubles each of the thirteen — but it is thirteen events and
     /// thirteen log lines, and the reader of a log wants the sentence the
@@ -1261,7 +1261,7 @@ impl GameState {
             registry,
         );
         let extra_copies = match after {
-            // A replacement may leave none to create (CR 614.1b: the count it
+            // A replacement may leave none to create (CR 614.1a: the count it
             // answers is the count created). The last token is made outside
             // the loop below, so none must stop here, or it made one.
             Some(crate::replacement::ReplaceableEvent::CreatesTokens { count: 0, .. }) =>
@@ -1545,7 +1545,7 @@ impl GameState {
         // counted here rather than claimed by each caller. Seventeen cards
         // logged the number printed on them — "Army of the Damned created 13
         // tapped Zombie tokens" while 26 entered under Parallel Lives (CR
-        // 614.1b) — and #92 fixed two of them by hand, which is why the other
+        // 614.1a) — and #92 fixed two of them by hand, which is why the other
         // fifteen were still wrong (issue #329). A doubler cannot desynchronise
         // a line derived from `ids`. Tokens that entered as copies of
         // different things have a line for each.
@@ -3831,7 +3831,7 @@ impl GameState {
     /// The counterpart to [`GameState::tap`] and deliberately not the same
     /// thing. "Create a 2/2 Wolf that's tapped and attacking", "search for a
     /// basic land and put it onto the battlefield tapped", and every
-    /// enters-tapped replacement (CR 614.1c) describe the state a permanent
+    /// enters-tapped replacement (CR 614.1d) describe the state a permanent
     /// is in when it arrives — nothing tapped it, so nothing that watches for
     /// a permanent becoming tapped should see it.
     ///

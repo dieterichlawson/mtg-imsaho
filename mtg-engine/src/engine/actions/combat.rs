@@ -34,7 +34,7 @@ pub(crate) fn who_attacks(state: &GameState, attackers: &[(ObjectId, PlayerId)],
         // mirroring how blocker validation filters illegal blocks.
         let eligible = combat::eligible_attackers(&state, state.active_player, registry);
         let valid_defender = state.opponent(state.active_player);
-        // The declaration is a choice of a SET of creatures (CR 508.1a/508.2):
+        // The declaration is a choice of a SET of creatures (CR 508.1a):
         // a creature is attacking or it is not. A repeated entry used to sail
         // through and fire the creature's attack trigger once per repeat —
         // `0 0` on Kessig Cagebreakers doubled its wolves and won a game

@@ -661,7 +661,7 @@ fn a_rules_decision_about_a_name_goes_through_name_of() {
 /// would have seen one untap in seven.
 ///
 /// Setting the flag to `true` is a different act and stays allowed: a
-/// permanent entering tapped was never untapped (CR 614.1c), and tapping is
+/// permanent entering tapped was never untapped (CR 614.1d), and tapping is
 /// its own action with its own event.
 #[test]
 fn only_the_untap_helper_untaps_a_permanent() {
@@ -757,7 +757,7 @@ fn only_the_library_helper_puts_a_card_into_a_library() {
 ///
 /// The split between the two helpers is a rules distinction, not a style one.
 /// "Create a 2/2 Wolf that's tapped and attacking", "put it onto the
-/// battlefield tapped", and every enters-tapped replacement (CR 614.1c)
+/// battlefield tapped", and every enters-tapped replacement (CR 614.1d)
 /// describe how a permanent *arrives*; nothing tapped it, and nothing watching
 /// for a permanent becoming tapped should see it.
 #[test]
@@ -775,7 +775,7 @@ fn only_the_tap_helpers_tap_a_permanent() {
                 continue;
             }
             // `e.tapped = true` in `cards/helpers.rs` writes the *entering
-            // event* an enters-tapped replacement returns (CR 614.1c), not a
+            // event* an enters-tapped replacement returns (CR 614.1d), not a
             // permanent. Nothing has entered yet; there is no object to tap.
             if l == "e.tapped = true;" || l.contains("entering.tapped") {
                 continue;
@@ -794,7 +794,7 @@ fn only_the_tap_helpers_tap_a_permanent() {
 /// No card writes a token count into a log line.
 ///
 /// A card knows the number printed on it; it does not know how many tokens
-/// entered, because a doubler (Parallel Lives, CR 614.1b) changes that after
+/// entered, because a doubler (Parallel Lives, CR 614.1a) changes that after
 /// the card has spoken. Seventeen cards claimed the printed number — "Army of
 /// the Damned created 13 tapped Zombie tokens" while 26 entered — and #92
 /// corrected two of them by hand, which is why the other fifteen were still

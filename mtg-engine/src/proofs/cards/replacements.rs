@@ -150,7 +150,7 @@ fn replaces_its_own_entering(card: Box<dyn CardBehavior>, entering: impl FnOnce(
 
 card_proof! {
     /// Diregraf Ghoul: entering untapped, it enters tapped instead (CR
-    /// 614.1c); entering tapped already, there is nothing to replace.
+    /// 614.1d); entering tapped already, there is nothing to replace.
     fn diregraf_ghoul_enters_tapped() {
         replaces_its_own_entering(Box::new(isd::diregraf_ghoul::DiregrafGhoul),
             |_, e| (!e.tapped).then(|| EnteringPermanent { tapped: true, ..e.clone() }));

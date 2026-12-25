@@ -270,7 +270,7 @@ fn kessig_cagebreakers_creates_wolf_tokens_on_attack() {
     assert_eq!(combat_attackers, 4, "Should have 4 attackers (cage + 3 wolves)");
 }
 
-/// CR 508.1a/508.2: declaring attackers chooses a SET of creatures — a
+/// CR 508.1a: declaring attackers chooses a SET of creatures — a
 /// creature is attacking or it is not, so the event "this creature attacks"
 /// happens once and puts exactly one trigger on the stack (CR 603.2).
 /// A repeated entry (`0 0 0` at the CLI prompt) used to fire the attack
@@ -1765,7 +1765,7 @@ fn back_from_the_brink_does_not_exile_a_card_with_no_mana_cost() {
 
 // ── Grimgrin, Corpse-Born ──────────────────────────────────────────
 
-/// "Grimgrin enters tapped" is a replacement effect (CR 614.1c), so it is
+/// "Grimgrin enters tapped" is a replacement effect (CR 614.1d), so it is
 /// tapped *as* it arrives — not moved onto the battlefield untapped and tapped
 /// afterwards, which is what an `on_resolve` override used to do. `move_object`
 /// emits `EnteredBattlefield` as part of the move, so under the old shape every
