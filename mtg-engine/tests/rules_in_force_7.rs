@@ -371,15 +371,20 @@ fn every_garruk_sacrifice_is_followed_by_the_search_and_none_by_none() {
 /// Mirror-Mad Phantasm is revealed. The player puts that card onto the
 /// battlefield and all other cards revealed this way into their graveyard."
 /// Gone in response, it is not shuffled away, and nothing is revealed; the
-/// library is shuffled all the same (701.24c). A token is shuffled away and ceases to exist (111.7), and the cards are
-/// revealed all the same, all of them.
+/// library is shuffled all the same (701.24c). A token is shuffled away and
+/// ceases to exist (111.7), and the cards are revealed all the same, all of
+/// them. How many cards lie over the Phantasm is the shuffle's to say, so a
+/// card is played from many states of the random numbers, and from none to all
+/// of them have to come up.
 #[test]
 fn every_phantasm_shuffled_away_has_the_cards_revealed_and_none_that_is_gone() {
     let reg = cards();
-    every("Mirror-Mad Phantasm, a card and a token, of either player, over none to four Forests; \
-           destroyed in response to its ability and not", |e| {
+    let over = std::cell::RefCell::new(std::collections::BTreeSet::new());
+    every("Mirror-Mad Phantasm, a card and a token, of either player, over none to four Forests; destroyed in response to \
+           its ability and not; a card that is shuffled in, from twenty states of the random numbers", |e| {
         let (who, token, library, gone) = (e.one(&[P0, P1]), e.yes(), e.of(5), e.yes());
         let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        if !token && !gone { g.state.rng_state = u64::try_from(e.of(20)).unwrap() * 1_000_003; }
         let phantasm = g.put("Mirror-Mad Phantasm", who);
         g.state.get_object_mut(phantasm).unwrap().is_token = token;
         g.lands("Island", who, 2);
@@ -395,6 +400,7 @@ fn every_phantasm_shuffled_away_has_the_cards_revealed_and_none_that_is_gone() {
         g.resolve_top();
         assert!(g.state.awaiting_action.is_none() && g.state.stack.is_empty(), "{}", g.asked());
         let left = g.state.get_player(who).library_order.clone();
+        let graveyard = g.state.get_player(who).graveyard_order.clone();
         let milled = deck.iter().filter(|&&c| g.zone(c) == Some(Zone::Graveyard)).count();
         assert_eq!(left.len() + milled, library, "{}", g.log());
         if gone {
@@ -404,9 +410,12 @@ fn every_phantasm_shuffled_away_has_the_cards_revealed_and_none_that_is_gone() {
             assert_eq!((milled, g.zone(phantasm)), (library, None), "{}", g.log());
         } else {
             assert_eq!(g.zone(phantasm), Some(Zone::Battlefield), "{}", g.log());
-            assert!(left.iter().all(|c| deck.contains(c)));
+            assert!(left.iter().chain(&graveyard).all(|c| deck.contains(c)));
+            over.borrow_mut().insert((library, milled));
         }
     });
+    let all = (0..5).flat_map(|library| (0..=library).map(move |milled| (library, milled)));
+    assert_eq!(over.into_inner(), all.collect(), "none, some and all of the cards lay over it");
 }
 
 /// CR 118.12a: "[Do something] unless [a player does something else]" is a
