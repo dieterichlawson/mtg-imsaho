@@ -826,7 +826,8 @@ fn an_end_step_ability_that_came_in_the_end_step_waits_for_the_next() {
 /// mana pool empties." In each step a player has priority in, each kind of
 /// mana alone and all of them together, in either player's pool and in both:
 /// it is there until both players have passed, and gone from both pools in
-/// the next step.
+/// the next step. After the end step that is the cleanup step, where the
+/// active player is asked for the ninth card of their hand (514.1).
 #[test]
 fn mana_left_in_a_pool_is_gone_as_each_step_ends() {
     const KINDS: [ManaType; 6] =
@@ -836,6 +837,7 @@ fn mana_left_in_a_pool_is_gone_as_each_step_ends() {
     let mut g = Game::new(Step::Upkeep, P0);
     let bears = g.put("Grizzly Bears", P0);
     for p in [P0, P1] { g.library("Forest", p, 3); }
+    for _ in 0..8 { g.hand("Dearly Departed", P0); }
     g.start();
     let mut pools = 0;
     for step in STEPS {
@@ -858,6 +860,7 @@ fn mana_left_in_a_pool_is_gone_as_each_step_ends() {
                 assert_eq!((g.state.step, held(&g)), (step, left), "one player has passed");
                 g.pass();
                 assert_ne!(g.state.step, step);
+                if step == Step::EndStep { assert_eq!((g.state.step, g.state.awaiting_action.is_some()), (Step::Cleanup, true)); }
                 assert_eq!(held(&g), [0, 0], "{kinds:?} of {whose:?} as {step:?} ends");
                 pools += 1;
             }
