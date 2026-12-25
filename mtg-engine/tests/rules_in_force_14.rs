@@ -658,9 +658,12 @@ fn every_moment_of_a_turn_offers_what_its_player_may_do_and_a_land_in_theirs() {
             bells[i] = g.put("Ghoulcaller's Bell", p);
             walkers[i] = g.put("Garruk Relentless", p);
             lands[i] = g.hand("Forest", p);
-            elsewhere.push(g.graveyard("Swamp", p));
-            elsewhere.push(g.exiled("Swamp", p));
-            elsewhere.extend(g.library("Swamp", p, 5));
+            // Each of a name of its own: two of a name in a hand are offered
+            // as one play, which would hide another of that name elsewhere.
+            elsewhere.push(g.graveyard("Plains", p));
+            elsewhere.push(g.exiled("Mountain", p));
+            g.library("Swamp", p, 1); // the turn's draw
+            elsewhere.extend(g.library("Shimmering Grotto", p, 4));
         }
         let extra = [P0, P1].map(|p| (g.hand("Lightning Bolt", p), g.put("Traveler's Amulet", p)));
         let first_land = g.hand("Island", active);
@@ -702,8 +705,8 @@ fn every_moment_of_a_turn_offers_what_its_player_may_do_and_a_land_in_theirs() {
             assert_eq!(offered(walkers[i]), mine && as_sorcery, "p{}'s planeswalker", p.0);
             assert_eq!(offered(lands[i]), mine && as_sorcery && !played, "p{}'s land, {step:?} of p{}, played {played}, {stack:?}", p.0, active.0);
         }
-        // Those in other zones never, but the one drawn for the turn.
-        elsewhere.retain(|&c| g.zone(c) != Some(Zone::Hand));
+        // Those in other zones never.
+        assert!(elsewhere.iter().all(|&c| g.zone(c) != Some(Zone::Hand)), "none of them has been drawn");
         assert!(!rows.iter().any(|a| matches!(a, Action::PlayLand { object_id } if elsewhere.contains(object_id))));
 
         let land = lands[at(holder)];
