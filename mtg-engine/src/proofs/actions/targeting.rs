@@ -225,3 +225,128 @@ fn player_or_planeswalker_offers_the_players_and_planeswalkers_that_pass() {
     assert!(offered == expected);
     std::mem::forget((registry, state, offered, expected));
 }
+
+/// Stands in for `GameState::has_keyword`: any answer for a permanent's
+/// hexproof, no for what is not on the battlefield, where the ability does
+/// not function (CR 113.6).
+#[allow(dead_code)] // named only by `kani::stub`
+fn hexproof(state: &GameState, id: ObjectId, keyword: crate::types::Keyword, _: &CardRegistry) -> bool {
+    assert!(keyword == crate::types::Keyword::Hexproof, "targeting asks only about hexproof");
+    on_battlefield(state, id) && decided(Question::HasHexproof, id)
+}
+
+/// Stands in for `GameState::has_protection_from`: the same of a permanent's
+/// protection from the source.
+#[allow(dead_code)] // named only by `kani::stub`
+fn protection(state: &GameState, id: ObjectId, _: ObjectId, _: &CardRegistry) -> bool {
+    on_battlefield(state, id) && decided(Question::HasProtection, id)
+}
+
+/// Stands in for `GameState::has_subtype`: any answer to whether an object
+/// has the one subtype a requirement names.
+#[allow(dead_code)] // named only by `kani::stub`
+fn has_subtype(_: &GameState, id: ObjectId, subtype: &str, _: &CardRegistry) -> bool {
+    assert!(subtype.len() == 6, "the subtype the requirement names");
+    decided(Question::MatchesFilter, id)
+}
+
+/// What is offered as a target is what is taken as one: for a requirement,
+/// [`valid_targets_for_req`](crate::engine::valid_targets_for_req), whose
+/// list the proofs above hold to the rules, lists an object or a player
+/// exactly if `stack::is_target_legal`, `can_be_targeted_by` and the card
+/// say yes of it, which is what a submitted cast or activation is held to
+/// (`legal_under_mode`, CR 601.2c, 602.2b) and what each target is held to
+/// again as the spell or ability resolves (CR 608.2b). `is_target_legal` said
+/// yes of a creature spell for "target creature" and of a land for "any
+/// target", which nothing had offered.
+///
+/// For one object in any zone, a card or a token, on the stack a spell or a
+/// card on its way there, either player's and controlled by either; the
+/// source the object itself or another; either player's to target; either
+/// player as the target; and any answer to whether it is a creature, a
+/// planeswalker, of the subtype named and what the filter or the card asks,
+/// to whether it has hexproof or protection, and to whether the player may be targeted.
+fn legal_exactly_if_offered(req: &TargetRequirement) {
+    let (registry, mut state, blank, card) = board(Box::new(Accepting));
+    let any_player = || PlayerId(u8::from(kani::any::<bool>()));
+    let caster = any_player();
+    let id = state.create_object(blank, any_player(), Zone::Battlefield, None, None);
+    let spell = state.create_object(card, caster, Zone::Stack, None, None);
+    let zone = match kani::any::<u8>() % 6 {
+        0 => Zone::Battlefield,
+        1 => Zone::Graveyard,
+        2 => Zone::Exile,
+        3 => Zone::Hand,
+        4 => Zone::Library,
+        _ => Zone::Stack,
+    };
+    let object = state.get_object_mut(id).expect("made above");
+    (object.zone, object.controller, object.is_token) = (zone, any_player(), kani::any());
+    // One spell on the stack, whichever it is, so that how many are there is
+    // no question.
+    let waits = zone == Zone::Stack && kani::any();
+    state.stack.push(crate::state::StackEntry::Spell(if waits { id } else { spell }));
+    let source = if kani::any() { id } else { spell };
+
+    let offered = crate::engine::valid_targets_for_req(&state, caster, source, req, &Accepting, &registry);
+
+    let taken = |t: &Target| {
+        crate::stack::is_target_legal(&state, t, req, caster, Some(source), &registry)
+            && match t {
+                Target::Object(id) => crate::engine::can_be_targeted_by(&state, *id, caster, Some(source), &registry),
+                _ => true,
+            }
+            && Accepting.is_valid_target(&state, caster, t, &registry)
+    };
+    for t in [Target::Object(id), Target::Player(PlayerId(0)), Target::Player(PlayerId(1))] {
+        assert!(offered.contains(&t) == taken(&t));
+    }
+    kani::cover!(offered.is_empty() == matches!(req, TargetRequirement::None), "something is offered, but for no target");
+    std::mem::forget((registry, state, offered));
+}
+
+/// [`legal_exactly_if_offered`] for each requirement that is not a choice of
+/// modes, which `targets_are_legal` takes apart first.
+macro_rules! each_requirement {
+    ($($name:ident: $req:expr,)*) => {$(
+        #[kani::proof]
+        #[kani::unwind(7)]
+        #[kani::stub(alloc::alloc::Global::grow_impl_runtime, crate::proofs::cards::no_growing)]
+        #[kani::stub(alloc::alloc::Global::deallocate_impl_runtime, crate::proofs::cards::no_freeing)]
+        #[kani::stub(std::fmt::format, crate::proofs::cards::no_format)]
+        #[kani::stub(crate::state::GameState::obj_name, crate::proofs::cards::no_name)]
+        #[kani::stub(crate::state::GameState::is_creature, is_creature)]
+        #[kani::stub(crate::state::GameState::has_card_type, has_card_type)]
+        #[kani::stub(crate::state::GameState::has_subtype, has_subtype)]
+        #[kani::stub(crate::state::GameState::has_keyword, hexproof)]
+        #[kani::stub(crate::state::GameState::has_protection_from, protection)]
+        #[kani::stub(crate::engine::matches_target_filter, matches_filter)]
+        #[kani::stub(crate::engine::can_target_player, can_target_player)]
+        /// [`legal_exactly_if_offered`] for the requirement of its name.
+        fn $name() {
+            let req = $req;
+            legal_exactly_if_offered(&req);
+            std::mem::forget(req);
+        }
+    )*};
+}
+
+each_requirement! {
+    no_target_is_taken_for_a_spell_with_none: TargetRequirement::None,
+    a_target_creature_is_taken_exactly_if_offered: TargetRequirement::Creature,
+    a_filtered_target_creature_is_taken_exactly_if_offered: TargetRequirement::CreatureWithFilter(TargetFilter::Nonblack),
+    a_filtered_target_permanent_is_taken_exactly_if_offered: TargetRequirement::PermanentWithFilter(TargetFilter::Noncreature),
+    a_target_spell_is_taken_exactly_if_offered: TargetRequirement::Spell,
+    any_target_is_taken_exactly_if_offered: TargetRequirement::AnyTarget,
+    a_target_player_is_taken_exactly_if_offered: TargetRequirement::PlayerOnly,
+    a_target_opponent_is_taken_exactly_if_offered: TargetRequirement::OpponentOnly,
+    a_target_player_or_planeswalker_is_taken_exactly_if_offered: TargetRequirement::PlayerOrPlaneswalker,
+    a_target_card_in_a_graveyard_is_taken_exactly_if_offered: TargetRequirement::GraveyardCard,
+    a_target_creature_card_in_your_graveyard_is_taken_exactly_if_offered: TargetRequirement::GraveyardCreature,
+    a_target_zombie_card_in_your_graveyard_is_taken_exactly_if_offered: TargetRequirement::GraveyardCreatureOfSubtype("Zombie".into()),
+    a_target_card_in_your_graveyard_is_taken_exactly_if_offered: TargetRequirement::GraveyardCardOwnedByCaster,
+    a_target_card_in_an_opponents_graveyard_is_taken_exactly_if_offered: TargetRequirement::GraveyardCardOwnedByOpponent,
+    a_target_card_in_that_players_graveyard_is_taken_exactly_if_offered: TargetRequirement::GraveyardCardOwnedByTargetPlayer,
+    a_target_card_in_exile_you_own_is_taken_exactly_if_offered: TargetRequirement::ExileCard,
+    up_to_two_target_creatures_are_taken_exactly_if_offered: TargetRequirement::UpToTargets(2, Box::new(TargetRequirement::Creature)),
+}
