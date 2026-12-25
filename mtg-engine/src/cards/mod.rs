@@ -69,6 +69,7 @@ pub fn push_ability(
         source_transforms: None,
         source_zone_changes: None,
         source_name: None,
+        source_lost: false,
     });
 }
 
@@ -103,6 +104,7 @@ pub fn push_loyalty_ability(
         source_transforms: None,
         source_zone_changes: None,
         source_name: None,
+        source_lost: false,
     });
 }
 

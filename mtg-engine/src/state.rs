@@ -86,6 +86,13 @@ pub enum StackEntry {
         /// entry from before it was recorded, which falls back to the source.
         #[serde(default)]
         source_name: Option<String>,
+        /// Whether the player who activated this has lost control of its
+        /// source since, whether or not they have it back; set by
+        /// [`GameState::change_control`]. What lasts "for as long as you
+        /// control" the source does not begin then (CR 611.2b,
+        /// [`GameState::has_lost_the_source`]).
+        #[serde(default)]
+        source_lost: bool,
     },
 }
 
@@ -758,6 +765,16 @@ impl GameState {
             act(self, id);
         }
         self.acting_by_description = was;
+    }
+
+    /// Whether the player who activated the resolving ability has lost
+    /// control of its source `id` since, back with them or not. CR 611.2b: if
+    /// a "for as long as" duration "ends before the moment the effect would
+    /// first be applied and doesn't begin again during that spell or
+    /// ability's resolution, the effect does nothing."
+    #[must_use]
+    pub fn has_lost_the_source(&self, id: ObjectId) -> bool {
+        matches!(&self.resolving_ability, Some(StackEntry::Ability { source_id, source_lost: true, .. }) if *source_id == id)
     }
 
     /// How often `id` had changed zones when the resolving ability, if `id`
@@ -3819,6 +3836,11 @@ impl GameState {
         // damage for its old controller's attack.
         if let Some(from) = changed {
             self.remove_from_combat(id);
+            for entry in &mut self.stack {
+                if let StackEntry::Ability { source_id, activator, source_lost, .. } = entry {
+                    *source_lost |= *source_id == id && *activator == from;
+                }
+            }
             self.events.push(crate::events::GameEvent::ControlChanged { object: id, from, to: new_controller });
         }
     }

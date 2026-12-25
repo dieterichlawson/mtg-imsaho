@@ -219,7 +219,7 @@ fn resolving(state: &mut crate::state::GameState, id: ObjectId) -> bool {
         StackEntry::Ability {
             source_id: source, ability_index: 0, behavior_card_id: card, targets: Vec::new(), activator: controller,
             x_value: None, target_requirement: None, target_zone_changes: Vec::new(), sacrificed: None,
-            sacrificed_toughness: None, loyalty: false, source_transforms: None, source_zone_changes: stamp, source_name: None,
+            sacrificed_toughness: None, loyalty: false, source_transforms: None, source_zone_changes: stamp, source_name: None, source_lost: false,
         }
     } else {
         // Built where every trigger is (`tests/trigger_source_independence.rs`).
@@ -441,9 +441,14 @@ fn arriving_tapped_taps_a_permanent_unannounced() {
 /// summoning sick for them (302.6), and the change is announced once,
 /// naming both. One they control already, a card off the battlefield (whose
 /// owner is its controller, 108.4) and an object no longer in the game are
-/// left as they were, unannounced. For a permanent either player controls,
-/// summoning sick or not, and either new controller.
+/// left as they were, unannounced. Of the activated abilities on the stack
+/// exactly those of the permanent which the player who loses it activated
+/// are marked as having lost their source (611.2b); one that was marked
+/// stays so. For a permanent either player controls, summoning sick or not,
+/// either new controller, and an ability of the permanent's and one of
+/// another object's on the stack, each of either player, marked or not.
 fn control_changes_only_of_a_permanent_to_another_player() {
+    use crate::state::StackEntry;
     let (registry, mut state, id, asked, zone, _) = one_object();
     let owner = state.get_object(id).expect("just created").owner;
     let controller = if zone == Zone::Battlefield && kani::any() { PlayerId(1 - owner.0) } else { owner };
@@ -452,6 +457,18 @@ fn control_changes_only_of_a_permanent_to_another_player() {
     o.controller = controller;
     o.summoning_sick = sick;
     let to = PlayerId(u8::from(kani::any::<bool>()));
+    let card = o.card_id;
+    let (by, marked): ([bool; 2], [bool; 2]) = (kani::any(), kani::any());
+    let sources = [id, ObjectId(id.0 + 1)];
+    state.stack.reserve(2);
+    for (i, source_id) in sources.into_iter().enumerate() {
+        state.stack.push(StackEntry::Ability {
+            source_id, ability_index: 0, behavior_card_id: card, targets: Vec::new(), activator: PlayerId(u8::from(by[i])),
+            x_value: None, target_requirement: None, target_zone_changes: Vec::new(), sacrificed: None,
+            sacrificed_toughness: None, loyalty: false, source_transforms: None, source_zone_changes: None, source_name: None,
+            source_lost: marked[i],
+        });
+    }
     let before = Snapshot::of(&state);
 
     state.change_control(asked, to);
@@ -466,7 +483,12 @@ fn control_changes_only_of_a_permanent_to_another_player() {
     } else {
         assert!(Snapshot::of(&state) == before && o.summoning_sick == sick);
     }
+    let loses = changes && PlayerId(u8::from(by[0])) == controller;
+    assert!(matches!(state.stack.as_slice(),
+        [StackEntry::Ability { source_lost: a, .. }, StackEntry::Ability { source_lost: b, .. }]
+            if *a == (marked[0] || loses) && *b == marked[1]));
     kani::cover!(changes && to == owner, "it goes back to its owner");
+    kani::cover!(loses && !marked[0], "an ability loses its source");
     std::mem::forget((registry, state));
 }
 

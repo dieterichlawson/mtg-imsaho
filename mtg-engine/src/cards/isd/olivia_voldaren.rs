@@ -153,13 +153,15 @@ impl CardBehavior for OliviaVoldaren {
                     // "...for as long as **you** control Olivia Voldaren." Per
                     // the ruling, an ability activated and then answered by
                     // taking Olivia resolves with no effect: the duration is
-                    // already over, so nothing is gained (CR 611.2b). "You" is
+                    // already over, so nothing is gained (CR 611.2b), whether
+                    // or not she has come back in the meantime. "You" is
                     // the player who activated the ability (CR 602.2a), which
                     // is not always whoever holds Olivia by the time it
                     // resolves.
                     let activator = crate::cards::helpers::ability_controller(state, object_id);
                     let still_controls_olivia = state.get_object(object_id)
-                        .is_some_and(|o| o.zone == Zone::Battlefield && o.controller == activator);
+                        .is_some_and(|o| o.zone == Zone::Battlefield && o.controller == activator)
+                        && !state.has_lost_the_source(object_id);
                     if is_vampire && still_controls_olivia {
                         // "...for as long as you control Olivia Voldaren."
                         // The duration is the engine's to track: it ends when

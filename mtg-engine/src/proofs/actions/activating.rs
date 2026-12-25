@@ -380,7 +380,7 @@ fn pushing(required: bool) {
     assert!(matches!(state.stack.as_slice(), [StackEntry::Ability {
         source_id, ability_index, behavior_card_id, targets, activator: by, x_value, target_requirement,
         target_zone_changes, sacrificed: s, sacrificed_toughness: t, loyalty: false, source_transforms,
-        source_zone_changes, source_name,
+        source_zone_changes, source_name, source_lost: false,
     }] if *source_id == source && *ability_index == index && *behavior_card_id == blank && *by == activator
         && matches!(targets.as_slice(), [Target::Object(o)] if *o == other)
         && matches!(target_zone_changes.as_slice(), [z] if Some(*z) == state.get_object(other).map(|o| o.zone_change_count))

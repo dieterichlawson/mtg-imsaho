@@ -2580,19 +2580,24 @@ fn every_creature_olivia_voldaren_deals_lethal_damage_to_is_a_vampire_before_it_
 /// Olivia Voldaren, 2017-03-14: "If you activate Olivia Voldaren's last
 /// ability, and before that ability resolves you lose control of Olivia
 /// Voldaren, the ability will resolve with no effect. You won't gain control
-/// of the targeted Vampire."
+/// of the targeted Vampire." Nor once she has come back: CR 611.2b, "if that
+/// duration ends before the moment the effect would first be applied and
+/// doesn't begin again during that spell or ability's resolution, the effect
+/// does nothing." The other player's Olivia takes her, the two are legends of
+/// one name (CR 704.5j), and the one that player does not keep is their own,
+/// with which the effect that took her ends.
 #[test]
 fn every_vampire_olivia_was_to_take_stays_where_it_is_once_she_is_not_under_that_players_control() {
     let reg = cards();
     every("Olivia Voldaren's last ability, activated by either player in either player's turn at a Vampire of either; she is \
-           exiled, destroyed, returned to her owner's hand or taken by the other player's own Olivia, who keeps their own; or \
-           she stays", |e| {
+           exiled, destroyed, returned to her owner's hand, taken by the other player's own Olivia, who keeps their own, or \
+           keeps her and so loses her again at once; or she stays", |e| {
         let (who, whose, active) = (e.one(&[P0, P1]), e.one(&[P0, P1]), e.one(&[P0, P1]));
-        let lost = e.one(&["stays", "exiled", "destroyed", "returned", "taken"]);
+        let lost = e.one(&["stays", "exiled", "destroyed", "returned", "taken", "taken and back"]);
         let mut g = Game::new(&reg, Step::PrecombatMain, active);
         let olivia = g.put("Olivia Voldaren", who);
         let vampire = g.put("Stromkirk Patrol", whose);
-        let theirs = (lost == "taken").then(|| g.put("Olivia Voldaren", other(who)));
+        let theirs = lost.starts_with("taken").then(|| g.put("Olivia Voldaren", other(who)));
         for p in [P0, P1] { g.library("Forest", p, 5); }
         g.start();
         g.rich(who);
@@ -2612,12 +2617,15 @@ fn every_vampire_olivia_was_to_take_stays_where_it_is_once_she_is_not_under_that
                 g.rich(other(who));
                 g.activate(other(who), theirs, 1, &[obj(olivia)]);
                 g.resolve_top();
-                // Two legends of a name under one player: they keep one
-                // (CR 704.5j). Of the two that player keeps their own: were it
-                // the other, the effect that took her would end with their own.
-                assert_eq!(g.prompt().0, other(who), "{}", g.log());
-                g.choose(obj(theirs));
-                assert_eq!(g.zone(olivia), Some(Zone::Graveyard));
+                assert_eq!((g.prompt().0, g.controller(olivia)), (other(who), other(who)), "{}", g.log());
+                if lost == "taken" {
+                    g.choose(obj(theirs));
+                    assert_eq!(g.zone(olivia), Some(Zone::Graveyard));
+                } else {
+                    g.choose(obj(olivia));
+                    assert_eq!(g.zone(theirs), Some(Zone::Graveyard));
+                    assert!(g.on_battlefield(olivia) && g.controller(olivia) == who, "she is back\n{}", g.log());
+                }
             }
         }
         assert_eq!(g.triggers().len() + g.state.stack.len(), 1, "her ability is there still");
@@ -2625,6 +2633,14 @@ fn every_vampire_olivia_was_to_take_stays_where_it_is_once_she_is_not_under_that
         g.resolve_top();
         if lost == "stays" { want.at(vampire).controller = who; }
         g.table().is(&want, &g, "her ability resolved");
+        // Activated anew, by who has had her ever since, it does.
+        if lost == "taken and back" {
+            let mut g = g.clone();
+            g.rich(who);
+            g.activate(who, olivia, 1, &[obj(vampire)]);
+            g.resolve_top();
+            assert_eq!(g.controller(vampire), who, "{}", g.log());
+        }
         // And it does not begin later.
         if !g.on_battlefield(olivia) { g.put("Olivia Voldaren", who); }
         g.pass();

@@ -68,7 +68,7 @@ fn transforming_turns_over_exactly_a_double_faced_permanent() {
             loyalty: false,
             source_transforms: Some(if since { transforms.wrapping_sub(1) } else { transforms }),
             source_zone_changes: Some(if new { changes.wrapping_sub(1) } else { changes }),
-            source_name: None,
+            source_name: None, source_lost: false,
         });
     }
     let before = Snapshot::of(&state);
