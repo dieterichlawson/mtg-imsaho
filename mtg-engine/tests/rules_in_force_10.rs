@@ -2880,14 +2880,13 @@ fn a_copy_of_a_token_is_what_the_token_was_created_as() {
             let way = if angel { Way::Counterpart } else { e.one(&[Way::Counterpart, Way::Twin, Way::BrinkTwin]) };
             let changed = e.yes();
             // "It becomes a Vampire in addition to its other types", which is
-            // no part of what is copied of it. The damage is not left on it.
+            // no part of what is copied of it.
             let made_a_vampire = |g: &mut Game, id: ObjectId| if changed {
                 let olivia = g.put("Olivia Voldaren", P1);
                 g.rich();
                 g.activate(P1, olivia, 0, &[obj(id)]);
                 g.resolve_top();
                 g.state.cease_to_exist(olivia);
-                g.state.get_object_mut(id).unwrap().damage_marked = 0;
                 assert!(g.state.has_subtype(id, "Vampire", reg()), "{}", g.log());
             };
             // Under two Glorious Anthems of P0's, everything two larger, so

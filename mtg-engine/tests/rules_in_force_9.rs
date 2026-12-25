@@ -371,7 +371,14 @@ fn no_payment_is_made_with_deranged_assistant() {
                     };
                     let offered = g.legal().actions.contains(&Action::ResolveChoice { choice: yes.clone() });
                     assert_eq!(offered, mountain, "{what}: {:?}", g.legal().actions);
-                    g.answer(yes); // which pays nothing where it cannot be paid
+                    g.answer(yes);
+                    // Said with nothing to pay it, "yes" is no answer
+                    // (118.3), and what is left is "no".
+                    if !mountain {
+                        assert!(g.state.awaiting_action.is_some(), "{what}: the question is open still\n{}", g.log());
+                        g.answer(ResolvedChoice::PayDecision(false));
+                    }
+                    assert!(g.state.awaiting_action.is_none(), "{:?}", g.state.awaiting_action);
                 } else {
                     assert!(g.state.awaiting_action.is_none(), "{:?}", g.state.awaiting_action);
                 }
@@ -2060,7 +2067,8 @@ fn every_phantasm_token_shuffled_into_a_library_is_no_card_in_it() {
     let reg = cards();
     every("Mirror-Mad Phantasm, a card or a token copy of one, of either player's and controlled by either, its ability resolving \
            with none to two lands, none to two other creature cards and none to two cards of its name in its owner's library, \
-           shuffled in three ways, an Undead Alchemist of neither player's, of either's or of both", |e| {
+           shuffled in three ways, an Undead Alchemist of neither player's, of either's or of both, whose abilities are put on \
+           the stack in each order", |e| {
         let owner = e.one(&[P0, P1]);
         let controller = e.one(&[P0, P1]);
         let token = e.yes();
@@ -2098,7 +2106,14 @@ fn every_phantasm_token_shuffled_into_a_library_is_no_card_in_it() {
         let had = [P0, P1].map(|p| g.tokens(p).into_iter().filter(|&t| t != it).count());
 
         g.resolve_top();
-        assert_eq!(g.triggers().len() + usize::from(g.state.awaiting_action.is_some()), seen.len(), "{}", g.log());
+        // One for each, and its controller puts them on in the order they like.
+        while g.state.awaiting_action.is_some() {
+            let (who, ResolutionChoiceKind::ChooseTriggerOrder { options, .. }) = g.prompt() else { panic!("{:?}\n{}", g.prompt(), g.log()) };
+            assert_eq!((who, options.len() + g.triggers().len()), (other(owner), seen.len()), "{}", g.log());
+            let next = e.of(options.len());
+            g.answer(ResolvedChoice::ChosenIndex(next, options[next].clone()));
+        }
+        assert_eq!(g.triggers().len(), seen.len(), "{}", g.log());
         g.resolve_all();
         if token { assert_eq!(g.zone(it), None, "it has ceased to exist"); }
         assert_eq!(g.zone(original), if token { Some(Zone::Battlefield) } else if found.map(|n| order[n]) == Some(it) {

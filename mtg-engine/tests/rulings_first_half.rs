@@ -309,6 +309,24 @@ impl Game {
             self.answer(who, ResolvedChoice::ChosenIndex(0, options[0].clone()));
         }
     }
+    /// And in each order there is, where a game is to be played for each.
+    fn each_order(&mut self, e: &mut Every) {
+        while let Some(AwaitingAction::ResolutionChoice { .. }) = self.state.awaiting_action {
+            let (who, ResolutionChoiceKind::ChooseTriggerOrder { options, .. }) = self.prompt() else { return };
+            let next = e.of(options.len());
+            self.answer(who, ResolvedChoice::ChosenIndex(next, options[next].clone()));
+        }
+    }
+    /// On to `step` as [`Self::advance_to`] goes, abilities that trigger
+    /// together put on the stack in each order.
+    fn advance_ordering(&mut self, step: Step, e: &mut Every) {
+        for _ in 0..200 {
+            self.each_order(e);
+            if self.state.step == step || self.over() { return; }
+            self.idle();
+        }
+        panic!("never reached {step:?}");
+    }
     fn say(&mut self, who: PlayerId, yes: bool) { self.answer(who, ResolvedChoice::YesNoDecision(yes)); }
     /// The targets or objects the open question offers.
     fn options(&self) -> Vec<Target> {
@@ -2663,7 +2681,7 @@ fn every_curse_of_oblivion_has_two_cards_exiled_or_the_one_there_is() {
 /// are the other player's, whoever's the Curse is. The next test redirects it.
 #[test]
 fn every_creature_that_damages_a_player_under_curse_of_stalked_prey_gets_a_counter() {
-    every("Curse of Stalked Prey of each player on each player, and each set of three attackers of each player, one a token and one with double strike, unblocked or blocked", |e| {
+    every("Curse of Stalked Prey of each player on each player, and each set of three attackers of each player, one a token and one with double strike, unblocked or blocked, the abilities that trigger together put on the stack in each order", |e| {
         let who = player(e);
         let cursed = player(e);
         let active = player(e);
@@ -2680,7 +2698,7 @@ fn every_creature_that_damages_a_player_under_curse_of_stalked_prey_gets_a_count
         let blocked = if attackers.is_empty() { None } else { let n = e.of(attackers.len() + 1); attackers.get(n).copied() };
         g.attack(&attackers);
         if !attackers.is_empty() { g.block(&blocked.map(|b| (wall, b)).into_iter().collect::<Vec<_>>()); }
-        g.advance_to(Step::EndCombat);
+        g.advance_ordering(Step::EndCombat, e);
         for &c in &[bears, double, token] {
             let hits = if !attackers.contains(&c) || blocked == Some(c) || cursed == active { 0 } else if c == double { 2 } else { 1 };
             if g.here(c) { assert_eq!(g.counters(c, CounterType::PlusOnePlusOne), hits, "{}", g.log()); }
@@ -2723,7 +2741,7 @@ impl mtg_engine::cards::CardBehavior for TurnedBlades {
 #[test]
 fn every_creature_whose_damage_is_turned_on_its_cursed_controller_gets_a_counter() {
     let reg = Rc::new({ let mut r = registry(); r.register(Box::new(TurnedBlades)); r });
-    every("Curse of Stalked Prey of each player on each player, and each set of three attackers of each player, one a token and one with double strike, under an effect that has them deal their combat damage to their own controller, or without it", |e| {
+    every("Curse of Stalked Prey of each player on each player, and each set of three attackers of each player, one a token and one with double strike, under an effect that has them deal their combat damage to their own controller, or without it, the abilities that trigger together put on the stack in each order", |e| {
         let who = player(e);
         let cursed = player(e);
         let active = player(e);
@@ -2739,7 +2757,7 @@ fn every_creature_whose_damage_is_turned_on_its_cursed_controller_gets_a_counter
         g.start();
         let attackers = e.some(&[bears, double, token]);
         g.attack(&attackers);
-        g.advance_to(Step::EndCombat);
+        g.advance_ordering(Step::EndCombat, e);
         let hurt = if turned { active } else { other(active) };
         let grows = hurt == cursed;
         let mut damage = 0;

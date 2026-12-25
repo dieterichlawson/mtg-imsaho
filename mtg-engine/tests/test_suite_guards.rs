@@ -484,6 +484,12 @@ fn no_test_ends_the_turn_by_hand() {
         "regeneration_shields = 0",
         "damage_marked = 0",
     ];
+    // Three games of a card and its two copies are played side by side from
+    // one position, and these two make it: what came of making each copy is
+    // taken off so that the three begin alike. What is said of the games is
+    // that they go on alike, and nothing of the end of a turn.
+    const MAKES_A_POSITION: [(&str, &str); 2] = [("rules_in_force_10.rs", "seats"), ("rules_in_force_10.rs", "position")];
+    let mut made = BTreeSet::new();
     let mut offenders = Vec::new();
     for path in test_files() {
         let file = path.file_name().unwrap().to_string_lossy().to_string();
@@ -494,15 +500,24 @@ fn no_test_ends_the_turn_by_hand() {
             continue;
         }
         let Ok(text) = fs::read_to_string(&path) else { continue };
+        let mut inside = "";
         for (n, line) in text.lines().enumerate() {
             if line.trim_start().starts_with("//") {
                 continue;
             }
+            if let Some(name) = line.trim_start().strip_prefix("fn ") {
+                inside = name.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
+            }
             if let Some(pat) = ENGINE_BOOKKEEPING.iter().find(|p| line.contains(**p)) {
+                if let Some(known) = MAKES_A_POSITION.iter().find(|k| **k == (file.as_str(), inside)) {
+                    made.insert(*known);
+                    continue;
+                }
                 offenders.push(format!("{file}:{}: {pat}", n + 1));
             }
         }
     }
+    assert_eq!(made, BTreeSet::from(MAKES_A_POSITION), "a function named here no longer does what it is named for");
     assert!(offenders.is_empty(),
         "{} test(s) do a step's own bookkeeping instead of running the step \
          (use common::advance_to_cleanup / advance_to_next_turn):\n  {}",
@@ -1795,7 +1810,8 @@ fn an_abilitys_you_is_the_abilitys_controller() {
 /// rule reads it. The field has to be named to be read, so what names it is
 /// the whole of what can: where it is made, `GameState::log`, the view
 /// handed to the players, and the oracle that checks a game from outside;
-/// and no rule asks either of those two.
+/// and no rule asks either of those two. A pattern that names it to leave it
+/// out (`game_log: _`) reads nothing.
 #[test]
 fn no_rule_reads_the_game_log() {
     const WRITES: [&str; 3] = [
@@ -1809,11 +1825,12 @@ fn no_rule_reads_the_game_log() {
             continue;
         }
         for (n, line) in text.lines().map(str::trim).enumerate() {
+            let line = line.replace("game_log: _,", "");
             let reads = ["game_log", "GameView", "invariants::"].iter().any(|w| line.contains(w));
             if line.starts_with("//") || !reads {
                 continue;
             }
-            match WRITES.iter().find(|w| rel == "state.rs" && **w == line) {
+            match WRITES.iter().find(|w| rel == "state.rs" && **w == line.as_str()) {
                 Some(w) => { writes.insert(*w); }
                 None => offenders.push(format!("{rel}:{}: {line}", n + 1)),
             }
@@ -1823,5 +1840,53 @@ fn no_rule_reads_the_game_log() {
     assert!(offenders.is_empty(),
         "the log is for people: a rule that read it would be one the proofs that \
          leave it out say nothing of:\n  {}",
+        offenders.join("\n  "));
+}
+
+/// What only reads the game changes nothing, and answers the same as long
+/// as the game is the same.
+///
+/// A proof of one function may stand in for another that takes the game by
+/// `&`, with any answer at all, or with one answer it gives each time it is
+/// asked (`scripts/kani/standins.tsv`). The first leaves nothing to take for
+/// granted but that the asking changes nothing; the second, that the answer
+/// does not come and go. The compiler holds both for whatever is reached
+/// through a `&`, but for what could be written through one or kept outside
+/// the game: a cell, a lock, a static that changes, a pointer, chance, the
+/// clock, the environment. The engine has none that a rule could reach.
+#[test]
+fn what_only_reads_the_game_changes_nothing_and_answers_the_same() {
+    const HIDDEN: [&str; 17] = ["cell::", "RefCell", "Cell<", "OnceCell", "Mutex", "RwLock", "Atomic", "OnceLock", "LazyLock",
+        "lazy_static", "static mut", "thread_local", "unsafe", "thread_rng", "SystemTime", "Instant::", "env::"];
+    // A count kept for a test, and only built for one; two entries of a list
+    // held by `&mut` changing places; and who begins and what the game's
+    // randomness starts from, drawn before there is a game.
+    const KNOWN: [(&str, &str); 4] = [
+        ("state.rs", "thread_local! {"),
+        ("vec_map.rs", "unsafe {"),
+        ("engine.rs", "PlayerId(rand::thread_rng().gen_range(0..num_players))"),
+        ("engine.rs", "rand::thread_rng().gen()"),
+    ];
+    let (mut known, mut offenders, mut last) = (Vec::new(), Vec::new(), String::new());
+    for (rel, text) in crate_sources() {
+        for (n, line) in text.lines().map(str::trim).enumerate() {
+            if !line.starts_with("//") && !line.contains("EFFECT_WALKS") && HIDDEN.iter().any(|w| line.contains(w)) {
+                match KNOWN.iter().find(|(file, there)| rel == *file && *there == line) {
+                    // The count is a test's only while it is built for one.
+                    Some(k) if k.1 != "thread_local! {" || last == "#[cfg(test)]" => known.push(*k),
+                    _ => offenders.push(format!("{rel}:{}: {line}", n + 1)),
+                }
+            }
+            last = line.to_string();
+        }
+    }
+    known.sort_unstable();
+    let mut each = KNOWN;
+    each.sort_unstable();
+    assert_eq!(known, each, "the scan finds each of these once");
+    assert!(offenders.is_empty(),
+        "a function that takes the game by `&` could write here, or answer \
+         otherwise the next time, and the proofs that stand in for it take for \
+         granted that it does neither:\n  {}",
         offenders.join("\n  "));
 }

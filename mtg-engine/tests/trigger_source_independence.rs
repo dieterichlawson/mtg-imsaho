@@ -332,8 +332,8 @@ fn triggers_are_built_in_one_place() {
         }
         for (n, line) in text.lines().enumerate() {
             let l = line.trim();
-            if l.starts_with("pub struct TriggerSource") || l.starts_with("impl TriggerSource") {
-                continue; // the definition, not a construction
+            if l.starts_with("pub struct TriggerSource") || l.starts_with("impl TriggerSource") || l.starts_with("let TriggerSource {") {
+                continue; // the definition, or one taken apart, not a construction
             }
             if l.contains("TriggerSource::new(") || l.contains("TriggerSource {") {
                 offenders.push(format!("{rel}:{}: {}", n + 1, line.trim()));

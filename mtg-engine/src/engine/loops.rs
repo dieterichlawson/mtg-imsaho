@@ -403,7 +403,7 @@ struct Glance {
 impl Glance {
     fn of(state: &GameState) -> Self {
         let mut permanents = (0, 0);
-        for o in state.objects.values().filter(|o| o.zone == Zone::Battlefield) {
+        for o in state.each_object().filter(|o| o.zone == Zone::Battlefield) {
             permanents.0 += 1;
             permanents.1 += usize::from(o.tapped);
         }
@@ -438,7 +438,7 @@ struct Position {
 impl Position {
     fn of(state: &GameState) -> Self {
         let mut facts = Facts::default();
-        let mut objects: Vec<(ObjectId, u64)> = state.objects.values().map(|o| (o.id, object(o, state, &mut facts))).collect();
+        let mut objects: Vec<(ObjectId, u64)> = state.each_object().map(|o| (o.id, object(o, state, &mut facts))).collect();
         game(state, &mut facts);
         // What an object has to do with the others, and those with others.
         for _ in 0..2 {
@@ -457,9 +457,10 @@ impl Position {
                 }
             }
         }
-        let hash = objects.iter().map(|(_, what)| mixed(*what, 1))
-            .chain(facts.0.iter().map(|f| mixed(f.of(&objects), 2)))
-            .fold(0, u64::wrapping_add);
+        let mut hash = facts.0.iter().map(|f| mixed(f.of(&objects), 2)).fold(0, u64::wrapping_add);
+        for (_, what) in &objects {
+            hash = hash.wrapping_add(mixed(*what, 1));
+        }
         Position { hash, objects }
     }
 

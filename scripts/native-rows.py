@@ -35,7 +35,8 @@ makes every line old and the whole set is run again. With --check, exits 1
 if a row or a test has no passing line of the sources as they stand. With
 --count, prints how many have, of how many.
 
-`CARGO_TARGET_DIR` is the cargo's own; the builds take the time of a build,
+`.github/workflows/tests.yml`, run by hand with `record`, records on GitHub's
+machines and gives the file back. `CARGO_TARGET_DIR` is the cargo's own; the builds take the time of a build,
 the rows seconds, and `card_semantics.rs` minutes in the dev build.
 """
 import glob, importlib.util, os, re, subprocess, sys
