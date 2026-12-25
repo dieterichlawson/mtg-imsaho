@@ -565,7 +565,7 @@ every board is further off, so the promise it makes is checked
 exhaustively over a bounded space instead (`autotap_brute_force.rs`, the
 small-scope hypothesis): every multiset of the 23 kinds of source the card
 pool has (basics, check lands, Sol Ring, mana creatures, Shimmering
-Grotto's filters, Deranged Assistant's side effect), every floating pool
+Grotto's filters, Nephalia Drownyard's own ability), every floating pool
 and every cost of each shape a generator draws. On each board the planner
 must offer a plan exactly when some way of tapping by hand pays, and the
 plan must execute the way the engine executes it, name each source once and
@@ -607,27 +607,26 @@ every board, by construction and a proof of each step:
    announces both, and changes nothing else, for each kind of source in
    the pool: a basic land, a dual's second colour, Sol Ring, a utility
    land, Shimmering Grotto's `{C}` and its filter paid out of the pool
-   around the cost, a mana creature, Deranged Assistant; and that a
+   around the cost, a mana creature; and that a
    source the planner could not run (tapped, summoning sick, a filter
    with nothing to pay for it) changes nothing. Which abilities each card
    has is the card proofs' (`proofs::cards::mana`).
 3. **The last payment's success is the pool's.** The engine pays the cost
    around what everything else needs, the planner around the hand; both
    succeed exactly when the pool can pay (`pay_around`).
-4. **What the planner cannot see is rehearsed.** A step can change what a
-   later one can do only through what an ability does besides adding mana:
-   Deranged Assistant's cost mills a card, and with one card left a second
-   Assistant's cannot be paid (defect 23). Every offer of a payment plans
-   through `engine::plan_payment`, which runs a plan tapping such a source
-   on a copy of the game first, as a cast's tap plan always was, and
-   offers none that does not pay there.
+4. **No step changes what a later one can do**, but for the pool. A mana
+   ability of the card pool does nothing besides adding mana: one whose
+   cost moves a card from a library, as Deranged Assistant's mills one, is
+   no mana ability (CR 605.1a) and in no plan (defect 23). A cast's tap
+   plan and an activation's are run on a copy of the game first all the
+   same, and refused if they do not pay there.
 
 Completeness holds by construction on every board of 4,096 plans or
 fewer (seven sources of two abilities each, or twelve of one): where the
 greedy pass and its repair offer no plan that pays, every plan of the
-board is tried, the best that pays taken (fewest sources with a side
-effect, then the lowest tiers, then the fewest taps) and repaired as a
-greedy plan would be. The count asks first, so a cost out of reach,
+board is tried, the best that pays taken (the lowest tiers, then the
+fewest taps) and repaired as a greedy plan would be. The count asks
+first, so a cost out of reach,
 which no plan pays (`reach_is_necessary`), is never searched. On a
 bigger board it is the greedy pass's alone, which the exhaustive check
 holds to tapping by hand on boards of up to three sources: a plan it
@@ -2078,7 +2077,7 @@ for both players and boards as its doc comment states):
 | `apply_transform` (701.27), and so `transform_quietly`, which it calls and logs around: exactly a double-faced permanent turned over, not a token or a copy by way of a one-faced card (701.27d), nor one transformed since the ability transforming it went on the stack (701.27g); and the rule for a trigger, its own or another permanent's, delayed or not, stamped with the count now, an older one or none: only its own, not delayed, stamped before the last transform, transforms nothing ("isn't a delayed triggered ability", #987) | proved, 89 s and, the trigger's, 92 s |
 | `store_ids`, `load_ids`, `clear_ids`: the lists a card keeps while it waits on an answer read back as stored, every other entry kept | proved, 9 to 91 s each |
 | `payment_plan_with_sources`, `pay_cost_with_sources` (118.3, 302.6, 605.3a, 608.2g): with nothing to tap, and with a Forest, its plan, its payment and the Forest's activation, for six costs, either player and each pool of up to two of white, green and colourless | proved, 106 to 641 s each |
-| a mana ability activated as a tap plan's entry is run (`activate_mana_source_reserving`, 605.3a, 302.6, 118.3), against the planner's own step (`mana::tap_step`): for a basic land, a dual's second colour, Sol Ring, a utility land, Shimmering Grotto's `{C}` and its filter paid out of the pool around the cost, a mana creature and Deranged Assistant, the pool left exactly as the step leaves it, the source tapped and both announced, nothing else changed but the Assistant's mill; a source tapped, a creature summoning sick and a filter with nothing to pay for it changing nothing; each for either player as the controller | proved, 24 harnesses, 132 to 322 s each at 3.5 GB (at 782c4ed) |
+| a mana ability activated as a tap plan's entry is run (`activate_mana_source_reserving`, 605.3a, 302.6, 118.3), against the planner's own step (`mana::tap_step`): for a basic land, a dual's second colour, Sol Ring, a utility land, Shimmering Grotto's `{C}` and its filter paid out of the pool around the cost and a mana creature, the pool left exactly as the step leaves it, the source tapped and both announced, nothing else changed; a source tapped, a creature summoning sick and a filter with nothing to pay for it changing nothing; each for either player as the controller | proved, 22 harnesses, 132 to 322 s each at 3.5 GB (at 782c4ed) |
 | what each until-end-of-turn effect a card adds does (611.2a): one or two power and toughness changes on a creature (613.4c), each keyword granted (613.1f), defender lost, can't block (509.1a) | proved, 24 to 45 s each |
 | the cleanup step's end of them (514.2, `end_until_end_of_turn_effects`), each creature whose control one changed going to whom the effects still in force give it (613.7, 110.2a) | proved, 226 to 402 s each, at 7 GB but for two changes of the second creature's, which took 12 |
 | a creature's power and toughness from a setting, counters and a change at once (613.4b-c, 613.7), none, one or two settings | proved, 48 to 75 s each |
@@ -2381,7 +2380,7 @@ so each night starts from everything the last one reached.
 | 20 | a cast from a graveyard checked its timing with its own copy of the check, which left out artifacts and planeswalkers, so a card of either type that its text lets be cast from a graveyard was never offered | proving the timing once, for a hand and a graveyard alike | latent: the pool's one such card, Skaab Ruinator, is a creature |
 | 21 | a library search's answer was taken on trust: the card named was found whether or not the search had offered it, so answering "search for a basic land card" with any card id found that card (CR 701.23a-b), as the looked-at choice once did | writing the proofs of each answer to a question asked mid-resolution, setting the three answers by card side by side: the other two check the card against what was offered | any seat that builds its answer rather than picking a row: the game loop admits any answer to a standing question and leaves its contents to `resolve_choice` (Traveler's Amulet, Caravan Vigil, Ghost Quarter, Garruk) |
 | 22 | the check of a submitted cast's targets asked an "up to N" requirement's targets their requirement and the card's restriction and not whether the source may target them, the half defect 16 added to every other requirement's: a Feeling of Dread at a creature with protection from instants went onto the stack | writing the proof of that check, which `casting` and `activating` stood in for as any answer | as 16, for the pool's three "up to two target creatures" spells; latent but for a test, as every protection the pool grants is from creatures |
-| 23 | the autotap planner counted each Deranged Assistant's ability as it is before any of the plan runs, so two over a one-card library were both planned for `{2}`: a cast was offered and then refused, and a resolving "you may pay {2}" was asked, and paying it tapped the first, milled the card and then could not pay (CR 701.17b, 118.3) | proving the planner sound for every board: asking what a step can change that the next step reads | two Deranged Assistants and one card left in the library |
+| 23 | the autotap planner counted each Deranged Assistant's ability as it is before any of the plan runs, so two over a one-card library were both planned for `{2}`: a cast was offered and then refused, and a resolving "you may pay {2}" was asked, and paying it tapped the first, milled the card and then could not pay (CR 701.17b, 118.3); the Assistant's is no mana ability (CR 605.1a), and is in no plan now | proving the planner sound for every board: asking what a step can change that the next step reads | two Deranged Assistants and one card left in the library |
 | 24 | a greedy plan that did not pay was handed on as it was: with nothing in hand to keep payable it was never run, and with something it was run, found not to pay, and returned all the same | the same: reading every way out of `keep_the_hand_castable` | latent: no board of up to three sources reaches it |
 | 25 | the auto-pass gate's count took the most of any one of a source's produced entries for a type, so an ability listing a type twice (`{C}` and `{C}`) counted once, and a cost it pays was ruled out | proving the count necessary in Verus, which asks what an ability adds of each type | latent: every mana ability in the pool adds one kind (`proofs::cards::mana`) |
 | 26 | a token copy of a card that chooses what it enters as was built onto the battlefield, where that choice was never asked: Back from the Brink copying an Evil Twin card made a 0/0 that died, though the token's copiable text is the card's, the choice among it (CR 614.12a, 707.2) | reading Back from the Brink in the `card_semantics` reference, whose token enters as a cast creature would, each way it can | Back from the Brink with Evil Twin in its controller's graveyard, and Cackling Counterpart on an Evil Twin that declined and lives (under Glorious Anthem, say) |
