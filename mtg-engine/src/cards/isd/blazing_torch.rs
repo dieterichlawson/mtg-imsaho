@@ -107,8 +107,12 @@ impl CardBehavior for BlazingTorch {
             // equipped creature." It is the Torch that paid for this ability
             // and no other (CR 201.5a). Any Torch once attached to the
             // creature used to do, the lowest id first, so the second Torch a
-            // creature threw had the first deal its damage.
-            let damage_source = state.last_activated_sacrifice.unwrap_or(object_id);
+            // creature threw had the first deal its damage. An ability on the
+            // stack of a game saved then does not say which Torch paid, and
+            // is still a Torch's.
+            let damage_source = state.last_activated_sacrifice
+                .or_else(|| thrown_torch(state, object_id, registry))
+                .unwrap_or(object_id);
 
             if let Some(target) = targets.first() {
                 let damage_target = match target {
@@ -134,5 +138,15 @@ fn attached_torch(state: &GameState, creature_id: ObjectId, registry: &CardRegis
         .find(|o| o.attached_to == Some(creature_id)
             && o.card_id == torch_card_id
             && o.controller == controller)
+        .map(|o| o.id)
+}
+
+/// The Blazing Torch last attached to `creature_id`, for an ability that does
+/// not say which one paid for it.
+fn thrown_torch(state: &GameState, creature_id: ObjectId, registry: &CardRegistry) -> Option<ObjectId> {
+    let torch_card_id = registry.get_id_by_name("Blazing Torch")?;
+    state.objects_in_id_order().into_iter()
+        .find(|o| o.card_id == torch_card_id
+            && o.card_state.get("last_attached_to") == Some(&creature_id))
         .map(|o| o.id)
 }

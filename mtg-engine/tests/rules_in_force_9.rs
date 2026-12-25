@@ -1572,6 +1572,29 @@ fn every_blazing_torch_is_sacrificed_and_deals_its_damage_by_itself() {
     });
 }
 
+/// The same of a game saved with that ability on the stack before the
+/// ability said which Torch paid for it: its `sacrificed` is empty, and the
+/// damage is a Torch's all the same and not the creature's.
+#[test]
+fn a_torch_thrown_in_a_game_saved_before_still_deals_the_damage() {
+    let reg = cards();
+    let mut g = Game::new(&reg, Step::PrecombatMain, P0);
+    let crab = g.put("Fortress Crab", P0);
+    let torch = g.attach("Blazing Torch", P0, crab);
+    g.start();
+    g.activate(P0, crab, 1, &[Target::Player(P1)]);
+    let mut saved = serde_json::to_value(&g.state).unwrap();
+    let paid = &mut saved["stack"][0]["Ability"]["sacrificed"];
+    assert_eq!(*paid, serde_json::to_value(Some(torch)).unwrap());
+    *paid = serde_json::Value::Null;
+    g.state = serde_json::from_value(saved).unwrap();
+    g.state.observe_every_submit = true; // which a save does not keep
+    g.resolve_top();
+    let line = format!("{} dealt 2 damage to", g.state.obj_name(torch));
+    assert_eq!(g.state.game_log.iter().filter(|e| e.message.starts_with(&line)).count(), 1, "{line}\n{}", g.log());
+    assert_eq!(g.life(P1), 18);
+}
+
 /// CR 604.3a: an ability that defines a creature's power and toughness is
 /// characteristic-defining where "it is printed on the card it affects, it
 /// was granted to the token it affects by the effect that created the token,
