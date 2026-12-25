@@ -600,18 +600,27 @@ fn every_permanent_that_leaves_is_a_card_of_its_owner_s_whoever_controlled_it() 
 /// at the time it triggered". CR 113.8: so is it on the stack. A creature
 /// whose controller has it for as long as they control Olivia Voldaren goes
 /// back to its owner as she dies, and she dying is what its ability triggers
-/// on: it is waiting while its source changes hands.
+/// on: it is waiting while its source changes hands. So it does as it dies
+/// itself: in the graveyard it is its owner's, and the ability of its dying
+/// the player's who had it.
 #[test]
 fn every_ability_waiting_as_its_source_goes_back_is_the_player_s_who_controlled_it() {
     let reg = cards();
     every("each of Falkenrath Noble, Murder of Crows, Rage Thrower and Selhoff Occultist, either player's, kept or taken by the other's \
-           Olivia Voldaren, with Olivia or a creature of either player's destroyed by either player's spell; and either player as the \
-           target it is given", |e| {
+           Olivia Voldaren, with Olivia or a creature of either player's destroyed by either player's spell, and each of the Noble, the \
+           Occultist, Mausoleum Guard and Pitchburn Devils destroyed itself; and either player as the target it is given", |e| {
         let owner = e.one(&[P0, P1]);
-        let name = e.one(&["Falkenrath Noble", "Murder of Crows", "Rage Thrower", "Selhoff Occultist"]);
+        let name = e.one(&["Falkenrath Noble", "Murder of Crows", "Rage Thrower", "Selhoff Occultist", "Mausoleum Guard", "Pitchburn Devils"]);
         let taken = e.yes();
         let has = if taken { other(owner) } else { owner };
-        let dies = e.one(&["Olivia", "the thief's creature", "the owner's creature"]);
+        let dies = match name {
+            // "When this creature dies"
+            "Mausoleum Guard" | "Pitchburn Devils" => "itself",
+            // "Whenever another creature dies"
+            "Murder of Crows" | "Rage Thrower" => e.one(&["Olivia", "the thief's creature", "the owner's creature"]),
+            // "Whenever this creature or another creature dies"
+            _ => e.one(&["Olivia", "the thief's creature", "the owner's creature", "itself"]),
+        };
         let killer = e.one(&[P0, P1]);
         let pick = e.one(&[P0, P1]);
         let mut g = Game::new(&reg, Step::PrecombatMain, killer);
@@ -636,20 +645,20 @@ fn every_ability_waiting_as_its_source_goes_back_is_the_player_s_who_controlled_
             g.resolve_top();
         }
         assert_eq!(g.controller(it), has);
-        let victim = match dies { "Olivia" => olivia, "the thief's creature" => bears[at(other(owner))], _ => bears[at(owner)] };
+        let victim = match dies { "itself" => it, "Olivia" => olivia, "the thief's creature" => bears[at(other(owner))], _ => bears[at(owner)] };
         g.give_priority(killer);
         g.cast_paid(killer, kill, &[obj(victim)]);
         let before = g.table();
         g.pass();
         g.pass();
         // Its target is asked for as it is put on the stack, of its controller.
-        let targeted = name != "Murder of Crows";
+        let targeted = !["Murder of Crows", "Mausoleum Guard"].contains(&name);
         if targeted {
             assert_eq!(g.prompt().0, has, "p{} has the ability\n{}", has.0, g.log());
             g.choose(Target::Player(pick));
         }
         assert_eq!(g.zone(victim), Some(Zone::Graveyard));
-        assert_eq!(g.controller(it), if dies == "Olivia" { owner } else { has }, "and its source is whose it is now");
+        assert_eq!(g.controller(it), if ["Olivia", "itself"].contains(&dies) { owner } else { has }, "and its source is whose it is now");
         assert!(matches!(&g.state.stack[..], [StackEntry::Trigger(t)] if t.controller() == has && t.source_object() == it), "{:?}", g.state.stack);
         let hands = [P0, P1].map(|p| g.cards_in(Zone::Hand, p).len());
         let libraries = [P0, P1].map(|p| g.state.get_player(p).library_order.len());
@@ -662,6 +671,10 @@ fn every_ability_waiting_as_its_source_goes_back_is_the_player_s_who_controlled_
             "Falkenrath Noble" => { life[at(pick)] -= 1; life[at(has)] += 1; }
             // "This creature deals 2 damage to target player or planeswalker."
             "Rage Thrower" => life[at(pick)] -= 2,
+            // "It deals 3 damage to any target."
+            "Pitchburn Devils" => life[at(pick)] -= 3,
+            // "Create two 1/1 white Spirit creature tokens with flying."
+            "Mausoleum Guard" => {}
             // "Target player mills a card."
             "Selhoff Occultist" => milled[at(pick)] = 1,
             // "You may draw a card. If you do, discard a card."
@@ -672,8 +685,63 @@ fn every_ability_waiting_as_its_source_goes_back_is_the_player_s_who_controlled_
             }
         }
         assert_eq!([g.life(P0), g.life(P1)], life, "{name}, p{}'s ability\n{}", has.0, g.log());
+        let spirits = [P0, P1].map(|p| g.state.objects_in_zone(Zone::Battlefield, p).iter().filter(|o| o.is_token).count());
+        assert_eq!(spirits, [P0, P1].map(|p| if name == "Mausoleum Guard" && p == has { 2 } else { 0 }), "{}", g.log());
         assert_eq!([P0, P1].map(|p| g.cards_in(Zone::Hand, p).len()), hands, "a card drawn is a card discarded");
         assert_eq!([P0, P1].map(|p| libraries[at(p)] - g.state.get_player(p).library_order.len()), [0, 1].map(|i| drawn[i] + milled[i]), "{name}");
+    });
+}
+
+/// The same where it goes back as what it triggers on happens: a creature
+/// that watches others die, dying at once with all of them and with the
+/// Olivia Voldaren that held it. It sees each of those deaths (CR 603.10a),
+/// and each ability is the player's who controlled it as they died, though
+/// it is a card of its owner's again before any is put on the stack.
+#[test]
+fn every_ability_of_a_creature_dying_beside_those_it_watches_is_the_player_s_who_had_it() {
+    let reg = cards();
+    every("each of Falkenrath Noble, Murder of Crows, Rage Thrower and Selhoff Occultist, either player's, kept or taken by the other's \
+           Olivia Voldaren, destroyed with her and with a creature of each player's by either player's Blasphemous Act; and either \
+           player as the target of each ability", |e| {
+        let owner = e.one(&[P0, P1]);
+        let name = e.one(&["Falkenrath Noble", "Murder of Crows", "Rage Thrower", "Selhoff Occultist"]);
+        let taken = e.yes();
+        let has = if taken { other(owner) } else { owner };
+        let killer = e.one(&[P0, P1]);
+        let pick = e.one(&[P0, P1]);
+        let mut g = Game::new(&reg, Step::PrecombatMain, killer);
+        let it = g.put(name, owner);
+        let olivia = g.put("Olivia Voldaren", other(owner));
+        for p in [P0, P1] { g.put("Grizzly Bears", p); g.library("Forest", p, 8); g.hand("Forest", p); }
+        // Some turns ago.
+        if taken { g.state.gain_control_while_source_controlled(it, olivia, &reg); }
+        g.start();
+        assert_eq!((g.owner(it), g.controller(it)), (owner, has));
+        g.cast_new(killer, "Blasphemous Act", &[]);
+        let libraries = [P0, P1].map(|p| g.state.get_player(p).library_order.len());
+        g.resolve_top();
+        // "This creature or another creature dies", or "another creature dies".
+        let deaths = if ["Falkenrath Noble", "Selhoff Occultist"].contains(&name) { 4 } else { 3 };
+        while g.state.awaiting_action.is_some() {
+            let (asked, kind) = g.prompt();
+            assert_eq!(asked, has, "{name}: {kind:?}\n{}", g.log());
+            if matches!(kind, ResolutionChoiceKind::ChooseTriggerOrder { .. }) { g.order_triggers(); } else { g.choose(Target::Player(pick)); }
+        }
+        assert_eq!((g.zone(it), g.controller(it)), (Some(Zone::Graveyard), owner));
+        assert_eq!(g.state.stack.len(), deaths, "{name}\n{}", g.log());
+        assert!(g.state.stack.iter().all(|s| matches!(s, StackEntry::Trigger(t) if t.controller() == has && t.source_object() == it)), "{:?}", g.state.stack);
+        g.resolve_everything();
+        let n = i32::try_from(deaths).unwrap();
+        let mut life = [20, 20];
+        let mut gone = [0, 0];
+        match name {
+            "Falkenrath Noble" => { life[at(pick)] -= n; life[at(has)] += n; }
+            "Rage Thrower" => life[at(pick)] -= 2 * n,
+            "Selhoff Occultist" => gone[at(pick)] = deaths,
+            _ => gone[at(has)] = deaths,
+        }
+        assert_eq!([g.life(P0), g.life(P1)], life, "{name}, p{}'s abilities\n{}", has.0, g.log());
+        assert_eq!([P0, P1].map(|p| libraries[at(p)] - g.state.get_player(p).library_order.len()), gone, "{name}\n{}", g.log());
     });
 }
 
