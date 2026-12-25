@@ -853,14 +853,17 @@ impl Game {
 /// stack, and 109.4b of the one waiting. 113.7a: "Once activated or
 /// triggered, an ability exists on the stack independently of its source."
 ///
-/// The creatures of the pool with an ability that does something for "you":
-/// in response the other player takes the creature with Olivia Voldaren, or
-/// exiles it, or does nothing, and what the ability does it does for the
-/// player who controlled it as it triggered or activated it.
+/// The creatures of the pool with an ability that does something for "you",
+/// the card their own or the other player's: in response the other player
+/// takes the creature with Olivia Voldaren, or exiles it, or does nothing,
+/// and what the ability does it does for the player who controlled it as it
+/// triggered or activated it, whoever owns it.
 #[test]
 fn every_ability_is_its_first_controllers_whoever_has_its_source_as_it_resolves() {
     let reg = cards();
-    every("thirty-two creatures of the pool whose triggered or activated ability says you, controlled by either player, and with the ability on the stack nothing done, the creature taken by the other player's Olivia Voldaren, or exiled",
+    every("thirty-two creatures of the pool whose triggered or activated ability says you, controlled by either player, who owns it or \
+        (but for those whose ability is of their entering and Mirror-Mad Phantasm) has it from the other player, and with the ability on \
+        the stack nothing done, the creature taken by the other player's Olivia Voldaren, or exiled",
         |e| {
             let of = &YOURS[e.of(YOURS.len())];
             let you = e.one(&[P0, P1]);
@@ -899,7 +902,15 @@ fn every_ability_is_its_first_controllers_whoever_has_its_source_as_it_resolves(
             let captain = of.name == "Hamlet Captain";
             let humans = [you, they].map(|p| if captain { Some(g.put("Unruly Mob", p)) } else { None });
             for c in [bears, theirs] { g.state.get_object_mut(c).unwrap().tapped = of.name == "Village Bell-Ringer"; }
-            let source = if of.event == Event::Enters { g.hand(of.name, you) } else { g.put(of.name, you) };
+            // What the Phantasm does is its owner's to do.
+            let owner = if of.event != Event::Enters && !phantasm && e.yes() { they } else { you };
+            let source = if of.event == Event::Enters { g.hand(of.name, you) } else { g.put(of.name, owner) };
+            if owner == they {
+                // By an Olivia Voldaren, some turns ago.
+                let yours = g.put("Olivia Voldaren", you);
+                g.state.gain_control_while_source_controlled(source, yours, &reg);
+                g.state.get_object_mut(source).unwrap().summoning_sick = false;
+            }
             // Two counters, so that Olivia's point of damage kills none of them.
             if of.event != Event::Enters { g.state.add_counters(source, CounterType::PlusOnePlusOne, 2); }
             if of.back { mtg_engine::cards::helpers::apply_transform(&mut g.state, source, &reg); }
@@ -944,6 +955,8 @@ fn every_ability_is_its_first_controllers_whoever_has_its_source_as_it_resolves(
             }
             g.answer_all(you);
             assert_eq!(g.state.stack.len(), 1, "{} has its ability on the stack\n{}", of.name, g.log());
+            let o = g.state.get_object(source).unwrap();
+            assert_eq!((o.owner, o.controller), (owner, you));
             match then {
                 Then::Nothing => {}
                 Then::Taken => g.take(they, olivia, source),
