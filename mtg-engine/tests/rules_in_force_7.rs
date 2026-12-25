@@ -610,7 +610,7 @@ fn every_ability_that_waits_in_the_cleanup_step_gives_priority_and_another_clean
 /// Geist of Saint Traft: "Whenever Geist of Saint Traft attacks, create a 4/4
 /// white Angel creature token with flying that's tapped and attacking. Exile
 /// that token at end of combat." Parallel Lives has the one ability create
-/// two, or four, and by the ruling of 2020-08-07 they "are exiled at end of
+/// two, or four, and by the ruling of 2020-08-07 "both are exiled at end of
 /// combat": by one ability, which goes on the stack once.
 #[test]
 fn every_geist_has_one_ability_exile_every_angel_it_made_that_is_still_there() {
@@ -839,10 +839,10 @@ fn done_of(g: &Game, name: &str, who: PlayerId, objects: &[ObjectId], done: &[Ob
     }
 }
 
-/// CR 603.3b: "The controller of each triggered ability ... puts them on the
-/// stack in any order they choose". Each ability of the pool that can trigger
-/// more than once at once and does something to, or with, what set it off:
-/// its triggers are as many different things to do. Their controller is asked
+/// CR 603.3b: "each player, in APNAP order, puts each triggered ability they
+/// control [...] on the stack in any order they choose". Each ability of the
+/// pool that can trigger more than once at once and does something to, or
+/// with, what set it off: its triggers are as many different things to do. Their controller is asked
 /// the order, each row naming what it is about with its id, the stack holds
 /// them in the order given, and they resolve the last put there first.
 #[test]
@@ -942,6 +942,96 @@ fn every_trigger_that_reads_nothing_of_its_event_goes_on_the_stack_unasked() {
         assert_eq!(triggers.len(), n, "{name}: {}", g.asked());
         assert!(triggers.iter().all(|t| t.source.id == watcher && t.source.controller == who));
         assert!(targeted == 0 || targeted == n, "a target for each, and nothing else asked");
+    });
+}
+
+/// CR 603.3b whole: "First, each player, in APNAP order, puts each triggered
+/// ability they control [...] on the stack in any order they choose. [...] Then
+/// the game once again checks for and performs state-based actions until none
+/// are performed, then abilities that triggered during this process go on the
+/// stack. [...] Then the appropriate player gets priority."
+///
+/// A creature dies, and with it, one check of state-based actions later, a
+/// Human that lived by its bonus: each Lumberknot ("Whenever a creature
+/// dies") and Murder of Crows ("Whenever another creature dies") triggers for
+/// each death, and nothing goes on the stack between the two. Then the active
+/// player orders all of theirs, and after them the other player all of
+/// theirs: nobody else is asked, and nobody whose triggers are of one ability
+/// that says nothing of the creature.
+#[test]
+fn every_order_of_all_their_triggers_is_each_players_own_the_active_players_first() {
+    let reg = cards();
+    every("none to two of Lumberknot and Murder of Crows, and a second Lumberknot where one creature dies, under each \
+           player, on either player's turn; a Mayor of Avabruck of either player dying, alone or with a Human \
+           that dies for it in the next check of state-based actions; every order of all each player's abilities, \
+           given whole and one at a time", |e| {
+        let (active, dying, both_die) = (e.one(&[P0, P1]), e.one(&[P0, P1]), e.yes());
+        let mut g = Game::new(&reg, Step::PrecombatMain, active);
+        let names = ["Lumberknot", "Murder of Crows", "Lumberknot"];
+        let mut watchers: [Vec<ObjectId>; 2] = Default::default();
+        for p in [P0, P1] {
+            let n = e.of(if both_die { 3 } else { 4 });
+            watchers[usize::from(p.0)] = names[..n].iter().map(|name| g.put(name, p)).collect();
+        }
+        let mut dead = vec![g.put("Mayor of Avabruck", dying)];
+        if both_die { dead.push(g.put("Selfless Cathar", dying)); }
+        for &d in &dead { g.state.get_object_mut(d).unwrap().damage_marked = 1; }
+        g.start();
+
+        let mut expected: Vec<(ObjectId, ObjectId)> = Vec::new();
+        for p in [active, other(active)] {
+            let theirs = &watchers[usize::from(p.0)];
+            if theirs.len() < 2 {
+                // Alike, if there are two.
+                expected.extend(theirs.iter().flat_map(|&w| dead.iter().map(move |&d| (w, d))));
+                continue;
+            }
+            let mut left: Vec<(ObjectId, ObjectId)> = theirs.iter().flat_map(|&w| dead.iter().map(move |&d| (w, d))).collect();
+            let mut chosen = Vec::new();
+            while !left.is_empty() { chosen.push(left.remove(e.of(left.len()))); }
+            let whole = e.yes();
+            let below = expected.len();
+            while let Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTriggerOrder {
+                options, details, .. }, .. }) = g.state.awaiting_action.clone()
+            {
+                let placed = g.triggers().len();
+                if player != p || placed == below + chosen.len() { break; }
+                assert!(placed >= below, "the active player's go first: {}", g.asked());
+                let rows: Vec<(ObjectId, ObjectId)> = details.iter().map(|d| {
+                    let of: Vec<ObjectId> = dead.iter().copied().filter(|o| d.cause.contains(&format!("(#{})", o.0))).collect();
+                    assert_eq!(of.len(), 1, "a row says what set it off: {d:?}");
+                    (d.source, of[0])
+                }).collect();
+                let still = &chosen[placed - below..];
+                assert_eq!((rows.len(), options.len()), (still.len(), still.len()), "all of theirs that wait: {}", g.asked());
+                let at = |t: &(ObjectId, ObjectId)| rows.iter().position(|r| r == t).unwrap_or_else(|| panic!("{t:?} is not offered: {rows:?}"));
+                g.answer(if whole {
+                    ResolvedChoice::ChosenOrder(still.iter().map(at).collect())
+                } else {
+                    let next = at(&still[0]);
+                    ResolvedChoice::ChosenIndex(next, options[next].clone())
+                });
+            }
+            assert!(g.triggers().len() >= below + chosen.len(), "p{} was asked: {}", p.0, g.asked());
+            expected.extend(chosen);
+        }
+
+        let stacked: Vec<(ObjectId, ObjectId)> = g.triggers().iter().map(|t| (t.source.id, about(t))).collect();
+        // Two of one ability of one source left to the last are alike, and
+        // go on in either order.
+        let sources = |of: &[(ObjectId, ObjectId)]| of.iter().map(|t| t.0).collect::<Vec<_>>();
+        assert_eq!(sources(&stacked), sources(&expected), "{}", g.asked());
+        for w in stacked.iter().zip(&expected).enumerate().filter(|(_, (is, was))| is != was).map(|(k, _)| k).collect::<Vec<_>>() {
+            assert!(stacked.iter().enumerate().any(|(k, t)| k != w && *t == expected[w] && k.abs_diff(w) == 1),
+                "{stacked:?}, not {expected:?}");
+        }
+        assert_eq!(g.state.stack.len(), expected.len(), "and nothing else: {}", g.asked());
+        assert_eq!((g.holder(), g.state.step), (active, Step::PrecombatMain), "the active player gets priority");
+        for &d in &dead { assert_eq!(g.zone(d), Some(Zone::Graveyard)); }
+        for &w in watchers.iter().flatten() {
+            assert_eq!((g.zone(w), counters_of(&g.state, w, CounterType::PlusOnePlusOne)), (Some(Zone::Battlefield), 0),
+                "nothing has resolved: {}", g.log());
+        }
     });
 }
 

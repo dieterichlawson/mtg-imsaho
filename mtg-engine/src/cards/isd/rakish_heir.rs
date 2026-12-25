@@ -31,7 +31,7 @@ impl CardBehavior for RakishHeir {
         }
     }
 
-    /// "that Vampire": two of these triggers are not alike (CR 603.3b).
+    /// "Put a +1/+1 counter on it": two of these triggers are not alike (CR 603.3b).
     fn reads_its_event(&self, kind: &TriggerKind) -> bool {
         matches!(kind, TriggerKind::AnyCombatDamageToPlayer)
     }

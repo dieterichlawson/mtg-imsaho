@@ -946,13 +946,15 @@ pub trait CardBehavior: Send + Sync {
     fn should_trigger(&self, _state: &GameState, _self_id: ObjectId, _kind: &TriggerKind, _registry: &CardRegistry) -> bool { true }
 
     /// Whether this card's ability that triggers on `kind` reads what set it
-    /// off: "that creature", "that Vampire", the card milled.
+    /// off: "that creature", "that card", or the "it" of "put a +1/+1 counter
+    /// on it".
     ///
     /// Two triggers of it at once, each for another object, are then two
     /// different things to do, and their controller is asked which of them
     /// goes on the stack first (CR 603.3b). Any two of an ability that reads
-    /// nothing of its event are the same ("Whenever another creature dies,
-    /// you may transform this creature"), and asking would be no choice.
+    /// nothing of its event are the same ("Whenever another creature you
+    /// control dies, you may transform this creature"), and asking would be
+    /// no choice.
     ///
     /// `tests/rules_in_force_7.rs` holds each card of the pool to the words
     /// of its ability.
