@@ -760,6 +760,9 @@ impl Game {
     fn pool(&self, who: PlayerId) -> Vec<(ManaType, u32)> {
         KINDS.into_iter().map(|k| (k, self.state.get_player(who).mana_pool.get(k))).filter(|&(_, n)| n > 0).collect()
     }
+    /// Two of each kind for `who`, whose mana pays for nothing of the other's.
+    fn beside_a_full_pool_of(&mut self, who: PlayerId) { self.mana(who, &KINDS.map(|k| (k, 2))); }
+    fn keeps_a_full_pool(&self, who: PlayerId) { assert_eq!(self.pool(who), KINDS.map(|k| (k, 2)), "it is the other player's\n{}", self.log()); }
     fn pooled(&self, who: PlayerId) -> u32 { self.pool(who).iter().map(|&(_, n)| n).sum() }
 }
 
@@ -770,7 +773,8 @@ impl Game {
 /// "Generic mana in costs can be paid with any type of mana." Each card is
 /// cast for exactly the mana its symbols ask for, whatever kind pays the
 /// generic part, and for nothing else: not with one colored mana of another
-/// kind, not with one mana too few; and what is left over stays.
+/// kind, not with one mana too few; and what is left over stays. The other
+/// player has two mana of each kind all the while, which pays nothing here.
 #[test]
 fn every_symbol_of_every_mana_cost_is_paid_with_the_mana_it_asks_for() {
     let reg = cards();
@@ -784,7 +788,8 @@ fn every_symbol_of_every_mana_cost_is_paid_with_the_mana_it_asks_for() {
     let at_hand = std::cell::RefCell::new(None::<(PlayerId, String, Game, ObjectId)>);
     every(&format!("each of the {} cards of the pool with a mana cost, but Blasphemous Act, cast by either player with a pool of just \
         the mana its symbols ask for, the generic part of each of the six kinds; with one mana of each color of it replaced by each \
-        other kind; with one mana of each kind too few; and with one of each kind more; an X of none to two", costs.len()), |e| {
+        other kind; with one mana of each kind too few; and with one of each kind more; an X of none to two; and the other player with \
+        two mana of each kind", costs.len()), |e| {
         let (who, (name, cost)) = (e.one(&[P0, P1]), e.one(&costs));
         let (what, mana, x, pays, left) = e.one(&cost.pools());
         let mut cached = at_hand.borrow_mut();
@@ -795,6 +800,7 @@ fn every_symbol_of_every_mana_cost_is_paid_with_the_mana_it_asks_for() {
             g.to_attack_for(&name, who);
             // "Counter target spell" takes one.
             if printed[&name].1.contains("ounter target spell") { g.cast_new(who, "Lightning Bolt", &[Target::Player(other(who))]); }
+            g.beside_a_full_pool_of(other(who));
             *cached = Some((who, name.clone(), g, spell));
         }
         let (_, _, before, spell) = cached.as_ref().unwrap();
@@ -810,6 +816,7 @@ fn every_symbol_of_every_mana_cost_is_paid_with_the_mana_it_asks_for() {
         g.finish(x);
         assert!(g.state.stack.len() == below + 1 && g.zone(spell) == Some(Zone::Stack), "{name} is cast\n{}", g.log());
         assert_eq!(g.pooled(who), left, "{name}: {what}; {mana:?}, and {:?} is left", g.pool(who));
+        g.keeps_a_full_pool(other(who));
     });
 }
 
@@ -850,7 +857,7 @@ fn every_symbol_of_every_activation_cost_is_paid_with_the_mana_it_asks_for() {
     every(&format!("each of the {} activated abilities of the pool's permanent cards whose cost has mana in it, but Back from the \
         Brink's, activated by either player with a pool of just the mana its symbols ask for, the generic part of each of the six \
         kinds; with one mana of each color of it replaced by each other kind; with one mana of each kind too few; and with one of each \
-        kind more; an X of none to two", abilities.len()), |e| {
+        kind more; an X of none to two; and the other player with two mana of each kind", abilities.len()), |e| {
         let (who, (name, index, cost)) = (e.one(&[P0, P1]), e.one(&abilities));
         let (what, mana, x, pays, left) = e.one(&cost.pools());
         let mut cached = at_hand.borrow_mut();
@@ -858,6 +865,7 @@ fn every_symbol_of_every_activation_cost_is_paid_with_the_mana_it_asks_for() {
             let mut g = Game::where_all_can_be_paid(&reg, who);
             let it = g.put(&name, who);
             g.start();
+            g.beside_a_full_pool_of(other(who));
             *cached = Some((who, name.clone(), g, it));
         }
         let (_, _, before, it) = cached.as_ref().unwrap();
@@ -871,6 +879,7 @@ fn every_symbol_of_every_activation_cost_is_paid_with_the_mana_it_asks_for() {
         g.finish(x);
         assert_eq!(g.state.stack.len(), 1, "{name}'s is activated\n{}", g.log());
         assert_eq!(g.pooled(who), left, "{name}: {what}; {mana:?}, and {:?} is left", g.pool(who));
+        g.keeps_a_full_pool(other(who));
     });
 }
 
