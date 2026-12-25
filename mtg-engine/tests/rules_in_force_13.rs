@@ -15,7 +15,7 @@ use every::every;
 use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
 use mtg_engine::cards::CardRegistry;
 use mtg_engine::engine::{self, LegalActions};
-use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind};
+use mtg_engine::state::{AwaitingAction, ResolutionChoiceKind, StackEntry};
 use mtg_engine::types::*;
 
 const BOTH: [PlayerId; 2] = [P0, P1];
@@ -645,6 +645,171 @@ fn an_olivia_lost_before_her_ability_resolves_takes_nothing_and_later_gives_it_b
         for _ in 0..2 {
             assert_eq!(g.state.get_object(target).unwrap().controller, if taken && !then { who } else { home }, "{answer}\n{}", g.log());
             g.next_main();
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// CR 603.2g: "An ability triggers only if its trigger event actually occurs.
+// An event that's prevented or replaced won't trigger anything."
+// CR 609.7c: "the prevention or replacement applies to sources that are
+// permanents with that property".
+// ---------------------------------------------------------------------------
+
+/// The names of the sources of the triggered abilities that have triggered
+/// and not resolved, in alphabetical order.
+fn triggered(g: &Game) -> Vec<String> {
+    let mut names: Vec<String> = g.state.stack.iter().filter_map(|s| match s { StackEntry::Trigger(t) => Some(t), _ => None })
+        .chain(&g.state.pending_triggers).chain(&g.state.pending_trigger_pushes_ap).chain(&g.state.pending_trigger_pushes_nap)
+        .map(|t| g.state.name_of(t.source.id, g.reg)).collect();
+    names.sort();
+    names
+}
+
+/// Combat damage that is dealt to a player triggers every ability of the
+/// pool that waits for it, and none where it is prevented, replaced by a
+/// mill, dealt to a planeswalker, or no damage at all.
+#[test]
+fn combat_damage_that_is_prevented_or_replaced_triggers_nothing() {
+    // Power, whether an ability of its own waits for the damage, and what it is.
+    const ATTACKERS: [(&str, u32, bool, &str); 8] = [("Balefire Dragon", 6, true, "Dragon"), ("Bloodcrazed Neonate", 2, true, "Vampire"),
+        ("Falkenrath Marauders", 2, true, "Vampire"), ("Stromkirk Noble", 1, true, "Vampire"), ("Stromkirk Patrol", 4, true, "Vampire"),
+        ("Sturmgeist", 3, true, "Spirit"), ("Walking Corpse", 2, false, "Zombie"), ("Darkthicket Wolf", 2, false, "Wolf")];
+    let reg = registry();
+    every("each creature of the pool with an ability that waits for combat damage to a player, a Zombie and a Wolf, of either player's, \
+           with Curiosity on it, Rakish Heir beside it and Curse of Stalked Prey on the other player, attacking that player or a \
+           planeswalker of theirs; as it is, under a Moonmist of either player's, with Ghostly Possession or Sensory Deprivation on it, \
+           or with an Undead Alchemist of either player's there", |e| {
+        let (name, power, own, kind) = e.one(&ATTACKERS);
+        let (who, at_walker) = (e.one(&BOTH), e.yes());
+        let foe = other(who);
+        let what = e.one(&["nothing", "moonmist", "their moonmist", "possession", "deprivation", "alchemist", "their alchemist"]);
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let attacker = g.put(name, who);
+        let attach = |g: &mut Game, aura: &str| {
+            let id = g.put(aura, who);
+            g.state.get_object_mut(id).unwrap().attached_to = Some(attacker);
+        };
+        attach(&mut g, "Curiosity");
+        g.put("Rakish Heir", who);
+        attach_curse_to_player(&mut g.state, &reg, "Curse of Stalked Prey", who, foe);
+        let garruk = g.put("Garruk Relentless", foe);
+        set_loyalty(&mut g.state, garruk, 9);
+        for _ in 0..3 { g.hand("Forest", who); } // Sturmgeist's size
+        for p in BOTH { g.library("Forest", p, 12); }
+        match what {
+            "possession" => attach(&mut g, "Ghostly Possession"),
+            "deprivation" => attach(&mut g, "Sensory Deprivation"),
+            "alchemist" => { g.put("Undead Alchemist", who); }
+            "their alchemist" => { g.put("Undead Alchemist", foe); }
+            _ => {}
+        }
+        g.start();
+        g.advance_to(Step::DeclareAttackers);
+        g.act(who, &if at_walker {
+            Action::DeclareAttackers { attackers: vec![], planeswalker_attacks: vec![(attacker, garruk)] }
+        } else {
+            Action::DeclareAttackers { attackers: vec![(attacker, foe)], planeswalker_attacks: vec![] }
+        });
+        if what.ends_with("moonmist") {
+            let caster = if what == "moonmist" { who } else { foe };
+            let id = g.hand("Moonmist", caster);
+            g.give_priority(caster);
+            g.fund(caster, 2);
+            g.cast(caster, id, &[]);
+            g.resolve_top();
+        }
+        g.block(&[]);
+        while g.state.step == Step::DeclareBlockers { g.pass(); }
+
+        let power = if what == "deprivation" { power.saturating_sub(3) } else { power };
+        let prevented = what == "possession" || what.ends_with("moonmist") && kind != "Wolf";
+        let milled = what == "alchemist" && kind == "Zombie" && !at_walker;
+        let dealt = if prevented || milled { 0 } else { power };
+        let mut expected: Vec<&str> = vec![];
+        if dealt > 0 && !at_walker {
+            if own { expected.push(name); }
+            expected.extend(["Curiosity", "Curse of Stalked Prey"]);
+            if kind == "Vampire" { expected.push("Rakish Heir"); }
+        }
+        expected.sort_unstable();
+        let yard = g.state.objects_in_zone(Zone::Graveyard, foe).len();
+        assert_eq!(yard, if milled { power as usize } else { 0 } + usize::from(what == "their moonmist"), "{name}, {what}\n{}", g.log());
+        assert_eq!(triggered(&g), expected, "{name}, {what}, at a planeswalker {at_walker}\n{}", g.log());
+        assert_eq!((g.state.get_player(foe).life, counters_of(&g.state, garruk, CounterType::Loyalty)),
+            if at_walker { (20, 9 - dealt) } else { (20 - i32::try_from(dealt).unwrap(), 9) }, "{name}, {what}\n{}", g.log());
+    });
+}
+
+// ---------------------------------------------------------------------------
+// CR 614.4: "Replacement effects must exist before the appropriate event
+// occurs". CR 614.7: "If a replacement effect would replace an event, but that
+// event never happens, the replacement effect simply doesn't do anything."
+// CR 603.2g, of a creature that regenerates and does not die.
+// ---------------------------------------------------------------------------
+
+/// A Manor Skeleton given regeneration shields, and two things done to it.
+#[test]
+fn a_regeneration_shield_answers_for_one_destruction_in_its_turn_and_for_nothing_else() {
+    const DOINGS: [&str; 6] = ["Victim of Night", "Brimstone Volley", "Dead Weight", "Altar's Reap", "Silent Departure", "Sever the Bloodline"];
+    let reg = registry();
+    every("a Manor Skeleton of either player's in either player's turn, given none to two regeneration shields before or in response to \
+           the first of two things done to it in one turn or in two: destroyed, dealt three damage, made a 0/0 or less, sacrificed, \
+           returned to its owner's hand, exiled", |e| {
+        let (who, active, shields, in_response) = (e.one(&BOTH), e.one(&BOTH), e.of(3), e.yes());
+        let mut g = Game::new(&reg, Step::PrecombatMain, active);
+        let skeleton = g.put("Manor Skeleton", who);
+        let watcher = g.put("Lumberknot", who);
+        for p in BOTH { g.library("Forest", p, 5); }
+        g.start();
+        let shield = |g: &mut Game| for _ in 0..shields {
+            g.give_priority(who);
+            g.fund(who, 2);
+            g.activate(who, skeleton, 0, &[]);
+            g.resolve_top();
+        };
+        if !in_response { shield(&mut g); }
+        let (mut left, mut tapped, mut died) = (shields, false, false);
+        for time in 0..2 {
+            let what = e.one(&DOINGS);
+            // A sorcery and an Aura are the active player's to cast, a
+            // sacrifice the Skeleton's controller's.
+            let caster = if what == "Altar's Reap" { who } else { g.state.active_player };
+            let id = g.hand(what, caster);
+            g.give_priority(caster);
+            g.fund(caster, 4);
+            if what == "Altar's Reap" {
+                let cast = g.casts(id, &[]).into_iter().find(|a| matches!(a, Action::CastSpell { sacrifice: Some(s), .. } if *s == skeleton));
+                g.act(caster, &cast.expect("the Skeleton may be sacrificed"));
+            } else {
+                g.cast(caster, id, &[obj(skeleton)]);
+            }
+            let sacrificed = what == "Altar's Reap";
+            if in_response && time == 0 && !sacrificed { shield(&mut g); } else if in_response && time == 0 { left = 0; }
+            // The death is seen as it is sacrificed, before the spell resolves.
+            if sacrificed {
+                assert_eq!((g.zone(skeleton), triggered(&g)), (Some(Zone::Graveyard), vec!["Lumberknot".to_string()]), "{}", g.log());
+                return;
+            }
+            g.resolve_top();
+            let there = match what {
+                "Victim of Night" | "Brimstone Volley" if left > 0 => { left -= 1; tapped = true; Zone::Battlefield }
+                "Victim of Night" | "Brimstone Volley" | "Dead Weight" => { died = true; Zone::Graveyard }
+                "Silent Departure" => Zone::Hand,
+                _ => Zone::Exile,
+            };
+            let what = format!("{what}, {shields} shields, in response {in_response}, time {time}");
+            assert_eq!(g.zone(skeleton), Some(there), "{what}\n{}", g.log());
+            assert_eq!(triggered(&g).len(), usize::from(died), "{what}\n{}", g.log());
+            if there != Zone::Battlefield { return; }
+            let o = g.state.get_object(skeleton).unwrap();
+            assert_eq!((o.tapped, o.damage_marked), (tapped, 0), "{what}");
+            assert_eq!(counters_of(&g.state, watcher, CounterType::PlusOnePlusOne), 0);
+            if time == 0 && e.yes() {
+                g.next_main();
+                left = 0; // "This turn": the shields are gone with it (701.19a, 514.2)
+                if g.state.active_player == who { tapped = false; }
+            }
         }
     });
 }
