@@ -82,32 +82,48 @@ pub(crate) fn is_target_legal(state: &GameState, target: &Target, target_req: &c
         Target::Object(id) => {
             match state.get_object(*id) {
                 Some(obj) => {
-                    // Check zone legality.
-                    // CR 108.2b: every one of these says "card", and a token
-                    // sits in a graveyard until the next state-based action
-                    // pass — so it can be there when the target is chosen and
-                    // still be there when the spell resolves.
+                    // Check zone legality, each requirement named one by one,
+                    // as for a player below, so that a new one has to say
+                    // where what it names is. "Any target", "target creature"
+                    // and "target Forest" say nothing of a zone and so mean a
+                    // permanent (CR 109.2, 115.2); they took what is on the
+                    // stack too, so a submitted cast could aim Giant Growth
+                    // at a creature spell.
+                    //
+                    // CR 108.2b: every one of the graveyard's says "card", and
+                    // a token sits in a graveyard until the next state-based
+                    // action pass, so it can be there when the target is
+                    // chosen and still be there when the spell resolves.
+                    let itself = source_id == Some(*id);
                     let zone_ok = match inner_req {
                         TargetRequirement::GraveyardCard
                         | TargetRequirement::GraveyardCreature
                         | TargetRequirement::GraveyardCreatureOfSubtype(_)
                         | TargetRequirement::GraveyardCardOwnedByCaster
                         | TargetRequirement::GraveyardCardOwnedByOpponent
-                        // Memory's Journey's card slot. Missing from this list,
-                        // it fell to the battlefield-or-stack arm below and so
-                        // called every legal graveyard card illegal. No
-                        // observable difference today — the requirement is the
-                        // second half of a `TwoTargets` whose first half is a
-                        // player, so `any_legal` is satisfied by the player
-                        // either way, and the card's own guard is what skips a
-                        // card that has left the graveyard. Listed here because
-                        // the table is meant to say which zone each requirement
-                        // reads, not to be right by accident.
                         | TargetRequirement::GraveyardCardOwnedByTargetPlayer =>
-                            obj.zone == Zone::Graveyard && state.is_card(*id),
+                            // Not the spell itself, cast from there: it is on
+                            // the stack by the time it has targets (CR 601.2a,
+                            // 601.2c), as `valid_targets_for_req` says.
+                            obj.zone == Zone::Graveyard && state.is_card(*id) && !itself,
                         TargetRequirement::ExileCard =>
-                            obj.zone == Zone::Exile && state.is_card(*id),
-                        _ => obj.zone == Zone::Battlefield || obj.zone == Zone::Stack,
+                            obj.zone == Zone::Exile && state.is_card(*id) && obj.owner == caster && !itself,
+                        // CR 115.5: a spell is no target of its own.
+                        TargetRequirement::Spell =>
+                            !itself && state.stack.iter().any(|e| e.as_spell() == Some(*id)),
+                        TargetRequirement::Creature
+                        | TargetRequirement::CreatureWithFilter(_)
+                        | TargetRequirement::PermanentWithFilter(_)
+                        | TargetRequirement::AnyTarget
+                        | TargetRequirement::PlayerOrPlaneswalker => obj.zone == Zone::Battlefield,
+                        // These name a player, or nothing.
+                        TargetRequirement::None
+                        | TargetRequirement::PlayerOnly
+                        | TargetRequirement::OpponentOnly
+                        // Unwrapped above, before `inner_req` was taken.
+                        | TargetRequirement::TwoTargets(..)
+                        | TargetRequirement::UpToTargets(..)
+                        | TargetRequirement::ModalChoice(_) => false,
                     };
                     if !zone_ok { return false; }
 
@@ -129,12 +145,20 @@ pub(crate) fn is_target_legal(state: &GameState, target: &Target, target_req: &c
                     // Bare `Creature` asks exactly the same question and was
                     // left out of it, so "target creature" with no further
                     // restriction was the one wording the re-check took on
-                    // trust.
-                    if matches!(inner_req, TargetRequirement::Creature | TargetRequirement::CreatureWithFilter(_))
-                        && !state.is_creature(*id, registry)
-                    {
-                        return false;
-                    }
+                    // trust. "Any target" and "target player or planeswalker"
+                    // were left out after that: "These targets may be
+                    // creatures, players, planeswalkers, or battles. Other
+                    // game objects, such as noncreature artifacts or spells,
+                    // can't be chosen" (CR 115.4), and Geistflame could be
+                    // submitted at a Forest.
+                    let planeswalker = || state.has_card_type(*id, crate::types::CardType::Planeswalker, registry);
+                    let type_ok = match inner_req {
+                        TargetRequirement::Creature | TargetRequirement::CreatureWithFilter(_) => state.is_creature(*id, registry),
+                        TargetRequirement::AnyTarget => state.is_creature(*id, registry) || planeswalker(),
+                        TargetRequirement::PlayerOrPlaneswalker => planeswalker(),
+                        _ => true,
+                    };
+                    if !type_ok { return false; }
 
                     // The graveyard requirements say more than a zone, and the
                     // table above says only the zone. "Return target creature
