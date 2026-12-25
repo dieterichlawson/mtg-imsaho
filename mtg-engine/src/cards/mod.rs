@@ -1116,8 +1116,8 @@ pub trait CardBehavior: Send + Sync {
     /// Declining used to be silent, so a card could not tell the difference
     /// between a choice it never offered and one the player turned down. That
     /// matters wherever declining is not the same as doing nothing: a search
-    /// of a hidden zone may legally find nothing (CR 701.23b) and the library
-    /// is still shuffled, because the search happened (CR 701.23a).
+    /// for a card of a stated quality may find nothing (CR 701.23b) and the
+    /// library is still shuffled, because the search happened (CR 701.23a).
     fn on_declined_choice(&self, _state: &mut GameState, _self_id: ObjectId, _registry: &CardRegistry) {}
 
     /// Called when this spell resolves from the stack.
