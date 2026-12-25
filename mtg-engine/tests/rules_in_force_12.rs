@@ -50,8 +50,18 @@ impl Game {
         self.state.move_object(id, Zone::Graveyard, &self.reg);
         id
     }
+    /// `n` of `name` at the bottom of `who`'s library, made as a game's setup
+    /// makes them: with the name on the card, so that whatever shows or logs
+    /// it by that is seen to.
     fn library(&mut self, name: &str, who: PlayerId, n: usize) -> Vec<ObjectId> {
-        stock_library_with(&mut self.state, &self.reg, who, name, n)
+        let card = self.reg.get_id_by_name(name).unwrap_or_else(|| panic!("no card {name}"));
+        let ids: Vec<ObjectId> = (0..n).map(|_| {
+            let id = self.state.create_card(card, who, Zone::Library, &self.reg);
+            self.state.get_object_mut(id).unwrap().name = name.to_string();
+            id
+        }).collect();
+        self.state.get_player_mut(who).library_order.extend(&ids);
+        ids
     }
 
     /// Setup done: nothing that placing the board queued is an event of the game.
@@ -1598,4 +1608,102 @@ as attackers are declared, and countered or let resolve", |e| {
         assert_eq!(may_return(spell), card(name).flashback_cost.is_some(), "{name} in exile has the flashback it prints and no other");
     });
     assert_eq!(games, 2 * names.len() * 2 * 2);
+}
+
+/// CR 508.4, 508.5, 603.3a: Kessig Cagebreakers' ability makes its Wolves
+/// whatever has become of the Cagebreakers, one for each creature card in
+/// the graveyard of the player who attacked with it as it resolves (the
+/// Cagebreakers' own, if it died), under that player, and each attacks the
+/// player or the planeswalker of theirs that player chooses.
+#[test]
+fn wolves_enter_attacking_whatever_becomes_of_the_cagebreakers() {
+    let games = every("Kessig Cagebreakers of either player attacking the player or a planeswalker of theirs with none to two \
+creature cards in its controller's graveyard; as its ability waits nothing done, or it destroyed, exiled, returned to a hand, \
+taken by the defending player or kept by its own, or exiled and returned, by either player; each Wolf at each it may attack", |e| {
+        let active = e.one(&[P0, P1]);
+        let foe = other(active);
+        let walker = e.yes();
+        let way = e.one(&[Way::Nothing, Way::Destroyed, Way::Exiled, Way::Returned, Way::Taken, Way::GoneAndBack]);
+        let by = if way == Way::Nothing { active } else { e.one(&[active, foe]) };
+        let cards = e.of(3);
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let it = g.put("Kessig Cagebreakers", active);
+        // Large enough for Smite the Monstrous, and a Vampire for Olivia
+        // Voldaren, as her first ability would make it both.
+        g.state.add_counters(it, CounterType::PlusOnePlusOne, 1);
+        g.state.get_object_mut(it).unwrap().subtypes.push("Vampire".into());
+        let liliana = g.put("Liliana of the Veil", foe);
+        g.state.get_object_mut(liliana).unwrap().counters.insert(CounterType::Loyalty, 40);
+        let tools = tools(&mut g, by);
+        for _ in 0..cards { g.graveyard("Grizzly Bears", active); }
+        g.graveyard("Grizzly Bears", foe);
+        g.start();
+        if walker { g.attack(&[], &[(it, liliana)]) } else { g.attack(&[it], &[]) }
+        g.does(by, way, it, &tools);
+        let before = g.state.objects_in_id_order().iter().map(|o| o.id).max().unwrap();
+        g.resolve_top();
+        let wolves = cards + usize::from(way == Way::Destroyed);
+        let mut dealt = [0_i32, 0];
+        for _ in 0..wolves {
+            let (asked, options) = g.offered();
+            assert_eq!((asked, options.len()), (active, 2), "{way:?} by p{}: {options:?}", by.0);
+            let at = e.of(2);
+            g.choose([Target::Player(foe), obj(liliana)][at].clone());
+            dealt[at] += 2;
+        }
+        assert!(g.state.stack.is_empty() && g.state.awaiting_action.is_none(), "{}", g.log());
+        let made: Vec<ObjectId> = g.state.objects_in_id_order().iter().map(|o| o.id).filter(|&id| id > before).collect();
+        assert_eq!(made, g.named("Wolf Token", active), "{way:?} by p{}\n{}", by.0, g.log());
+        assert_eq!(made.len(), wolves, "{way:?} by p{}\n{}", by.0, g.log());
+        g.advance_to(Step::EndCombat);
+        if way == Way::Nothing || way == Way::Taken && by == active { dealt[usize::from(walker)] += 4; }
+        assert_eq!((g.life(foe), counters_of(&g.state, liliana, CounterType::Loyalty)), (20 - dealt[0], 40 - dealt[1].unsigned_abs()),
+            "{way:?} by p{}\n{}", by.0, g.log());
+    });
+    // One, two or four ways to send none, one or two; twice as many for the
+    // Cagebreakers' own card.
+    assert_eq!(games, 2 * 2 * (9 * (1 + 2 + 4) + 2 * (2 + 4 + 8)));
+}
+
+// --------------------------------- 514.1, 514.2: the cleanup step's two parts
+
+/// CR 514.1, 514.2: "First, if the active player's hand contains more cards
+/// than their maximum hand size (normally seven), they discard enough cards
+/// to reduce their hand size to that number." "Second, the following actions
+/// happen simultaneously: all damage marked on permanents [...] is removed
+/// and all "until end of turn" and "this turn" effects end." State-based
+/// actions are not looked at between them (514.3a). Sturmgeist, as large as
+/// its controller's hand, lives through both with any damage it had lived
+/// with until then, though it is smaller by each card discarded and
+/// smaller again as Giant Growth ends.
+#[test]
+fn no_creature_dies_of_what_the_cleanup_step_takes_from_it() {
+    let games = every("Sturmgeist of either player in their turn, their hand of one to twelve cards, under none to two Giant \
+Growths, with each amount of damage less than its toughness", |e| {
+        let active = e.one(&[P0, P1]);
+        let (held, growths) = (e.number(1..=12), e.of(3));
+        let damage = e.of(held as usize + 3 * growths);
+        let mut g = Game::new(Step::PostcombatMain, active);
+        for p in [P0, P1] { g.library("Forest", p, 2); }
+        let it = g.put("Sturmgeist", active);
+        for _ in 0..held { g.hand("Grizzly Bears", active); }
+        let spells: Vec<ObjectId> = (0..growths).map(|_| g.hand("Giant Growth", active)).collect();
+        g.start();
+        for spell in spells { g.cast(active, spell, &[obj(it)]); g.resolve_top(); }
+        g.state.get_object_mut(it).unwrap().damage_marked = u32::try_from(damage).unwrap();
+        let size = |g: &Game| (g.state.effective_power(it, &g.reg), g.state.effective_toughness(it, &g.reg));
+        let grown = held + 3 * i32::try_from(growths).unwrap();
+        assert_eq!(size(&g), (Some(grown), Some(grown)));
+        let (state, reg) = (&mut g.state, &g.reg);
+        engine::resume_game_loop(state, reg, |s, _, legal| match &legal.set_prompt {
+            _ if s.active_player != active => Action::AbandonGame,
+            Some(set) => set.answer(set.options[..set.min].to_vec()),
+            None => Action::PassPriority,
+        });
+        assert_eq!((g.zone(it), g.obj(it).damage_marked), (Zone::Battlefield, 0), "{damage} damage on {held} and {growths}\n{}", g.log());
+        assert_eq!(size(&g), (Some(held.min(7)), Some(held.min(7))));
+        assert_eq!(g.state.objects_in_zone(Zone::Graveyard, active).len(), growths + usize::try_from((held - 7).max(0)).unwrap());
+    });
+    // For each number of Growths, 1 to 12 cards with 3 more for each Growth.
+    assert_eq!(games, 2 * (0..3).map(|k| 78 + 12 * 3 * k).sum::<usize>());
 }
