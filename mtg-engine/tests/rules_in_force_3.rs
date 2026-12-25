@@ -710,13 +710,13 @@ fn a_token_revealed_from_a_library_does_not_go_to_the_graveyard() {
         g.resolve_all();
         let log = g.state.game_log[lines..].iter().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n");
         let made = g.state.all_objects_in_zone(Zone::Battlefield).iter().filter(|o| o.is_token && o.controller == P1).count();
-        assert_eq!(made, zombies, "one Zombie for each creature card milled:\n{log}");
+        assert_eq!(made, zombies, "one Zombie for each creature card put into the graveyard:\n{log}");
         assert!(g.zone(token).is_none(), "the token has ceased to exist");
         assert_eq!(g.zone(phantasm), Some(Zone::Battlefield), "the real one never left");
         assert!(library[..3].iter().all(|&c| g.zone(c) == Some(Zone::Graveyard)), "every card revealed is in the graveyard:\n{log}");
         assert!(g.state.get_player(P0).library_order.is_empty());
         let said = log.lines().find(|l| l.contains("not found")).expect("the reveal is told");
-        assert!(said.contains(&format!("milled {} cards", library.len())), "the token is no card milled: {said}");
+        assert!(said.contains(&format!("the {} cards revealed", library.len())), "the token is no card revealed: {said}");
     }
 }
 

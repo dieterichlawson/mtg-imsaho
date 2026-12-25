@@ -152,7 +152,8 @@ pub enum TriggerEvent {
     Blocks { blocked_attacker: ObjectId },
     /// This attacking creature became blocked.
     BecomesBlocked { blocker_id: ObjectId },
-    /// A creature card was milled from an opponent's library, watched.
+    /// A creature card was put into an opponent's graveyard from their
+    /// library, watched.
     CreatureCardMilled { milled_object: ObjectId, milled_player: PlayerId },
     /// This permanent left the battlefield.
     LeftBattlefield,

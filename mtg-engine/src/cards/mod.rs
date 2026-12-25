@@ -426,7 +426,8 @@ pub enum TriggerKind {
     EndCombat,
     /// When this permanent leaves the battlefield.
     LeavesBattlefield,
-    /// Whenever a creature card is milled from an opponent's library.
+    /// Whenever a creature card is put into an opponent's graveyard from
+    /// their library, by a mill or not.
     CreatureCardMilled,
 }
 
@@ -725,7 +726,7 @@ pub trait CardBehavior: Send + Sync {
 
 
 
-    /// Called when a creature card is milled from an opponent's library to their graveyard.
+    /// Called when a creature card is put into an opponent's graveyard from their library.
     /// Used by Undead Alchemist's second ability (exile the card, create a Zombie token).
     fn on_creature_card_milled(&self, _state: &mut GameState, _self_id: ObjectId, _milled_object: ObjectId, _milled_player: PlayerId, _registry: &CardRegistry) {}
 

@@ -2432,12 +2432,12 @@ impl GameState {
             // A creature card going from library to graveyard, by a mill (CR
             // 701.17a) or not, is a property of the zone change, not of the
             // caller having remembered a helper. It used to be emitted by
-            // `engine::mill_one` alone, and
-            // four cards moved library cards to the graveyard by hand —
-            // Trepanation Blade milling the *defending* player, which is
-            // exactly whose graveyard Undead Alchemist watches ("whenever a
-            // creature card is put into an opponent's graveyard from their
-            // library"). Whether a watcher cares is the collector's decision.
+            // `engine::mill_one` alone, and four cards moved library cards to
+            // the graveyard by hand — Trepanation Blade those of the
+            // *defending* player, which is exactly whose graveyard Undead
+            // Alchemist watches ("whenever a creature card is put into an
+            // opponent's graveyard from their library"). Whether a watcher
+            // cares is the collector's decision.
             if from_zone == Zone::Library && to == Zone::Graveyard && was_creature {
                 self.events.push(crate::events::GameEvent::CreatureCardMilled {
                     object: id,

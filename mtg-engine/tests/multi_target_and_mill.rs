@@ -143,7 +143,7 @@ fn milled_creature_events(state: &GameState) -> usize {
 }
 
 /// Mulch puts the non-lands it reveals into the graveyard from the library —
-/// that is a mill, and a creature among them must be visible to watchers.
+/// no mill (CR 701.17a), but a creature among them must be visible to watchers.
 #[test]
 fn mulch_emits_creature_card_milled() {
     let reg = registry();
@@ -161,11 +161,11 @@ fn mulch_emits_creature_card_milled() {
          Undead Alchemist's watcher must see it");
 }
 
-/// Cellar Door mills from the BOTTOM, so it cannot use `mill_cards` — but it
-/// is still a mill, and the event has to say so. That it takes the bottom card
-/// rather than the top is `cards_complex_creatures.rs`'s business; one card in
-/// the library is enough here, where the question is only whether the mill was
-/// announced.
+/// Cellar Door takes the BOTTOM card, so it cannot use `mill_cards`: that is
+/// no mill (CR 701.17a), but the event has to be raised for it. That it takes
+/// the bottom card rather than the top is `cards_complex_creatures.rs`'s
+/// business; one card in the library is enough here, where the question is
+/// only whether the move was announced.
 #[test]
 fn cellar_door_emits_creature_card_milled() {
     let reg = registry();
@@ -267,9 +267,9 @@ fn forbidden_alchemy_emits_creature_card_milled_for_the_rest() {
 /// top of their library until they reveal a land card. ... That player puts the
 /// revealed cards into their graveyard."
 ///
-/// The one mill in the set that hits an *opponent's* library by default, which
-/// is exactly whose graveyard Undead Alchemist watches. It moved the cards by
-/// hand and the Alchemist saw nothing.
+/// The library is the *defending* player's, and theirs is exactly the
+/// graveyard an attacker's Undead Alchemist watches. The Blade moved the cards
+/// by hand and the Alchemist saw nothing.
 #[test]
 fn trepanation_blade_emits_creature_card_milled() {
     let reg = registry();

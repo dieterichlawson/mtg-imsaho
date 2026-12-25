@@ -17,7 +17,7 @@ use crate::types::{ManaCost, ManaSymbol, Color, CardType, Keyword, Zone};
 /// control Mirror-Mad Phantasm, even if you don't own it"). And **card**, not
 /// permanent: a token copy is not a card (CR 108.2b), so it is never what the
 /// reveal stops on — the same ruling says a library with no *card* named
-/// Mirror-Mad Phantasm in it is milled entirely.
+/// Mirror-Mad Phantasm in it is put into the graveyard entirely.
 ///
 /// This comment used to quote a pre-errata wording and describe the
 /// implementation as "Simplified", which it is not.
@@ -50,7 +50,7 @@ impl CardBehavior for MirrorMadPhantasm {
 
         vec![ActivatedAbilityDef {
             ability_index: 0,
-            description: "{1}{U}: Shuffle into library, reveal until Mirror-Mad Phantasm, mill the rest".into(),
+            description: "{1}{U}: Shuffle into library, reveal until Mirror-Mad Phantasm, the rest to the graveyard".into(),
             cost: ManaCost::new(vec![
                 ManaSymbol::Generic(1),
                 ManaSymbol::Colored(Color::Blue),
@@ -114,7 +114,7 @@ impl CardBehavior for MirrorMadPhantasm {
         // (CR 111.8) until it ceases to exist.
         state.get_player_mut(owner).library_order.splice(0..0, tokens);
 
-        // Named, as every mill is (#1001): the graveyard is public.
+        // Named, as milled cards are (#1001): the graveyard is public.
         let names: Vec<String> = milled.iter()
             .map(|&id| state.get_object(id).map(|o| o.name.clone()).unwrap_or_default())
             .collect();
@@ -129,10 +129,10 @@ impl CardBehavior for MirrorMadPhantasm {
                 obj.controller = owner;
             }
             state.log(crate::state::LogLevel::Event,
-                format!("Mirror-Mad Phantasm: found after milling {} cards, enters the battlefield{named}", milled.len()));
+                format!("Mirror-Mad Phantasm: found, enters the battlefield; the {} cards revealed before it are in the graveyard{named}", milled.len()));
         } else {
             state.log(crate::state::LogLevel::Event,
-                format!("Mirror-Mad Phantasm: milled {} cards, not found (entire library milled!){named}", milled.len()));
+                format!("Mirror-Mad Phantasm: not found; the {} cards revealed, the entire library, are in the graveyard{named}", milled.len()));
         }
     }
 }
