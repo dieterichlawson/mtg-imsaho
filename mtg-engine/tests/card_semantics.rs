@@ -1476,7 +1476,7 @@ fn read_upkeep(line: &str) -> Option<Upkeep> {
 }
 
 /// "At the beginning of <your|each> end step, [if <condition>,] <effect>"
-/// (CR 513.1a, 603.2): an intervening "if" (603.4) that a creature died
+/// (CR 603.2b): an intervening "if" (603.4) that a creature died
 /// this turn, which "Morbid — " heads, or that this creature didn't
 /// attack.
 #[derive(Debug, Clone, PartialEq)]
@@ -7274,7 +7274,7 @@ fn next_turn_outcomes(spec: &Spec, world: &World, id: ObjectId, active: PlayerId
 /// Every way the end step of `active`'s turn can go on `world`, where `id`
 /// is the permanent read as `spec`, which `attacked` this turn or did not:
 /// its end-step trigger, if its text says this is its end step and its
-/// intervening "if" holds, resolves each way it can (CR 513.1a, 603.4).
+/// intervening "if" holds, resolves each way it can (CR 603.2b, 603.4).
 /// Mana empties as the main phase ends (500.5).
 fn end_step_outcomes(spec: &Spec, world: &World, id: ObjectId, active: PlayerId, attacked: bool) -> Vec<World> {
     let mut w = world.clone();
@@ -11060,7 +11060,7 @@ fn stack_disagreement(want: &[World], world: &World, from: &GameState, endings: 
 /// trigger that asks, in which the permanent attacked, the engine
 /// must play on into the next turn's main phase exactly as the reference
 /// does: the trigger resolved every way its text allows in the end step it
-/// names, when its intervening "if" holds, and in no other (CR 513.1a,
+/// names, when its intervening "if" holds, and in no other (CR 603.2b,
 /// 603.4); then the cleanup, and the next turn's untap, upkeep and draw,
 /// with the face that is up by then (514, 502.3, 503.1a, 504.1). One spell
 /// is cast in the turn, so that no werewolf transforms.

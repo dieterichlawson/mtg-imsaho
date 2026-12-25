@@ -776,7 +776,7 @@ else.
 - **End-step triggers**, either face up, with intervening "if"s (morbid,
   "didn't attack this turn"): from each player's postcombat main phase,
   on the board and after a death, through the end step and cleanup into
-  the next turn's main phase, with the face up by then (513.1a, 603.4).
+  the next turn's main phase, with the face up by then (603.2b, 603.4).
   Both turn tests also count what the engine puts on the stack against
   the triggers the text fires, so one that triggers when its "if" is false
   and then does nothing is seen. And both play each permanent again as
