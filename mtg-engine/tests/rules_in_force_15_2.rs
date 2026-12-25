@@ -28,8 +28,10 @@ enum By {
     /// A creature of this power, in combat, with this many Inquisitor's
     /// Flails and a Ghostly Possession on it or none.
     Combat { flails: u32, possessed: bool },
-    /// Prey Upon: "Each deals damage equal to its power to the other."
-    Fight,
+    /// Prey Upon: "Each deals damage equal to its power to the other", with
+    /// one Flail and a Ghostly Possession on the first, or neither. Both speak
+    /// of combat damage, which this is not.
+    Fight { geared: bool },
     /// Heretic's Punishment: "This enchantment deals damage to that
     /// permanent or player equal to the greatest mana value among the
     /// milled cards."
@@ -53,6 +55,10 @@ enum Kind {
     /// Unbreathing Horde with this many counters: "If this creature would be
     /// dealt damage, prevent that damage and remove a +1/+1 counter from it."
     Horde(u32),
+    /// Under Spare from Evil, with "protection from non-Human creatures":
+    /// "Any damage that would be dealt by sources that have the stated quality
+    /// to a permanent or player with protection is prevented" (702.16e).
+    Spared,
 }
 
 /// A creature as damage leaves it.
@@ -91,6 +97,10 @@ impl Table {
             Kind::Indestructible => self.grant(c, Keyword::Indestructible),
             Kind::Regenerates => { self.with(c, |c| c.regeneration_shields = 1); }
             Kind::Horde(n) => { self.with(c, |c| { c.counters.insert(CounterType::PlusOnePlusOne, n); }); }
+            Kind::Spared => self.state.until_end_of_turn.push(TemporaryEffect::GrantProtection {
+                target: c, filter: CreatureFilter::And(vec![CreatureFilter::HasCardType(CardType::Creature),
+                    CreatureFilter::Not(Box::new(CreatureFilter::HasSubtype("Human".into())))]),
+            }),
             Kind::Plain => {}
         }
         // One with Ghostly Possession flies, and is to be blocked.
@@ -122,19 +132,19 @@ impl Table {
 /// wither, infect or toxic, is a battle, or deals excess damage elsewhere.
 #[test]
 fn every_amount_of_damage_becomes_what_its_source_and_its_recipient_make_of_it() {
-    every("damage by either player's source to the other player at 1, 4 or 20 life, to a planeswalker of theirs with 1 to 4 loyalty, or to a creature with none to two damage marked on it, a 2/3, an indestructible or a regenerating one, or an Unbreathing Horde with one or three counters: in combat by a creature of power -1 to 4 with none to two Inquisitor's Flails and a Ghostly Possession or none, by a fight with a creature of such power, each with lifelink or not and to a creature with deathtouch or not, and by the ability of Heretic's Punishment for none to four",
+    every("damage by either player's source to the other player at 1, 4 or 20 life, to a planeswalker of theirs with 1 to 4 loyalty, or to a creature with none to two damage marked on it, a 2/3, an indestructible or a regenerating one, one with protection from non-Human creatures, or an Unbreathing Horde with one or three counters: in combat by a creature of power -1 to 4 with none to two Inquisitor's Flails and a Ghostly Possession or none, by a fight with a creature of such power, each with lifelink or not and to a creature with deathtouch or not, that which fights with a Flail and a Ghostly Possession or neither, and by the ability of Heretic's Punishment for none to four",
         |e| {
             let who = e.one(&[P0, P1]);
             let foe = other(who);
             let by = match e.of(3) {
                 0 => By::Combat { flails: u32::try_from(e.of(3)).unwrap(), possessed: e.yes() },
-                1 => By::Fight,
+                1 => By::Fight { geared: e.yes() },
                 _ => By::Ability,
             };
-            let to = match if by == By::Fight { 2 } else { e.of(3) } {
+            let to = match if matches!(by, By::Fight { .. }) { 2 } else { e.of(3) } {
                 0 => To::Player(e.one(&[1, 4, 20])),
                 1 => To::Planeswalker(1 + u32::try_from(e.of(4)).unwrap()),
-                _ => To::Creature(e.one(&[Kind::Plain, Kind::Indestructible, Kind::Regenerates, Kind::Horde(1), Kind::Horde(3)]), u32::try_from(e.of(3)).unwrap()),
+                _ => To::Creature(e.one(&[Kind::Plain, Kind::Indestructible, Kind::Regenerates, Kind::Spared, Kind::Horde(1), Kind::Horde(3)]), u32::try_from(e.of(3)).unwrap()),
             };
             // The Horde of one counter with damage on it is dead already.
             if matches!(to, To::Creature(Kind::Horde(1), 1..)) { return; }
@@ -177,6 +187,9 @@ fn every_amount_of_damage_becomes_what_its_source_and_its_recipient_make_of_it()
                 if possessed { t.put_on("Ghostly Possession", foe, source); d = 0; }
                 d *= times;
             }
+            if by == (By::Fight { geared: true }) { t.put_on("Inquisitor's Flail", who, source); t.put_on("Ghostly Possession", foe, source); }
+            // Heretic's Punishment is no creature.
+            if creature && matches!(to, To::Creature(Kind::Spared, _)) { d = 0; }
 
             t.start();
             match by {
@@ -191,7 +204,7 @@ fn every_amount_of_damage_becomes_what_its_source_and_its_recipient_make_of_it()
                     // to say (616.1), and changes nothing.
                     t.answer_all();
                 }
-                By::Fight => {
+                By::Fight { .. } => {
                     t.play(who, "Prey Upon", &[]);
                     if t.state.awaiting_action.is_some() { t.choose(&obj(source)); }
                     if t.state.awaiting_action.is_some() { t.choose(&target); }
