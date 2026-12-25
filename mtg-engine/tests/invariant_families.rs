@@ -1779,7 +1779,7 @@ fn the_per_turn_records_are_checked_against_the_events() {
     flags_transition(&p, None, &s, &reg, "forgot an activation this turn");
 }
 
-/// CR 120.3/701.15a/508.1/121.3: the marks a permanent carries move only
+/// CR 120.3/701.19a/508.1/121.1: the marks a permanent carries move only
 /// the way the events say — damage grows by what was dealt and shrinks only
 /// through regeneration or cleanup, regeneration taps and leaves combat, an
 /// attack stamp comes from a declaration, and a draw comes off the top.
@@ -1951,7 +1951,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
     flags_transition(&prev, None, &stamped(Some(prev.turn_number - 1), true), &reg,
         "was stamped as attacking without a declaration (CR 508.1)");
 
-    // CR 121.3: a drawn card is one the player's library held, off the top.
+    // CR 121.1: a drawn card is one the player's library held, off the top.
     let mut lib = prev.clone();
     let cards = stock_library(&mut lib, &reg, P0, 3);
     let draw = |take: usize| {
@@ -1985,7 +1985,7 @@ fn the_status_ledgers_of_a_permanent_are_checked() {
             to: if i == 2 { Zone::Hand } else { Zone::Graveyard } });
     }
     c.events.push(GameEvent::CardDrawn { player: P0, object: cards[2] });
-    quiet_transition_about(&lib, None, &c, &reg, "(CR 121.3)");
+    quiet_transition_about(&lib, None, &c, &reg, "(CR 121.1)");
 
     // And it is this player's library that is counted. An opponent emptying
     // theirs in the same window does not widen the top of this one.
@@ -4351,7 +4351,7 @@ fn the_step_walk_is_announced_step_by_step() {
     flags_transition(&prev, None, &s, &reg, "active player p0 -> p1 over 0 turn(s)");
 }
 
-/// CR 400.7/121.3/701.20a: every zone change is announced from the zone the
+/// CR 400.7/121.1/701.9a: every zone change is announced from the zone the
 /// object was in, and the verbs pair with the moves they name.
 #[test]
 fn the_zone_ledger_pairs_every_verb_with_its_move() {
@@ -4398,7 +4398,7 @@ fn the_zone_ledger_pairs_every_verb_with_its_move() {
     s.events = vec![GameEvent::EnteredBattlefield { object: card, controller: P0 }];
     flags_transition(&prev, None, &s, &reg, "EnteredBattlefield #");
 
-    // CR 121.3: a draw takes the top card.
+    // CR 121.1: a draw takes the top card.
     let mut s = next(&prev);
     s.get_player_mut(P0).library_order.retain(|id| *id != library[2]);
     s.move_object(library[2], Zone::Hand, &reg);
@@ -4461,7 +4461,7 @@ fn the_zone_ledger_pairs_every_verb_with_its_move() {
     flags_transition(&prev2, None, &s, &reg, "ceased to exist after moving to the battlefield");
 }
 
-/// CR 120.3/302.6/508.1/701.15a: the per-object status ledgers each need a
+/// CR 120.3/302.6/508.1/701.19a: the per-object status ledgers each need a
 /// witness in the event buffer.
 #[test]
 fn the_status_ledgers_each_need_their_witness() {

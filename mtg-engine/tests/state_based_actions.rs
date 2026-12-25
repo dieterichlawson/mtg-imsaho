@@ -802,7 +802,7 @@ fn a_creature_shrunk_by_its_anthems_death_dies_of_its_marked_damage() {
 /// A draw that runs the library out logs its successful draws BEFORE the
 /// failure, because that is the order they happened in.
 ///
-/// CR 121.3 makes a multi-card draw N individual draws performed one at a
+/// CR 121.2 makes a multi-card draw N individual draws performed one at a
 /// time, so a draw of 5 from a 4-card library drew four cards and then failed
 /// the fifth. The failure was logged from inside the per-card loop and the
 /// summary after it, so the log read backwards — the empty-library line above

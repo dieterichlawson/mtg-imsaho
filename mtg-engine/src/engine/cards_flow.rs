@@ -112,7 +112,7 @@ pub fn draw_cards(state: &mut GameState, player: PlayerId, count: usize, registr
         }
     }
     // The summary of what was drawn goes first, because that is the order the
-    // draws happened in: CR 121.3 makes a multi-card draw N individual draws,
+    // draws happened in: CR 121.2 makes a multi-card draw N individual draws,
     // one at a time, so a draw that runs the library out succeeded on the
     // cards before it and only then failed. Logging the failure from inside
     // the loop and the summary after it printed those backwards — "tried to

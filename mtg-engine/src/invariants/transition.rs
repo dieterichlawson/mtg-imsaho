@@ -445,7 +445,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
         if common != after {
             v.push(format!("p{}'s library was reordered without a shuffle (CR 401.2)", p.0));
         }
-        // CR 121.3/701.13a: a draw and a mill take the top card. Order alone
+        // CR 121.1/701.17a: a draw and a mill take the top card. Order alone
         // cannot see the difference — taking from the bottom preserves the
         // order of what is left — so the cards that left have to be the ones
         // that were on top. A card put back into the library moves the top,
@@ -460,7 +460,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
                 if cur.get_object(*object).is_some_and(|o| o.owner == p) => Some(*object),
             _ => None,
         }).collect();
-        // CR 121.3: a draw takes the top card. Only a draw — a card may say
+        // CR 121.1: a draw takes the top card. Only a draw — a card may say
         // it mills from the bottom (Cellar Door does), and an effect that
         // looks at the top few and sorts them removes them in its own order,
         // so the claim is about the drawn cards alone: they came from the

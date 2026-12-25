@@ -161,7 +161,7 @@ fn bloodgift_demons_trigger_resolves_even_if_the_demon_dies_in_response() {
     assert_eq!(state.get_player(P0).life, 19, "and the life is still lost");
 }
 
-/// A target with an empty library draws nothing (CR 121.3), and the Demon's
+/// A target with an empty library draws nothing (CR 121.4), and the Demon's
 /// summary says so. It printed "drew a card and lost 1 life" directly under
 /// "tried to draw from an empty library", discarding `draw_cards`' count
 /// (issue #623).
