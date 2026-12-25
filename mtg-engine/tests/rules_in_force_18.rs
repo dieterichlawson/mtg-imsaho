@@ -7,7 +7,6 @@
 //! (`common/every.rs`) through the engine's own game loop, every action one
 //! the engine offers, and holds the outcome to one worked out here from the
 //! rules in force (effective November 6, 2026).
-#![allow(dead_code, unused_imports)]
 mod common;
 #[path = "common/every.rs"]
 mod every;
@@ -1695,6 +1694,97 @@ fn every_land_searched_for_enters_tapped_if_the_spell_says_so_and_is_not_tapped_
             }
         }
         same(g.table(), wanted, &g.log());
+        g.settled();
+    });
+}
+
+// ----------------------- 510.1c, 702.19b: what is lethal, with damage marked
+
+/// CR 510.1c: a creature two or more creatures are blocking "assigns its
+/// combat damage to those creatures divided as its controller chooses among
+/// them", all of it. With trample some may go past them, "once all those
+/// blocking creatures are assigned lethal damage", and "when checking for
+/// assigned lethal damage, take into account damage already marked on the
+/// creature" (702.19b): its toughness less that (120.6), and no more than 1
+/// from a source with deathtouch (702.2c).
+///
+/// Each division these allow is worked out here, and the questions the
+/// engine asks are held to lead to each of them once and to no other.
+#[test]
+fn every_division_of_combat_damage_among_worn_blockers_is_one_the_rules_allow_and_can_be_made() {
+    /// Toughness, damage marked, and whether it has indestructible.
+    type Worn = (u32, u32, bool);
+    let every_worn: Vec<Worn> = (1..=4).flat_map(|t| (0..t).map(move |m| (t, m, false)).chain((0..=t + 1).map(move |m| (t, m, true)))).collect();
+    let two: [Worn; 7] = [(1, 0, false), (2, 0, false), (2, 1, false), (3, 0, false), (3, 1, false), (3, 2, false), (2, 3, true)];
+    let three: [Worn; 3] = [(1, 0, false), (3, 1, false), (2, 2, true)];
+    every("an attacker of power 1 to 6, with trample or not, with deathtouch or not, blocked by one creature of toughness 1 to 4 \
+           with any damage short of that marked on it, or up to 1 more with indestructible, in the first combat damage step or \
+           the regular one; by two of toughness 1 to 3 so worn, or 2 with 3 marked and indestructible; or by three, each 1/1, \
+           3/3 with 1 marked or 2/2 with 2 marked and indestructible; and each division its controller may answer", |e| {
+        let power = u32::try_from(e.number(1..=6)).unwrap();
+        let (trample, deathtouch) = (e.yes(), e.yes());
+        let n = 1 + e.of(3);
+        let first_step = n == 1 && e.yes();
+        let worn: Vec<Worn> = (0..n).map(|_| e.one(match n { 1 => &every_worn, 2 => &two[..], _ => &three[..] })).collect();
+
+        let mut g = Game::new(Step::PrecombatMain, P0);
+        let attacker = g.grown("Selfless Cathar", P0, power - 1);
+        let mut given = Vec::new();
+        if trample { given.push((attacker, Keyword::Trample)); }
+        if deathtouch { given.push((attacker, Keyword::Deathtouch)); }
+        if first_step { given.push((attacker, Keyword::FirstStrike)); }
+        let blockers: Vec<ObjectId> = worn.iter().map(|&(toughness, marked, indestructible)| {
+            let id = g.grown("Selfless Cathar", P1, toughness - 1);
+            let object = g.state.get_object_mut(id).unwrap();
+            object.damage_marked = marked;
+            if marked > 0 { object.damaged_by.push(attacker); }
+            if indestructible { given.push((id, Keyword::Indestructible)); }
+            id
+        }).collect();
+        for (target, keyword) in given { g.state.until_end_of_turn.push(TemporaryEffect::GrantKeyword { target, keyword }); }
+        g.start();
+        g.attack(&[attacker]);
+        g.block(&blockers.iter().map(|&b| (b, attacker)).collect::<Vec<_>>());
+        g.advance_to(Step::CombatDamage);
+
+        let lethal: Vec<u32> = worn.iter().map(|&(toughness, marked, _)| {
+            let short = toughness.saturating_sub(marked);
+            if deathtouch { short.min(1) } else { short }
+        }).collect();
+        // Every division: what each blocker gets, the rest going past.
+        let mut allowed: Vec<Vec<u32>> = vec![vec![]];
+        for _ in 0..n {
+            allowed = allowed.into_iter().flat_map(|d| (0..=power - d.iter().sum::<u32>()).map(move |a| { let mut d = d.clone(); d.push(a); d })).collect();
+        }
+        allowed.retain(|d| {
+            let past = power - d.iter().sum::<u32>();
+            past == 0 || trample && d.iter().zip(&lethal).all(|(a, l)| a >= l)
+        });
+
+        // Each question is between what the divisions left give the next
+        // blocker they differ on, and each amount is an answer.
+        for i in 0..n {
+            let amounts: std::collections::BTreeSet<u32> = allowed.iter().map(|d| d[i]).collect();
+            if amounts.len() == 1 { continue; }
+            let (who, ResolutionChoiceKind::AssignCombatDamage { attacker: of, blocker, min, max, lethal: least, options, first_strike_only, .. }) =
+                g.prompt() else { panic!("{:?}", g.prompt()) };
+            assert_eq!((who, of, blocker, first_strike_only), (P0, attacker, blockers[i], first_step));
+            assert_eq!((min..=max).collect::<Vec<_>>(), amounts.iter().copied().collect::<Vec<_>>(), "{worn:?}\n{}", g.log());
+            assert_eq!((least, options.len()), (lethal[i], amounts.len()), "{worn:?}\n{}", g.log());
+            let answer = e.of(options.len());
+            g.answer(P0, ResolvedChoice::ChosenIndex(answer, options[answer].clone()));
+            allowed.retain(|d| d[i] == min + u32::try_from(answer).unwrap());
+        }
+        assert_eq!(allowed.len(), 1, "{allowed:?}");
+        assert!(!g.asked(), "{:?}", g.state.awaiting_action);
+
+        let given = &allowed[0];
+        assert_eq!(g.life(P1), 20 - (power - given.iter().sum::<u32>()).cast_signed());
+        for ((&b, &(toughness, marked, indestructible)), &a) in blockers.iter().zip(&worn).zip(given) {
+            let dies = !indestructible && (marked + a >= toughness || deathtouch && a > 0);
+            assert_eq!(g.here(b), !dies, "{worn:?} given {given:?}\n{}", g.log());
+            if !dies { assert_eq!(g.state.get_object(b).unwrap().damage_marked, marked + a, "{worn:?} given {given:?}"); }
+        }
         g.settled();
     });
 }
