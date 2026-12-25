@@ -184,6 +184,26 @@ fn a_player_is_not_a_legal_target_for_a_spell_that_wants_a_creature() {
         "and nothing else was destroyed in its place");
 }
 
+/// CR 115.3: "The same target can't be chosen multiple times for any one
+/// instance of the word 'target' on a spell or ability", and "two target
+/// Zombie cards" is one: Ghoulcaller's Chant took a single Zombie card named
+/// twice.
+#[test]
+fn two_target_cards_are_not_one_named_twice() {
+    let reg = registry();
+    let mut state = game_at_step(Step::PrecombatMain, P0);
+    let one = named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P0);
+    let other = named_card_in_graveyard(&mut state, &reg, "Walking Corpse", P0);
+    let chant = castable_spell(&mut state, &reg, "Ghoulcaller's Chant", P0);
+
+    let after = cast_onto_stack(&state, &reg, chant, vec![Target::Object(one), Target::Object(one)]);
+    assert_eq!(after.get_object(chant).unwrap().zone, Zone::Hand, "the spell never left the hand");
+    assert!(after.stack.is_empty());
+
+    let after = cast_onto_stack(&state, &reg, chant, vec![Target::Object(one), Target::Object(other)]);
+    assert_eq!(after.get_object(chant).unwrap().zone, Zone::Stack, "two of them are two");
+}
+
 /// The same rule for the rest of the resolution choices, which ask for a card
 /// or an index rather than a target.
 ///

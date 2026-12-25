@@ -557,9 +557,11 @@ fn second_slot_options(
 /// `generate_cast_actions_with_targets` honours this, because it enumerates
 /// *combinations*; this judges a list a caller built.
 ///
-/// Only `UpToTargets` is one instance covering many slots. `TwoTargets` is two
-/// separate instances, which CR 601.2c does not join, so each half is checked
-/// on its own.
+/// `UpToTargets` is one instance covering many slots, and so are two slots
+/// that ask the same: "return **two target Zombie cards**" (Ghoulcaller's
+/// Chant), which was taken of one card named twice. Any other `TwoTargets` is
+/// two instances, for each of which the same object may be chosen (CR 115.3),
+/// so each half is checked on its own.
 pub(crate) fn names_a_target_twice(
     req: &crate::cards::TargetRequirement,
     targets: &[crate::actions::Target],
@@ -572,7 +574,11 @@ pub(crate) fn names_a_target_twice(
         R::TwoTargets(first, second) => {
             let split = targets.len().min(1);
             names_a_target_twice(first, &targets[..split]) || names_a_target_twice(second, &targets[split..])
+                || targets.len() == 2 && targets[0] == targets[1] && same_requirement(first, second)
         }
+        // Which mode it is cast for is known by the targets alone, and a list
+        // that names one twice for this mode may be another's: each mode is
+        // asked by itself (`legal_under_mode`).
         _ => false,
     }
 }
@@ -672,6 +678,9 @@ fn legal_under_mode(
             }
             && behavior.is_valid_target(state, caster, t, registry)
     };
+    if names_a_target_twice(target_req, targets) {
+        return false;
+    }
     match target_req {
         R::None => targets.is_empty(),
         R::TwoTargets(first, second) => {
