@@ -55,7 +55,8 @@ fn no_copy(_: &mut GameState, _: crate::ids::ObjectId, _: crate::replacement::En
 /// for a card no longer has what effects gave it (colors, types,
 /// legendary, power and toughness) while a token keeps what it was made
 /// with (111.1); that it left is announced, with who controlled it last
-/// (603.10c), and the control and set-power-and-toughness effects on it
+/// (603.10c), what it was is kept for its abilities that ask later
+/// (113.7a), and the control and set-power-and-toughness effects on it
 /// end. A creature card put from a library into a graveyard is a mill
 /// (701.17a) and is announced as one. A permanent that enters is summoning
 /// sick (302.6), controlled by whoever put it there (110.2a) and announced.
@@ -196,6 +197,15 @@ fn moving(from: Zone, to: Zone, who: PlayerId) {
             assert!(obj.colors.is_empty() && obj.card_types.is_empty() && !obj.is_legendary);
             assert!(obj.power.is_none() && obj.toughness.is_none() && obj.name == "Blank");
         }
+    }
+    // What it was as it left, for an ability of its own that asks
+    // afterwards (113.7a, 608.2h).
+    assert!(state.departed.len() == usize::from(left));
+    if left {
+        let was = &state.departed[0];
+        assert!(was.id == id && was.zone_changes == 0 && was.controller == controller && was.is_token == token);
+        assert!(was.name == "Blank" && was.subtypes.is_empty() && was.keywords.is_empty() && was.card_state.is_empty());
+        assert!(was.card_types.contains(&CardType::Creature) == creature && was.card_types.contains(&CardType::Artifact) == granted);
     }
     if matches!(to, Zone::Hand | Zone::Library) {
         assert!(!obj.cast_with_flashback && obj.cast_from_zone.is_none());
