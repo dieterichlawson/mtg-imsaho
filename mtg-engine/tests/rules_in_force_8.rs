@@ -268,7 +268,7 @@ fn offered_but(state: &GameState, reg: &CardRegistry, now: &LegalActions) -> Vec
 /// Hunter's controller first chooses which of the two it aims at (CR
 /// 603.3d), and exiling that one ends the loop as well as declining does: the
 /// one who has to end it may not aim at the Hunter again, and may still
-/// decline.
+/// decline. They try to all the same, and it is not taken.
 ///
 /// What the position is at each question is worked out here: which of the
 /// three has entered, which it may exile and which that one has exiled, each
@@ -321,6 +321,8 @@ fn a_loop_of_fiend_hunters_is_ended_by_the_player_the_rule_names() {
             // Who was asked, at what position.
             let mut been: Vec<(PlayerId, String)> = Vec::new();
             let mut asked_again = false;
+            // Whether the one who may not choose the Hunter again has tried.
+            let mut tried = false;
             // What was exiled by the answer that ended it.
             let mut ended: Option<Option<ObjectId>> = None;
             g.state.observe_every_submit = false;
@@ -365,6 +367,10 @@ fn a_loop_of_fiend_hunters_is_ended_by_the_player_the_rule_names() {
                 assert_eq!(legal.actions, may, "{been:#?}");
                 asked_again |= again;
                 assert!(been.len() < 17, "the loop goes on: {been:#?}");
+                // An answer that is not on offer is no answer, and the same is
+                // asked again.
+                tried = again && !tried;
+                if tried { return exile(ids[b]); }
                 let answer = e.one(&may);
                 been.push((p, position));
                 match aim {
