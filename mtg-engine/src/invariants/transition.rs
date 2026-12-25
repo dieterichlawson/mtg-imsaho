@@ -461,7 +461,7 @@ fn status_ledgers(prev: &GameState, cur: &GameState, events: &[GameEvent], staye
             _ => None,
         }).collect();
         // CR 121.1: a draw takes the top card. Only a draw — a card may say
-        // it mills from the bottom (Cellar Door does), and an effect that
+        // it takes the bottom one (Cellar Door does), and an effect that
         // looks at the top few and sorts them removes them in its own order,
         // so the claim is about the drawn cards alone: they came from the
         // top of what was there, however many cards left in total.

@@ -3133,15 +3133,15 @@ fn undead_alchemist(there: bool) {
     std::mem::forget((registry, state));
 }
 
-/// Cellar Door ("{3}, {T}: Target player mills a card from the bottom of
-/// their library. If it's a creature card, you create a 2/2 black Zombie
-/// creature token.") under the first player, its ability resolving at
-/// the player `who` names (a harness for each: `draws` says why), their
-/// library of `cards` cards, the bottom one a creature card or not
-/// (`creature`): the bottom card is in its owner's graveyard and the
-/// rest their library in the order they were (CR 701.17a); for a
-/// creature card the Door's controller, not the player milled, has a new
-/// 2/2 black Zombie creature token (111.2), and otherwise none.
+/// Cellar Door ("{3}, {T}: Target player puts the bottom card of their
+/// library into their graveyard. If it's a creature card, you create a
+/// 2/2 black Zombie creature token.") under the first player, its ability
+/// resolving at the player `who` names (a harness for each: `draws` says
+/// why), their library of `cards` cards, the bottom one a creature card
+/// or not (`creature`): the bottom card is in its owner's graveyard and
+/// the rest their library in the order they were (CR 401.2); for a
+/// creature card the Door's controller, not that player, has a new 2/2
+/// black Zombie creature token (111.2), and otherwise none.
 fn cellar_door((cards, who, creature): (usize, u8, bool)) {
     let (registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::cellar_door::CellarDoor));
     let library = a_library(&mut state, blank, who, cards);
@@ -3654,9 +3654,10 @@ fn witchbane_orb(_: ()) {
 /// graveyard.") its trigger resolving for the first player's creature
 /// attacking the second, whose library is `cards` cards, the `land`th of
 /// them a land if any is: the cards down to and with the land, or all of
-/// them with none, are in that player's graveyard in the order they
-/// lay (CR 701.17a), the rest their library as it was, and the attacker
-/// has 1 more power for each, its toughness as it was (613.4c).
+/// them with none, are in that player's graveyard, the engine laying them
+/// in the order they lay (their owner may arrange them in any, CR
+/// 404.3), the rest their library as it was, and the attacker has 1 more
+/// power for each, its toughness as it was (613.4c).
 fn trepanation_blade((cards, land): (usize, Option<usize>)) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::trepanation_blade::TrepanationBlade));
     let forest = registry.register(Box::new(crate::cards::forest::Forest));
@@ -4248,9 +4249,10 @@ fn brain_weevil(cards: usize) {
 /// resolving for the first player, their library of `cards` cards, of
 /// the top four of which `lands` names the land cards (Forest): each
 /// land card of the four is in their hand, each other card of them in
-/// their graveyard in the order it was revealed (CR 701.20a, 701.17a),
-/// and a fifth card is still their library. Milling is not drawing
-/// from an empty library (704.5b).
+/// their graveyard in the order it was revealed (CR 701.20a; their owner
+/// may arrange them in any, 404.3), and a fifth card is still their
+/// library. Taking cards from it so is not drawing from an empty one
+/// (121.5, 704.5b).
 fn mulch((cards, lands): (usize, [bool; 4])) {
     let (mut registry, mut state, blank, card) = crate::proofs::cards::board(Box::new(crate::cards::isd::mulch::Mulch));
     let forest = registry.register(Box::new(crate::cards::forest::Forest));

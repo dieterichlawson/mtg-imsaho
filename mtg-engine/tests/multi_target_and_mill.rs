@@ -179,8 +179,8 @@ fn cellar_door_emits_creature_card_milled() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(milled_creature_events(&state) > 0,
-        "Cellar Door milled a creature card from the bottom of a library; \
-         milling from the bottom is still milling");
+        "Cellar Door put a creature card from the bottom of a library into its \
+         owner's graveyard, which is what Undead Alchemist watches for");
 }
 
 /// One token line for the tokens that entered, and the milled card named.
@@ -295,7 +295,7 @@ fn trepanation_blade_emits_creature_card_milled() {
 }
 
 /// The event belongs to the zone change, not to any one helper: anything that
-/// moves a card from a library to a graveyard is a mill (CR 701.17a).
+/// moves a creature card from a library to a graveyard raises it.
 #[test]
 fn move_object_emits_creature_card_milled_for_any_library_to_graveyard_move() {
     let reg = registry();
@@ -306,7 +306,7 @@ fn move_object_emits_creature_card_milled_for_any_library_to_graveyard_move() {
     state.move_object(card, Zone::Graveyard, &reg);
 
     assert_eq!(milled_creature_events(&state), 1,
-        "a bare move_object from library to graveyard is still a mill — four \
+        "a bare move_object from library to graveyard raises it too — four \
          cards did exactly this by hand and lost the event");
 }
 

@@ -2111,8 +2111,9 @@ impl GameState {
         // triggers to be controlled by whoever controlled the permanent
         // immediately before it left the battlefield.
         let pre_move_controller = self.objects.get(&id).map(|o| o.controller);
-        // A mill emits `CreatureCardMilled`, and both facts have to be read
-        // before the move: `is_creature` consults the battlefield-shaped
+        // A creature card's move from a library to a graveyard emits
+        // `CreatureCardMilled`, and both facts have to be read before the
+        // move: `is_creature` consults the battlefield-shaped
         // characteristics layer, and the library the card left is its owner's.
         let owner_before_move = self.objects.get(&id).map_or(PlayerId(0), |o| o.owner);
         let was_creature = self.is_creature(id, registry);
@@ -2428,9 +2429,10 @@ impl GameState {
                     last_controller: pre_move_controller.unwrap_or(PlayerId(0)),
                 });
             }
-            // Library to graveyard is a mill (CR 701.17a), and being one is a
-            // property of the zone change, not of the caller having remembered
-            // a helper. It used to be emitted by `engine::mill_one` alone, and
+            // A creature card going from library to graveyard, by a mill (CR
+            // 701.17a) or not, is a property of the zone change, not of the
+            // caller having remembered a helper. It used to be emitted by
+            // `engine::mill_one` alone, and
             // four cards moved library cards to the graveyard by hand —
             // Trepanation Blade milling the *defending* player, which is
             // exactly whose graveyard Undead Alchemist watches ("whenever a

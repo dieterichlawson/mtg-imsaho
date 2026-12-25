@@ -30,7 +30,7 @@ impl CardBehavior for CellarDoor {
         // land, but a card should not be the place that decides).
         vec![ActivatedAbilityDef {
             ability_index: 0,
-            description: "{3}, {T}: Target player mills a card, maybe create Zombie".into(),
+            description: "{3}, {T}: Bottom card of target player's library to their graveyard, create Zombie if creature".into(),
             cost: ManaCost::new(vec![
                 ManaSymbol::Generic(3),
             ]),
@@ -54,7 +54,7 @@ impl CardBehavior for CellarDoor {
         // CR 113.7a.
         let controller = crate::cards::helpers::ability_controller(state, object_id);
         if let Some(Target::Player(player_id)) = targets.first() {
-            // Mill the BOTTOM card of the library.
+            // The BOTTOM card of the library.
             let player = state.get_player(*player_id);
             if player.library_order.is_empty() {
                 return;
@@ -62,10 +62,9 @@ impl CardBehavior for CellarDoor {
             let last_idx = player.library_order.len() - 1;
             let milled_id = player.library_order[last_idx];
 
-            // Cellar Door mills from the BOTTOM, which `mill_cards` cannot
-            // express — but it is still a mill, so it goes through `mill_one`
-            // and emits CreatureCardMilled. Doing the move by hand meant
-            // Undead Alchemist's trigger never fired for it.
+            // Not a mill, which is from the top (CR 701.17a), but a card put
+            // into a graveyard from a library all the same, which is what
+            // Undead Alchemist watches for: `mill_one` emits the event.
             let is_creature = state.is_creature(milled_id, registry);
             let milled_name = state.obj_name(milled_id);
             crate::engine::mill_one(state, milled_id, registry);
@@ -74,7 +73,7 @@ impl CardBehavior for CellarDoor {
             // from what entered — this one used to claim "a 2/2 Zombie
             // token" beside it, one token too few under Parallel Lives (#706).
             state.log(crate::state::LogLevel::Event, format!(
-                "Cellar Door: p{} milled {milled_name} from the bottom of their library", player_id.0));
+                "Cellar Door: p{} put {milled_name} from the bottom of their library into their graveyard", player_id.0));
 
             if is_creature {
                 state.create_token_with_subtypes(

@@ -144,17 +144,16 @@ pub fn draw_cards(state: &mut GameState, player: PlayerId, count: usize, registr
     }
     drawn
 }
-/// Mill N cards from a player's library (move top N cards to graveyard).
-/// Put one card from a library into its owner's graveyard — a mill
-/// (CR 701.17a), whether it comes off the top, the bottom, or out of a pile
-/// of revealed cards.
+/// Put one card from a library into its owner's graveyard: the top one, for
+/// each card a player mills (CR 701.17a), or the one a card says, such as the
+/// bottom one (Cellar Door) or one revealed (Trepanation Blade).
 ///
 /// `CreatureCardMilled` is `move_object`'s, emitted for any library-to-
-/// graveyard move, so a card that does the move by hand cannot lose the event
-/// the way four of them used to; the card's place in `library_order` goes the
-/// same way, for the same reason. What is left here is the name — a mill is a
-/// thing the rules have a word for, and a reader looking for where one happens
-/// should find it.
+/// graveyard move, mill or not, as Undead Alchemist's "put into an opponent's
+/// graveyard from their library" wants; so a card that does the move by hand
+/// cannot lose the event the way four of them used to. The card's place in
+/// `library_order` goes the same way, for the same reason. What is left here
+/// is the name, so a reader looking for where it happens should find it.
 pub fn mill_one(state: &mut GameState, obj_id: ObjectId, registry: &CardRegistry) {
     state.move_object(obj_id, Zone::Graveyard, registry);
 }

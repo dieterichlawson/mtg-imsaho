@@ -463,9 +463,9 @@ fn nephalia_drownyard_may_target_either_player_but_not_a_hexproof_one() {
         "hexproof stops opponents, so P0 can still target themselves; offered {offered:?}");
 }
 
-/// CR 701.17b: "If a library has fewer cards in it than the number of cards
-/// the player is instructed to mill, that player mills as many cards as they
-/// can." Not "the ability does nothing", and not a loss — CR 704.5b costs you
+/// CR 701.17b: "If instructed to do so, they mill as many as possible" of a
+/// library with fewer cards than the number they are to mill. Not "the
+/// ability does nothing", and not a loss — CR 704.5b costs you
 /// the game for attempting to *draw* from an empty library, which milling is
 /// not.
 #[test]
