@@ -7668,11 +7668,11 @@ return",
                 if assignments.contains(&(blocker, attacker)) {
                     continue;
                 }
-                // CR 509.1b: one blocker, one attacker — refuse here, loudly,
+                // CR 509.1a: one blocker, one attacker — refuse here, loudly,
                 // like the illegal-pairing case above.
                 if assignments.iter().any(|&(b, _)| b == blocker) {
                     error = Some(format!(
-                        "{} can block only one attacker (CR 509.1b).",
+                        "{} can block only one attacker (CR 509.1a).",
                         Self::perm_name(view, blocker)));
                     break;
                 }

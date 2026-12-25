@@ -548,7 +548,7 @@ fn duplicate_attackers_in_the_declared_event_are_flagged() {
     assert_flags(&state, &reg, "more than once");
 }
 
-/// CR 509.1b: one blocker, one block. A blocker listed under two attackers
+/// CR 509.1a: one blocker, one block. A blocker listed under two attackers
 /// (or twice under one) is flagged.
 #[test]
 fn a_double_assigned_blocker_is_flagged() {
@@ -563,7 +563,7 @@ fn a_double_assigned_blocker_is_flagged() {
     combat.blocker_assignments.insert(a1, vec![b]);
     combat.blocker_assignments.insert(a2, vec![b]);
     state.combat = Some(combat);
-    assert_flags(&state, &reg, "at once (CR 509.1b)");
+    assert_flags(&state, &reg, "at once (CR 509.1a)");
 
     let mut combat = CombatState::default();
     combat.attackers.insert(a1, P1);

@@ -304,13 +304,13 @@ fn a_blockers_declared_event_describes_a_legal_block() {
     s.combat = None;
     flags(&s, &reg, "BlockersDeclared but no combat state");
 
-    // CR 509.1b: a creature blocks one attacker.
+    // CR 509.1a: a creature blocks one attacker.
     let mut s = state.clone();
     let second = named_permanent(&mut s, &reg, "Grizzly Bears", P0);
     s.combat.as_mut().unwrap().attackers.insert(second, P1);
     s.events = vec![GameEvent::BlockersDeclared {
         assignments: vec![(blocker, attacker), (blocker, second)] }];
-    flags(&s, &reg, "blocker declared twice (CR 509.1b)");
+    flags(&s, &reg, "blocker declared twice (CR 509.1a)");
 
     // A block against something that is not attacking.
     let mut s = state.clone();

@@ -400,7 +400,7 @@ fn an_illegal_block_by_a_tapped_creature_does_not_absorb_damage() {
         "the block was illegal; the attacker is unblocked and hits the player");
 }
 
-/// Regression (#62): a creature can block only one attacker (CR 509.1b) —
+/// Regression (#62): a creature can block only one attacker (CR 509.1a) —
 /// no effect in this set lifts that. A submitted declaration assigning one
 /// blocker to two attackers used to be accepted pair-by-pair, and the
 /// blocker then dealt its full power to EACH attacker (a 2/1 killed a 2/2
@@ -424,7 +424,7 @@ fn one_blocker_cannot_block_two_attackers() {
     assert_eq!(combat.blocker_assignments.get(&attacker_a).map(Vec::len), Some(1),
         "the first assignment stands");
     assert!(combat.blocker_assignments.get(&attacker_b).is_none_or(Vec::is_empty),
-        "CR 509.1b: the blocker is already blocking; the second assignment is refused");
+        "CR 509.1a: the blocker is already blocking; the second assignment is refused");
 
     mtg_engine::combat::deal_combat_damage(&mut state, &reg);
 

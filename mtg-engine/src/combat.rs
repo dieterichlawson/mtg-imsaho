@@ -150,7 +150,7 @@ pub fn declare_blockers_with_registry(
             // The same pair submitted twice is one block, not two (seen
             // from a pasted line of repeated pairs — issue #50).
             Verdict::Duplicate => {}
-            // CR 509.1b: a creature can block only one attacker. No card in
+            // CR 509.1a: a creature can block only one attacker. No card in
             // this set lifts that, so a blocker already spoken for refuses
             // any further assignment — without this, one blocker blocked two
             // attackers and dealt its full power to each (issue #62).
@@ -160,7 +160,7 @@ pub fn declare_blockers_with_registry(
                     .map_or(attacker, |(&(_, a), _)| a);
                 state.log(crate::state::LogLevel::Info, format!(
                     "ignored illegal block: {} is already blocking {} and can block \
-                     only one attacker (CR 509.1b)",
+                     only one attacker (CR 509.1a)",
                     state.obj_name(blocker), state.obj_name(first)));
             }
             Verdict::Illegal => state.log(crate::state::LogLevel::Info, format!(

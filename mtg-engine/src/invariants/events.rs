@@ -251,7 +251,7 @@ fn blockers(state: &GameState, registry: &CardRegistry, events: &[GameEvent], qu
     for (b, a) in assignments {
         let what = format!("declared block #{} -> #{}", b.0, a.0);
         if !seen_blockers.insert(*b) {
-            v.push(format!("{what}: blocker declared twice (CR 509.1b)"));
+            v.push(format!("{what}: blocker declared twice (CR 509.1a)"));
         }
         *per_attacker.entry(*a).or_default() += 1;
         if !left.contains(a) {

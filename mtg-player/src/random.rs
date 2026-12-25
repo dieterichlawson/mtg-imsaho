@@ -671,7 +671,7 @@ mod tests {
             }
             let mut seen: Vec<ObjectId> = Vec::new();
             for &(blocker, attacker) in &assignments {
-                // CR 509.1b: one attacker per blocker, and only blockers
+                // CR 509.1a: one attacker per blocker, and only blockers
                 // and attackers the prompt offered.
                 assert!(!seen.contains(&blocker), "{blocker:?} blocks twice: {assignments:?}");
                 seen.push(blocker);

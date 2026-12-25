@@ -296,7 +296,7 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
             }
         }
 
-        // CR 509.1b: a creature blocks at most one attacker, once. A blocker
+        // CR 509.1a: a creature blocks at most one attacker, once. A blocker
         // listed under two attackers (or twice under one) is two blocks from
         // one creature — the shape of the duplicate-declaration family
         // (issue #108 was the attacker side of it).
@@ -311,7 +311,7 @@ pub fn check_core(state: &GameState, registry: &CardRegistry) -> Vec<String> {
                 if let Some(prev) = blocker_of.insert(b, attacker) {
                     if prev != attacker {
                         v.push(format!(
-                            "blocker {} assigned to attackers {} and {} at once (CR 509.1b)",
+                            "blocker {} assigned to attackers {} and {} at once (CR 509.1a)",
                             b.0, prev.0, attacker.0));
                     }
                 }
