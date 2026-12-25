@@ -305,10 +305,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         // In place, by swaps: the group brought to the front,
                         // prompt index k's trigger at position k and the rest
                         // after it in the order they were, then the front put
-                        // in the order chosen. Lifted out into a list of
-                        // optional triggers and put back, the triggers ran
-                        // the proofs' solver out of memory where these swaps
-                        // cost it a fifth of the steps.
+                        // in the order chosen.
                         for (k, &q) in indices.iter().enumerate() {
                             let mut j = q;
                             while j > k {

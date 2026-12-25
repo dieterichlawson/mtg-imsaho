@@ -237,11 +237,9 @@ state::GameState::untap	cards::record_untap	cards/mod.rs	-	-
 state::GameState::untap_for	cards::record_untap_for	cards/mod.rs	-	-
 state::GameState::untaps_normally	untaps_normally	actions/turn_based.rs	-	-
 state::Protections::covers	covers	actions/blocking.rs	-	-
-triggers::PendingTrigger::log_name	no_log_name	actions/trigger_order.rs	-	-
 triggers::abilities_waiting	abilities_wait	actions/turn_based.rs	-	-
 triggers::collect_triggers	collected	actions/priority.rs	-	-
 triggers::order_question_words	no_words	actions/trigger_order.rs	-	-
-triggers::process_pending_trigger_pushes	processed_after	actions/trigger_order.rs	-	-
 triggers::push_one_pending_trigger	pushed	actions/trigger_order.rs	-	-
 triggers::target_requirement	no_requirement	actions/trigger_resolving.rs	-	-
 triggers::target_requirement	requirement	actions/trigger_targets.rs	-	-
