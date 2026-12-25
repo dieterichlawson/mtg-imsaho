@@ -108,7 +108,7 @@ pub enum EquipCost {
 /// is granted to the equipped creature rather than being the Equipment's own.
 pub const EQUIP_ABILITY_INDEX: usize = 0;
 
-/// The equip keyword ability (CR 702.6a-b): "[cost]: Attach this permanent to
+/// The equip keyword ability (CR 702.6a): "[cost]: Attach this permanent to
 /// target creature you control. Activate only as a sorcery."
 ///
 /// Eleven Equipment cards each spelled this `ActivatedAbilityDef` out in full.
