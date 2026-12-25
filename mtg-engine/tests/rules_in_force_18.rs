@@ -1610,3 +1610,91 @@ fn every_curse_of_the_colour_leaves_a_player_as_they_get_protection_from_it() {
         g.settled();
     });
 }
+
+// ------------------------------------------- 110.5b, 603.2e: it enters tapped
+
+/// CR 110.5b: "Permanents enter the battlefield untapped, unflipped, face up,
+/// and phased in unless a spell or ability says otherwise", and 603.2e: "An
+/// ability that triggers when a permanent 'becomes tapped' or 'becomes
+/// untapped' doesn't trigger if the permanent enters the battlefield in that
+/// state." So a land found and put there tapped is tapped and nothing has
+/// tapped it. 701.23b: the player "isn't required to find some or all of those
+/// cards even if they're present in that zone".
+#[test]
+fn every_land_searched_for_enters_tapped_if_the_spell_says_so_and_is_not_tapped_by_it() {
+    let reg = MORE_CARDS.with(Rc::clone);
+    every("a search of either player's for a basic land card to be put onto the battlefield, tapped or not, in a library of none, \
+           one or two different basic lands among none to three other cards, a nonbasic land first of them, each land found or \
+           none, with an Avacynian Priest of theirs beside it, tapped or not", |e| {
+        let who = player(e);
+        let slow = e.yes();
+        let (lands, rest) = (e.of(3), e.of(4));
+        let priest_tapped = e.yes();
+        let mut g = Game::with(Rc::clone(&reg), Step::PrecombatMain, who);
+        let priest = g.put("Avacynian Priest", who);
+        g.state.get_object_mut(priest).unwrap().tapped = priest_tapped;
+        let mut library = Vec::new();
+        for name in ["Ghost Quarter", "Grizzly Bears", "Lightning Bolt"].into_iter().take(rest) { library.extend(g.library(name, who, 1)); }
+        let mut basics = Vec::new();
+        for name in ["Island", "Forest"].into_iter().take(lands) { basics.extend(g.library(name, who, 1)); }
+        library.extend(&basics);
+        g.library("Forest", other(who), 2);
+        let spell = g.hand(if slow { "Slow Surveyor" } else { "Swift Surveyor" }, who);
+        // What the land can be tapped for: mana with nothing to spend it on
+        // is not asked about.
+        let ring = g.hand("Sol Ring", who);
+        g.start();
+        let mut wanted = g.table();
+        g.cast_for(who, spell, &[], 0);
+        g.resolve_top();
+        let mut found = None;
+        if lands > 0 {
+            let mut offered = g.options();
+            offered.sort_by_key(|t| if let Target::Object(id) = t { id.0 } else { panic!("{t:?}") });
+            assert_eq!(offered, basics.iter().map(|&id| obj(id)).collect::<Vec<_>>());
+            assert_eq!(g.prompt().0, who);
+            let i = e.of(lands + 1);
+            if i < lands {
+                found = Some(basics[i]);
+                g.choose(who, obj(basics[i]));
+            } else {
+                g.answer(who, ResolvedChoice::ChosenTarget(None));
+            }
+        }
+        assert!(!g.asked() && g.state.stack.is_empty());
+
+        // What happened, in order: nothing was tapped, and the library was
+        // shuffled once, without the land.
+        assert!(!g.state.events.iter().any(|event| matches!(event, GameEvent::Tapped { .. })), "{:?}", g.state.events);
+        let shuffled: Vec<usize> = g.state.events.iter().enumerate()
+            .filter(|(_, event)| matches!(event, GameEvent::LibraryShuffled { player } if *player == who)).map(|(i, _)| i).collect();
+        assert_eq!(shuffled.len(), 1, "{:?}", g.state.events);
+        if let Some(land) = found {
+            let entered = g.state.events.iter().position(|event| matches!(event, GameEvent::EnteredBattlefield { object, .. } if *object == land));
+            assert!(entered.is_some_and(|i| i < shuffled[0]), "{:?}", g.state.events);
+        }
+
+        let mut left = g.library_of(who);
+        left.sort();
+        library.retain(|&id| Some(id) != found);
+        library.sort();
+        assert_eq!(left, library);
+        wanted.libraries[at(who)] = g.library_of(who);
+        wanted.hands[at(who)] = vec![ring];
+        wanted.graveyards[at(who)].push(spell);
+        if let Some(land) = found {
+            let name = g.name(land);
+            wanted.battlefield.insert(land, Thing { name, controller: who, pt: None, damage: 0, tapped: false, counters: vec![], on: None, on_player: None });
+            assert_eq!(g.tapped(land), slow);
+            let for_mana = g.legal().actions.into_iter().find(|a| matches!(a, Action::ActivateManaAbility { object_id, .. } if *object_id == land));
+            assert_eq!(for_mana.is_some(), !slow, "tapped for mana this turn");
+            if let Some(action) = for_mana {
+                g.act(who, &action);
+                assert_eq!(g.state.get_player(who).mana_pool.mana.values().sum::<u32>(), 1);
+                assert!(g.tapped(land));
+            }
+        }
+        same(g.table(), wanted, &g.log());
+        g.settled();
+    });
+}
