@@ -1794,6 +1794,28 @@ fn protection_any_number_of_times_is_protection() {
 }
 
 // ---------------------------------------------------------------------------
+// CR 705.1: "A coin used in a flip must be a two-sided object with easily
+// distinguished sides and equal likelihood that either side lands face up."
+// ---------------------------------------------------------------------------
+
+/// From each of 8192 states of the random numbers, one after another, three
+/// flips in a row come up in one of eight ways. A coin that lands on either
+/// side as likely, whatever it did before, gives each of them 1024 times or
+/// about that: a tenth of it is more than three times what chance moves it.
+#[test]
+fn three_flips_in_a_row_come_up_each_of_the_eight_ways_as_often() {
+    let mut g = Game::new(Step::PrecombatMain, P0);
+    let mut ways = [0u32; 8];
+    for state in 0..8192u64 {
+        g.state.rng_state = state;
+        let way = (0..3).fold(0, |way, _| 2 * way + usize::from(g.state.flip_coin()));
+        ways[way] += 1;
+    }
+    println!("{ways:?}");
+    assert!(ways.iter().all(|n| (922..=1126).contains(n)), "{ways:?}");
+}
+
+// ---------------------------------------------------------------------------
 // CR 712.4: "Players who are allowed to look at a double-faced card may look
 // at both sides of that card."
 // CR 712.6a: "While a double-faced card is outside the game or in a zone
