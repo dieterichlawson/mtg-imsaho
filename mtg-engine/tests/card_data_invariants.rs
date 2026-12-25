@@ -1540,9 +1540,8 @@ fn oracle_text_says_what_scryfall_says() {
         offenders.len(), offenders.join("\n\n"));
 }
 
-/// "at random" is a rules instruction, not flavour: CR 104.3c and the shuffle
-/// rules treat a random choice as genuinely random, and a player may not be
-/// able to know or influence it. An implementation that picks the first
+/// "at random" is an instruction, not flavour: a player may not know or
+/// influence what it picks. An implementation that picks the first
 /// eligible object satisfies every ordinary test for the card — the tests set
 /// up one candidate, so a fixed choice and a random one are indistinguishable
 /// — and only shows up as a game that always makes the same "random" pick.
@@ -1578,7 +1577,7 @@ fn a_card_that_says_at_random_actually_randomizes() {
             continue;
         }
         // `choose_at_random` is where five of these cards' RNG went when it was
-        // centralised (CR 104.3, one place to seed); calling it is reaching for
+        // centralised (one place to seed); calling it is reaching for
         // an RNG just as much as `shuffle(` was.
         let randomizes = ["choose_at_random", "flip_coin",
                           "shuffle(", "choose(", "choose_multiple(", "gen_range", "gen_bool"]

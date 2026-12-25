@@ -1296,7 +1296,7 @@ fn a_card_never_deals_combat_damage() {
 
 /// A card reaches randomness through `cards::helpers`, not `rand` directly.
 ///
-/// "At random" and "flip a coin" are rules (CR 104.3, CR 705.2), and seven
+/// "At random" and "flip a coin" (CR 705.2) are rules terms, and seven
 /// cards each had their own `rand::thread_rng()` — five writing "shuffle my
 /// candidate vector, then take N", one `.choose()`, one `gen_bool(0.5)`. Same
 /// rules, seven copies, and seven places that would each need a seed threaded
@@ -1324,7 +1324,7 @@ fn a_card_gets_its_randomness_from_the_helpers() {
         }
     }
     assert!(offenders.is_empty(),
-        "\"at random\" (CR 104.3) and \"flip a coin\" (CR 705.2) are \
+        "\"at random\" and \"flip a coin\" (CR 705.2) are \
          `cards::helpers::choose_at_random` and `cards::helpers::flip_coin`, \
          so there is one place to seed:\n  {}",
         offenders.join("\n  "));
@@ -1595,7 +1595,7 @@ fn a_card_section_header_has_tests_under_it() {
 /// Nothing decides at random except through the game's own seeded stream.
 ///
 /// A game has to be a function of its inputs. Coin flips (CR 705.2), "at
-/// random" choices (CR 701.9b) and shuffles (CR 701.24a) each used to call
+/// random" choices and shuffles (CR 701.24a) each used to call
 /// `rand::thread_rng()` where they stood, which cost two things. A bug seen
 /// once in a runner game could not be replayed. And nothing a card decided at
 /// random could be tested: Creepy Doll's "flip a coin, if you win destroy that

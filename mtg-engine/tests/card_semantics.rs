@@ -404,7 +404,7 @@ enum Effect {
     /// control": the card the source's other ability exiled (CR 607.2a,
     /// 610.3), a new object.
     ReturnTheExiledCard,
-    /// "Destroy all Curses attached to you" (CR 701.8c): at once, each
+    /// "Destroy all Curses attached to you" (CR 608.2f): at once, each
     /// Curse attached to its controller, whoever controls the Curse.
     DestroyCursesAttachedToYou,
     /// "Sacrifice a creature": one its controller chooses among the
@@ -3685,7 +3685,7 @@ struct World {
     /// of a creature (Evil Twin returned): its choice, made as it enters
     /// (CR 614.12a), [`settle_triggers`] makes every way.
     choosing_copy: Vec<ObjectId>,
-    /// A choice made at random went into this world (CR 701.9c): the
+    /// A choice made at random went into this world: the
     /// engine's game is then played from several seeds to reach each.
     randomized: bool,
     /// Whose turn it is, whose triggers go on the stack first (CR 101.4).
@@ -5432,7 +5432,7 @@ fn apply(spec: &Spec, world: &World, targets: &[Target], caster: PlayerId) -> Wo
                 }
             }
             Effect::DestroyAll { filter } => {
-                // At once (CR 701.8c): what is destroyed is decided on the
+                // At once (CR 608.2f): what is destroyed is decided on the
                 // board as it stood.
                 let doomed: Vec<ObjectId> = w.permanents.iter()
                     .filter(|(_, m)| m.matches(filter, caster))
@@ -6145,7 +6145,7 @@ fn pay(world: &World, payment: &Option<Payment>) -> World {
 /// Every way `spec`'s random effects can go on `world`, each as the world
 /// to resolve it on: which cards the discard takes (the hand as the draws
 /// before it leave it, told apart by name), and which cards come back from
-/// the graveyard (CR 701.9b: "at random" is every one of them equally
+/// the graveyard ("at random" is every one of them equally
 /// likely). The world unchanged when it has none.
 fn random_choices(spec: &Spec, world: &World, caster: PlayerId) -> Vec<World> {
     let c = caster.0 as usize;
@@ -10954,7 +10954,7 @@ fn every_loyalty_ability_does_what_its_text_says() {
 /// the beginning of an upkeep after a turn in which no spells were cast,
 /// each transforms to its back face, keeping what has happened to it; at
 /// the beginning of one after a turn in which a player cast two spells,
-/// each transforms back (CR 603.4, 712.8). Each upkeep is played on, the
+/// each transforms back (CR 603.4, 701.27a). Each upkeep is played on, the
 /// triggers ordered front first, and with nothing else to do in it the game
 /// goes on to the draw step, where the caster draws (CR 504.1), and stops
 /// in the main phase that follows, where they could play a land.
