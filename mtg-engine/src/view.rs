@@ -404,11 +404,12 @@ pub struct StackItemView {
     ///
     /// `object_id` is the stack object's own id and is `ObjectId(0)` for a
     /// trigger, which is not an object — so the stack was the one public
-    /// zone (CR 400.2) that could not name what it was showing. Five simultaneous triggers from five
-    /// same-named permanents were five byte-identical rows, on a board where
-    /// exactly one of them would do anything, while the ordering prompt one
-    /// keystroke earlier told all five apart by id (#116) and the log after
-    /// the fact did too (#326). Issue #555.
+    /// zone (CR 400.2) that could not name what it was showing. Five
+    /// simultaneous triggers from five same-named permanents were five
+    /// byte-identical rows, on a board where exactly one of them would do
+    /// anything, while the ordering prompt one keystroke earlier told all five
+    /// apart by id (#116) and the log after the fact did too (#326). Issue
+    /// #555.
     pub source_id: Option<ObjectId>,
     pub controller: PlayerId,
     pub targets: Vec<crate::actions::Target>,

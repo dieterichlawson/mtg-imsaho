@@ -626,11 +626,11 @@ fewer (seven sources of two abilities each, or twelve of one): where the
 greedy pass and its repair offer no plan that pays, every plan of the
 board is tried, the best that pays taken (the lowest tiers, then the
 fewest taps) and repaired as a greedy plan would be. The count asks
-first, so a cost out of reach,
-which no plan pays (`reach_is_necessary`), is never searched. On a
-bigger board it is the greedy pass's alone, which the exhaustive check
-holds to tapping by hand on boards of up to three sources: a plan it
-misses is a missing row on the menu, not a refused payment.
+first, so a cost out of reach, which no plan pays
+(`reach_is_necessary`), is never searched. On a bigger board it is the
+greedy pass's alone, which the exhaustive check holds to tapping by hand
+on boards of up to three sources: a plan it misses is a missing row on
+the menu, not a refused payment.
 
 ### The auto-pass gate's count
 

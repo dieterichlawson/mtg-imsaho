@@ -1297,12 +1297,12 @@ fn a_card_never_deals_combat_damage() {
 
 /// A card reaches randomness through `cards::helpers`, not `rand` directly.
 ///
-/// "At random" and "flip a coin" (CR 705.2) are rules terms, and seven
-/// cards each had their own `rand::thread_rng()` — five writing "shuffle my
-/// candidate vector, then take N", one `.choose()`, one `gen_bool(0.5)`. Same
-/// rules, seven copies, and seven places that would each need a seed threaded
-/// through them. `choose_at_random` and `flip_coin` are the two shapes; this
-/// keeps them the only two.
+/// "At random" and "flip a coin" (CR 705) mean the same on every card, and
+/// seven cards each had their own `rand::thread_rng()` — five writing "shuffle
+/// my candidate vector, then take N", one `.choose()`, one `gen_bool(0.5)`.
+/// Same rules, seven copies, and seven places that would each need a seed
+/// threaded through them. `choose_at_random` and `flip_coin` are the two
+/// shapes; this keeps them the only two.
 #[test]
 fn a_card_gets_its_randomness_from_the_helpers() {
     let mut offenders = Vec::new();
