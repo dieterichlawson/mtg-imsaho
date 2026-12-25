@@ -1796,6 +1796,132 @@ fn every_spell_cast_by_the_flashback_it_was_given_is_exiled_as_it_leaves_the_sta
         });
 }
 
+/// CR 400.7: a card cast for its flashback cost, and exiled for it, is a new
+/// object when Runic Repetition, "Return target exiled card with flashback
+/// you own to your hand", has put it back in its owner's hand. Cast from there
+/// it was not cast for that cost: it goes to its owner's graveyard, or into
+/// exile if Dissipate counters it.
+#[test]
+fn every_spell_exiled_for_its_flashback_and_returned_to_hand_goes_to_the_graveyard_when_it_is_cast_from_there() {
+    let cards = printed();
+    let spells: Vec<&Printed> = cards.iter().filter(|c| c.flashback().is_some()).collect();
+    every("each card of the pool that prints flashback, cast by either player for it, resolved or countered, returned to their hand by Runic Repetition, and cast from there; then resolved, or countered by Counterspell or by Dissipate",
+        |e| {
+            let card = e.one(&spells);
+            let who = e.one(&[P0, P1]);
+            let first = e.one(&[None, Some("Counterspell")]);
+            let then = e.one(&[None, Some("Counterspell"), Some("Dissipate")]);
+            let mut t = board_for_any_card(Step::PrecombatMain, who);
+            t.start();
+            let spell = in_graveyard(&mut t, &card.name, who);
+            for (time, countered) in [first, then].into_iter().enumerate() {
+                t.rich();
+                // For the cost it prints, "alternative" to its mana cost
+                // (118.9), and for its mana cost.
+                let cast = t.legal().actions.into_iter().find(|a| matches!(a, Action::CastSpell { object_id, alternative_cost, .. }
+                    if *object_id == spell && alternative_cost.is_some() == (time == 0))).unwrap_or_else(|| panic!("{} is not offered\n{}", card.name, t.log()));
+                t.act(who, &cast);
+                t.answer_all();
+                assert_eq!(t.stack(), [On::Spell(spell)]);
+                if let Some(counter) = countered { t.play(other(who), counter, &[obj(spell)]); }
+                while !t.stack().is_empty() { t.resolve_top(); t.answer_all(); }
+                let ought = if time == 0 || countered == Some("Dissipate") { Zone::Exile } else { Zone::Graveyard };
+                assert_eq!(t.zone(spell), Some(ought), "{} cast the {time} time, {countered:?}\n{}", card.name, t.log());
+                if time == 0 {
+                    t.play_through(who, "Runic Repetition", &[obj(spell)]);
+                    assert_eq!(t.zone(spell), Some(Zone::Hand), "{}", t.log());
+                }
+            }
+        });
+}
+
+/// Where a card goes that was given flashback in the graveyard, before it is
+/// there again.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Away {
+    /// It stays where it is.
+    Nowhere,
+    /// Make a Wish returns it to its owner's hand, and Grimoire of the Dead
+    /// has it discarded.
+    ToTheHand,
+    /// Memory's Journey shuffles it into an empty library, and Ghoulcaller's
+    /// Bell mills it.
+    ToTheLibrary,
+}
+
+/// CR 400.7: a card that leaves the graveyard and is put there again "becomes
+/// a new object with no memory of, or relation to, its previous existence",
+/// and 400.7g makes an exception only for one that "moved to the stack as a
+/// result of being cast". The flashback it was given "until end of turn" is
+/// there for one that stays, and gone for one that comes back: that may be
+/// cast for the flashback cost it prints, or not at all.
+#[test]
+fn every_flashback_a_card_was_given_is_gone_as_it_leaves_the_graveyard_and_comes_back() {
+    let cards = printed();
+    let spells: Vec<&Printed> = cards.iter().filter(|c| c.is("Instant") || c.is("Sorcery")).collect();
+    every("each instant and sorcery card of the pool in either player's graveyard, given flashback by Snapcaster Mage or Past in Flames; then left there, returned to its owner's hand and discarded, or shuffled into their library and milled",
+        |e| {
+            let card = e.one(&spells);
+            let who = e.one(&[P0, P1]);
+            let flames = e.yes();
+            let away = e.one(&[Away::Nowhere, Away::ToTheHand, Away::ToTheLibrary]);
+            let mut t = Table::new(Step::PrecombatMain, who);
+            t.library("Kindercatch", other(who), 5);
+            let (book, bell) = (t.put("Grimoire of the Dead", who), t.put("Ghoulcaller's Bell", who));
+            t.start();
+            let spell = t.graveyard(&card.name, who);
+            // "Return two cards at random from your graveyard to your hand":
+            // it is one of two, a Forest or Past in Flames itself the other.
+            if flames { t.play_through(who, "Past in Flames", &[]); } else {
+                t.graveyard("Forest", who);
+                t.play_through(who, "Snapcaster Mage", &[]);
+                if t.state.awaiting_action.is_some() { t.choose(&obj(spell)); }
+                t.resolve_top();
+            }
+            match away {
+                Away::Nowhere => {}
+                Away::ToTheHand => {
+                    t.play_through(who, "Make a Wish", &[]);
+                    assert_eq!(t.zone(spell), Some(Zone::Hand), "{}", t.log());
+                    t.rich();
+                    t.activate(who, book, 0, &[]);
+                    t.answer(ResolvedChoice::ChosenCard(spell));
+                    t.resolve_top();
+                }
+                Away::ToTheLibrary => {
+                    let journey = t.hand("Memory's Journey", who);
+                    t.rich();
+                    t.cast(who, journey, &[Target::Player(who)]);
+                    t.answer(ResolvedChoice::ChosenTargetSet(vec![obj(spell)]));
+                    t.resolve_top();
+                    assert_eq!(t.zones().library[at(who)], [spell]);
+                    t.activate(who, bell, 0, &[]);
+                    t.resolve_top();
+                }
+            }
+            assert_eq!((t.zone(spell), t.stack()), (Some(Zone::Graveyard), vec![]), "{away:?}\n{}", t.log());
+
+            // Everything the card may need to be cast is there.
+            what_any_card_needs(&mut t);
+            to_the_attack(&mut t, card);
+            if card.lines[0].starts_with("Counter target spell") { t.play(who, "Think Twice", &[]); }
+            t.rich();
+            let mut costs = Vec::new();
+            for a in t.legal().actions {
+                if let Action::CastSpell { object_id, alternative_cost, .. } = a {
+                    // Of two cards alike in a graveyard one is offered: the
+                    // Past in Flames that was cast may stand for the other.
+                    if t.name(object_id) == card.name && t.zone(object_id) == Some(Zone::Graveyard) && !costs.contains(&alternative_cost) { costs.push(alternative_cost); }
+                }
+            }
+            // The cost it prints, and the one it was given, "equal to its
+            // mana cost": Gnaw to the Bone's two are alike, and are one.
+            let mut ought: Vec<Cost> = card.flashback().into_iter().collect();
+            if away == Away::Nowhere && !ought.contains(card.cost.as_ref().unwrap()) { ought.extend(card.cost.clone()); }
+            assert_eq!(costs.len(), ought.len(), "{} {away:?}: {costs:?}\n{}", card.name, t.log());
+        });
+}
+
 // ---------------------------------------------------------------------------
 // What is on the battlefield and what is not: 403.3, 120.1a
 // ---------------------------------------------------------------------------
