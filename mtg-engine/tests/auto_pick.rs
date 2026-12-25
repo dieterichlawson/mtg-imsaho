@@ -222,9 +222,9 @@ fn caravan_vigil_offers_one_row_per_basic_not_per_copy() {
 /// permanents with the same name. CR 704.5j explicitly says the player
 /// chooses.
 ///
-/// Oracle (CR 704.5j): "If a player controls two or more legendary
-/// permanents with the same name, that player chooses one of them, and
-/// the rest are put into their owners' graveyards."
+/// CR 704.5j: "If two or more legendary permanents with the same name are
+/// controlled by the same player, that player chooses one of them, and the
+/// rest are put into their owners' graveyards."
 ///
 /// Failure mode: `sba.rs` builds a `legend_groups` `HashMap` and
 /// for each group of size > 1 keeps `ids[0]` and moves the rest to

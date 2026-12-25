@@ -243,7 +243,7 @@ pub fn sacrifice(state: &mut GameState, id: ObjectId, registry: &CardRegistry) -
 /// `sacrifice`, with the one line the log was missing: **who** sacrificed
 /// **what**, and **why**.
 ///
-/// CR 701.21a is "a player sacrifices a permanent they control", and the
+/// Who sacrifices a permanent is who controls it (CR 701.21a), and the
 /// sacrificing player was exactly the fact the log dropped. The only trace of
 /// an ability's sacrifice cost used to be `move_object`'s generic
 /// `<name> died`, indistinguishable from a combat death or a Doom Blade; with
@@ -321,7 +321,7 @@ pub fn sacrifice_for_ability(
 fn regenerate(state: &mut GameState, id: ObjectId) {
     state.tap(id);
     if let Some(obj) = state.get_object_mut(id) {
-        // CR 701.19a: regenerating "removes all damage marked on it". It does
+        // CR 701.19a: "remove all damage marked on it". Regenerating does
         // not un-deal that damage. `damaged_by` is the record of who dealt
         // damage to this creature *this turn* — a fact about the turn, which
         // cleanup clears (CR 514.2) and regeneration does not. Clearing it

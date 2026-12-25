@@ -148,9 +148,9 @@ fn trample_overflow_lands_on_the_attacked_walker() {
 /// Trample does not carry past the walker itself.
 ///
 /// A creature attacking a planeswalker assigns its combat damage among that
-/// walker and its blockers and nowhere else (CR 510.1a); trample carries
-/// excess past *blockers*, to "the player or planeswalker the creature is
-/// attacking" (CR 702.19b) — which for this attacker is the walker.
+/// walker and its blockers and nowhere else (CR 510.1b-c); trample carries
+/// excess past *blockers*, to "the player, planeswalker, or battle the
+/// creature is attacking" (CR 702.19b) — which for this attacker is the walker.
 /// Damage beyond a walker's loyalty is simply not dealt anywhere. This used
 /// to spill onto the defending player, asserted here as correct (issue
 /// #246).

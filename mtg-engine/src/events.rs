@@ -89,7 +89,7 @@ pub enum LossReason {
     ///
     /// `source` is the object whose effect it was, so the account of the game
     /// can say how it was won. It used to carry nothing and cite CR 104.2a —
-    /// "a player wins when all their opponents have left the game", the
+    /// a player wins if their "opponents have all left the game", the
     /// inverse of what happened — and the result line read "lost the game:
     /// the opponent won", which says who and not how (#624).
     OpponentWon { source: ObjectId },

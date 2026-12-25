@@ -59,7 +59,7 @@ fn an_abilitys_own_sacrifice_cost_names_the_player_and_the_ability() {
 
     assert_line(&lines, "p0 sacrificed Selfless Cathar");
     assert_line(&lines, "to pay for its own ability");
-    // CR 701.21a is "a player sacrifices a permanent they control": the
+    // Who sacrifices a permanent is who controls it (CR 701.21a): the
     // sacrifice is announced before the permanent leaves, so the log stops
     // reading "it died, and then it was sacrificed".
     let sac = index_of(&lines, "p0 sacrificed Selfless Cathar").expect("sacrifice line");

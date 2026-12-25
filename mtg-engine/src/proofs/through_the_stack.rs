@@ -4777,8 +4777,8 @@ enum Vigil {
 ///
 /// As it resolves the engine asks its caster which card, offering the
 /// Forest and the Island and nothing else, and to take none (CR
-/// 701.23b: a player searching for a card of a stated quality "isn't
-/// required to find" it). With no creature dead, the card they name is
+/// 701.23b: a player searching for cards with a stated quality "isn't
+/// required to find" them). With no creature dead, the card they name is
 /// in their hand, the other three are their library in whatever order
 /// the shuffle has left them (701.24a), and the spell has resolved:
 /// nothing else of the game has changed. Taking none, or with no basic

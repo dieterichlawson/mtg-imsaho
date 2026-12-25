@@ -1425,8 +1425,9 @@ rewrite of the function still passes.
 
 ### Shard 5 (issue #1006): `transformed_since_its_own_ability_was_stacked`, killed
 
-All three survivors sit in the guards that read CR 701.27g's "an ability
-of a permanent that isn't a delayed triggered ability of that permanent".
+All three survivors sit in the guards that read CR 701.27g's "activated or
+triggered ability of a permanent that isn't a delayed triggered ability of
+that permanent".
 Every card in the pool that transforms a permanent does it from that
 permanent's own ability, so no game reaches another source's ability or a
 delayed trigger transforming something. The guards are the rule's wording,

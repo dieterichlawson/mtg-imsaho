@@ -1121,8 +1121,9 @@ fn no_card_uses_obj_power_as_a_creature_test() {
 
 /// An activated ability's effect belongs in `resolve_activated_ability`.
 ///
-/// CR 602.2a: "the player announces their intentions ... the ability goes on
-/// the stack." The effect happens later, when it resolves. `CardBehavior` used
+/// CR 602.2a: "The player announces that they are activating the ability. ...
+/// That ability is created on the stack as an object that's not a card." The
+/// effect happens later, when it resolves. `CardBehavior` used
 /// to have an `on_activate_ability` hook whose *default body was that stack
 /// push*, so overriding it to do the effect deleted the push: 46 of the set's
 /// 53 activated abilities did, and Ghost Quarter destroyed a land the instant

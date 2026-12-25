@@ -3777,9 +3777,9 @@ fn bitterheart_witch_targets_its_player_when_the_trigger_goes_on_the_stack() {
         "no target, no ability — it must not fall back to asking at resolution");
 }
 
-/// CR 701.23b: "If a player is instructed to search a hidden zone for cards
-/// with a stated quality ... that player isn't required to find some or all of
-/// those cards even if they're present."
+/// CR 701.23b: "If a player is searching a hidden zone for cards with a stated
+/// quality ... that player isn't required to find some or all of those cards
+/// even if they're present in that zone."
 ///
 /// So Bitterheart Witch's controller may search, decline the only Curse in the
 /// library, and still have shuffled. The code used to take the Curse for them
