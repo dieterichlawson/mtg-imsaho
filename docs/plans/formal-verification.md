@@ -964,7 +964,7 @@ of generic floating and not with one mana fewer, the opponent's at full
 price (CR 601.2f, 118.7d). Witchbane Orb's "You have hexproof" is read
 and checked on its own: every spell read that targets a player is
 offered without the Orb's controller when the Orb is the opponent's, and
-with them when it is the caster's own (702.11d); and its enters trigger
+with them when it is the caster's own (702.11c); and its enters trigger
 destroys the opponent's Curse on its caster. Laboratory Maniac's
 replacement is checked by playing the game out: its controller, drawing
 from an empty library, wins; without it, or with the opponent's, they

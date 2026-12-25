@@ -1261,7 +1261,7 @@ enum Static {
     /// token" (CR 603.2, 406): for each such card, milled anyhow.
     OpponentsMilledCreaturesBecomeZombies,
     /// "You have hexproof": its controller can't be the target of spells
-    /// or abilities their opponents control (CR 702.11d).
+    /// or abilities their opponents control (CR 702.11c).
     YouHaveHexproof,
     /// "If an effect would create one or more tokens under your control, it
     /// creates twice that many of those tokens instead" (CR 614.1a): each
@@ -4914,7 +4914,7 @@ fn differences(engine: &Observed, text: &Observed) -> String {
 /// permanent on the board has hexproof, shroud or protection, so "can be
 /// targeted" is "matches the words" (CR 115.1, 702.11, 702.16); a player
 /// is not a target of their opponent's while a permanent they control
-/// gives them hexproof (702.11d).
+/// gives them hexproof (702.11c).
 fn candidates(slot: &Slot, world: &World, caster: PlayerId) -> Vec<Target> {
     let hexproof = |p: PlayerId| p != caster
         && world.permanents.values().any(|m| m.controller == p && m.statics.contains(&Static::YouHaveHexproof));
@@ -13437,7 +13437,7 @@ fn every_empty_draw_replacement_is_what_its_text_says() {
 /// ("You have hexproof"), on either side: each instant and sorcery the
 /// grammar reads that targets a player is offered at exactly the targets
 /// the text allows, its caster's opponent left out while the permanent is
-/// theirs and its caster not while it is the caster's own (CR 702.11d,
+/// theirs and its caster not while it is the caster's own (CR 702.11c,
 /// 115.1); and, with a Curse of the opponent's attached to its caster, cast
 /// and resolved as its text says, its enters trigger included.
 #[test]

@@ -670,7 +670,7 @@ illegal or dubious resolutions do.
   effects of different durations on one creature — that is where #253 lives.
   No coverage pairing has these; write one-off decks
 - L29 static prohibitions — "can't be cast", "can't be activated", "can't be
-  targeted" (CR 101.2, 601.2, 605.1a, 702.11e): Nevermore's named card must be
+  targeted" (CR 101.2, 601.2, 605.1a, 702.11b-c): Nevermore's named card must be
   ABSENT from the menu, not offered-then-rejected, including its flashback, and
   must come back the instant Nevermore dies; the name is chosen as it enters
   (614.12), and may be a card in neither deck. Stony Silence must kill equip and
