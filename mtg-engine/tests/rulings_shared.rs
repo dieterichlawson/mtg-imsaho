@@ -2388,7 +2388,9 @@ fn make(g: &mut Game, me: PlayerId, name: &str, back: bool, twice: bool) -> Vec<
 /// faces that does, played by either player, one that copies among them, and
 /// twice as many beside a Parallel Lives: both players see each token by the
 /// subtypes its creator's text gives it and "Token", or by the name of what
-/// it copies. No card of the pool gives a token a name.
+/// it copies. No card of the pool gives a token a name. And each is a
+/// permanent that is no card, its creator's to own and to control
+/// (CR 111.1, 111.2).
 #[test]
 fn every_token_is_named_its_subtypes_and_token() {
     assert_eq!(cards_of("Unless a token is a copy of another permanent"), ["Evil Twin", "Sever the Bloodline"]);
@@ -2413,6 +2415,10 @@ fn every_token_is_named_its_subtypes_and_token() {
         for t in made {
             assert_eq!(g.name(t), called, "{name}");
             assert_eq!(g.state.get_object(t).unwrap().name, called);
+            // CR 111.1, 111.2: a permanent that is no card, owned by the
+            // player who creates it and under their control.
+            let token = g.state.get_object(t).unwrap();
+            assert_eq!((token.is_token, token.zone, token.owner, token.controller), (true, Zone::Battlefield, me, me), "{name}");
             if let Some(kind) = &kind { assert_eq!(g.state.subtypes_of(t, g.reg), kind.types); }
             for who in [P0, P1] {
                 let seen = GameView::for_player(&g.state, who, g.reg);
