@@ -1913,7 +1913,7 @@ fn unholy_fiends_life_loss_happens_even_if_it_dies_in_response() {
 
 /// "look at the top card of your library. You may reveal that card." — with an
 /// empty library there is no card to look at and nothing to reveal, so there is
-/// no choice to offer (CR 608.2: the ability does as much as it can, which here
+/// no choice to offer (CR 609.3: the ability does as much as it can, which here
 /// is nothing). It used to prompt "reveal nothing from the top of your
 /// library?", a decision with nothing behind it.
 #[test]

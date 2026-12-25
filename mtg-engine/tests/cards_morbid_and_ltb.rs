@@ -1195,7 +1195,7 @@ fn frightful_delusion_lets_the_player_choose_which_card_to_discard() {
 }
 
 /// An empty hand discards nothing and asks nothing. "That player discards a
-/// card" does as much as it can (CR 608.2) — with no cards, that is nothing,
+/// card" does as much as it can (CR 609.3) — with no cards, that is nothing,
 /// and it must not leave a prompt hanging.
 #[test]
 fn frightful_delusion_asks_nothing_of_a_player_with_an_empty_hand() {

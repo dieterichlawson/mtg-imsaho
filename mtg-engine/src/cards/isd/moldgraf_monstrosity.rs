@@ -47,7 +47,7 @@ impl CardBehavior for MoldgrafMonstrosity {
         // creature. Same if something else exiled the card first.
         //
         // The return happens either way — a trigger that can't do the first
-        // part still does as much as it can (CR 608.2).
+        // part still does as much as it can (CR 609.3).
         // A Monstrosity that has died, come back and died again since is a
         // new object too, and not the one this "it" names (CR 400.7).
         if state.get_object(object_id).is_some_and(|o| o.zone == Zone::Graveyard) && !state.is_new_object(object_id) {

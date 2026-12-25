@@ -72,7 +72,7 @@ impl CardBehavior for CurseOfOblivion {
         // "Exiles two cards" is one question with two answers, not two
         // questions: asking twice is two screens of the same graveyard.
         // Fewer than two cards there and it takes what there is (CR 
-        // 608.2: do as much as you can).
+        // 609.3: do as much as you can).
         let ids: Vec<ObjectId> = gy_cards.iter()
             // This list was built from the graveyard a line above, so it
             // holds only `Target::Object`.
