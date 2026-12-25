@@ -127,7 +127,7 @@ after the card:
 
 | card | file |
 |---|---|
-| Geist of Saint Traft, and the delayed end-of-combat exile (CR 603.7d) | `geist_of_saint_traft.rs` |
+| Geist of Saint Traft, and the delayed end-of-combat exile (CR 603.7) | `geist_of_saint_traft.rs` |
 | Olivia Voldaren | `olivia_voldaren.rs` |
 | Moonmist | `moonmist.rs` |
 | Graveyard Shovel | `graveyard_shovel.rs` |

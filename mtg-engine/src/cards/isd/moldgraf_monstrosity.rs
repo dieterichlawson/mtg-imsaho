@@ -37,7 +37,7 @@ impl CardBehavior for MoldgrafMonstrosity {
     }
 
     fn on_dies(&self, state: &mut GameState, object_id: ObjectId, _chosen_targets: &[Target], registry: &CardRegistry) {
-        // CR 603.10c: "your" means last-known controller, not owner.
+        // CR 603.3a: "your" is who controlled it as it died, not its owner.
         let controller = crate::cards::helpers::ability_controller(state, object_id);
 
         // "Exile it" applies to the card in the graveyard, and only there.

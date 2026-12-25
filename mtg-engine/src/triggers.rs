@@ -36,7 +36,7 @@ pub struct TriggerSource {
     pub id: ObjectId,
     pub card_id: CardId,
     /// Who controls the ability. For a leave-the-battlefield trigger this is
-    /// who controlled the permanent immediately before it left (CR 603.10c).
+    /// who controlled the permanent immediately before it left (CR 603.3a).
     pub controller: PlayerId,
     /// The `TriggeredAbilityDef` description, for the stack view.
     pub description: String,
@@ -168,7 +168,7 @@ pub enum TriggerEvent {
     /// A delayed triggered ability that exiles the tokens one effect created
     /// at end of combat (CR 603.7) — Geist of Saint Traft's Angel, or Angels.
     /// Fires even if the source permanent has since left the battlefield (CR
-    /// 603.7d).
+    /// 603.7b).
     DelayedTokenExile {
         #[serde(alias = "target_id", deserialize_with = "crate::state::tokens_from_save")]
         tokens: Vec<ObjectId>,

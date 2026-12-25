@@ -147,7 +147,7 @@ fn fiend_hunter_trigger_fizzles_when_locked_target_dies() {
 ///     _ => return,
 /// };
 /// ```
-/// CR 603.6d / 603.10c says a triggered ability that has been put on
+/// CR 113.7a says a triggered ability that has been put on
 /// the stack continues to resolve even if the source has left the
 /// battlefield. Falkenrath Noble's death-trigger handler is the
 /// counter-example that gets this right.
@@ -269,11 +269,10 @@ fn bug_l_charmbreaker_devils_does_not_buff_on_creature_spell() {
 /// then return two creature cards at random from **your** graveyard
 /// to the battlefield."
 ///
-/// CR 603.10c: "If a permanent leaves the battlefield, the owner's
-/// controller and other characteristics for the duration of leaving
-/// triggers are set from last known information just before that
-/// event." So "your" should be the last-known *controller*, which is
-/// the Traitorous Blood caster — not the original owner.
+/// CR 603.3a: "A triggered ability is controlled by the player who
+/// controlled its source at the time it triggered", and a death is looked
+/// back at (CR 603.10a). So "your" is the *controller* it died under, who
+/// is the Traitorous Blood caster — not the original owner.
 ///
 /// Failure mode: `moldgraf_monstrosity.rs` reads `o.owner`,
 /// while Doomed Traveler and Mausoleum Guard correctly read

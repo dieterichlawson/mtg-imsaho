@@ -112,13 +112,13 @@ fn creatures_that_leave_spirits_behind_leave_the_right_number() {
     }
 }
 
-/// "Create two ... tokens" — under the ability's controller, which CR 608.2h
-/// makes the Guard's LAST KNOWN controller rather than the owner its object
-/// reverts to on the way to the graveyard (CR 400.7, CR 404.3).
+/// "Create two ... tokens" — under the ability's controller, who is whoever
+/// controlled the Guard as it died (CR 603.3a) rather than the owner its
+/// object reverts to on the way to the graveyard (CR 108.4).
 ///
 /// The Guard is owned by P1 and controlled by P0, because with the two the
 /// same a test cannot tell those two reads apart. This is the reason the card
-/// calls `controller_of` rather than reading the field.
+/// calls `ability_controller` rather than reading the field.
 #[test]
 fn mausoleum_guard_leaves_its_spirits_to_whoever_controlled_it() {
     let reg = registry();

@@ -132,7 +132,7 @@ pub struct EndOfCombatExileEntry {
     #[serde(alias = "target_id", deserialize_with = "tokens_from_save")]
     pub tokens: Vec<ObjectId>,
     /// The permanent whose ability created the delayed trigger. It may be gone
-    /// by end of combat — the delayed ability fires anyway (CR 603.7d) — but
+    /// by end of combat — the delayed ability fires anyway (CR 603.7b) — but
     /// the trigger still names it as its source on the stack.
     pub source_id: ObjectId,
     pub source_card_id: CardId,
@@ -256,7 +256,7 @@ pub struct GameState {
     /// Delayed end-of-combat exile triggers (CR 603.7) created by earlier effects,
     /// e.g. Geist of Saint Traft's "exile that token at end of combat". Drained
     /// into the stack when the end of combat step begins; fires independently of
-    /// the source permanent's presence on the battlefield (CR 603.7d).
+    /// the source permanent's presence on the battlefield (CR 603.7b).
     pub end_of_combat_exiles: Vec<EndOfCombatExileEntry>,
 
     /// Whether the game is waiting for attackers/blockers declaration.
@@ -2107,7 +2107,7 @@ impl GameState {
                 pile.push(id);
             }
         }
-        // Capture controller before any mutation: CR 603.10c requires LTB
+        // Capture controller before any mutation: CR 603.3a requires LTB
         // triggers to be controlled by whoever controlled the permanent
         // immediately before it left the battlefield.
         let pre_move_controller = self.objects.get(&id).map(|o| o.controller);

@@ -178,7 +178,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         _ => {}
     }
     // A delayed exile becomes a trigger with this source at end of combat
-    // (CR 603.7d), so the same holds for it before it fires.
+    // (CR 603.7e), so the same holds for it before it fires.
     for e in &state.end_of_combat_exiles {
         if e.source_id.0 >= state.next_object_id {
             v.push(format!("delayed exile of {} has a source #{} at or past next_object_id {}",

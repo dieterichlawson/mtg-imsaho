@@ -89,7 +89,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
             }
         }
     }
-    // CR 603.7d: the delayed exiles in this pool are for tokens.
+    // CR 603.7: the delayed exiles in this pool are for tokens.
     let delayed = state.end_of_combat_exiles.iter().map(|e| &e.tokens)
         .chain(state.stack.iter().filter_map(|e| match e {
             StackEntry::Trigger(t) => match &t.event { TriggerEvent::DelayedTokenExile { tokens } => Some(tokens), _ => None },
