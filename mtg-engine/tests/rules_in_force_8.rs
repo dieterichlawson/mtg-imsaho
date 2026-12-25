@@ -264,7 +264,11 @@ fn offered_but(state: &GameState, reg: &CardRegistry, now: &LegalActions) -> Vec
 /// One Fiend Hunter after another exiles the one that holds the next, for as
 /// long as its controller says yes. A fourth, killed on either player's
 /// turn, lets the first of them go, so the player whose turn it is may own
-/// all of the three, some, or none.
+/// all of the three, some, or none. Where there is another creature, each
+/// Hunter's controller first chooses which of the two it aims at (CR
+/// 603.3d), and exiling that one ends the loop as well as declining does: the
+/// one who has to end it may not aim at the Hunter again, and may still
+/// decline.
 ///
 /// What the position is at each question is worked out here: which of the
 /// three has entered, which it may exile and which that one has exiled, each
@@ -275,14 +279,16 @@ fn offered_but(state: &GameState, reg: &CardRegistry, now: &LegalActions) -> Vec
 #[test]
 fn a_loop_of_fiend_hunters_is_ended_by_the_player_the_rule_names() {
     every("three Fiend Hunters that let each other go, each owned by either player, on either player's turn, \
-        with a yes or a no to each \"you may\" that offers both",
+        with no other creature or one of either player's, and each answer to each \"you may\"",
         |e| {
             let owners = [e.one(&[P0, P1]), e.one(&[P0, P1]), e.one(&[P0, P1])];
             let active = e.one(&[P0, P1]);
+            let besides = e.one(&[None, Some(P0), Some(P1)]);
             let [enters, holder, held] = owners;
             let mut g = Game::new(Step::PrecombatMain, holder);
             let ids = [g.put("Fiend Hunter", enters), g.hand("Fiend Hunter", holder), g.put("Fiend Hunter", held)];
             let fourth = g.hand("Fiend Hunter", holder);
+            let besides = besides.map(|who| g.put("Kalonian Tusker", who));
             g.lands("Plains", holder, 6);
             let kill = g.hand("Victim of Night", active);
             g.lands("Swamp", active, 2);
@@ -310,54 +316,76 @@ fn a_loop_of_fiend_hunters_is_ended_by_the_player_the_rule_names() {
             // The three, by their places: who has entered, whom they may
             // exile, and whom that one holds.
             let mut place = [0, 1, 2];
+            // Whom the one that has entered aims at, once that is settled.
+            let mut aimed: Option<ObjectId> = None;
             // Who was asked, at what position.
             let mut been: Vec<(PlayerId, String)> = Vec::new();
             let mut asked_again = false;
-            let mut said_no = false;
+            // What was exiled by the answer that ended it.
+            let mut ended: Option<Option<ObjectId>> = None;
             g.state.observe_every_submit = false;
             let Game { state, reg } = &mut g;
             engine::resume_game_loop(state, reg, |s, p, legal| {
                 let out = offered_but(s, reg, legal);
+                if ended.is_some() && s.stack.is_empty() && !matches!(s.awaiting_action, Some(AwaitingAction::ResolutionChoice { .. })) {
+                    // The turn goes on, to the attack of the other creature
+                    // if there is nothing to do before it.
+                    return Action::AbandonGame;
+                }
                 if s.awaiting_action.is_none() {
                     assert!(out.is_empty(), "{out:?}");
-                    if s.stack.is_empty() { return Action::AbandonGame; }
-                    assert!(!said_no, "nothing goes on once one of them has said no");
+                    assert_eq!(ended, None, "nothing goes on once one of them has chosen otherwise");
                     return Action::PassPriority;
                 }
                 let [a, b, c] = place;
                 assert_eq!(p, owners[a], "the one that entered asks its controller");
                 assert_eq!((s.get_object(ids[a]).unwrap().zone, s.get_object(ids[b]).unwrap().zone, s.get_object(ids[c]).unwrap().zone),
                     (Zone::Battlefield, Zone::Battlefield, Zone::Exile));
-                let sick = |h: usize| entered[h] >= since[usize::from(owners[h].0)];
-                let position = format!("{:?} {} by {:?} {} holding {:?}", owners[a], sick(a), owners[b], sick(b), owners[c]);
-                let yes = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(obj(ids[b]))) };
+                assert_eq!(ended, None, "and nobody is asked again: {:?}", s.awaiting_action);
+                let exile = |id: ObjectId| Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(Some(obj(id))) };
                 let no = Action::ResolveChoice { choice: ResolvedChoice::ChosenTarget(None) };
+                // With one creature to aim at, it is aimed at.
+                let aim = aimed.or(if besides.is_none() { Some(ids[b]) } else { None });
+                let all = match (aim, besides) {
+                    (None, Some(other)) => vec![exile(ids[b]), exile(other)],
+                    (Some(at), _) => vec![exile(at), no.clone()],
+                    (None, None) => unreachable!(),
+                };
+                let sick = |h: usize| entered[h] >= since[usize::from(owners[h].0)];
+                let position = format!("{:?} {} by {:?} {} holding {:?}, aimed at a Hunter: {:?}", owners[a], sick(a), owners[b], sick(b),
+                    owners[c], aim.map(|at| at == ids[b]));
                 // The loop is what has been since the game was last here, and
-                // everyone asked in it said yes.
+                // everyone asked in it chose the Hunter that holds the next.
                 let named = been.iter().rposition(|(_, q)| *q == position).map(|i| {
                     let involved = |who: PlayerId| been[i..].iter().any(|(q, _)| *q == who);
                     if involved(active) { active } else { opponent(active) }
                 });
+                let again = named == Some(p);
+                let may: Vec<Action> = all.into_iter().filter(|answer| !again || *answer != exile(ids[b])).collect();
+                assert_eq!(legal.actions, may, "{been:#?}");
+                asked_again |= again;
+                assert!(been.len() < 17, "the loop goes on: {been:#?}");
+                let answer = e.one(&may);
                 been.push((p, position));
-                if named == Some(p) {
-                    assert_eq!(legal.actions, [no.clone()], "{been:#?}");
-                    asked_again = true;
-                    said_no = true;
-                    return no;
+                match aim {
+                    None => aimed = if answer == exile(ids[b]) { Some(ids[b]) } else { besides },
+                    Some(at) => {
+                        aimed = None;
+                        if answer == no { ended = Some(None); }
+                        else if at != ids[b] { ended = Some(besides); }
+                        else {
+                            place = [c, a, b];
+                            entered[c] = now;
+                        }
+                    }
                 }
-                assert_eq!(legal.actions, [yes.clone(), no.clone()], "{been:#?}");
-                assert!(been.len() < 9, "the loop goes on: {been:#?}");
-                if !e.yes() {
-                    said_no = true;
-                    return no;
-                }
-                place = [c, a, b];
-                entered[c] = now;
-                yes
+                answer
             });
-            // The last to enter exiles nothing, and the rest stay as they were.
+            // The last to enter exiles the other creature or nothing, and the
+            // rest stay as they were.
             let [a, b, c] = place;
-            assert!(said_no);
+            let exiled = ended.expect("someone chose otherwise");
+            assert_eq!(besides.map(|id| g.zone(id)), besides.map(|id| Some(if exiled == Some(id) { Zone::Exile } else { Zone::Battlefield })));
             assert_eq!([a, b, c].map(|h| g.zone(ids[h])), [Some(Zone::Battlefield), Some(Zone::Battlefield), Some(Zone::Exile)]);
             assert_eq!([a, b, c].map(|h| g.state.get_object(ids[h]).unwrap().controller), [a, b, c].map(|h| owners[h]));
             assert_eq!(g.zone(fourth), Some(Zone::Graveyard));
