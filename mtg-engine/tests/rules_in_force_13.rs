@@ -813,3 +813,213 @@ fn a_regeneration_shield_answers_for_one_destruction_in_its_turn_and_for_nothing
         }
     });
 }
+
+// ---------------------------------------------------------------------------
+// CR 601.2f: "The total cost is the mana cost or alternative cost [...], plus
+// all additional costs and cost increases, and minus all cost reductions.
+// [...] If the mana component of the total cost is reduced to nothing by cost
+// reduction effects, it is considered to be {0}. It can't be reduced to less
+// than {0}."
+// ---------------------------------------------------------------------------
+
+/// The mana a cost asks for, a kind at a time, generic as colourless.
+fn pips(cost: &ManaCost) -> std::collections::BTreeMap<ManaType, u32> {
+    let mut pips = std::collections::BTreeMap::new();
+    for s in &cost.symbols {
+        let (kind, n) = match s {
+            ManaSymbol::Colored(c) => (match c {
+                Color::White => ManaType::White,
+                Color::Blue => ManaType::Blue,
+                Color::Black => ManaType::Black,
+                Color::Red => ManaType::Red,
+                Color::Green => ManaType::Green,
+            }, 1),
+            ManaSymbol::Generic(n) | ManaSymbol::Colorless(n) => (ManaType::Colorless, *n),
+            ManaSymbol::X => panic!("no X here"),
+        };
+        *pips.entry(kind).or_insert(0) += n;
+    }
+    pips
+}
+
+/// Whether `spell` is offered to `who` for its mana cost with only `mana`
+/// floating, and, offered, cast with it: then none is left.
+fn paid_with(g: &Game, who: PlayerId, spell: ObjectId, mana: &std::collections::BTreeMap<ManaType, u32>) -> bool {
+    let mut g = Game { state: g.state.clone(), reg: g.reg };
+    for (&kind, &n) in mana { g.state.get_player_mut(who).mana_pool.add(kind, n); }
+    // From a graveyard the flashback cost is the one there is.
+    let back = g.zone(spell) == Some(Zone::Graveyard);
+    let Some(cast) = g.casts(spell, &[]).into_iter().find(|a| matches!(a, Action::CastSpell { alternative_cost, .. } if back || alternative_cost.is_none()))
+        else { return false };
+    g.act(who, &cast);
+    if let Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseExileFromGraveyard { options, min, .. }, .. }) = &g.state.awaiting_action {
+        g.answer(ResolvedChoice::ChosenExileSet(options[..*min].to_vec()));
+    }
+    assert_eq!(g.state.get_player(who).mana_pool.total(), 0, "{}\n{:?}", g.log(), g.state.awaiting_action);
+    true
+}
+
+/// Exactly the total cost is paid: with it the spell is cast and nothing is
+/// left, and with one mana less, of any kind the cost asks for, it is not
+/// offered for its cost.
+fn costs(g: &Game, who: PlayerId, spell: ObjectId, total: &std::collections::BTreeMap<ManaType, u32>, what: &str) {
+    assert!(paid_with(g, who, spell, total), "{what} is not offered for {total:?}\n{}", g.log());
+    for (kind, _) in total.iter().filter(|(_, &n)| n > 0) {
+        let mut less = total.clone();
+        *less.get_mut(kind).unwrap() -= 1;
+        assert!(!paid_with(g, who, spell, &less), "{what} is offered for {less:?}, a {kind:?} less");
+    }
+}
+
+/// "Creature spells you cast cost {2} less to cast."
+#[test]
+fn a_creature_spell_costs_two_generic_less_for_each_heartless_summoning_of_its_casters() {
+    let reg = registry();
+    let creatures: Vec<String> = reg.all_names().into_iter().map(str::to_string).filter(|n| {
+        let d = reg.card_data(reg.get_id_by_name(n).unwrap()).unwrap();
+        d.card_types.contains(&CardType::Creature) && d.cost.is_some_and(|c| !c.symbols.contains(&ManaSymbol::X))
+    }).collect();
+    assert!(creatures.len() > 100, "{creatures:?}");
+    every("each creature card of the pool without an {X} in its cost, cast by either player, with none to three Heartless Summonings of \
+           theirs, one of the other player's or none, and a Rooftop Storm of theirs or none; for exactly its cost and for one mana less \
+           of each kind it asks for", |e| {
+        let name = &creatures[e.of(creatures.len())];
+        let (who, mine, theirs, storm) = (e.one(&BOTH), e.of(4), e.yes(), e.yes());
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        for _ in 0..mine { g.put("Heartless Summoning", who); }
+        if theirs { g.put("Heartless Summoning", other(who)); }
+        if storm { g.put("Rooftop Storm", who); }
+        for _ in 0..3 { g.graveyard("Grizzly Bears", who); } // a Skaab's additional cost
+        let spell = g.hand(name, who);
+        g.start();
+        let data = reg.card_data(reg.get_id_by_name(name).unwrap()).unwrap();
+        let mut total = pips(&data.cost.unwrap());
+        if let Some(generic) = total.get_mut(&ManaType::Colorless) { *generic = generic.saturating_sub(2 * u32::try_from(mine).unwrap()); }
+        costs(&g, who, spell, &total, &format!("{name} with {mine} Heartless Summonings"));
+        // The Storm's {0} is another cost of a Zombie's, which nothing makes less.
+        let free = g.casts(spell, &[]).iter().any(|a| matches!(a, Action::CastSpell { alternative_cost: Some(c), .. } if c.symbols.iter().all(|s| matches!(s, ManaSymbol::Generic(0)))));
+        assert_eq!(free, storm && data.subtypes.iter().any(|s| s == "Zombie"), "{name} for {{0}}");
+    });
+}
+
+/// "This spell costs {1} less to cast for each creature on the battlefield."
+#[test]
+fn blasphemous_act_costs_one_less_for_each_creature_and_never_less_than_its_red() {
+    let reg = registry();
+    every("Blasphemous Act cast by either player from the hand, or from the graveyard by the flashback Past in Flames gives it, with none \
+           to five creatures of each player's, a Heartless Summoning of the caster's there or not", |e| {
+        let (who, back, mine, theirs, heartless) = (e.one(&BOTH), e.yes(), e.of(6), e.of(6), e.yes());
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        for _ in 0..mine { g.put("Lumberknot", who); }
+        for _ in 0..theirs { g.put("Darkthicket Wolf", other(who)); }
+        if heartless { g.put("Heartless Summoning", who); for i in g.state.objects_in_zone(Zone::Battlefield, who).iter().map(|o| o.id).collect::<Vec<_>>() {
+            if g.state.name_of(i, &reg) == "Lumberknot" { g.state.add_counters(i, CounterType::PlusOnePlusOne, 1); } } }
+        let act = if back { g.graveyard("Blasphemous Act", who) } else { g.hand("Blasphemous Act", who) };
+        let flames = g.hand("Past in Flames", who);
+        g.start();
+        if back {
+            add_mana_for(&mut g.state, &reg, "Past in Flames", who);
+            g.cast(who, flames, &[]);
+            g.resolve_top();
+        }
+        let less = u32::try_from(mine + theirs).unwrap();
+        let total = [(ManaType::Red, 1), (ManaType::Colorless, 8u32.saturating_sub(less))].into_iter().collect();
+        costs(&g, who, act, &total, &format!("the Act, flashed back {back}, over {mine} and {theirs}"));
+    });
+}
+
+// ---------------------------------------------------------------------------
+// CR 603.7e: "If an activated or triggered ability creates a delayed triggered
+// ability, the source of that delayed triggered ability is the same as the
+// source of that other ability. The controller of that delayed triggered
+// ability is the player who controlled that other ability as it resolved."
+// CR 610.2: "Some one-shot effects create a delayed triggered ability, which
+// instructs a player to do something later in the game".
+// ---------------------------------------------------------------------------
+
+/// Geist of Saint Traft: "create a 4/4 white Angel creature token with flying
+/// that's tapped and attacking. Exile that token at end of combat."
+#[test]
+fn the_angel_is_exiled_at_end_of_combat_by_an_ability_of_the_geists_controllers_whatever_became_of_either() {
+    let reg = registry();
+    every("Geist of Saint Traft of either player's attacking, dealt lethal damage by its controller before the Angel is made, after it, or \
+           not; the Angel left as it is, made a Vampire by the Olivia Voldaren of either player, taken by her as well, copied by Cackling \
+           Counterpart, or destroyed, before the end of combat; and the whole of the next turn", |e| {
+        let (who, geist_dies) = (e.one(&BOTH), e.one(&["never", "before", "after"]));
+        let foe = other(who);
+        let fate = e.one(&["left", "a Vampire", "taken", "copied", "destroyed"]);
+        let olivias = if matches!(fate, "a Vampire" | "taken") { e.one(&BOTH) } else { P0 };
+        let mut g = Game::new(&reg, Step::PrecombatMain, who);
+        let geist = g.put("Geist of Saint Traft", who);
+        let olivia = g.put("Olivia Voldaren", olivias);
+        for p in BOTH { g.library("Forest", p, 5); }
+        g.start();
+        g.attack(&[geist]);
+        let kill_geist = |g: &mut Game| {
+            let id = g.hand("Brimstone Volley", who);
+            g.fund(who, 9);
+            g.cast(who, id, &[obj(geist)]);
+            g.resolve_top();
+            assert_eq!(g.zone(geist), Some(Zone::Graveyard), "{}", g.log());
+        };
+        let tokens = |g: &Game| g.state.objects_in_id_order().iter().filter(|o| o.is_token && o.zone == Zone::Battlefield).map(|o| o.id).collect::<Vec<_>>();
+        if geist_dies == "before" { kill_geist(&mut g); }
+        assert_eq!((tokens(&g).len(), g.state.stack.len()), (0, 1), "{}", g.log());
+        g.resolve_top();
+        let [angel] = tokens(&g)[..] else { panic!("one Angel\n{}", g.log()) };
+        if geist_dies == "after" { kill_geist(&mut g); }
+        let mut controller = who;
+        match fate {
+            "a Vampire" | "taken" => {
+                g.give_priority(olivias);
+                g.fund(olivias, 9);
+                g.activate(olivias, olivia, 0, &[obj(angel)]);
+                g.resolve_top();
+                if fate == "taken" {
+                    g.activate(olivias, olivia, 1, &[obj(angel)]);
+                    g.resolve_top();
+                    controller = olivias;
+                }
+            }
+            "copied" => {
+                let id = g.hand("Cackling Counterpart", who);
+                g.fund(who, 9);
+                g.cast(who, id, &[obj(angel)]);
+                g.resolve_top();
+            }
+            "destroyed" => {
+                let id = g.hand("Victim of Night", foe);
+                g.give_priority(foe);
+                g.fund(foe, 9);
+                g.cast(foe, id, &[obj(angel)]);
+                g.resolve_top();
+            }
+            _ => {}
+        }
+        // Until the end of combat step begins it is there and nothing waits.
+        while g.state.step != Step::EndCombat {
+            assert!(g.state.stack.is_empty() && g.state.pending_triggers.is_empty(), "{}", g.log());
+            assert_eq!(tokens(&g).contains(&angel), fate != "destroyed", "{}", g.log());
+            if fate != "destroyed" { assert_eq!(g.state.get_object(angel).unwrap().controller, controller); }
+            g.pass_or_declare_nothing();
+        }
+        let waiting: Vec<_> = g.state.stack.iter().map(|s| match s {
+            StackEntry::Trigger(t) => (t.source.id, t.source.controller),
+            other => panic!("{other:?}"),
+        }).collect();
+        assert_eq!(waiting, [(geist, who)], "{fate}, the Geist dies {geist_dies}\n{}", g.log());
+        assert_eq!(g.holder(), who, "the active player has priority");
+        assert_eq!(tokens(&g).contains(&angel), fate != "destroyed");
+        g.resolve_top();
+        // The copy is another token, which no ability speaks of.
+        let left = usize::from(fate == "copied");
+        assert!(tokens(&g).len() == left && !tokens(&g).contains(&angel), "{fate}\n{}", g.log());
+        let turn = g.state.turn_number;
+        while g.state.turn_number < turn + 2 {
+            assert!(g.state.stack.is_empty() && g.state.pending_triggers.is_empty(), "it does not trigger again\n{}", g.log());
+            assert_eq!(tokens(&g).len(), left);
+            if g.state.step == Step::DeclareAttackers && matches!(g.state.awaiting_action, Some(AwaitingAction::DeclareAttackers)) { g.attack(&[]); }
+            g.pass_or_declare_nothing();
+        }
+    });
+}
