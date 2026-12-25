@@ -1167,19 +1167,23 @@ fn every_rule_a_permanent_changes_is_changed_exactly_while_it_is_there() {
 // ---------------------------------------------------------------------------
 // CR 614.1d: "Continuous effects that read '[This permanent] enters . . .' or
 // '[Objects] enter [the battlefield] . . .' are replacement effects."
+// CR 614.4: "Replacement effects must exist before the appropriate event
+// occurs", and cannot "change something that's already happened".
 // ---------------------------------------------------------------------------
 
 /// The five lands of the pool that enter "tapped unless you control" a land of
 /// one of two types: as the play is made each is there, tapped or not as its
 /// text says of the lands its player controls then, and nobody has had
-/// anything to do in between.
+/// anything to do in between. A land it speaks of that comes later in the turn
+/// changes nothing of it.
 #[test]
 fn every_land_that_enters_tapped_unless_is_tapped_as_it_is_first_seen() {
     const LANDS: [(&str, [&str; 2]); 5] = [("Clifftop Retreat", ["Mountain", "Plains"]), ("Hinterland Harbor", ["Forest", "Island"]),
         ("Isolated Chapel", ["Plains", "Swamp"]), ("Sulfur Falls", ["Island", "Mountain"]), ("Woodland Cemetery", ["Swamp", "Forest"])];
     const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
     let games = every("each of the five lands of the pool that enter tapped unless their player controls a land of one of two types, played by either player with each set of \
-           the five basic lands on their side, tapped or not, and none or each of the five on the other's", |e| {
+           the five basic lands on their side, tapped or not, and none or each of the five on the other's; and then a land of one of the two types put onto the battlefield beside \
+           it by Caravan Vigil", |e| {
         let (name, unless) = e.one(&LANDS);
         let who = e.one(&BOTH);
         let mine = e.some(&BASICS);
@@ -1189,6 +1193,8 @@ fn every_land_that_enters_tapped_unless_is_tapped_as_it_is_first_seen() {
         for n in &mine { let id = g.put(n, who); g.with(id, |o| o.tapped = tapped); }
         if theirs { for n in BASICS { g.put(n, other(who)); } }
         let land = g.hand(name, who);
+        let lamb = g.put("Grizzly Bears", other(who));
+        let later = g.library(unless[0], who, 1)[0];
         g.start();
         let turn = (g.state.step, g.state.turn_number);
         g.act(who, &Action::PlayLand { object_id: land });
@@ -1198,6 +1204,12 @@ fn every_land_that_enters_tapped_unless_is_tapped_as_it_is_first_seen() {
         // It makes mana at once exactly if it is untapped.
         let makes = g.legal().actions.iter().any(|a| matches!(a, Action::ActivateManaAbility { object_id, .. } if *object_id == land));
         assert_eq!(makes, !enters_tapped, "{name} beside {mine:?}");
+        // "If a creature died this turn", the Vigil's land may go there.
+        g.play_through(who, "Lightning Bolt", &[obj(lamb)]);
+        g.play_through(who, "Caravan Vigil", &[]);
+        g.answer_all();
+        assert!(g.there(later), "{}", g.log());
+        assert_eq!(g.state.get_object(land).unwrap().tapped, enters_tapped, "{name} beside {mine:?}, and {} after it\n{}", unless[0], g.log());
     });
     assert_eq!(games, 5 * 2 * (1 + 31 * 2) * 2);
 }
