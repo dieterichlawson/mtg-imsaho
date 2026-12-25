@@ -1037,7 +1037,7 @@ fn a_turn_start_finds_the_board_reset() {
     });
     flags(&s, &reg, "combat state survives");
 
-    // CR 305.2/103.7a: the turn starts in one of its opening steps, for the
+    // CR 500.1/103.8a: the turn starts in one of its opening steps, for the
     // player it names, on the turn it names.
     let mut s = state.clone();
     s.step = Step::EndStep;

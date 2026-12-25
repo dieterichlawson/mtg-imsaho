@@ -487,7 +487,7 @@ fn ability_cost_funded(state: &GameState, acting: PlayerId, id: ObjectId, index:
     }
 }
 
-/// CR 601.2g/602.2g, 605.3a: a tap plan taps real, untapped, own sources once each.
+/// CR 601.2g/602.2b, 605.3a: a tap plan taps real, untapped, own sources once each.
 fn tap_plan_ok(state: &GameState, acting: PlayerId, plan: &[(ObjectId, usize)], source: Option<ObjectId>, stony: bool,
                registry: &CardRegistry, v: &mut Violations) {
     let mut seen = HashSet::new();

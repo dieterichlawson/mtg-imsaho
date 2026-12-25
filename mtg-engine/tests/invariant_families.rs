@@ -2192,7 +2192,7 @@ fn the_life_and_loss_ledger_is_checked() {
     quiet_transition_about(&with_library, None, &refilled, &reg, "(CR 121.4)");
 }
 
-/// CR 106.4/500.4: mana appears only through `ManaAdded`, and leaves only
+/// CR 106.4/500.5: mana appears only through `ManaAdded`, and leaves only
 /// by a payment or the end of a step.
 #[test]
 fn the_mana_ledger_is_checked() {
@@ -2229,7 +2229,7 @@ fn the_mana_ledger_is_checked() {
     quiet_transition_about(&floating, None, &s, &reg, "(CR 500.5)");
 }
 
-/// CR 305.1/601.2h/602.2f/605.3: what an action that spends something has
+/// CR 305.1/601.2h/602.2b/605.3: what an action that spends something has
 /// to show for it — a land that moved from hand to battlefield with its
 /// event, and a pool that went down by what the cost demanded.
 #[test]
@@ -4306,7 +4306,7 @@ fn the_per_turn_bookkeeping_matches_the_events_that_moved_it() {
     flags_transition(&prev, None, &s, &reg, "remembers activations from a previous turn");
 }
 
-/// CR 500.1/103.7a: steps advance in order, turns alternate, and every step
+/// CR 500.1/103.8a: steps advance in order, turns alternate, and every step
 /// change was announced by a `StepStarted` naming where it went.
 #[test]
 fn the_step_walk_is_announced_step_by_step() {
@@ -4573,7 +4573,7 @@ fn every_loss_says_why_in_a_way_the_state_bears_out() {
     flags_transition(&p, None, &s, &reg, "empty library that holds 2 cards (CR 121.4)");
 }
 
-/// CR 106.4/500.4: mana appears only through `ManaAdded` and leaves only by
+/// CR 106.4/500.5: mana appears only through `ManaAdded` and leaves only by
 /// payment, an emptying, or the end of a step.
 #[test]
 fn mana_appears_and_leaves_only_the_ways_the_rules_allow() {
@@ -4627,7 +4627,7 @@ fn an_action_grows_the_stack_only_from_the_top() {
     flags_transition(&p, Some(&cast), &s, &reg, "disturbed the stack below the top");
 }
 
-/// CR 601.2h/602.2f: casting and activating pay their costs out of the
+/// CR 601.2h/602.2b: casting and activating pay their costs out of the
 /// pool, and the ledger sees the whole cost, not only its coloured pips.
 #[test]
 fn a_cast_and_an_activation_each_spend_their_whole_cost() {
