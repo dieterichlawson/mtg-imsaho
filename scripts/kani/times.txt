@@ -88,11 +88,6 @@ SUCCESSFUL      81s  proofs::actions::cast_answers::no_card_for_an_exile_of_one_
 SUCCESSFUL      79s  proofs::actions::cast_answers::three_cards_for_an_exile_of_one_or_two_cancel_the_cast
 SUCCESSFUL      86s  proofs::actions::cast_answers::a_card_not_offered_for_the_exile_cancels_the_cast
 SUCCESSFUL      86s  proofs::actions::cast_answers::a_card_chosen_twice_for_the_exile_cancels_the_cast
-SUCCESSFUL     396s  proofs::actions::cast_answers::no_target_for_an_up_to_slot_is_cast_with_the_fixed_ones
-OOM            352s  proofs::actions::cast_answers::one_target_offered_is_cast_after_the_fixed_ones
-OOM            333s  proofs::actions::cast_answers::two_targets_offered_are_cast_in_the_order_chosen
-OOM            354s  proofs::actions::cast_answers::three_targets_for_an_up_to_two_slot_cancel_the_cast
-OOM            311s  proofs::actions::cast_answers::a_target_not_offered_cancels_the_cast
 SUCCESSFUL     369s  proofs::actions::cast_answers::a_target_chosen_twice_cancels_the_cast
 SUCCESSFUL     314s  proofs::actions::casting::a_spell_cast_at_a_legal_target_goes_on_the_stack_holding_it_and_an_illegal_one_is_refused
 SUCCESSFUL      78s  proofs::actions::casting_costs::stony_silence_stops_an_artifacts_mana_abilities_and_not_a_lands

@@ -2388,7 +2388,9 @@ fn make(g: &mut Game, me: PlayerId, name: &str, back: bool, twice: bool) -> Vec<
 /// faces that does, played by either player, one that copies among them, and
 /// twice as many beside a Parallel Lives: both players see each token by the
 /// subtypes its creator's text gives it and "Token", or by the name of what
-/// it copies. No card of the pool gives a token a name.
+/// it copies. No card of the pool gives a token a name. And each is a
+/// permanent that is no card, its creator's to own and to control
+/// (CR 111.1, 111.2), untapped unless that text says tapped (110.5b).
 #[test]
 fn every_token_is_named_its_subtypes_and_token() {
     assert_eq!(cards_of("Unless a token is a copy of another permanent"), ["Evil Twin", "Sever the Bloodline"]);
@@ -2404,6 +2406,10 @@ fn every_token_is_named_its_subtypes_and_token() {
         let twice = e.yes();
         let mut g = Game::new(Step::PrecombatMain, me);
         let made = make(&mut g, me, &name, back, twice);
+        let card = &cache()["cards"][name.as_str()];
+        let text = (if back { &card["back_face"] } else { card })["oracle_text"].as_str().unwrap();
+        // "Create thirteen tapped 2/2 black Zombie creature tokens", or one "that's tapped and attacking".
+        let tapped = text.contains(" tapped ");
         let called = match (&kind, name.as_str()) {
             (Some(kind), _) => kind.name(),
             (None, "Cackling Counterpart") => "Grizzly Bears".into(),
@@ -2413,12 +2419,80 @@ fn every_token_is_named_its_subtypes_and_token() {
         for t in made {
             assert_eq!(g.name(t), called, "{name}");
             assert_eq!(g.state.get_object(t).unwrap().name, called);
+            // CR 111.1, 111.2: a permanent that is no card, owned by the
+            // player who creates it and under their control.
+            let token = g.state.get_object(t).unwrap();
+            assert_eq!((token.is_token, token.zone, token.owner, token.controller), (true, Zone::Battlefield, me, me), "{name}");
+            // CR 110.5b: untapped, "unless a spell or ability says otherwise".
+            assert_eq!(token.tapped, tapped, "{name}: {text}");
             if let Some(kind) = &kind { assert_eq!(g.state.subtypes_of(t, g.reg), kind.types); }
             for who in [P0, P1] {
                 let seen = GameView::for_player(&g.state, who, g.reg);
                 assert_eq!(seen.battlefield.iter().find(|p| p.object_id == t).unwrap().name, called);
             }
         }
+    });
+}
+
+/// "Once a token is on the battlefield, changing its name doesn't change its
+/// subtype(s), and vice versa." (CR 111.4) The one effect of the pool that
+/// changes a token's subtypes alone is Olivia Voldaren's, "That creature
+/// becomes a Vampire in addition to its other types"; none changes its name
+/// alone. Of the tokens each creator of the pool makes beside a Parallel
+/// Lives she makes one a Vampire. It has the subtypes it was created with
+/// and that one, and the name it was created with: Sever the Bloodline
+/// exiles it with the others, aimed at it or at another, and leaves the
+/// other player's tokens of the other names, a Vampire Token among them.
+#[test]
+fn every_token_made_a_vampire_keeps_the_name_it_was_created_with() {
+    let all: Vec<(String, bool, Kind)> = makers().into_iter().filter_map(|(n, back, kind)| kind.map(|k| (n, back, k))).collect();
+    let mut kinds: BTreeMap<String, Kind> = BTreeMap::new();
+    for (.., kind) in &all { kinds.insert(kind.name(), kind.clone()); }
+    assert!(kinds.len() == 9 && kinds.contains_key("Vampire Token"), "{:?}", kinds.keys());
+    every("each face of a card that creates a creature token, of either player with a Parallel Lives, one of the tokens made a Vampire \
+        by an Olivia Voldaren, beside a token of each of the nine names under the other player; and Sever the Bloodline cast at \
+        that one or another of them, but for the Angel, exiled by then", |e| {
+        let (name, back, kind) = e.one(&all);
+        let me = e.one(&[P0, P1]);
+        let mut g = Game::new(Step::PrecombatMain, me);
+        let theirs: Vec<(&String, ObjectId)> = kinds.iter().map(|(n, k)| (n, k.put(&mut g, other(me)))).collect();
+        let olivia = g.put("Olivia Voldaren", me);
+        // One that is a 1/1 lives through her damage.
+        g.put("Glorious Anthem", me);
+        // The Cagebreakers' Wolves would end the game.
+        g.state.get_player_mut(other(me)).life = 100;
+        let made = make(&mut g, me, &name, back, true);
+        g.activate(me, olivia, 0, &[obj(made[0])]);
+        g.resolve_top();
+        let mut types = kind.types.clone();
+        if !types.iter().any(|t| t == "Vampire") { types.push("Vampire".into()); }
+        types.sort();
+        let of = |t: ObjectId| { let mut now = g.state.subtypes_of(t, g.reg); now.sort(); now };
+        assert_eq!(of(made[0]), types, "{name}: a Vampire too\n{}", g.log());
+        assert_eq!(of(made[1]), kind.types, "{name}: the other is not");
+        for who in [P0, P1] {
+            let seen = GameView::for_player(&g.state, who, g.reg);
+            for &t in &made { assert_eq!(seen.battlefield.iter().find(|p| p.object_id == t).unwrap().name, kind.name(), "{name}"); }
+        }
+        if name == "Geist of Saint Traft" { return; }
+
+        let aim = made[e.of(2)];
+        while g.state.active_player != me || ![Step::PrecombatMain, Step::PostcombatMain].contains(&g.state.step) || !g.state.stack.is_empty() {
+            match &g.state.awaiting_action {
+                Some(AwaitingAction::DeclareAttackers) => g.attack(&[]),
+                Some(AwaitingAction::DeclareBlockers { .. }) => g.block(&[]),
+                Some(AwaitingAction::ResolutionChoice { .. }) => g.answer_all(),
+                _ => g.pass(),
+            }
+        }
+        let sever = g.hand("Sever the Bloodline", me);
+        g.cast(me, sever, &[obj(aim)]);
+        g.resolve_top();
+        for &t in &made { assert_ne!(g.zone(t), Some(Zone::Battlefield), "{name}: each has the name still\n{}", g.log()); }
+        for (n, t) in &theirs {
+            assert_eq!(g.zone(*t) == Some(Zone::Battlefield), **n != kind.name(), "{n}, of {name}\n{}", g.log());
+        }
+        assert_eq!(g.zone(olivia), Some(Zone::Battlefield), "a Vampire of another name");
     });
 }
 
