@@ -5,7 +5,9 @@
 //! one trigger is `trigger_targets`' (`push_one_pending_trigger`), recorded
 //! here; what an ordering question says of each trigger (its name, its
 //! source's power and toughness, `order_question_words`) is display, stood
-//! in for as nothing.
+//! in for as nothing. The answer to such a question ran the prover out of
+//! memory; every answer there can be is played in
+//! `tests/rules_in_force_15.rs`.
 
 use crate::proofs::held::Held;
 use crate::cards::{CardBehavior, CardData, CardRegistry, TriggerKind};
@@ -181,117 +183,4 @@ each_queue! {
     two_triggers_of_the_other_player_of_two_abilities_are_asked_their_order: 4;
     two_triggers_of_one_ability_of_one_source_for_two_blockers_are_asked_their_order: 5;
     two_triggers_of_one_ability_that_reads_no_blocker_go_on_unasked: 6;
-}
-
-/// The active player's queue as `process_pending_trigger_pushes` found it
-/// after an ordering answer, each trigger's source and whether it had been
-/// ordered, and how many times it was called.
-static mut QUEUED: Held<[Option<(ObjectId, bool)>; 2]> = Held::new([None; 2], (&raw const QUEUED).cast());
-static mut PROCESSED: Held<usize> = Held::new(0, (&raw const PROCESSED).cast());
-
-/// Stands in for `triggers::process_pending_trigger_pushes`, proved above:
-/// the queue recorded.
-#[allow(dead_code)] // each named only by `kani::stub`
-fn processed_after(state: &mut GameState, _: &CardRegistry) {
-    let q = &state.pending_trigger_pushes_ap;
-    assert!(q.len() <= 2, "no more triggers than this proof queues");
-    // SAFETY: as in `pushed`, for QUEUED and PROCESSED.
-    unsafe {
-        *std::ptr::addr_of_mut!(QUEUED.value) = [q.first().map(|t| (t.source.id, t.ordered)), q.get(1).map(|t| (t.source.id, t.ordered))];
-        *std::ptr::addr_of_mut!(PROCESSED.value) += 1;
-    }
-}
-#[allow(dead_code)]
-fn no_log_name(_: &PendingTrigger, _: &CardRegistry, _: &GameState) -> String {
-    String::new()
-}
-
-/// The order of two triggers of the active player's answered (CR 603.3b,
-/// `resolve_choice` of `ChooseTriggerOrder`): with the whole order, each
-/// trigger offered exactly once, they are put back at the front of the
-/// queue in that order, each marked as ordered (so none is asked about
-/// again), and the queue goes on; with one of them, it goes on the stack
-/// now, and the queue goes on with the rest, which asks again if it must;
-/// anything else (an order naming one twice or leaving one out, one past
-/// those offered) is refused, the question standing as it was asked and
-/// the queue as it was. The reply each harness's: 0 and 1 the whole order
-/// either way round, 2 one twice, 3 one left out, 4 and 5 one of them, 6
-/// one past them.
-fn order_answered(reply: u8) {
-    let (registry, mut state, ids) = case(0);
-    state.awaiting_action = Some(AwaitingAction::ResolutionChoice {
-        player: PlayerId(0),
-        source: ids[0],
-        choice: ResolutionChoiceKind::ChooseTriggerOrder {
-            description: String::new(),
-            options: vec![String::new(), String::new()],
-            ap_queue: true,
-            indices: vec![0, 1],
-            details: Vec::new(),
-        },
-    });
-    let answer = match reply {
-        0 => crate::actions::ResolvedChoice::ChosenOrder(vec![0, 1]),
-        1 => crate::actions::ResolvedChoice::ChosenOrder(vec![1, 0]),
-        2 => crate::actions::ResolvedChoice::ChosenOrder(vec![1, 1]),
-        3 => crate::actions::ResolvedChoice::ChosenOrder(vec![0]),
-        k => crate::actions::ResolvedChoice::ChosenIndex(usize::from(k - 4), String::new()),
-    };
-
-    let applied = crate::engine::actions::choices::resolve_choice(&mut state, &answer, &registry);
-
-    // SAFETY: as in `pushed`.
-    let (queued, processed, p, n) = unsafe { (
-        *std::ptr::addr_of!(QUEUED.value), *std::ptr::addr_of!(PROCESSED.value),
-        *std::ptr::addr_of!(PUSHED.value), *std::ptr::addr_of!(PUSHED_N.value),
-    ) };
-    match reply {
-        0 | 1 => {
-            let (a, b) = if reply == 0 { (ids[0], ids[1]) } else { (ids[1], ids[0]) };
-            assert!(matches!(applied, crate::engine::Applied::Continue));
-            assert!(n == 0 && processed == 1 && queued == [Some((a, true)), Some((b, true))]);
-        }
-        4 | 5 => {
-            let (chosen, rest) = if reply == 4 { (ids[0], ids[1]) } else { (ids[1], ids[0]) };
-            assert!(matches!(applied, crate::engine::Applied::Continue));
-            assert!(n == 1 && p[0] == Some((chosen, false)));
-            assert!(processed == 1 && queued == [Some((rest, false)), None]);
-        }
-        _ => {
-            assert!(matches!(applied, crate::engine::Applied::ReturnNow));
-            assert!(matches!(&state.awaiting_action, Some(AwaitingAction::ResolutionChoice {
-                player: PlayerId(0),
-                choice: ResolutionChoiceKind::ChooseTriggerOrder { ap_queue: true, indices, .. }, ..
-            }) if indices.as_slice() == [0, 1]));
-            let q = &state.pending_trigger_pushes_ap;
-            assert!(n == 0 && processed == 0 && q.len() == 2);
-            assert!(q[0].source.id == ids[0] && !q[0].ordered && q[1].source.id == ids[1] && !q[1].ordered);
-        }
-    }
-    std::mem::forget((registry, state, answer));
-}
-
-/// The proofs of an ordering answered, one per reply.
-macro_rules! each_order_answer {
-    ($($name:ident: $reply:expr;)*) => {$(
-        card_proof! {
-            #[kani::stub(crate::triggers::push_one_pending_trigger, pushed)]
-            #[kani::stub(crate::triggers::process_pending_trigger_pushes, processed_after)]
-            #[kani::stub(crate::triggers::PendingTrigger::log_name, no_log_name)]
-            /// [`order_answered`] for the reply of its name.
-            fn $name() {
-                order_answered($reply);
-            }
-        }
-    )*};
-}
-
-each_order_answer! {
-    the_order_given_is_the_order_the_triggers_go_on: 0;
-    the_order_given_reversed_is_the_order_the_triggers_go_on: 1;
-    an_order_naming_a_trigger_twice_is_refused: 2;
-    an_order_leaving_a_trigger_out_is_refused: 3;
-    the_first_trigger_chosen_goes_on_now: 4;
-    the_second_trigger_chosen_goes_on_now: 5;
-    a_trigger_past_those_offered_is_refused: 6;
 }

@@ -218,7 +218,8 @@ def kernel_passed():
     verified all of it (`kani-rules.py --kernel` writes the record from its output)."""
     path = f'{ROOT}/scripts/kani/kernel.txt'
     said = open(path).read() if os.path.exists(path) else ''
-    return f'on:{kernel_sources()}' in said and bool(re.search(r'\b[1-9]\d* verified, 0 errors', said))
+    results = re.findall(r'\b(\d+) verified, (\d+) errors', said)
+    return f'on:{kernel_sources()}' in said and bool(results) and all(n != '0' and errors == '0' for n, errors in results)
 
 
 class Proofs:
