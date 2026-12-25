@@ -311,8 +311,8 @@ fn every_screeching_bat_transforms_exactly_when_its_controller_pays() {
 /// "Sacrifice a creature. If you do, search your library for a creature
 /// card, reveal it, put it into your hand, then shuffle." With no creature
 /// nothing is sacrificed, searched or shuffled; with any, one is, of their
-/// choice, and the search follows, whether or not there is a creature card to
-/// find, and whether or not they find one that is (701.19b).
+/// choice, and the search follows and shuffles, whether or not there is a
+/// creature card to find, and whether or not they find one that is (701.23b).
 #[test]
 fn every_garruk_sacrifice_is_followed_by_the_search_and_none_by_none() {
     let reg = cards();
@@ -330,6 +330,7 @@ fn every_garruk_sacrifice_is_followed_by_the_search_and_none_by_none() {
         g.library("Forest", who, 3 - found);
         g.start();
         let order = g.state.get_player(who).library_order.clone();
+        let random = g.state.rng_state;
         let minus = g.legal().actions.iter().find(|a| matches!(a,
             Action::ActivateLoyaltyAbility { object_id, ability_index: 11, .. } if *object_id == garruk)).expect("-1").clone();
         g.act(who, &minus);
@@ -359,6 +360,7 @@ fn every_garruk_sacrifice_is_followed_by_the_search_and_none_by_none() {
         let left = &g.state.get_player(who).library_order;
         assert_eq!(left.len(), 3 - hand.len());
         assert!(mine > 0 || *left == order, "nothing was sacrificed, and the library is not touched");
+        assert_eq!(g.state.rng_state != random, mine > 0, "searched and shuffled, or neither\n{}", g.log());
         assert_eq!(counters_of(&g.state, garruk, CounterType::Loyalty), 1);
     });
 }
