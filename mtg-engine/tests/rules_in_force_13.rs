@@ -464,9 +464,9 @@ fn what_is_done_as_a_sorcery_is_offered_in_its_own_players_main_phase_with_an_em
 /// and in the two after it.
 #[test]
 fn a_creature_is_tapped_for_its_ability_once_a_turn_of_its_controllers_has_begun_with_it_or_with_haste() {
-    // Each with the one ability of it that has {T} and asks for nothing else
-    // that is not on the board, and whether it has haste: never, always, or
-    // as long as an opponent controls a Human.
+    // Each has one ability with {T}, which asks for nothing that is not on
+    // the board. The bearers of the Torch have haste never, always, and as
+    // long as an opponent controls a Human.
     const TAPS: [&str; 10] = ["Avacynian Priest", "Avacyn's Pilgrim", "Bloodline Keeper", "Civilized Scholar", "Daybreak Ranger",
         "Deranged Assistant", "Mikaeus, the Lunarch", "Skirsdag Cultist", "Stitcher's Apprentice", "Tree of Redemption"];
     const BEARERS: [&str; 3] = ["Grizzly Bears", "Falkenrath Marauders", "Night Revelers"];
