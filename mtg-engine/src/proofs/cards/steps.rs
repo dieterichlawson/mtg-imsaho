@@ -1,5 +1,5 @@
 //! The permanents whose abilities trigger at the beginning of a step (CR
-//! 503.1a, 513.1a): whose step, what they target, and what they do.
+//! 603.2b): whose step, what they target, and what they do.
 //!
 //! Scope: proved here is what each card declares (its abilities, costs,
 //! targets, triggers and static effects) and what its own code writes to

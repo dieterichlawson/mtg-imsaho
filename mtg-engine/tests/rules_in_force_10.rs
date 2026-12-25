@@ -1033,7 +1033,7 @@ fn each_as_well_as_a_copy(what: Event, range: &str) {
     assert!(missing.is_empty(), "abilities these games did not bring up:\n{}", missing.join("\n"));
 }
 
-const SUBJECTS: &str = "each creature of the pool but Evil Twin and Essence of the Wild, each double-faced one with either face up, as the card, as a token copy of Cackling Counterpart and as an Evil Twin, side by side; ";
+const SUBJECTS: &str = "each creature of the pool but Evil Twin and Essence of the Wild, each double-faced one with either face up, the first player's, as the card, as a token copy of Cackling Counterpart and as an Evil Twin, side by side; ";
 
 #[test]
 fn a_copy_does_what_the_card_does_as_an_upkeep_begins() {
@@ -1117,7 +1117,7 @@ fn a_copy_has_the_activated_abilities_of_the_card_and_they_do_the_same() {
         side
     }).collect();
     let used: RefCell<BTreeMap<String, BTreeSet<String>>> = RefCell::default();
-    every("each creature of the pool with an activated ability, but Mirror-Mad Phantasm, which looks for a card of its name, each double-faced one with either face up, as the card, as a token copy of Cackling Counterpart and as an Evil Twin, side by side; each activation offered of it, with every target there is, and every answer to all that is asked; what is offered then",
+    every("each creature of the pool with an activated ability, but Mirror-Mad Phantasm, which looks for a card of its name, each double-faced one with either face up, the first player's, as the card, as a token copy of Cackling Counterpart and as an Evil Twin, side by side; each activation offered of it, with every target there is, and every answer to all that is asked; what is offered then",
         |e| {
             let mut side = starts[e.of(starts.len())].clone();
             side.same("before it is used");
@@ -1658,7 +1658,7 @@ fn a_spell_deals_the_damage_of_what_was_exiled_for_it_and_for_nothing_else() {
 
 #[test]
 fn a_tree_of_redemption_exchanges_both_or_neither() {
-    every("a Tree of Redemption of either player's, its controller at one to 27 life, the Tree as printed, with two +1/+1 counters, under a Glorious Anthem or with three damage on it; with its ability on the stack the Tree stays, grows by a Giant Growth, is destroyed, exiled, returned to its owner's hand, gone and back as a new object, or taken by the opponent's Olivia Voldaren",
+    every("a Tree of Redemption of either player's, its controller at one to 27 life, the Tree as printed, with two +1/+1 counters, under a Glorious Anthem, with three damage on it, or of the toughness an exchange before at five life left it; with its ability on the stack the Tree stays, grows by a Giant Growth, is destroyed, exiled, returned to its owner's hand, destroyed and brought back by Grimoire of the Dead, or taken by the opponent's Olivia Voldaren",
         |e| {
             let who = e.one(&[P0, P1]);
             let other = if who == P0 { P1 } else { P0 };
@@ -1668,7 +1668,10 @@ fn a_tree_of_redemption_exchanges_both_or_neither() {
             let tree = g.put("Tree of Redemption", who);
             let olivia = g.put("Olivia Voldaren", other);
             let (mut more, mut later, mut damage) = (0, 0, 0);
-            let state = e.of(4);
+            // What its toughness is worked out from: as printed, or the life
+            // total it was last exchanged with.
+            let mut set = 13;
+            let state = e.of(5);
             if state == 2 { g.put("Glorious Anthem", who); more = 1; later = 1; }
             g.start();
             if state == 1 {
@@ -1676,6 +1679,14 @@ fn a_tree_of_redemption_exchanges_both_or_neither() {
                 more = 2;
             }
             if state == 3 { g.play_through(other, "Lightning Bolt", &[obj(tree)]); damage = 3; }
+            if state == 4 {
+                set = 5;
+                g.state.get_player_mut(who).life = set;
+                g.activate(who, tree, 0, &[]);
+                g.resolve_top();
+                assert_eq!((g.life(who), g.pt(tree)), (13, (0, set)), "{}", g.log());
+                g.state.get_object_mut(tree).unwrap().tapped = false;
+            }
             g.state.get_player_mut(who).life = life;
             let its = g.state.get_player(other).life;
             g.activate(who, tree, 0, &[]);
@@ -1688,9 +1699,15 @@ fn a_tree_of_redemption_exchanges_both_or_neither() {
                     g.play_through(other, "Swords to Plowshares", &[obj(tree)]);
                 }
                 4 => g.mist(other, tree),
-                // No card of the pool returns it while an ability waits: the
-                // board is set so.
-                5 => { g.mist(other, tree); g.state.move_object(tree, Zone::Battlefield, reg()); g.settle(); }
+                // The one card that brings it back while its ability waits.
+                5 => {
+                    let book = g.put("Grimoire of the Dead", who);
+                    g.state.add_counters(book, CounterType::Study, 3);
+                    g.play_through(other, "Doom Blade", &[obj(tree)]);
+                    g.activate(who, book, 1, &[]);
+                    g.resolve_top();
+                    assert!(g.there(tree), "{}", g.log());
+                }
                 _ => {
                     g.activate(other, olivia, 0, &[obj(tree)]);
                     g.resolve_top();
@@ -1714,7 +1731,7 @@ fn a_tree_of_redemption_exchanges_both_or_neither() {
                 assert_eq!(g.zone(tree), Some(zone));
                 if fate == 5 { assert_eq!(g.pt(tree), (later, 13 + later), "a new object, and nothing exchanged\n{}", g.log()); }
             } else {
-                assert_eq!(g.life(who), 13 + more, "its toughness\n{}", g.log());
+                assert_eq!(g.life(who), set + more, "its toughness\n{}", g.log());
                 // The life total sets its toughness, and what adds to that
                 // adds to it still (CR 613.4b-c).
                 assert_eq!(g.there(tree), life + more > damage, "toughness {life} and {more}, damage {damage}\n{}", g.log());
@@ -2399,7 +2416,9 @@ fn it_means_that_very_object(all: &[Printed], n: &Names, who: PlayerId, fate: Fa
         Fate::Gone => { g.play_through(other, "Naturalize", &[obj(s)]); }
         Fate::NewObject => {
             g.mist(who, s);
-            // No card returns it while an ability waits: the board is set so.
+            // Of a creature Grimoire of the Dead does it, once it has died;
+            // of nothing else does a card do it while an ability waits. The
+            // board is set so for them all.
             g.state.move_object(s, Zone::Battlefield, reg());
             if face.is("Planeswalker") { set_loyalty(&mut g.state, s, 3); }
             g.settle();

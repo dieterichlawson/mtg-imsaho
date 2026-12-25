@@ -89,9 +89,9 @@ impl CardBehavior for BloodlineKeeper {
         // Front face only: {B}: Transform (requires 5+ Vampires).
         //
         // Offered to a token copy too: Cackling Counterpart's copy of this
-        // card is a transforming token with both faces (CR 707.8a), so the
+        // card is a double-faced token with both faces (CR 707.8a), so the
         // ability means what it says (#1060). A single-faced Evil Twin
-        // copying it is offered the ability and does nothing (CR 701.28c),
+        // copying it is offered the ability and does nothing (CR 701.27d),
         // which `apply_transform` decides.
         if !is_transformed {
             let vampire_count = Self::count_vampires(state, controller, registry);
@@ -116,8 +116,8 @@ impl CardBehavior for BloodlineKeeper {
 
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, ability_index: usize, _targets: &[Target], registry: &CardRegistry) {
         // CR 602.2a: an activated ability's controller is the player who
-        // activated it, which the engine records; CR 608.2g falls back to the
-        // source's last known controller. Reading `o.controller` here gave the
+        // activated it, which the engine records (outside a resolving ability,
+        // the source's last known controller). Reading `o.controller` here gave the
         // *current* controller, so an opponent taking the permanent in
         // response to the ability collected the effect — and `None => return`
         // threw the whole effect away if the source had left, against
@@ -141,7 +141,7 @@ impl CardBehavior for BloodlineKeeper {
             1 => {
                 // Through the shared helper rather than setting the flag and
                 // the name by hand: `apply_transform` is where "what
-                // transforming means" lives, including the CR 701.28c refusal
+                // transforming means" lives, including the CR 701.27d refusal
                 // for a single-faced card wearing this face. Writing the two
                 // fields directly bypassed that.
                 crate::cards::helpers::apply_transform(state, object_id, registry);

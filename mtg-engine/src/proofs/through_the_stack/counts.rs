@@ -456,7 +456,7 @@ fn bears(state: &GameState, registry: &CardRegistry, expected: &mut Everything, 
 /// the player `by` names, in their own main phase, with `n` of the cards
 /// its text counts in their graveyard and, beside them, what it does not
 /// count ([`the_cards_it_counts`]). Wreath of Geists is cast at the
-/// creature for the mana of its printed cost, and resolves (CR 303.4f);
+/// creature for the mana of its printed cost, and resolves (CR 608.3c);
 /// Runechanter's Pike, on the battlefield under them, is equipped to it
 /// by the ability the engine offers, for the {2} the Oracle prints
 /// (702.6a). Either leaves the pool empty.

@@ -2036,7 +2036,7 @@ fn daybreak_ranger_shoots((flier, its_theirs, how, whose): (Plain, bool, Shot, u
 /// `ranger` has transformed, Nightfall Predator's face up: a 4/4, or as
 /// much larger or smaller than one as it was than a 2/2. `expected` is
 /// changed to that: it is the same permanent and nothing else of it has
-/// changed (CR 701.27a).
+/// changed (CR 701.27c).
 fn has_turned(expected: &mut Everything, ranger: ObjectId) {
     expected.of(ranger).transformed = true;
     changes_size(expected, ranger, 2);

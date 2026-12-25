@@ -32,7 +32,7 @@ impl CardBehavior for TraitorousBlood {
         if let Some(Target::Object(creature_id)) = targets.first() {
             if state.get_object(*creature_id).is_some_and(|o| o.zone == Zone::Battlefield) {
                 let controller = crate::cards::helpers::controller_of(state, object_id);
-                // CR 613.7a: one more layer-2 effect, with the latest
+                // CR 613.7b: one more layer-2 effect, with the latest
                 // timestamp, rather than a note about who had the creature a
                 // moment ago. Where it goes when this ends is derived from
                 // whatever else is still in force at that point — which is

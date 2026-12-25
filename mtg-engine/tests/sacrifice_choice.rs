@@ -18,10 +18,10 @@
 //!
 //! A second filter was layered on top of that fix: pairs where sacrifice ==
 //! target were hidden, so the player "could never accidentally pick a fizzling
-//! combo". That went too far. CR 601.2b chooses targets before CR 601.2h pays
+//! combo". That went too far. CR 601.2c chooses targets before CR 601.2h pays
 //! costs, so sacrificing the creature you targeted is a legal activation — the
-//! sacrifice happens and only the ability is countered on resolution (CR
-//! 608.2b). Sometimes the sacrifice is the whole point: Demonmail Hauberk's
+//! sacrifice happens and only the ability does not resolve (CR 608.2b).
+//! Sometimes the sacrifice is the whole point: Demonmail Hauberk's
 //! "Equip—Sacrifice a creature" is a free sorcery-speed sac outlet, and with a
 //! single creature on the battlefield the hidden pair was the only way to use
 //! it. Hiding a legal play is not the engine's call.
@@ -111,7 +111,7 @@ fn hauberk_explicit_sacrifice_attaches_correctly() {
 fn hauberk_with_one_creature_is_a_free_sacrifice_outlet() {
     // Hauberk + exactly one creature. The only target is also the only
     // creature that can pay, so the activation must sacrifice the creature it
-    // targeted. That is legal (CR 601.2b before 601.2h) and it is the reason
+    // targeted. That is legal (CR 601.2c before 601.2h) and it is the reason
     // to play this card next to a Doomed Traveler: the equip fizzles, the
     // sacrifice is what you wanted.
     let reg = registry();

@@ -16,7 +16,7 @@ pub fn declare_attackers(
     let mut combat = CombatState::new();
 
     // An attacker sent at a planeswalker still has a defending PLAYER — the
-    // planeswalker's controller (CR 508.1a) — so it joins the same list, and
+    // planeswalker's controller (CR 506.2) — so it joins the same list, and
     // the walker is remembered separately for the damage step.
     let mut attackers: Vec<(ObjectId, PlayerId)> = attackers.to_vec();
     for &(attacker_id, walker) in planeswalker_attacks {
@@ -150,7 +150,7 @@ pub fn declare_blockers_with_registry(
             // The same pair submitted twice is one block, not two (seen
             // from a pasted line of repeated pairs — issue #50).
             Verdict::Duplicate => {}
-            // CR 509.1b: a creature can block only one attacker. No card in
+            // CR 509.1a: a creature can block only one attacker. No card in
             // this set lifts that, so a blocker already spoken for refuses
             // any further assignment — without this, one blocker blocked two
             // attackers and dealt its full power to each (issue #62).
@@ -160,7 +160,7 @@ pub fn declare_blockers_with_registry(
                     .map_or(attacker, |(&(_, a), _)| a);
                 state.log(crate::state::LogLevel::Info, format!(
                     "ignored illegal block: {} is already blocking {} and can block \
-                     only one attacker (CR 509.1b)",
+                     only one attacker (CR 509.1a)",
                     state.obj_name(blocker), state.obj_name(first)));
             }
             Verdict::Illegal => state.log(crate::state::LogLevel::Info, format!(
@@ -227,15 +227,15 @@ pub fn deal_combat_damage(state: &mut GameState, registry: &CardRegistry) {
         deal_damage_step(state, &combat, registry, true);
         // Run SBAs between first strike and normal damage. Creatures that
         // leave combat during this pass (e.g. a blocker that regenerated —
-        // CR 701.15c) are skipped in the normal step via the liveness checks
+        // CR 701.19a) are skipped in the normal step via the liveness checks
         // in deal_damage_step; blocked-ness persists via blocked_attackers
         // (a blocked attacker stays blocked even if its blockers leave,
-        // CR 510.1c).
+        // CR 509.1h).
         //
         // NOTE: this combined entry point runs both damage steps with no
         // priority window and is kept for tests and direct callers. The game
         // loop instead runs the two steps as two Step::CombatDamage
-        // instances (CR 510.5) via `combat_damage_step`, with SBAs,
+        // instances (CR 510.4) via `combat_damage_step`, with SBAs,
         // triggers, and priority between them — and asks the attacking
         // player how to divide damage among blockers, which this entry
         // point never does: it always makes the default division.
@@ -249,12 +249,12 @@ pub fn deal_combat_damage(state: &mut GameState, registry: &CardRegistry) {
 }
 
 /// True if any creature in the current combat has first or double strike —
-/// i.e. the combat damage step happens twice (CR 510.5).
+/// i.e. the combat damage step happens twice (CR 510.4).
 #[must_use]
 pub fn any_first_strike_in_combat(state: &GameState, registry: &CardRegistry) -> bool {
     let Some(combat) = &state.combat else { return false };
     // CR 510.4 asks about every attacking or blocking creature, and a
-    // blocker whose attacker left combat is still one (CR 510.1d, #983).
+    // blocker whose attacker left combat is still one (CR 509.1g, #983).
     let strikes_first = |id: ObjectId| state.has_keyword(id, Keyword::FirstStrike, registry)
         || state.has_keyword(id, Keyword::DoubleStrike, registry);
     combat.attackers.keys().any(|&id| strikes_first(id)) || combat.any_blocking(strikes_first)
@@ -290,7 +290,7 @@ pub fn combat_damage_step(state: &mut GameState, registry: &CardRegistry, first_
 /// effects apply; combat-only modifiers (Inquisitor's Flail, Moonmist,
 /// Ghostly Possession) do not.
 pub fn fight(state: &mut GameState, a: ObjectId, b: ObjectId, registry: &CardRegistry) {
-    // CR 701.12b: "If one or both creatures instructed to fight are no longer
+    // CR 701.14b: "If one or both creatures instructed to fight are no longer
     // on the battlefield or are no longer creatures, neither of them fights or
     // deals damage." So killing Nightfall Predator in response to its own fight
     // ability spares the target entirely — this used to read the dead
@@ -308,7 +308,7 @@ pub fn fight(state: &mut GameState, a: ObjectId, b: ObjectId, registry: &CardReg
     }
 
     // Both powers are read before either damage is dealt: a fight is one
-    // simultaneous exchange (CR 701.12a), so the second creature's damage is
+    // simultaneous exchange (CR 701.14a), so the second creature's damage is
     // not reduced by the first's.
     //
     // A creature that fights itself deals damage to itself twice, which falls
@@ -354,14 +354,14 @@ pub(crate) fn queue_damage_step(
         }
         // An attacker removed from combat since the snapshot (e.g. it
         // regenerated between damage steps) neither deals nor receives
-        // combat damage (CR 506.4c).
+        // combat damage (CR 506.4).
         if state.combat.as_ref().is_some_and(|c| !c.attackers.contains_key(&attacker_id)) {
             continue;
         }
 
         let attacker_deals = deals_in_step(state, attacker_id, first_strike_only, registry);
         if attacker_deals && first_strike_only {
-            // CR 510.5: record membership so the regular step knows this
+            // CR 510.4: record membership so the regular step knows this
             // creature already dealt its damage (unless double strike).
             mark_dealt_first_strike(state, attacker_id);
         }
@@ -437,7 +437,7 @@ pub(crate) fn queue_damage_step(
     }
 }
 
-/// Whether `id` deals combat damage in this step (CR 510.4-510.5): in the
+/// Whether `id` deals combat damage in this step (CR 510.4): in the
 /// first-strike step, creatures with first or double strike; in the
 /// regular step, double strikers and every creature that dealt none in the
 /// first-strike step.
@@ -482,7 +482,7 @@ pub(crate) fn attacked_by(state: &GameState, combat: &CombatState, attacker: Obj
 /// Whether `blocker` is still in this combat: on the battlefield and still
 /// blocking `attacker`. One removed since blockers were declared (it
 /// regenerated between damage steps, or left the battlefield) neither deals
-/// nor is assigned combat damage (CR 506.4c); the attacker remains blocked
+/// nor is assigned combat damage (CR 506.4); the attacker remains blocked
 /// (CR 510.1c), and its damage is divided among the rest.
 fn still_blocking(state: &GameState, attacker: ObjectId, blocker: ObjectId) -> bool {
     state.get_object(blocker).is_some_and(|o| o.zone == Zone::Battlefield)

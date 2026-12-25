@@ -1,4 +1,4 @@
-//! Attacking planeswalkers (CR 508.1a, 510.1a, 510.1c, 702.19b).
+//! Attacking planeswalkers (CR 508.1b, 510.1a, 510.1c, 702.19b).
 //!
 //! Garruk Relentless and Liliana of the Veil are in the pool, so a
 //! planeswalker on the defending side is a legal attack target: the attacker
@@ -148,9 +148,9 @@ fn trample_overflow_lands_on_the_attacked_walker() {
 /// Trample does not carry past the walker itself.
 ///
 /// A creature attacking a planeswalker assigns its combat damage among that
-/// walker and its blockers and nowhere else (CR 510.1a); trample carries
-/// excess past *blockers*, to "the player or planeswalker the creature is
-/// attacking" (CR 702.19b) — which for this attacker is the walker.
+/// walker and its blockers and nowhere else (CR 510.1b-c); trample carries
+/// excess past *blockers*, to "the player, planeswalker, or battle the
+/// creature is attacking" (CR 702.19b) — which for this attacker is the walker.
 /// Damage beyond a walker's loyalty is simply not dealt anywhere. This used
 /// to spill onto the defending player, asserted here as correct (issue
 /// #246).
@@ -217,7 +217,7 @@ fn a_walker_that_dies_first_takes_the_attack_with_it() {
     combat::deal_combat_damage(&mut state, &reg);
 
     assert_eq!(state.get_player(P1).life, 20,
-        "an attacker whose walker left combat deals no combat damage (CR 510.1c)");
+        "an attacker whose walker left combat deals no combat damage (CR 510.1b)");
 }
 
 /// The submit path is the authority: attacking your own walker, or a
@@ -247,7 +247,7 @@ fn loyalty_of(state: &mtg_engine::state::GameState, id: mtg_engine::ids::ObjectI
 
 // ── Tokens created "tapped and attacking" choose their defender ──────
 //
-// CR 508.4b, and the matching rulings on both cards (Geist of Saint Traft
+// CR 508.4, and the matching rulings on both cards (Geist of Saint Traft
 // 2020-08-07, Kessig Cagebreakers 2011-09-22): "You choose which player or
 // planeswalker the token is attacking. It doesn't have to be attacking the
 // same player or planeswalker [the creature] is attacking." With a single
@@ -296,7 +296,7 @@ fn geists_angel_can_be_sent_at_a_planeswalker() {
 
     let angel = find_token_named(&state, "Angel Token").expect("the Angel exists");
     assert_eq!(state.combat.as_ref().and_then(|c| c.attackers.get(&angel).copied()), Some(P1),
-        "the Angel still defends against the walker's controller (CR 508.1a)");
+        "the Angel still defends against the walker's controller (CR 506.2)");
     assert_eq!(
         state.combat.as_ref().and_then(|c| c.planeswalker_defenders.get(&angel).copied()),
         Some(liliana),
@@ -423,7 +423,7 @@ fn combat_damage_to_a_walker_is_not_combat_damage_to_a_player() {
         "so 'deals combat damage to a player' did not trigger");
 }
 
-/// CR 510.1c + CR 702.19: trample overflow past a planeswalker's loyalty
+/// CR 510.1b + CR 702.19: trample overflow past a planeswalker's loyalty
 /// goes nowhere when the walker has already left — the 2018 removal of the
 /// redirect rule means it does NOT fall through to the player. Both the
 /// unblocked and the blocked-overflow paths. Kills the mutation-testing
@@ -472,7 +472,7 @@ fn blocked_trample_overflow_lands_nowhere_when_the_walker_left() {
         "and the overflow at the departed walker is not dealt");
 }
 
-/// CR 508.1a: one declaration can send some creatures at the defending
+/// CR 508.1b: one declaration can send some creatures at the defending
 /// player and another at that player's planeswalker; the walker entry must
 /// not be dropped just because other attackers exist. (The submit path
 /// drops a walker entry whose attacker is *already attacking the player* —

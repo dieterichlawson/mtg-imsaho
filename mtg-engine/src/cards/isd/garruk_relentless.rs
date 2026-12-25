@@ -203,7 +203,7 @@ impl CardBehavior for GarrukRelentless {
                 // -3: Creatures you control gain trample and get +X/+X until end of turn,
                 // where X is the number of creature cards in your graveyard.
                 // "the number of creature **cards** in your graveyard" —
-                // CR 109.1, so a token that has just died does not count.
+                // CR 108.2b, so a token that has just died does not count.
                 let x = i32::try_from(state.count_in_zone(Zone::Graveyard, controller,
                     |o| state.is_card(o.id) && state.is_creature(o.id, registry))).unwrap_or(i32::MAX);
 

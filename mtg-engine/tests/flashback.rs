@@ -18,7 +18,7 @@ use mtg_engine::types::*;
 // ── System tests: flashback mechanics ──────────────────────────────
 
 /// Every card that declares a flashback cost can actually be cast from the
-/// graveyard for it (CR 702.33a).
+/// graveyard for it (CR 702.34a).
 ///
 /// The cost itself is pinned against the printed text by
 /// `card_data_invariants.rs`; what that cannot see is whether the engine ever
@@ -98,7 +98,7 @@ fn flashback_offered_from_graveyard() {
     // The offer says WHICH kind of graveyard cast this is, and both clients
     // read it: the verb they show is "Flashback" or "Cast", and only a
     // cast-from-graveyard adds "from graveyard". A flashback is not a
-    // cast-from-graveyard — CR 702.33a exiles the card afterwards, and
+    // cast-from-graveyard — CR 702.34a exiles the card afterwards, and
     // Skaab Ruinator's permission does not.
     let entry = mtg_engine::engine::legal_actions(&state, &reg).castable_spells
         .into_iter().find(|c| c.object_id == card).expect("the flashback entry");
@@ -183,7 +183,7 @@ fn skaab_ruinators_additional_cost_counts_three_of_your_own_creature_cards() {
 ///
 /// The `CastSpell` action names only the object, so "is it offered?" cannot
 /// tell a normal cast from a flashback cast. What separates them is what the
-/// cast costs and where the card ends up (CR 702.33a): {R} rather than {3}{R},
+/// cast costs and where the card ends up (CR 702.34a): {R} rather than {3}{R},
 /// and the graveyard rather than exile.
 #[test]
 fn a_flashback_card_in_hand_is_cast_normally() {
@@ -397,7 +397,7 @@ fn travel_preparations_adds_counter() {
 /// an illegal target by the time Travel Preparations resolves, you'll still
 /// put a +1/+1 counter on the other creature."
 ///
-/// CR 608.2b: only a spell whose targets are *all* illegal is countered, and
+/// CR 608.2b: only a spell whose targets are *all* illegal fails to resolve, and
 /// the instruction skips the ones that are.
 #[test]
 fn travel_preparations_counters_the_creature_that_is_still_there() {
@@ -753,8 +753,8 @@ fn a_spell_cast_from_a_graveyard_is_not_offered_as_its_own_target() {
 /// illegal target by the time Feeling of Dread resolves, the other creature
 /// will still be tapped."
 ///
-/// CR 608.2b: a spell is countered only when *every* target is illegal, and
-/// the instructions skip the ones that are. One creature leaves in response,
+/// CR 608.2b: a spell fails to resolve only when *every* target is illegal,
+/// and the instructions skip the ones that are. One creature leaves in response,
 /// the other taps.
 #[test]
 fn feeling_of_dread_taps_the_target_that_is_still_there() {
@@ -805,7 +805,7 @@ fn bump_in_the_night_flashback_exiles() {
 // From the bug-audit files, re-filed by the rule each one exercises.
 // -------------------------------------------------------------------------
 
-/// CR 702.33a: flashback is a way of casting the card, so anything that stops
+/// CR 702.34a: flashback is a way of casting the card, so anything that stops
 /// the card being cast stops the flashback cast too. Nevermore's ban used to be
 /// checked only on the cast-from-hand path.
 #[test]
@@ -848,7 +848,7 @@ fn nevermore_stops_the_card_it_names_from_being_flashed_back() {
 }
 
 /// "Each instant and sorcery card in your graveyard gains flashback until end
-/// of turn. The flashback cost is equal to its mana cost" (CR 702.33a).
+/// of turn. The flashback cost is equal to its mana cost" (CR 702.34a).
 ///
 /// This used to cast Past in Flames with an empty graveyard and assert that no
 /// card had been granted a free flashback — true of nothing at all, so it would
@@ -918,7 +918,7 @@ fn past_in_flames_does_not_reach_a_card_that_arrives_after_it_resolves() {
 }
 
 /// "Each instant and sorcery card in **your** graveyard." An opponent's
-/// graveyard is not yours (CR 404.3 — a card goes to its owner's).
+/// graveyard is not yours (CR 400.3 — a card goes to its owner's).
 #[test]
 fn past_in_flames_leaves_an_opponents_graveyard_alone() {
     let reg = registry();
@@ -1114,7 +1114,7 @@ fn a_spell_cast_with_a_granted_flashback_is_exiled_after_it_resolves() {
          graveyard — and the flag is set on the granted branch too");
 }
 
-/// "target instant or sorcery card in **your** graveyard." CR 404.3 puts a
+/// "target instant or sorcery card in **your** graveyard." CR 400.3 puts a
 /// card in its owner's graveyard, so an opponent's is out of reach.
 #[test]
 fn snapcaster_cannot_reach_an_instant_in_an_opponents_graveyard() {
@@ -1134,7 +1134,7 @@ fn snapcaster_cannot_reach_an_instant_in_an_opponents_graveyard() {
 }
 
 /// Snapcaster Mage's grant is for the card it targeted, and no other. The
-/// grant is looked up by target id when the cast is priced (CR 601.3a), and
+/// grant is looked up by target id when the cast is priced (CR 601.2f), and
 /// with two instants in the same graveyard a lookup that matched either one
 /// makes both castable for a cost only one of them was given.
 #[test]

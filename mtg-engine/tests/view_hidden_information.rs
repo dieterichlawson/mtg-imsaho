@@ -117,8 +117,8 @@ fn no_view_shows_what_the_other_player_draws() {
 /// The other player asked a question about cards only they may see: which
 /// card of their hand to discard (CR 402.3), what to do with the top card
 /// of their library they looked at (Delver of Secrets: "look at", not
-/// "reveal", CR 701.16), and which card of their library a search finds
-/// (701.19). The viewer's view must be the same whatever those cards are,
+/// "reveal", CR 701.20e), and which card of their library a search finds
+/// (701.23). The viewer's view must be the same whatever those cards are,
 /// and the asked player's must name them.
 #[test]
 fn no_view_names_the_cards_of_a_question_put_to_the_other_player() {

@@ -107,7 +107,7 @@ fn every_prompt_admits_its_own_answer_and_refuses_a_pass() {
     // on the action's name alone and executed (issue #567). The cards the
     // prompt offers are checked in `set_prompt_contents.rs`.
     assert!(!discard.permits(&Action::DiscardCards { cards: vec![] }),
-        "the empty set is not a discard of one card (CR 514.2 is not a 'may')");
+        "the empty set is not a discard of one card (CR 514.1 is not a 'may')");
     assert!(!discard.permits(&Action::BottomCards { cards: vec![] }),
         "a bottoming is not a discard, though both are a set of cards from hand");
     assert!(!discard.permits(&Action::PassPriority));

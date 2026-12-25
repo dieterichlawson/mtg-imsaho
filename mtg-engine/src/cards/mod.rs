@@ -73,7 +73,7 @@ pub fn push_ability(
     });
 }
 
-/// Put a planeswalker loyalty ability on the stack (CR 606.5).
+/// Put a planeswalker loyalty ability on the stack (CR 602.2a).
 ///
 /// The loyalty cost has been paid by the caller. No X, no sacrifice — a
 /// loyalty ability's cost is loyalty counters, so the `last_activated_*`
@@ -136,7 +136,7 @@ pub struct CardData {
     pub additional_cost: Option<AdditionalCost>,
     /// CR 204: the colors a face has when its mana cost cannot say them.
     ///
-    /// A transforming double-faced card's back face has no mana cost, so its
+    /// A nonmodal double-faced card's back face has no mana cost, so its
     /// color comes from the dot printed beside its type line — Gatstaf Howler
     /// is green, Garruk, the Veil-Cursed is black and green. Deriving color
     /// from the cost alone left every transformed permanent colorless, which
@@ -426,7 +426,8 @@ pub enum TriggerKind {
     EndCombat,
     /// When this permanent leaves the battlefield.
     LeavesBattlefield,
-    /// Whenever a creature card is milled from an opponent's library.
+    /// Whenever a creature card is put into an opponent's graveyard from
+    /// their library, by a mill or not.
     CreatureCardMilled,
 }
 
@@ -546,8 +547,8 @@ pub enum TargetRequirement {
     /// Target an opponent of the spell's or ability's controller (Bump in the
     /// Night, Tribute to Hunger).
     ///
-    /// "Target opponent" is not "target player" (CR 102.1: your opponents are
-    /// the players you are not teamed with). Both cards that say it used to
+    /// "Target opponent" is not "target player" (CR 102.2: in a two-player
+    /// game your opponent is the other player). Both cards that say it used to
     /// declare `PlayerOnly` and then subtract themselves in an
     /// `is_valid_target` of `*pid != caster` — the same sentence written twice,
     /// and one the resolution-time re-check reached only because
@@ -673,7 +674,7 @@ pub trait CardBehavior: Send + Sync {
     fn chooses_as_it_enters(&self) -> bool { false }
 
     /// Whether this card's controller is asked, as it enters, what to have
-    /// it enter as a copy of (CR 614.12b — Evil Twin).
+    /// it enter as a copy of (CR 614.12a — Evil Twin).
     ///
     /// The choice is part of entering, so a card that returns true is not
     /// moved onto the battlefield until it has been answered: `move_object`
@@ -725,7 +726,7 @@ pub trait CardBehavior: Send + Sync {
 
 
 
-    /// Called when a creature card is milled from an opponent's library to their graveyard.
+    /// Called when a creature card is put into an opponent's graveyard from their library.
     /// Used by Undead Alchemist's second ability (exile the card, create a Zombie token).
     fn on_creature_card_milled(&self, _state: &mut GameState, _self_id: ObjectId, _milled_object: ObjectId, _milled_player: PlayerId, _registry: &CardRegistry) {}
 
@@ -763,8 +764,8 @@ pub trait CardBehavior: Send + Sync {
     /// This card's own "gets +N/+N for each ..." static ability: a P/T
     /// *modification* (layer 7c) added on top of printed P/T, counters and
     /// the rest. Unlike [`dynamic_pt`](CardBehavior::dynamic_pt) it
-    /// applies only while the card is on the battlefield (CR 604.3 limits
-    /// non-CDA static abilities to the battlefield; a card in hand shows
+    /// applies only while the card is on the battlefield (CR 113.6: a static
+    /// ability that is no CDA functions only there; a card in hand shows
     /// its printed box, CR 208.1). Example: Scourge of Geier Reach.
     fn self_static_pt_mod(&self, _state: &GameState, _object_id: ObjectId, _registry: &CardRegistry) -> Option<(i32, i32)> {
         None
@@ -903,7 +904,7 @@ pub trait CardBehavior: Send + Sync {
     /// for a dying Zombie.
     ///
     /// Consulted at COLLECTION time, and given the dead creature's last known
-    /// information (CR 608.2g) rather than its object — a token is already out
+    /// information (CR 608.2h) rather than its object — a token is already out
     /// of `state.objects` by now (SBA 704.5d), and any creature's controller,
     /// damage record and toughness were reset by the zone change (CR 400.7).
     /// Default: trigger for every death.
@@ -1045,7 +1046,7 @@ pub trait CardBehavior: Send + Sync {
     ///
     /// Player protection is not the same restriction as hexproof: hexproof
     /// stops the player being targeted, protection additionally stops them
-    /// being enchanted by an Aura of that color (CR 702.16b), which is how a
+    /// being enchanted by an Aura of that color (CR 702.16c), which is how a
     /// Curse can fail to attach even to a player who was legally targeted.
     fn grants_player_protection_from(&self) -> Vec<crate::types::Color> { Vec::new() }
 
@@ -1116,8 +1117,8 @@ pub trait CardBehavior: Send + Sync {
     /// Declining used to be silent, so a card could not tell the difference
     /// between a choice it never offered and one the player turned down. That
     /// matters wherever declining is not the same as doing nothing: a search
-    /// of a hidden zone may legally find nothing (CR 701.19b) and the library
-    /// is still shuffled, because the search happened (CR 701.19a).
+    /// for a card of a stated quality may find nothing (CR 701.23b) and the
+    /// library is still shuffled, because the search happened (CR 701.23a).
     fn on_declined_choice(&self, _state: &mut GameState, _self_id: ObjectId, _registry: &CardRegistry) {}
 
     /// Called when this spell resolves from the stack.
@@ -1254,7 +1255,7 @@ pub struct CardRegistry {
     name_to_id: NameList,
     /// BACK-face names, to the card that prints them.
     ///
-    /// A card is named by its front face (CR 712.3), so that is what
+    /// A card is named by its front face (CR 712.6a), so that is what
     /// `name_to_id` holds and what a decklist line means. A *permanent*
     /// showing its back face is named by that face, and every surface handed
     /// such a name had no way back to the card: the ordering screen's
@@ -1410,7 +1411,7 @@ impl CardRegistry {
     }
 
     /// The continuous effects printed on a card's active face — the back
-    /// face when `transformed` and the card has one (CR 712.8a), the front
+    /// face when `transformed` and the card has one (CR 712.6c-d), the front
     /// face otherwise.
     ///
     /// The one hot read of `printed_effects`; see the field for why it
@@ -1474,7 +1475,7 @@ impl CardRegistry {
         self.printed_face(id, transformed)?.cost.as_ref()
     }
 
-    /// The flashback cost printed on that face (CR 702.33), as
+    /// The flashback cost printed on that face (CR 702.34), as
     /// [`Self::printed_cost`].
     #[must_use]
     pub fn printed_flashback_cost(&self, id: CardId, transformed: bool) -> Option<&ManaCost> {
@@ -1534,7 +1535,7 @@ impl CardRegistry {
         self.printed_face(id, transformed).map_or(&[], |f| f.color_indicator.as_slice())
     }
 
-    /// The face `GameState::face_data` reads (CR 712.8a, and a transformed
+    /// The face `GameState::face_data` reads (CR 712.6, and a transformed
     /// card with no back face showing its front).
     fn printed_face(&self, id: CardId, transformed: bool) -> Option<&PrintedFace> {
         let card = self.printed_card(id)?;

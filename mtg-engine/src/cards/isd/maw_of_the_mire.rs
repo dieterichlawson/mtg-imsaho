@@ -45,7 +45,7 @@ impl CardBehavior for MawOfTheMire {
     /// printed types union whatever the object has been granted.
     ///
     /// The two sentences are sequential, not conditional: an indestructible
-    /// land survives (CR 701.7b) and the 4 life is gained anyway.
+    /// land survives (CR 702.12b) and the 4 life is gained anyway.
     fn on_resolve(&self, state: &mut GameState, object_id: ObjectId, targets: &[Target], registry: &CardRegistry) {
         let Some(Target::Object(land_id)) = targets.first() else { return };
         let controller = crate::cards::helpers::controller_of(state, object_id);

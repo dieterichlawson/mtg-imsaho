@@ -78,7 +78,7 @@ pub enum Action {
     /// `planeswalker_attacks` names attackers sent at a planeswalker instead
     /// of at the player: (attacker, planeswalker). Such an attacker appears
     /// ONLY here, not in `attackers` — the engine works out the defending
-    /// player (the planeswalker's controller, CR 508.1a).
+    /// player (the planeswalker's controller, CR 506.2).
     DeclareAttackers {
         attackers: Vec<(ObjectId, PlayerId)>,
         #[serde(default)]
@@ -209,7 +209,7 @@ pub enum CombatPrompt {
         must_attack: Vec<ObjectId>,
         defending_player: PlayerId,
         /// Planeswalkers the defending player controls — each may be attacked
-        /// instead of the player (CR 508.1a).
+        /// instead of the player (CR 508.1b).
         #[serde(default)]
         defending_planeswalkers: Vec<ObjectId>,
     },
@@ -284,7 +284,7 @@ impl CombatPrompt {
 /// What a `SetPrompt` is asking for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SetPromptKind {
-    /// CR 103.4: the cards put on the bottom after mulligans.
+    /// CR 103.5: the cards put on the bottom after mulligans.
     BottomAfterMulligan,
     /// CR 514.1: the cards discarded down to hand size in the cleanup step.
     DiscardToHandSize,
@@ -364,7 +364,7 @@ pub struct CastableSpell {
     /// Player implementations must carry this into the CastSpell they build.
     pub alternative_cost: Option<crate::types::ManaCost>,
     /// Cast from the owner's graveyard under the card's own permission
-    /// ("You may cast this card from your graveyard", CR 601.3a) — Skaab
+    /// ("You may cast this card from your graveyard", CR 601.3) — Skaab
     /// Ruinator. That is permission to cast from another zone, NOT an
     /// alternative cost: the mana cost is the printed one. A flashback cast
     /// is also from the graveyard but says so through `is_flashback`, which

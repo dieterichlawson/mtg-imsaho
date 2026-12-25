@@ -626,6 +626,85 @@ fn every_creature_that_must_attack_may_be_tapped_for_its_mana_first() {
         });
 }
 
+/// CR 117.1d, 106.4: mana made while something that would take its source is
+/// on the stack is still there once it has resolved, for the rest of the
+/// step.
+///
+/// A player with an empty hand, a Think Twice on the stack and one source of
+/// white mana, and the other player's answer aimed at the source or at
+/// something else: they are asked, though they could do nothing but tap for
+/// mana, exactly when the source is aimed at. The card Think Twice draws is
+/// a Swords to Plowshares, which they may cast in that step exactly if the
+/// source is there to tap or was tapped in time.
+#[test]
+fn every_source_of_mana_about_to_be_taken_may_be_tapped_first() {
+    let reg = cards();
+    every("an Avacyn's Pilgrim under Doom Blade, Olivia Voldaren's damage or Swords to Plowshares and a Plains under Ghost Quarter, or something else of its controller's under it, the source able to be tapped or tapped, tapped in response or not, with every pass asked for or only those that matter, for either player on either player's turn",
+        |e| {
+            let who = e.one(&[P0, P1]);
+            let active = e.one(&[P0, P1]);
+            let by = e.one(&["Doom Blade", "Olivia Voldaren", "Swords to Plowshares", "Ghost Quarter"]);
+            let aimed = e.yes();
+            let able = e.yes();
+            let tap = e.yes();
+            let foe = other(who);
+            let mut g = Game::new(&reg, Step::PrecombatMain, active);
+            g.state.observe_every_submit = e.yes();
+            let quarter = by == "Ghost Quarter";
+            let source = g.put(if quarter { "Plains" } else { "Avacyn's Pilgrim" }, who);
+            let island = g.put("Island", who);
+            let bears = g.put("Grizzly Bears", who);
+            g.state.get_object_mut(island).unwrap().tapped = true;
+            g.state.get_object_mut(source).unwrap().tapped = !able;
+            for land in ["Swamp", "Mountain"] { g.lands(land, foe, 1); }
+            g.lands("Plains", foe, if by == "Swords to Plowshares" { 1 } else { 0 });
+            let theirs = g.put("Grizzly Bears", foe);
+            let answer = if matches!(by, "Ghost Quarter" | "Olivia Voldaren") { g.put(by, foe) } else { g.hand(by, foe) };
+            let at = obj(if aimed { source } else if quarter { island } else { bears });
+            let twice = g.hand("Think Twice", who);
+            // Enough for it and no more, so that the source does not pay.
+            g.state.get_player_mut(who).mana_pool.add(ManaType::Blue, 2);
+            let swords = g.library("Swords to Plowshares", who, 1)[0];
+            g.library("Kalonian Tusker", who, 2);
+            g.library("Kalonian Tusker", foe, 3);
+            g.state.forget_events();
+            let ability = Action::ActivateManaAbility { object_id: source, ability_index: 0 };
+            let (mut answered, mut asked, mut tapped, mut castable) = (false, false, false, false);
+            engine::resume_game_loop(&mut g.state, &reg, |s, p, legal| {
+                if s.step != Step::PrecombatMain { return Action::AbandonGame; }
+                if s.awaiting_action.is_some() {
+                    // Ghost Quarter: they may search for a basic land, and do not.
+                    return Action::ResolveChoice { choice: ResolvedChoice::YesNoDecision(false) };
+                }
+                let find = |want: &dyn Fn(&Action) -> bool| legal.actions.iter().find(|a| want(a)).cloned();
+                let drawn = s.get_object(swords).unwrap().zone == Zone::Hand;
+                if p == who && !drawn {
+                    if s.stack.len() == 2 && legal.permits(&ability) {
+                        asked = true;
+                        if tap && !tapped { tapped = true; return ability.clone(); }
+                    }
+                    if let Some(cast) = find(&|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == twice))
+                        .filter(|_| s.stack.is_empty() && !answered) { return cast; }
+                } else if p == who {
+                    castable |= find(&|a| matches!(a, Action::CastSpell { object_id, targets, .. }
+                        if *object_id == swords && targets.as_slice() == [obj(theirs)])).is_some();
+                } else if s.stack.len() == 1 && !answered {
+                    if let Some(play) = find(&|a| match a {
+                        Action::CastSpell { object_id, targets, .. } => *object_id == answer && targets.as_slice() == [at.clone()],
+                        Action::ActivateAbility { object_id, targets, .. } => *object_id == answer && targets.as_slice() == [at.clone()],
+                        _ => false,
+                    }) { answered = true; return play; }
+                }
+                Action::PassPriority
+            });
+            assert!(answered, "{by} is on the stack over Think Twice\n{}", g.log());
+            assert_eq!(asked, aimed && able, "asked exactly with the source about to go\n{}", g.log());
+            // One source, one mana: aimed at, it is there only if it was
+            // tapped in time.
+            assert_eq!(castable, able && (!aimed || tap), "Swords to Plowshares, drawn after it\n{}", g.log());
+        });
+}
+
 // ------------------------- 109.4b, 109.5, 113.7a, 113.8: whose ability it is
 
 /// What a player has that an ability of a permanent of theirs may change.

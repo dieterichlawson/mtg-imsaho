@@ -1,5 +1,5 @@
 //! One combat damage step's damage (`combat::queue_damage_step`, CR 510.1,
-//! 510.4-510.5, 702.4, 702.7, 702.19b): which creatures deal combat damage
+//! 510.4, 702.4, 702.7, 702.19b): which creatures deal combat damage
 //! in the step, to what, and how much, all of it queued to be dealt at
 //! once (510.2; dealing the queue is `damage`'s proof). How a blocked
 //! attacker's damage is divided among its blockers is

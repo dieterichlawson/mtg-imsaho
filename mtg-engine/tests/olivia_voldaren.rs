@@ -338,7 +338,7 @@ fn a_lifelinker_that_goes_home_after_its_damage_gained_life_for_the_thief() {
 /// Issue #728, the combat half of #682: Olivia blocks beside a creature she
 /// stole, the attacker assigns lethal to her and the rest to the stolen
 /// creature, and she dies to that damage. The steal ends as a state-based
-/// action, which removes the creature from combat (CR 506.4d) — after it
+/// action, which removes the creature from combat (CR 506.4) — after it
 /// was hit, while it was blocking. The invariant checker read the combat
 /// state after that removal and called the hit "a blocked attacker hit #…
 /// which is not blocking it" (fuzz seed 20733025189).
@@ -375,7 +375,7 @@ fn a_blocker_that_goes_home_after_being_hit_was_blocking_when_it_was_hit() {
     assert_eq!(state.get_object(vampire).unwrap().damage_marked, 1, "with the damage it took while blocking");
     assert!(state.combat.as_ref().is_some_and(|c|
         !c.blocker_assignments.get(&attacker).is_some_and(|bs| bs.contains(&vampire))),
-        "and it is out of combat (CR 506.4d)");
+        "and it is out of combat (CR 506.4)");
     let complaints: Vec<String> = mtg_engine::invariants::check_settled(&state, &reg).into_iter()
         .filter(|c| c.contains("not blocking it"))
         .collect();

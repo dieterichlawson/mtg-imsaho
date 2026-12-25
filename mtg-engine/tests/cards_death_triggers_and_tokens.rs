@@ -112,13 +112,13 @@ fn creatures_that_leave_spirits_behind_leave_the_right_number() {
     }
 }
 
-/// "Create two ... tokens" — under the ability's controller, which CR 608.2g
-/// makes the Guard's LAST KNOWN controller rather than the owner its object
-/// reverts to on the way to the graveyard (CR 400.7, CR 404.3).
+/// "Create two ... tokens" — under the ability's controller, who is whoever
+/// controlled the Guard as it died (CR 603.3a) rather than the owner its
+/// object reverts to on the way to the graveyard (CR 108.4a).
 ///
 /// The Guard is owned by P1 and controlled by P0, because with the two the
 /// same a test cannot tell those two reads apart. This is the reason the card
-/// calls `controller_of` rather than reading the field.
+/// calls `ability_controller` rather than reading the field.
 #[test]
 fn mausoleum_guard_leaves_its_spirits_to_whoever_controlled_it() {
     let reg = registry();
@@ -772,7 +772,7 @@ fn falkenrath_noble_triggers_on_opponent_creature_death() {
 
 /// A Falkenrath Noble its owner's opponent has taken, dying beside another
 /// creature: both its triggers are its controller's as it died (CR 603.3a,
-/// 608.2g), the one for its own death and the one for the other's. The
+/// 608.2h), the one for its own death and the one for the other's. The
 /// collector gave the second to the Noble's owner, its `controller` reset
 /// by the move, so the owner chose the target and gained the life.
 #[test]
@@ -880,7 +880,7 @@ fn falkenrath_noble_triggers_once_per_creature_when_it_dies_alongside_another() 
 }
 
 /// "...and **you** gain 1 life." When the Noble itself dies, "you" is its last
-/// known controller (CR 608.2g) — leaving the battlefield resets `controller`
+/// known controller (CR 608.2h) — leaving the battlefield resets `controller`
 /// to `owner` (CR 400.7), so a Noble whose owner and controller agree cannot
 /// tell a correct read from a read of the reset field.
 #[test]
@@ -1223,7 +1223,7 @@ fn murder_of_crows_does_not_trigger_on_its_own_death() {
 /// Both halves. The ability *does* trigger — the Mob was on the battlefield
 /// when the other creature died (CR 603.10a) — and it resolves without doing
 /// anything, because a permanent that has left cannot take a counter
-/// (CR 121.1). A 1/1 Mob that could be saved would still be on the
+/// (CR 122.6). A 1/1 Mob that could be saved would still be on the
 /// battlefield here.
 #[test]
 fn unruly_mob_is_not_saved_by_its_own_counter() {
@@ -1259,7 +1259,7 @@ fn unruly_mob_is_not_saved_by_its_own_counter() {
 /// to the graveyard (CR 400.7), so a Werewolf reads back as the Human on its
 /// front face. Reading the object gave the Cannibals a counter it had not
 /// earned; the death event carries the subtypes it had at the time
-/// (CR 608.2g).
+/// (CR 608.2h).
 ///
 /// Both directions, because the front-face half is what a fix that simply
 /// stopped counting werewolves would break.
@@ -1296,7 +1296,7 @@ fn village_cannibals_reads_the_face_the_werewolf_died_on() {
 /// one that died.
 ///
 /// No board changes for this: the counter goes on a Lumberknot that is already
-/// in the graveyard and CR 121.1 puts it nowhere, which is why the whole
+/// in the graveyard and CR 122.6 puts it nowhere, which is why the whole
 /// difference is the stack. So the stack is what this asserts.
 #[test]
 fn lumberknot_triggers_on_its_own_death_too() {

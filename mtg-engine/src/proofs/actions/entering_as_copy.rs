@@ -1,5 +1,5 @@
 //! A permanent that may enter as a copy of a creature (Evil Twin, CR
-//! 614.12b, 707.9): its entry waits on the choice, which is asked before
+//! 614.12a, 707.9): its entry waits on the choice, which is asked before
 //! anything else looks at the board (`replacement::
 //! process_pending_entry_choices`) and, answered, finishes the entry
 //! (`record_entry_choice`). What the permanent is once it has entered as
@@ -20,7 +20,7 @@ use crate::state::{AwaitingAction, EnterAsCopyChoice, GameState, PendingEffect};
 use crate::types::Zone;
 
 /// The answer recorded and the entry finished (`record_entry_choice`, CR
-/// 614.12b, 110.2): the permanent holds the answer (a copy of the creature
+/// 614.12a, 110.2): the permanent holds the answer (a copy of the creature
 /// chosen, or declined), is no longer waiting on a choice (every other
 /// permanent waiting still is), and is put onto the battlefield, under
 /// the player its entry was to give it to if `held` names one, and
@@ -136,7 +136,7 @@ fn asked(
 #[kani::stub(crate::replacement::record_entry_choice, entry_recorded)]
 #[kani::stub(crate::cards::helpers::present_optional_target_choice, asked)]
 /// A permanent waiting on what it enters as, asked (`process_pending_
-/// entry_choices`, CR 614.12b, 115.1): its controller is asked whether
+/// entry_choices`, CR 614.12a, 115.1): its controller is asked whether
 /// it enters as a copy of a creature, and of which, among exactly the
 /// creatures on the battlefield, in the board's order (a choice and not
 /// a target, so none is left out for hexproof or protection); with no

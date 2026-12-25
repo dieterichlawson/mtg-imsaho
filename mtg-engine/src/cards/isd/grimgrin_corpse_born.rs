@@ -45,13 +45,13 @@ impl CardBehavior for GrimgrinCorpseBorn {
         }
     }
 
-    /// "Grimgrin enters tapped" is a replacement effect (CR 614.1c), not
+    /// "Grimgrin enters tapped" is a replacement effect (CR 614.1d), not
     /// something to do to it after it has arrived.
     ///
     /// This used to override `on_resolve` to `move_object` and then set
     /// `tapped = true`. `move_object` emits `EnteredBattlefield` as part of the
     /// move, so every ETB watcher saw an untapped Grimgrin and the tap happened
-    /// afterwards — the ordering CR 614.1c exists to prevent, and the same
+    /// afterwards — the ordering CR 614.1d exists to prevent, and the same
     /// override also re-did the trait default's "move a permanent to the
     /// battlefield" and its `is_legendary` stamping.
     fn replace_event(
@@ -114,7 +114,7 @@ impl CardBehavior for GrimgrinCorpseBorn {
     fn resolve_activated_ability(&self, state: &mut GameState, object_id: ObjectId, _ability_index: usize, _targets: &[Target], _registry: &CardRegistry) {
         // The engine already sacrificed another creature as part of paying the cost.
         // Now untap Grimgrin and add a +1/+1 counter.
-        // CR 701.20a: only tapped permanents can be untapped. Grimgrin is
+        // CR 701.26b: only tapped permanents can be untapped. Grimgrin is
         // often already untapped — an opponent's Spidery Grasp, or a previous
         // activation — and the line used to claim the untap regardless, the
         // same way `resolve_card_effect` below would if it did not branch on

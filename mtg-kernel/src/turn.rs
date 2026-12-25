@@ -7,7 +7,7 @@
 //!
 //! - the upkeep of the first turn of a two-player game is followed by the
 //!   precombat main phase: the player on the play skips their first draw
-//!   step, the whole step (CR 103.7a);
+//!   step, the whole step (CR 103.8a);
 //! - a declare attackers step in which no creature attacked is followed by
 //!   the end of combat step (CR 508.8);
 //! - a combat damage step in which first strikers dealt their damage is
@@ -47,7 +47,7 @@ pub struct StepFacts {
     /// At least one creature was declared as an attacker (CR 508.8).
     pub attackers_declared: bool,
     /// This is the first turn of a two-player game, whose player skips its
-    /// draw step (CR 103.7a).
+    /// draw step (CR 103.8a).
     pub skips_first_draw: bool,
 }
 

@@ -42,7 +42,7 @@ impl CardBehavior for UnrulyMob {
     fn on_any_creature_dies(&self, state: &mut GameState, self_id: ObjectId, _dead_id: ObjectId, _dead_controller: PlayerId, _dead_damaged_by: &[ObjectId], _dead_toughness: i32, _dead_is_token: bool, _chosen_targets: &[Target], _registry: &CardRegistry) {
         // Ruling: a Mob that died alongside the creature "won't be on the
         // battlefield as its triggered ability resolves. It can't be saved by
-        // the +1/+1 counter that would have been put on it." That is CR 121.1,
+        // the +1/+1 counter that would have been put on it." That is CR 122.6,
         // and `add_counters` is where it lives.
         state.add_counters(self_id, CounterType::PlusOnePlusOne, 1);
     }

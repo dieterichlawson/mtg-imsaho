@@ -88,7 +88,7 @@ mod surface_parity;
 /// all three gated on `!is_flashback` — the verb "Flashback" says what KIND
 /// of cost it is, and calling a printed flashback cost an "alternative cost"
 /// read as a discount that was not there (issue #300). So no surface ever
-/// said the amount. CR 702.33 lets one card in the graveyard carry several
+/// said the amount. CR 113.2c lets one card in the graveyard carry several
 /// instances of flashback at once — Past in Flames grants one equal to the
 /// card's mana cost, alongside the printed one — and CR 601.2b makes which
 /// to pay the caster's choice. The only other thing a flashback row carried
@@ -192,7 +192,7 @@ pub type AbilityOfferKey = (ObjectId, usize, Option<CardId>);
 /// each carried its own copy of this key. The copies drifted from the
 /// engine's at different times — the LLM seat's until #589, the CLI's
 /// until #610, each keyed on `alternative_cost.is_some()`, one bit for the
-/// two flashback costs CR 702.33 lets one card carry — and each drift
+/// two flashback costs CR 113.2c lets one card carry — and each drift
 /// dropped a legal option from one surface while the other still offered
 /// it. Nothing failed: both of the engine's lists agree with each other, so
 /// `--check-invariants` cannot see a row a surface never rendered (the

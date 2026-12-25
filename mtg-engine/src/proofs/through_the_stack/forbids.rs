@@ -2691,7 +2691,7 @@ fn back_from_the_brink_of_a_bell_ringer(by: u8) {
 
 /// "Any "as [this creature] enters" or "[this creature] enters with"
 /// abilities of the creature will also work." (ruling of 2011-09-22; CR
-/// 614.1c). The token of Diregraf Ghoul, "This creature enters tapped.",
+/// 614.1c-d). The token of Diregraf Ghoul, "This creature enters tapped.",
 /// enters tapped. That of Unbreathing Horde, "This creature enters with a
 /// +1/+1 counter on it for each other Zombie you control and each Zombie card
 /// in your graveyard.", with one Zombie of its controller's on the

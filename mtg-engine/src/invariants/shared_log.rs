@@ -4,7 +4,7 @@
 //! (`GameView::full_log`), so a line written between two decisions that names
 //! a card in a hand or a library at both (drawn, put back, looked at,
 //! searched for) tells the other seat what it is (CR 400.2, 401.2, 402.3),
-//! unless the card is known: the line says it was revealed (701.16a), it is
+//! unless the card is known: the line says it was revealed (701.20a), it is
 //! the card being cast, which announcing put on the stack in view (601.2a,
 //! though the engine keeps a cast waiting on its X in its hand), or it has
 //! been seen in a public zone, as a creature returned to its owner's hand

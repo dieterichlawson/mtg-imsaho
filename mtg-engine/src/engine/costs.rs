@@ -328,11 +328,6 @@ pub(crate) fn exile_prompt(
     }
 }
 
-/// Pay a spell's additional cost (CR 601.2b).
-///
-/// One dispatch on the kind. The cast handler and the exile-choice handler
-/// each used to spell all three out, and had drifted apart in how they picked
-/// when the player left the choice open.
 /// Whether the additional cost the caster proposes to pay is one they CAN pay
 /// (CR 601.2h: if you can't pay all costs, the spell is never cast).
 ///
@@ -354,7 +349,7 @@ pub(crate) fn additional_cost_is_payable(
 ) -> bool {
     // A named sacrifice must be the caster's own battlefield creature,
     // whatever the card's cost says: "sacrifice" can only reach what you
-    // control (CR 701.17a).
+    // control (CR 701.21a).
     if let Some(id) = sacrifice {
         let ok = state.get_object(id).is_some_and(|o|
             o.zone == Zone::Battlefield && o.controller == player)
@@ -404,6 +399,11 @@ pub(crate) fn additional_cost_is_payable(
     }
 }
 
+/// Pay a spell's additional cost (CR 601.2h).
+///
+/// One dispatch on the kind. The cast handler and the exile-choice handler
+/// each used to spell all three out, and had drifted apart in how they picked
+/// when the player left the choice open.
 pub(crate) fn pay_additional_cost(
     state: &mut GameState,
     registry: &CardRegistry,

@@ -345,7 +345,7 @@ fn rooftop_storms_free_cast_reaches_a_zombie_cast_from_the_graveyard() {
 /// Regression (#64): an alternative cost is not permission to cast from the
 /// graveyard. Diregraf Ghoul has no flashback and no cast-from-graveyard
 /// ability; Rooftop Storm only replaces the mana cost of a cast that is
-/// otherwise legal (CR 601.3a, 118.9). The bug offered a "Flashback Diregraf
+/// otherwise legal (CR 601.3, 118.9). The bug offered a "Flashback Diregraf
 /// Ghoul" action for every Zombie card in the graveyard while Rooftop Storm
 /// was out, and choosing it panicked in cast_spell ("flashback cast on card
 /// without flashback_cost").
@@ -360,7 +360,7 @@ fn rooftop_storm_does_not_make_graveyard_zombies_castable() {
         "test precondition: Diregraf Ghoul is a Zombie");
 
     assert!(!can_cast(&state, &reg, ghoul),
-        "CR 601.3a: no flashback and no cast-from-graveyard permission, so no \
+        "CR 601.3: no flashback and no cast-from-graveyard permission, so no \
          cast may be offered however cheap Rooftop Storm makes the mana");
 
     // A hand-built action naming the graveyard card must be refused, not

@@ -59,7 +59,7 @@ fn an_abilitys_own_sacrifice_cost_names_the_player_and_the_ability() {
 
     assert_line(&lines, "p0 sacrificed Selfless Cathar");
     assert_line(&lines, "to pay for its own ability");
-    // CR 701.17a is "a player sacrifices a permanent they control": the
+    // Who sacrifices a permanent is who controls it (CR 701.21a): the
     // sacrifice is announced before the permanent leaves, so the log stops
     // reading "it died, and then it was sacrificed".
     let sac = index_of(&lines, "p0 sacrificed Selfless Cathar").expect("sacrifice line");
@@ -308,7 +308,7 @@ fn a_reduced_cast_reports_what_was_actually_paid() {
         "Heartless Summoning took {{2}} off; got {cast_line:?}");
 }
 
-/// A cast from the graveyard under the card's own permission (CR 601.3a) is
+/// A cast from the graveyard under the card's own permission (CR 601.3) is
 /// not an alternative cost — Skaab Ruinator pays its printed {1}{U}{U}. The
 /// menu row said "(alternative cost {1}{U}{U})", which is the card's own cost
 /// announced as a replacement for itself, and the log recorded it exactly as
@@ -492,10 +492,10 @@ fn a_mill_says_when_the_library_ran_out_under_it() {
     assert!(index_of(&lines, "Dream Twist: p1 milled 1 card (of 3 — library ran out): Walking Corpse").is_some(), "{lines:?}");
 }
 
-/// "Target player discards two cards" is two choices, not one. The engine
+/// "Target player discards two cards" is asked as two choices. The engine
 /// asks for the first, and asks again for the second once the answer to the
-/// first has been applied — CR 701.8a, one card at a time, each chosen by the
-/// discarding player.
+/// first has been applied, one card at a time, each chosen by the
+/// discarding player (CR 701.9b).
 ///
 /// The chain runs only when there is more to ask for and nothing else is
 /// mid-flight, and every other test of a multi-card discard uses a hand small
@@ -642,7 +642,7 @@ fn counter_lines_carry_the_count_and_the_total() {
 }
 
 /// A counter aimed at a permanent that has left the battlefield lands
-/// nowhere (CR 121.1), and a line saying it landed would be a lie.
+/// nowhere (CR 122.6), and a line saying it landed would be a lie.
 #[test]
 fn a_counter_that_lands_nowhere_is_not_logged() {
     let reg = registry();
@@ -673,7 +673,7 @@ fn entering_with_counters_is_one_line_not_two() {
 }
 
 /// A loyalty ability's cost is a loyalty change, and the log says which way
-/// and to what (CR 606.3). The old -N path wrote the counters directly and
+/// and to what (CR 606.4). The old -N path wrote the counters directly and
 /// said nothing.
 #[test]
 fn a_loyalty_ability_logs_the_loyalty_change_with_the_total() {
@@ -694,7 +694,7 @@ fn a_loyalty_ability_logs_the_loyalty_change_with_the_total() {
 }
 
 /// A loyalty activation is announced with its targets, before its cost is
-/// paid (CR 602.2b via 601.2a), the way `announce_activation` writes every
+/// paid (CR 602.2a-b), the way `announce_activation` writes every
 /// other activation (#135). Liliana's -2 may target either player, and the
 /// line named neither — and it came after the loyalty payment it announces
 /// (#628).
@@ -763,7 +763,7 @@ fn slayer_destroys(state: &GameState, reg: &mtg_engine::cards::CardRegistry,
     )
 }
 
-/// A regenerated permanent is still on the battlefield (CR 701.15a), and the
+/// A regenerated permanent is still on the battlefield (CR 701.19a), and the
 /// shared destroy handler announced it destroyed anyway — the log contradicted
 /// the line above it and the board in front of the player.
 #[test]
@@ -784,7 +784,7 @@ fn a_destroy_a_regeneration_shield_answered_is_not_reported_as_a_kill() {
         "nothing was destroyed, so no line may say it was; log was {lines:#?}");
 }
 
-/// The same for indestructible (CR 701.7b), which is the worse of the two:
+/// The same for indestructible (CR 702.12b), which is the worse of the two:
 /// nothing else in the log contradicts the false line, so it is the reader's
 /// only account of the event.
 #[test]
@@ -861,7 +861,7 @@ fn every_destroying_card_writes_the_same_line_for_the_same_outcome() {
 /// ability that put it up said "Walking Corpse ability resolved", so the
 /// player who paid for it could not confirm it took, and the opponent — and
 /// an LLM seat, whose account of the board is the prompt and the log — could
-/// not find out at all. A shield is public information (CR 701.15a).
+/// not find out at all. A shield is public information (CR 701.19a).
 #[test]
 fn a_regeneration_shield_is_announced_when_it_goes_up() {
     let reg = registry();
@@ -1002,7 +1002,7 @@ fn an_equipment_unattached_by_a_state_based_action_says_what_it_came_off() {
          that moves a permanent");
 }
 
-/// CR 702.6c: an equip ability attaching an Equipment to a second creature
+/// CR 701.3a: an equip ability attaching an Equipment to a second creature
 /// moves it off the first. The same "stop being attached" event, so the same
 /// line — this path was silent about what it came off too.
 #[test]

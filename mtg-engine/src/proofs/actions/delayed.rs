@@ -74,7 +74,7 @@ case_by_case! { end_of_combat;
 /// is on the battlefield, and does nothing to one that has left (603.7c,
 /// 400.7); it leaves the stack either way. For each token on the
 /// battlefield or already in exile, its source on the battlefield or gone
-/// (603.7d: the ability resolves without it), and the ability's controller
+/// (113.7a: the ability resolves without it), and the ability's controller
 /// and one token or two a constant of each harness, as for
 /// [`end_of_combat`].
 fn exile_resolving((controller, two): (PlayerId, bool)) {

@@ -99,7 +99,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                             behavior.on_declined_choice(&mut *state, choice_source, registry);
                         }
                         // "You may have this enter as a copy" declined (CR
-                        // 614.12b): record the answer and let the permanent
+                        // 614.12a): record the answer and let the permanent
                         // finish entering as its printed self. For Evil Twin
                         // that is a 0/0, and state-based actions will have it.
                         //
@@ -177,7 +177,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         }
                     }
                     // The card kept went to a hidden zone (CR 400.2) and was
-                    // never revealed (CR 701.18a), so its name is the chooser's
+                    // never revealed (CR 701.20e), so its name is the chooser's
                     // alone. That an unnamed card was taken is public — the
                     // rest land in the graveyard where everyone can count them
                     // (issue #217).
@@ -192,7 +192,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 }
                 (ResolutionChoiceKind::ChooseFromLibrary { options, searcher, destination, tapped, .. },
                  ResolvedChoice::ChosenCard(chosen_id)) => {
-                    // One of the cards the search offered (CR 701.19a-b),
+                    // One of the cards the search offered (CR 701.23a-b),
                     // the ones with the quality it searches for. Taken on
                     // trust, as the looked-at choice above once was, any
                     // card named was found: "a basic land card" fetched a
@@ -206,8 +206,8 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     crate::cards::helpers::finish_library_search(
                         &mut *state, *searcher, *chosen_id, *destination, *tapped, registry);
                 }
-                // CR 701.19b: the player searched and chose to find nothing.
-                // CR 701.19a: they searched, so they still shuffle.
+                // CR 701.23b: the player searched and chose to find nothing.
+                // CR 701.23a: they searched, so they still shuffle.
                 (ResolutionChoiceKind::ChooseFromLibrary { searcher, .. },
                  ResolvedChoice::ChosenTarget(None)) => {
                     let searcher = *searcher;
@@ -523,18 +523,18 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         crate::replacement::finish_entry(state, *source_id, registry);
                     }
                 }
-                // X-cost funding resolution: rules-strict atomic cast.
+                // X-cost funding resolution: X is announced (CR 601.2b), and
+                // the rest is done in one step.
                 // For spells: the spell is still in its origin zone.
                 // Execute the stashed tap_plan, pay the non-X mana cost,
-                // apply the funding response (pays X), pay additional
-                // costs (sacrifice / exile), move the spell to the
-                // stack, and fire SpellCast — all in one step. This
-                // implements CR 601.2b → 601.2i: announce X, pay total
-                // cost, THEN the spell becomes cast.
+                // apply the funding response (pays X), move the spell to
+                // the stack, pay additional costs (sacrifice / exile), and
+                // fire SpellCast: the total cost is paid (601.2h), THEN the
+                // spell becomes cast (601.2i).
                 //
-                // For abilities: the ability was already partially
-                // committed (tap/sac paid eagerly in the activate
-                // handler); apply funding and fire the deferred effect.
+                // For abilities: nothing is paid yet either (CR 602.2b).
+                // Apply the funding, pay the rest of the activation cost,
+                // and put the ability on the stack.
                 //
                 // NOTE: If you change this, also update the "X-cost
                 // spells" bullet in GAME_RULES in mtg-player/src/llm.rs.
@@ -543,9 +543,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 // no taps have run (see the stash comment in cast.rs), so
                 // backing out is a pure un-stash. The X prompt was the one
                 // cast step with no way back, and its idle key burned the
-                // card for X=0 (issue #123). An ability's activation costs
-                // (tap, counters, sacrifice) are already paid by funding
-                // time, so cancel is refused there like any non-answer.
+                // card for X=0 (issue #123).
                 (ResolutionChoiceKind::ChooseXFunding { is_ability: false, .. },
                  ResolvedChoice::ChosenTarget(None) | ResolvedChoice::CancelCast) => {
                     cancel_stashed_cast(state, registry);
@@ -597,7 +595,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                                 &mut *state, pending.activator, pending.source_id,
                                 pending.ability_index, cost, registry);
                         }
-                        // CR 117.3b: every player gets priority again before
+                        // CR 117.4: every player gets priority again before
                         // the ability resolves.
                         state.consecutive_passes = 0;
                         super::abilities::put_ability_on_stack(
@@ -704,16 +702,6 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         );
                     }
                 }
-                // Exile-choice resolution: player picked a subset of
-                // graveyard cards to exile as the additional cost.
-                // Reconstruct the CastSpell action with exile_ids
-                // populated and recurse through submit_action — this
-                // re-enters the CastSpell handler, which now sees a
-                // non-empty exile_ids and takes the eager path
-                // (tap mana, pay mana, exile, move to stack, fire
-                // SpellCast).
-                // CR 601.2c: the "up to N" slot comes back as a set, and
-                // the cast resumes with the fixed targets in front of it.
                 // The creatures an activation's cost taps (issue #670):
                 // checked like any set, then the activation resumes where it
                 // stopped — X, then the whole cost, then the stack.
@@ -801,6 +789,8 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                             &mut *state, &crate::actions::Target::Object(id), effect, registry);
                     }
                 }
+                // CR 601.2c: the "up to N" slot comes back as a set, and
+                // the cast resumes with the fixed targets in front of it.
                 (ResolutionChoiceKind::ChooseTargetSet { min, max, options, fixed, by_count, .. },
                  ResolvedChoice::ChosenTargetSet(chosen)) => {
                     let n = chosen.len();
@@ -878,6 +868,14 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                     cancel_stashed_cast(state, registry);
                     return Applied::ReturnNow;
                 }
+                // Exile-choice resolution: player picked a subset of
+                // graveyard cards to exile as the additional cost.
+                // Reconstruct the CastSpell action with exile_ids
+                // populated and recurse through submit_action — this
+                // re-enters the CastSpell handler, which now sees a
+                // non-empty exile_ids and takes the eager path
+                // (tap mana, pay mana, move to stack, exile, fire
+                // SpellCast).
                 (ResolutionChoiceKind::ChooseExileFromGraveyard { min, max, options, .. },
                  ResolvedChoice::ChosenExileSet(chosen)) => {
                     // Validate: every chosen id must be in options,

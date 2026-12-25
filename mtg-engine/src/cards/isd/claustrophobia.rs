@@ -47,14 +47,14 @@ impl CardBehavior for Claustrophobia {
     /// "When this Aura enters, tap enchanted creature."
     ///
     /// `attached_creature` rather than `o.attached_to`, because CR 113.7a says
-    /// the trigger resolves whether or not the Aura survived it and CR 608.2g
+    /// the trigger resolves whether or not the Aura survived it and CR 608.2h
     /// says "enchanted creature" is then the one it was last attached to.
     /// Leaving the battlefield clears `attached_to`, so destroying
     /// Claustrophobia in response to its own enters trigger used to mean the
     /// creature was never tapped at all.
     fn on_enter_battlefield(&self, state: &mut GameState, object_id: ObjectId, _chosen_targets: &[Target], _registry: &CardRegistry) {
         if let Some(target_id) = state.attached_creature(object_id) {
-            // CR 701.21a: only untapped permanents can be tapped. A second
+            // CR 701.26a: only untapped permanents can be tapped. A second
             // Claustrophobia on a creature the first is already holding down
             // taps nothing, and saying so anyway is a log line about a state
             // change that did not happen (issue #359).

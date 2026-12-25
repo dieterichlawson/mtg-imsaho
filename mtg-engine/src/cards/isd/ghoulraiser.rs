@@ -38,9 +38,10 @@ impl CardBehavior for Ghoulraiser {
 
     fn on_enter_battlefield(&self, state: &mut GameState, object_id: ObjectId, _chosen_targets: &[Target], registry: &CardRegistry) {
         // CR 113.7a: killing Ghoulraiser in response to its own enters
-        // trigger does not counter the trigger, and CR 608.2g makes "your
-        // graveyard" its last known controller's. This used to return instead,
-        // so removal in response ate the card advantage as well as the body.
+        // trigger does not counter the trigger, and CR 109.5 makes "your
+        // graveyard" that of who controlled it then. This used to return
+        // instead, so removal in response ate the card advantage as well as
+        // the body.
         //
         // A Ghoulraiser that died on the way is itself a Zombie card in that
         // graveyard by the time the trigger resolves, so it is one of the
@@ -52,7 +53,7 @@ impl CardBehavior for Ghoulraiser {
         // (Bitterheart Witch's search says why).
         let mut zombies: Vec<ObjectId> = Vec::new();
         for o in state.objects_in_zone(Zone::Graveyard, controller) {
-            // "a Zombie **card**" — CR 109.1, said rather than left to
+            // "a Zombie **card**" — CR 108.2b, said rather than left to
             // `face_data` happening to be None for a token.
             if state.is_card(o.id) && state.face_subtypes(o.id, registry).iter().any(|s| s == "Zombie") {
                 zombies.push(o.id);

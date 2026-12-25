@@ -46,8 +46,8 @@ impl CardBehavior for SilverchaseFox {
         // No zone guard: CR 608.2b is the engine's, and it re-checks the
         // target against the `PermanentWithFilter` above before this is
         // called — an enchantment that left the battlefield in response is an
-        // illegal target and the ability is countered by game rules, rather
-        // than resolving and quietly exiling the card out of the graveyard.
+        // illegal target and the ability does not resolve, rather than
+        // resolving and quietly exiling the card out of the graveyard.
         // The guard used to live here, which made the ability resolve and do
         // nothing: the right board state by the wrong route.
         // `move_object` logs the exile, once (#738).

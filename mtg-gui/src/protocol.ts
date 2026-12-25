@@ -60,7 +60,7 @@ export interface CardView {
   oracle_text: string;
   owner: PlayerId;
   /** Every flashback cost the card carries now, granted ones first (CR
-   *  702.33 allows several instances at once), empty for a card with none. */
+   *  113.2c allows several instances at once), empty for a card with none. */
   flashback_costs: ManaCost[];
 }
 
@@ -149,7 +149,7 @@ export interface StackItemView {
   targets: Target[];
   x_value: number | null;
   /** A spell's characteristics, public on the stack (CR 400.2) as in hand;
-   *  null and empty for an ability, which has none (CR 113.1). */
+   *  null and empty for an ability, which has none (CR 405.4). */
   cost: ManaCost | null;
   supertypes: Supertype[];
   card_types: CardType[];

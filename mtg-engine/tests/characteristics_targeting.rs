@@ -216,7 +216,7 @@ fn unburial_rites_is_not_castable_with_no_creature_card_to_return() {
 
 /// "from **your** graveyard". A creature card in an opponent's graveyard is not
 /// a legal target, and CR 608.2b makes that stick on resolution as well as at
-/// cast time: with the spell's only target illegal, the spell is countered and
+/// cast time: with the spell's only target illegal, the spell doesn't resolve and
 /// nothing is reanimated.
 ///
 /// `legal_actions` already refused to offer the opponent's card; what this
@@ -243,7 +243,7 @@ fn unburial_rites_cannot_reanimate_out_of_an_opponents_graveyard() {
 
     assert_eq!(state.get_object(theirs).unwrap().zone, Zone::Graveyard,
         "and submitting it anyway reanimates nothing: the spell's only target \
-         is illegal, so the spell is countered (CR 608.2b)");
+         is illegal, so the spell does not resolve (CR 608.2b)");
     assert_eq!(state.get_object(mine).unwrap().zone, Zone::Graveyard,
         "least of all somebody else's card");
 }

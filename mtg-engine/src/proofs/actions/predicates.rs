@@ -1,7 +1,7 @@
 //! The engine's answers to the questions targeting asks about an object,
 //! on a board whose cards print nothing, so that an object's
 //! characteristics are its own (`proofs::cards::any_object`): whether it is
-//! a creature (CR 205.1b, 208.3), its colours (105.2, 202.2), whether it
+//! a creature (CR 205.2b, 208.3), its colours (105.2, 202.2), whether it
 //! matches a requirement's filter, and whether a player may target it with
 //! a spell (115.1, 702.11b, 702.16b).
 
@@ -34,14 +34,14 @@ fn matches(state: &GameState, id: ObjectId, filter: &TargetFilter, registry: &cr
 }
 
 /// The card types an object of a blank board has: its own, and creature
-/// if it has power and toughness (CR 205.1b, 208.3).
+/// if it has power and toughness (CR 208.3).
 fn has_type(o: &crate::state::GameObject, t: CardType) -> bool {
     o.card_types.contains(&t) || (t == CardType::Creature && o.power.is_some())
 }
 
 for_each_form! {
     /// An object has a card type exactly when it is one of its own (CR
-    /// 205.1b), for each of creature, artifact, enchantment and land.
+    /// 205.2b), for each of creature, artifact, enchantment and land.
     fn an_objects_card_types_are_its_own(form) {
         let (registry, mut state, blank) = blank_board();
         let id = any_object(&mut state, blank, &FILTERED, form);
@@ -195,7 +195,7 @@ card_proof! {
 
 for_each_form! {
     /// An object is a creature exactly when one of its card types is
-    /// creature (CR 205.1b), and has power and toughness exactly then.
+    /// creature (CR 205.2b), and has power and toughness exactly then (208.3).
     fn an_object_is_a_creature_when_its_types_say_so(form) {
         let (registry, mut state, blank) = blank_board();
         let id = any_object(&mut state, blank, &KINDS, form);

@@ -60,7 +60,7 @@ impl CardBehavior for EssenceOfTheWild {
             return None;
         }
         let mut e = e.clone();
-        // CR 706.2: a copy of this permanent, so that an Essence which is
+        // CR 707.3: a copy of this permanent, so that an Essence which is
         // itself a copy of something passes on what it copied.
         e.copy_of = Some(copy);
         Some(Replacement::Modified(ReplaceableEvent::EntersBattlefield(e)))

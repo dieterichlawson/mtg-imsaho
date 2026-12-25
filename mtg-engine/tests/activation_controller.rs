@@ -7,7 +7,7 @@ use mtg_engine::state::StackEntry;
 use mtg_engine::types::*;
 
 /// "Sacrifice this" is paid before the ability goes on the stack, and paying
-/// it resets the source's controller to its owner (CR 108.4). The activator
+/// it resets the source's controller to its owner (CR 108.4a). The activator
 /// used to be read off the source *after* that, so a stolen permanent's own
 /// sacrifice ability was filed under its owner.
 #[test]

@@ -75,13 +75,13 @@ fn delver_transforms_when_player_reveals_instant() {
     assert_eq!(
         (state.effective_power(delver, &reg), state.effective_toughness(delver, &reg)),
         (Some(3), Some(2)),
-        "the back face's printed size (CR 712.8)");
+        "the back face's printed size (CR 712.6d)");
 
     // The card should still be on top of the library (per ruling).
     assert_eq!(state.players[0].library_order.first().copied(), Some(bolt));
 }
 
-/// CR 113.7a, CR 701.28f: a front-face Delver flipped in response to its own
+/// CR 113.7a, CR 701.27g: a front-face Delver flipped in response to its own
 /// upkeep trigger still has that trigger resolve: its controller looks at the
 /// top card and may reveal it. Only the transform does nothing, since the
 /// Delver has transformed since the trigger went on the stack. The trigger
@@ -112,7 +112,7 @@ fn a_delver_flipped_in_response_still_looks_and_does_not_flip_back() {
         &reg,
     );
     assert_eq!(state.name_of(delver, &reg), "Insectile Aberration",
-        "revealing an instant does not flip it back (CR 701.28f)");
+        "revealing an instant does not flip it back (CR 701.27g)");
 }
 
 /// #996: a trigger is named after the face it triggered from, not the face
@@ -309,7 +309,7 @@ fn cloistered_youth_presents_transform_choice_at_upkeep() {
     assert_eq!(
         (state.effective_power(youth, &reg), state.effective_toughness(youth, &reg)),
         (Some(3), Some(3)),
-        "the back face's printed size (CR 712.8)");
+        "the back face's printed size (CR 712.6d)");
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn screeching_bat_transforms_at_upkeep_when_player_pays() {
     assert_eq!(
         (state.effective_power(bat, &reg), state.effective_toughness(bat, &reg)),
         (Some(5), Some(5)),
-        "the back face's printed size (CR 712.8)");
+        "the back face's printed size (CR 712.6d)");
 
     // Mana should have been spent.
     assert_eq!(state.get_player(P0).mana_pool.total(), 0);
@@ -656,7 +656,7 @@ fn ludevics_test_subject_transforms_at_five_counters() {
     assert_eq!(
         (state.effective_power(subject, &reg), state.effective_toughness(subject, &reg)),
         (Some(13), Some(13)),
-        "the back face's printed size (CR 712.8)");
+        "the back face's printed size (CR 712.6d)");
     // The back face's keywords and subtypes come from the active face.
     assert!(state.has_keyword(subject, Keyword::Trample, &reg), "back face should have Trample");
     assert!(!state.has_keyword(subject, Keyword::Defender, &reg), "back face should not have Defender");
@@ -687,7 +687,7 @@ fn ludevics_abomination_is_blue() {
 
 /// "Then if there are five or more hatchling counters on it" counts counters,
 /// not activations. Anything that puts hatchling counters on it — proliferate
-/// (CR 701.28), Doubling Season — moves it toward the flip, so the code cannot
+/// (CR 701.34), Doubling Season — moves it toward the flip, so the code cannot
 /// keep its own tally of how many times the ability has resolved.
 #[test]
 fn ludevic_counts_hatchling_counters_it_did_not_put_there_itself() {
@@ -724,7 +724,7 @@ fn ludevic_transforming_removes_every_hatchling_counter() {
 }
 
 /// The ability is printed on the front face, so it can only be activated while
-/// that face is up (CR 712.8a).
+/// that face is up (CR 712.6d).
 #[test]
 fn ludevics_abomination_offers_no_activated_ability() {
     let reg = registry();
@@ -744,18 +744,18 @@ fn ludevics_abomination_offers_no_activated_ability() {
 
 /// Once the ability is on the stack it is its own object and resolves on its
 /// own terms (CR 113.7a); transforming is not a zone change, so the permanent
-/// underneath it is the same object throughout (CR 400.7, CR 712.8). Nothing
+/// underneath it is the same object throughout (CR 400.7, CR 712.15). Nothing
 /// in "put a hatchling counter on this creature ... remove all of them" asks
 /// which face is up, so activations held on the stack from before the flip
 /// land their counters on Ludevic's Abomination, and at five remove them. Their
 /// "transform it" does nothing: the permanent has transformed since they went
-/// on the stack (CR 701.28f).
+/// on the stack (CR 701.27g).
 ///
 /// The card used to open its resolution with `if is_transformed { return }`,
 /// reasoning that the back face has no activated abilities — which is true and
 /// beside the point, since the ability is no longer on the permanent. This test
 /// then said the fifth surplus activation flips it back, and simulated "held"
-/// activations by activating them after the flip, where 701.28f has nothing to
+/// activations by activating them after the flip, where 701.27g has nothing to
 /// say; all six are on the stack at once here.
 #[test]
 fn surplus_activations_keep_working_after_the_flip() {
@@ -788,7 +788,7 @@ fn surplus_activations_keep_working_after_the_flip() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
     assert!(state.stack.is_empty());
     let obj = state.get_object(subject).unwrap();
-    assert!(obj.is_transformed, "\"transform it\" is ignored after a transform since it was activated (CR 701.28f)");
+    assert!(obj.is_transformed, "\"transform it\" is ignored after a transform since it was activated (CR 701.27g)");
     assert_eq!(state.name_of(subject, &reg), "Ludevic's Abomination");
     assert_eq!(state.get_counter_count(subject, CounterType::Hatchling), 0, "\"remove all of them\" still happens");
 }
@@ -826,7 +826,7 @@ fn thraben_sentry_transforms_when_creature_dies() {
     assert_eq!(
         (state.effective_power(sentry, &reg), state.effective_toughness(sentry, &reg)),
         (Some(5), Some(4)),
-        "Thraben Militia is a 5/4 — its back face's printed size (CR 712.8)");
+        "Thraben Militia is a 5/4 — its back face's printed size (CR 712.6d)");
     // CR 204.2: the back face has no mana cost, so this can only come from the
     // colour indicator. Without one it would be colourless.
     assert_eq!(state.colors_of(sentry, &reg), vec![Color::White],
@@ -898,8 +898,8 @@ fn two_simultaneous_deaths_trigger_twice_and_transform_once() {
 }
 
 /// A watcher that dies in the same event as the creature it sees die
-/// triggers from the face it had (CR 603.10a, 712.8): leaving the
-/// battlefield turns a double-faced card face up (712.8a), and the face
+/// triggers from the face it had (CR 603.10a, 712.6d): leaving the
+/// battlefield turns a double-faced card face up (712.6a), and the face
 /// was read off the card after its move, so a Thraben Militia, which has
 /// no death trigger, dying beside another creature raised Thraben Sentry's,
 /// which then sat on the stack doing nothing. A Sentry dying so still
@@ -951,7 +951,7 @@ fn bloodline_keeper_creates_vampire_token() {
     assert_eq!(obj.toughness, Some(2));
 }
 
-/// CR 701.28f, #987: an activated ability of a permanent that transforms it
+/// CR 701.27g, #987: an activated ability of a permanent that transforms it
 /// does nothing if the permanent has transformed since the ability went on
 /// the stack. Two Bloodline Keeper "{B}: Transform" activations on the stack
 /// at once flip it once: the second resolves against a Lord of Lineage and
@@ -1087,7 +1087,7 @@ fn mikaeus_second_ability_needs_a_counter_to_remove() {
     assert_eq!(offered(&state), 2, "with a counter to remove, both are payable");
 }
 
-/// CR 602.2h: one tap pays one cost. Both of Mikaeus's abilities need {T}, so
+/// CR 118.3: one tap pays one cost. Both of Mikaeus's abilities need {T}, so
 /// using either one takes the other off the table until it untaps.
 #[test]
 fn mikaeus_only_gets_one_of_its_two_tap_abilities_per_untap() {
@@ -1199,7 +1199,7 @@ fn garruk_back_face_sacrifice_to_tutor() {
     assert_eq!(state.get_object(sac_target).unwrap().zone, Zone::Graveyard,
         "Sacrificed creature should be in graveyard");
 
-    // CR 701.19b: the find is offered rather than taken, even with one
+    // CR 701.23b: the find is offered rather than taken, even with one
     // creature card in the library.
     let state = answer_library_search(&state, &reg, Some(lib_creature));
 
@@ -1322,7 +1322,7 @@ fn garruk_back_face_tutor_shuffles_library() {
 
         let behavior = reg.get(state.get_object(garruk).unwrap().card_id).unwrap();
         behavior.on_loyalty_ability(&mut state, garruk, 11, &[], &reg);
-        // CR 701.19b: the find is offered rather than taken.
+        // CR 701.23b: the find is offered rather than taken.
         let state = answer_library_search(&state, &reg, Some(lib_ids[0]));
 
         let after = state.get_player(P0).library_order.clone();
@@ -1540,9 +1540,9 @@ fn garruk_fight_creature_lifelink_gains_life() {
 }
 
 /// #988: Homicidal Brute's end-step trigger is the back face's ability
-/// whichever face is up when it resolves (CR 113.7a, CR 712.8). Moonmist in
+/// whichever face is up when it resolves (CR 113.7a, CR 712.6). Moonmist in
 /// response flips the Brute to Civilized Scholar; the trigger still taps it,
-/// and only "then transform it" does nothing (CR 701.28f). Reading the face
+/// and only "then transform it" does nothing (CR 701.27g). Reading the face
 /// up now made the whole trigger do nothing, leaving the Scholar untapped.
 #[test]
 fn a_brute_flipped_in_response_is_still_tapped_and_does_not_flip_back() {
@@ -1564,7 +1564,7 @@ fn a_brute_flipped_in_response_is_still_tapped_and_does_not_flip_back() {
     let obj = state.get_object(scholar).unwrap();
     assert!(obj.tapped, "the trigger still taps the permanent");
     assert_eq!(state.name_of(scholar, &registry), "Civilized Scholar",
-        "it has transformed since the ability went on the stack, so it stays (CR 701.28f)");
+        "it has transformed since the ability went on the stack, so it stays (CR 701.27g)");
 }
 
 // -------------------------------------------------------------------------
@@ -1641,7 +1641,7 @@ fn back_face_homicidal_brute_has_end_step_trigger() {
         "Back-face Homicidal Brute should fire its end-step transform-back trigger");
 }
 
-/// CR 113.7a, 701.28f: Homicidal Brute's end-step ability, answered by
+/// CR 113.7a, 701.27g: Homicidal Brute's end-step ability, answered by
 /// Moonmist turning the Brute (a Human) back into Civilized Scholar, is still
 /// the Brute's: it taps the Scholar, and its "then transform it" is ignored,
 /// the permanent having transformed since the ability went on the stack. The
@@ -1663,7 +1663,7 @@ fn homicidal_brutes_end_step_ability_taps_it_after_a_transform_in_response() {
 
     let obj = state.get_object(scholar).unwrap();
     assert!(obj.tapped, "the Brute's ability taps it, whichever face is up");
-    assert!(!obj.is_transformed, "and does not transform it back (CR 701.28f)");
+    assert!(!obj.is_transformed, "and does not transform it back (CR 701.27g)");
 }
 
 // -------------------------------------------------------------------------
@@ -1675,7 +1675,7 @@ fn homicidal_brutes_end_step_ability_taps_it_after_a_transform_in_response() {
 /// won't trigger. This is because the creature attacked that turn, even if it
 /// had its other face up at the time."
 ///
-/// CR 712.8: transforming does not make a new object, so the attack follows the
+/// CR 712.15: transforming does not make a new object, so the attack follows the
 /// permanent across the flip. Attacks are declared through the engine here
 /// rather than by poking a marker, because the point of the test is that the
 /// engine records the attack at all.
@@ -1697,7 +1697,7 @@ fn an_attack_before_transforming_still_counts_for_the_back_face() {
     helpers::apply_transform(&mut state, scholar, &registry);
     assert_eq!(state.get_object(scholar).unwrap().name, "Homicidal Brute");
     assert!(state.attacked_this_turn(scholar),
-        "CR 712.8: the flip does not make a new object, so the attack still counts");
+        "CR 712.15: the flip does not make a new object, so the attack still counts");
 
     // End step: the Brute's ability does not trigger, so it stays flipped.
     state.step = Step::EndStep;
@@ -1783,7 +1783,7 @@ fn homicidal_brute_that_attacked_this_turn_puts_no_trigger_on_the_stack() {
 /// Garruk Relentless and later that turn after he transforms activate a
 /// loyalty ability of Garruk, the Veil-Cursed."
 ///
-/// CR 606.3 limits a *permanent* to one loyalty ability a turn, and CR 711.5
+/// CR 606.3 limits a *permanent* to one loyalty ability a turn, and CR 701.27c
 /// says transforming does not make a new object — so the front face's
 /// activation still counts against the back face. The two faces number their
 /// abilities differently (0/1 and 10/11/12), so a per-index limit would let
@@ -1818,7 +1818,7 @@ fn garruk_cannot_activate_a_loyalty_ability_on_each_face_in_one_turn() {
 }
 
 /// Every double-faced creature in the set, flipped, is its back face's printed
-/// size (CR 712.8).
+/// size (CR 712.6d).
 ///
 /// Derived from the registry rather than a hand-written list, and read through
 /// `effective_power`/`effective_toughness` rather than any card hook: nineteen
@@ -1913,7 +1913,7 @@ fn unholy_fiends_life_loss_happens_even_if_it_dies_in_response() {
 
 /// "look at the top card of your library. You may reveal that card." — with an
 /// empty library there is no card to look at and nothing to reveal, so there is
-/// no choice to offer (CR 608.2: the ability does as much as it can, which here
+/// no choice to offer (CR 609.3: the ability does as much as it can, which here
 /// is nothing). It used to prompt "reveal nothing from the top of your
 /// library?", a decision with nothing behind it.
 #[test]
@@ -1936,7 +1936,7 @@ fn delver_offers_no_reveal_when_the_library_is_empty() {
 // A transform that cannot happen says so (issue #500)
 // -------------------------------------------------------------------------
 //
-// `apply_transform` refuses a single-faced clone (CR 701.28c) and a permanent
+// `apply_transform` refuses a single-faced clone (CR 701.27d) and a permanent
 // that has left the battlefield (CR 400.7), and it used to refuse them by
 // returning before its log line. The trigger
 // announced itself on the stack, took a full priority round, and resolved
@@ -1951,7 +1951,7 @@ fn refusal_lines(state: &GameState) -> Vec<String> {
 }
 
 /// CR 707.8a, and the arm that costs the player ten mana: a token copy of
-/// Ludevic's Test Subject is a transforming token, so the fifth activation
+/// Ludevic's Test Subject is a double-faced token, so the fifth activation
 /// takes the counters and transforms it into Ludevic's Abomination. It used
 /// to take the counters and refuse the transform on the pre-2021 rule that a
 /// token copy has only the copied face (#1060).
@@ -1969,7 +1969,7 @@ fn a_token_copy_of_a_double_faced_card_transforms() {
     }
 
     assert!(state.get_object(token).unwrap().is_transformed,
-        "a token copy of a double-faced card is a transforming token (CR 707.8a)");
+        "a token copy of a double-faced card is a double-faced token (CR 707.8a)");
     assert_eq!(state.name_of(token, &reg), "Ludevic's Abomination");
     assert_eq!(counters_of(&state, token, CounterType::Hatchling), 0,
         "the counters came off");
@@ -1978,7 +1978,7 @@ fn a_token_copy_of_a_double_faced_card_transforms() {
         "and the real card, never activated, is untouched");
 }
 
-/// CR 701.28c: an Evil Twin entering as a copy of a werewolf shows the
+/// CR 701.27d: an Evil Twin entering as a copy of a werewolf shows the
 /// werewolf's face, but the card under it has one face, so it cannot
 /// transform. Indistinguishable from the real card on every surface, which
 /// is the reason the line matters.
@@ -1995,7 +1995,7 @@ fn a_single_faced_clone_says_why_its_transform_did_not_happen() {
     assert!(!state.get_object(twin).unwrap().is_transformed);
     let refusals = refusal_lines(&state);
     assert_eq!(refusals.len(), 1, "{refusals:?}");
-    assert!(refusals[0].contains("only one face") && refusals[0].contains("CR 701.28c"),
+    assert!(refusals[0].contains("only one face") && refusals[0].contains("CR 701.27d"),
         "{refusals:?}");
 }
 
@@ -2041,10 +2041,10 @@ fn a_transformed_token_copy_has_only_its_back_faces_types() {
         "a Werewolf is no Human for Moonmist to transform");
 }
 
-/// CR 707.8a covers a token copy of a *transforming* permanent. A token copy
+/// CR 707.8a covers a token copy of a *double-faced* permanent. A token copy
 /// of an Evil Twin wearing a werewolf's face copies the Twin, whose card has
-/// one face, so it is no transforming token and refuses as the Twin does
-/// (CR 701.28c). The token half of #1060 must not reach past that.
+/// one face, so it is no double-faced token and refuses as the Twin does
+/// (CR 701.27d). The token half of #1060 must not reach past that.
 #[test]
 fn a_token_copy_of_a_single_faced_clone_does_not_transform() {
     let reg = registry();
@@ -2171,7 +2171,7 @@ fn a_double_faced_spell_on_the_stack_has_both_faces_in_the_view() {
 /// #980, CR 113.7a: an ability on the stack is named after the object that
 /// activated it. Garruk, the Veil-Cursed paying his -1 from 1 loyalty dies
 /// to CR 704.5i with the ability still on the stack, and the card in the
-/// graveyard shows its front face (CR 712.8a). The ability was then called
+/// graveyard shows its front face (CR 712.6a). The ability was then called
 /// "Garruk Relentless ability" on the stack, in the RESPOND TO heading, in
 /// its search prompt and in the log: a card that has no -1.
 #[test]

@@ -80,13 +80,13 @@ impl CardBehavior for DelverOfSecrets {
         // trigger came from is recorded with it, not read off the permanent
         // now (`trigger_face_is_back`): a Delver flipped in response still resolves the front face's
         // look-and-reveal (CR 113.7a), and only the transform does nothing
-        // (CR 701.28f, `transform_quietly`).
+        // (CR 701.27g, `transform_quietly`).
         if crate::cards::helpers::trigger_face_is_back(state, self_id) {
             return;
         }
         // "look at the top card of your library. You may reveal that card." —
         // with an empty library there is no card to look at and nothing to
-        // reveal, so there is no choice to offer. CR 608.2: the ability does as
+        // reveal, so there is no choice to offer. CR 609.3: the ability does as
         // much as it can, which here is nothing. This used to prompt "reveal
         // nothing from the top of your library?", a decision with no meaning
         // behind it.
@@ -98,7 +98,7 @@ impl CardBehavior for DelverOfSecrets {
         let top_is_instant_or_sorcery = Self::top_card_is_instant_or_sorcery(state, controller, registry);
 
         // Log what was seen. Private level on purpose: the controller looks
-        // at this card, the opponent does not (CR 701.18a) — not through
+        // at this card, the opponent does not (CR 701.20e) — not through
         // `display_log` (Info and above) and not through the shared --log
         // file either (issue #119).
         let top_card_name = state.name_of(top_card_id, registry);

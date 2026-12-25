@@ -8,7 +8,7 @@ use crate::state::{AwaitingAction, GameResult, GameState, TemporaryEffect};
 use crate::types::{CardType, Step, Zone};
 
 pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Violations) {
-    // CR 103.7a/500: the turn counter and its first-turn flag agree.
+    // CR 103.8a/500: the turn counter and its first-turn flag agree.
     if state.turn_number < 1 {
         v.push("turn_number is 0".into());
     }
@@ -16,7 +16,7 @@ pub(super) fn check_core(state: &GameState, registry: &CardRegistry, v: &mut Vio
         v.push(format!("is_first_turn={} on turn {}", state.is_first_turn, state.turn_number));
     }
     if state.turn_number == 1 && state.step == Step::Draw && state.players.len() == 2 {
-        v.push("a draw step on the first turn (CR 103.7a)".into());
+        v.push("a draw step on the first turn (CR 103.8a)".into());
     }
     // CR 502.4: no priority in the untap step.
     if state.step == Step::Untap && state.priority_player.is_some() {

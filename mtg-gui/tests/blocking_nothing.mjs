@@ -2,7 +2,7 @@
 //
 //   node mtg-gui/tests/blocking_nothing.mjs
 //
-// It is still a blocking creature (CR 510.1d) to the end of combat, blocking
+// It is still a blocking creature (CR 509.1g) to the end of combat, blocking
 // nothing and dealing no combat damage, but `blocking` is empty, so the page
 // dropped its BLK badge the moment the attacker died.
 

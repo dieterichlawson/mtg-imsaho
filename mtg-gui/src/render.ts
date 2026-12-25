@@ -367,7 +367,7 @@ export function permBadges(p: PermanentView, state: State): { t: string; c: stri
   // An attacker whose blockers all left combat is still blocked (CR
   // 509.1h) and deals no combat damage; a bare ATK read as unblocked (#725).
   if (p.attacking) b.push(p.blocked && !(p.blocked_by && p.blocked_by.length) ? { t: "BLKD", c: "#a08060" } : { t: "ATK", c: "#e07040" });
-  // A blocker whose attacker left combat is still blocking (CR 510.1d), so
+  // A blocker whose attacker left combat is still blocking (CR 509.1g), so
   // it keeps its mark to the end of combat (#983).
   if ((p.blocking && p.blocking.length) || p.is_blocking) b.push({ t: "BLK", c: "#60a0e0" });
   if (p.affected_by_summoning_sickness) b.push({ t: "z", c: "#8080a0" });
@@ -389,7 +389,7 @@ type Highlight = "option" | "marked" | "selected" | "target" | "verb";
 
 /**
  * A stack chip's board key. A spell is an object, `o<id>`, and can be a
- * target. An ability has no characteristics (CR 113.1: no card types) and
+ * target. An ability has no characteristics (CR 405.4: no card types) and
  * the view gives it its source's id, so keyed `o<id>` its chip was the
  * source permanent to every click: at a target pick it lit as an option and
  * a click on it targeted the creature, and in the menu it opened the
@@ -1139,7 +1139,7 @@ export function inspectorFacts(state: LiveState, e: IndexEntry): string[] {
   if (e.zone === "battlefield" && o.owner !== undefined && o.controller !== undefined && o.owner !== o.controller) {
     out.push(`Owner: ${playerLabel(state, o.owner)}`);
   }
-  // Colour (CR 105.2) is what intimidate reads (CR 702.13a), and a
+  // Colour (CR 105.2) is what intimidate reads (CR 702.13b), and a
   // transformed face has no mana cost, so without this line it is
   // obtainable from nothing on screen. "Colorless" is the whole answer for
   // Galvanic Juggernaut (CR 105.2c), so it is said out loud (issue #525,
@@ -1148,7 +1148,7 @@ export function inspectorFacts(state: LiveState, e: IndexEntry): string[] {
   if (o.keywords && o.keywords.length) out.push(keywordLine(o.keywords));
   if (o.counters) for (const [k, n] of Object.entries(o.counters)) if (n) out.push(counterFact(k, n));
   // The count, not just a badge. A shield is spent one per destruction
-  // (CR 701.15a), so six of them and one of them are different boards —
+  // (CR 701.19a), so six of them and one of them are different boards —
   // and the board's `R` badge carries no number and is 8th of the badges
   // `drawPerm` slices to three, so it is often not on screen at all
   // (issue #525, #468 on the fourth surface).

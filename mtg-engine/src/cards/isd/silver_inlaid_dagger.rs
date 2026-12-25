@@ -45,7 +45,7 @@ impl CardBehavior for SilverInlaidDagger {
         crate::cards::helpers::equip_for_generic(state, object_id, registry, 2)
     }
 
-    /// CR 702.6b: equip attaches to "target creature you control".
+    /// CR 702.6a: equip attaches to "target creature you control".
     fn is_valid_target(&self, state: &GameState, caster: PlayerId, target: &Target, registry: &CardRegistry) -> bool {
         crate::cards::helpers::equip_target_is_legal(state, caster, target, registry)
     }

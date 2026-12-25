@@ -590,7 +590,7 @@ fn every_artifacts_triggered_ability_triggers_and_resolves_under_stony_silence()
     assert_eq!(printing_a_trigger(&reg, CardType::Artifact, None), names, "every artifact with a triggered ability");
     every("each artifact of the pool that prints a triggered ability, of either player's, in each player's turn it can trigger in, \
            with Stony Silence of neither player's, of one's, of the other's or of both, and with Nevermore naming the artifact or \
-           none (but for Witchbane Orb, which nothing but a cast brings in), either player deciding each coin", |e| {
+           none (but for Witchbane Orb, which nothing but a cast brings in), the flip of Creepy Doll won or lost", |e| {
         let name = e.one(&names);
         let who = e.one(&[P0, P1]);
         // What enters or attacks does so in its controller's own turn.
@@ -951,13 +951,16 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
         ("intimidate, by Moonmist", "Gatstaf Shepherd", "Fortress Crab", "blocker"),
         ("Blazing Torch, once Olivia has made the blocker a Vampire", "Kalonian Tusker", "Fortress Crab", "blocker"),
         ("Crossway Vampire, by Grimoire of the Dead", "Kalonian Tusker", "Fortress Crab", "blocker"),
+        ("menace, by Moonmist, of the Werewolf beside it", "Villagers of Estwald", "Fortress Crab", "blocker"),
+        ("flying, by Moonmist", "Delver of Secrets", "Fortress Crab", "blocker"),
         ("protection, by Spare from Evil", "Kalonian Tusker", "Fortress Crab", "blocker"),
+        ("Elite Inquisitor's protection, once Olivia has made the blocker a Vampire", "Elite Inquisitor", "Fortress Crab", "blocker"),
         ("tapped, by Feeling of Dread", "Kalonian Tusker", "Fortress Crab", "attacker"),
         ("tapped, by Feeling of Dread", "Kalonian Tusker", "Fortress Crab", "blocker"),
     ];
     every("each effect of the pool that can come in the middle of combat and keeps a creature from attacking or from blocking (the \
-           Bonds of Faith a transformed Human wears, menace, intimidate, Blazing Torch on what a Vampire blocks, Crossway Vampire, \
-           protection, being tapped), by either player who can bring it, in each player's turn: before the declaration, and after \
+           Bonds of Faith a transformed Human wears, menace of its own or from a Werewolf beside it, intimidate, flying, Blazing Torch or \
+           protection from Vampires on what a Vampire blocks, Crossway Vampire, Spare from Evil, being tapped), by either player who can bring it, in each player's turn: before the declaration, and after \
            it with the attack blocked or, where it is the attacker's, unblocked, in the declare attackers or the declare blockers step", |e| {
         let (what, attacker, blocker, keeps) = e.one(&ways);
         let active = e.one(&[P0, P1]);
@@ -975,12 +978,14 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
         for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] { g.lands(land, by, 2); }
         if what.starts_with("Bonds") { let who = if keeps == "attacker" { a } else { b }; g.attach("Bonds of Faith", by, who); }
         if what.starts_with("Blazing") { g.attach("Blazing Torch", active, a); }
+        if what.contains("beside") { g.put("Kruin Outlaw", active); }
+        let bites = what.contains("Olivia");
         let source = if what.starts_with("Crossway") {
             g.graveyard("Crossway Vampire", by);
             let book = g.put("Grimoire of the Dead", by);
             g.state.add_counters(book, CounterType::Study, 3);
             book
-        } else if what.starts_with("Blazing") { g.put("Olivia Voldaren", by) } else {
+        } else if bites { g.put("Olivia Voldaren", by) } else {
             g.hand(if what.contains("Moonmist") { "Moonmist" } else if what.starts_with("protection") { "Spare from Evil" } else { "Feeling of Dread" }, by)
         };
         g.start();
@@ -991,7 +996,7 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
                 g.resolve_top();
                 g.choose(obj(b));
                 g.resolve_all();
-            } else if what.starts_with("Blazing") {
+            } else if bites {
                 g.activate(by, source, 0, &[obj(b)]);
                 g.resolve_top();
             } else {
@@ -1040,6 +1045,8 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
             (_, "Villagers of Estwald") => (4, 0),          // Howlpack of Estwald, 4/6, no Human
             (_, "Kruin Outlaw") => (6, 0),                  // Terror of Kruin Pass, 3/3 with double strike
             (_, "Gatstaf Shepherd") => (3, 0),              // Gatstaf Howler, 3/3
+            (_, "Delver of Secrets") => (0, 0),             // Insectile Aberration, 3/2, no Werewolf
+            (_, "Elite Inquisitor") => (2, 0),              // 2/2, and the Crab a Vampire
             _ if blocker == "Villagers of Estwald" => (0, 4),
             _ if what.starts_with("protection") => (3, 0),
             _ => (3, 1),                                    // the Tusker, 3/3, and the Crab, 1/6
@@ -1051,9 +1058,9 @@ fn every_creature_declared_fights_on_whatever_would_have_kept_it_from_it() {
             assert_eq!((o.zone, if o.zone == Zone::Battlefield { i64::from(o.damage_marked) } else { 0 }),
                 if by >= toughness { (Zone::Graveyard, 0) } else { (Zone::Battlefield, i64::from(by)) }, "{what}\n{}", g.log());
         };
-        damaged(&g, a, if blocked { takes } else { 0 }, match attacker { "Villagers of Estwald" => 6, _ => 3 });
+        damaged(&g, a, if blocked { takes } else { 0 }, match attacker { "Villagers of Estwald" => 6, "Delver of Secrets" | "Elite Inquisitor" => 2, _ => 3 });
         // Olivia's bite is 1 damage besides.
-        damaged(&g, b, if blocked { hits } else { 0 } + i32::from(what.starts_with("Blazing")), 6);
+        damaged(&g, b, if blocked { hits } else { 0 } + i32::from(bites), 6);
     });
 }
 
@@ -1626,19 +1633,22 @@ fn every_ability_that_defines_a_size_is_copied_and_nothing_else_is() {
     assert_eq!(printing, ["Boneyard Wurm", "Geist-Honored Monk", "Gutter Grime", "Splinterfright", "Sturmgeist"]);
 
     every("each creature of the pool whose size an ability of its own defines (Boneyard Wurm, Splinterfright, Geist-Honored Monk, \
-           Sturmgeist, Gutter Grime's Ooze) and one of a printed size, with any of a +1/+1 counter, Spidery Grasp, Wreath of \
+           Sturmgeist, Gutter Grime's Ooze) and one of a printed size, its controller's own or, of the cards, the other player's, \
+           with any of a +1/+1 counter, Spidery Grasp, Wreath of \
            Geists, Runechanter's Pike and Bonds of Faith on it; copied by Cackling Counterpart or an Evil Twin of either \
            player's, or itself entering under Essence of the Wild; none or two of what it counts for its controller, one or three \
            for the other player", |e| {
         let who = e.one(&[P0, P1]);
         let name = e.one(&["Boneyard Wurm", "Splinterfright", "Geist-Honored Monk", "Sturmgeist", "Ooze", "Grizzly Bears"]);
         let way = e.one(&[("Cackling Counterpart", who), ("Evil Twin", P0), ("Evil Twin", P1), ("Essence of the Wild", who)]);
+        let foe = other(who);
+        // What enters under its own Essence is the controller's.
+        let owner = if name == "Ooze" || way.0 == "Essence of the Wild" { who } else { e.one(&[who, foe]) };
         let mine = 2 * e.of(2);
         let theirs = 1 + 2 * e.of(2);
         let on = e.some(&["+1/+1 counter", "Spidery Grasp", "Wreath of Geists", "Runechanter's Pike", "Bonds of Faith"]);
 
         let mut g = Game::new(&reg, Step::PrecombatMain, way.1);
-        let foe = other(who);
         for (p, n) in [(who, mine), (foe, theirs)] {
             for _ in 0..n {
                 match name {
@@ -1669,7 +1679,12 @@ fn every_ability_that_defines_a_size_is_copied_and_nothing_else_is() {
             g.cast_paid(who, it, &[]);
             g.resolve_all();
             it
-        } else { g.put(name, who) };
+        } else {
+            let it = g.put(name, owner);
+            let o = g.state.get_object_mut(it).unwrap();
+            (o.controller, o.base_controller) = (who, who);
+            it
+        };
         for what in &on {
             match *what {
                 "+1/+1 counter" => g.state.add_counters(it, CounterType::PlusOnePlusOne, 1),
@@ -2157,7 +2172,29 @@ fn tokens_everywhere(reg: &CardRegistry) -> Vec<mtg_engine::state::GameObject> {
 }
 
 /// A game watched for what a token in a graveyard, a hand or exile changes.
-struct Watched<'a> { g: Game, tokens: &'a [mtg_engine::state::GameObject], resolved: std::cell::Cell<usize> }
+struct Watched<'a> { g: Game, tokens: &'a [mtg_engine::state::GameObject], resolved: Vec<Resolved> }
+
+/// What a resolution was of: the name of a card or a face, and what kind of
+/// line, a spell's own, a triggered ability's or an activated one's.
+type Resolved = (String, Of);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Of { Spell, Trigger, Activation }
+
+/// The lines of a face that speak of cards and do something as they resolve,
+/// by their first words (the rest are static, and seen in the sizes).
+fn speaking_of_cards(face: &mtg_engine::cards::CardData) -> Vec<Resolved> {
+    let spell = face.card_types.iter().any(|t| matches!(t, CardType::Instant | CardType::Sorcery));
+    face.oracle_text.lines().filter_map(|line| {
+        let line = line.split('(').next().unwrap(); // no reminder text
+        if !line.contains(" card") { return None; }
+        let line = line.strip_prefix("Morbid \u{2014} ").unwrap_or(line);
+        let of = if ["When ", "Whenever ", "At "].iter().any(|w| line.starts_with(w)) { Of::Trigger }
+            else if line.contains(':') { Of::Activation }
+            else if spell && !line.starts_with("As an additional cost") { Of::Spell }
+            else { return None };
+        Some((face.name.clone(), of))
+    }).collect()
+}
 
 impl Watched<'_> {
     fn with_tokens(&self) -> GameState {
@@ -2210,12 +2247,22 @@ impl Watched<'_> {
         self.g.act(who, action);
         // What waits on the stack, each time something was put there.
         if self.g.state.awaiting_action.is_none() && !self.g.over() && !self.g.state.stack.is_empty() {
-            self.the_same_comes_of("as the top of the stack resolves", &|s| mtg_engine::stack::resolve_top_of_stack(s, &reg));
-            self.resolved.set(self.resolved.get() + 1);
+            self.the_top_resolves();
         }
     }
+    /// What comes of the top of the stack, in a game that goes no further.
+    fn the_top_resolves(&mut self) {
+        let (reg, s) = (self.g.reg.clone(), &self.g.state);
+        self.the_same_comes_of("as the top of the stack resolves", &|s| mtg_engine::stack::resolve_top_of_stack(s, &reg));
+        self.resolved.push(match s.stack.last().expect("something on the stack") {
+            StackEntry::Spell(id) => (s.name_of(*id, &reg), Of::Spell),
+            StackEntry::Trigger(t) => (s.name_of(t.source.id, &reg), Of::Trigger),
+            StackEntry::Ability { source_id, .. } => (s.name_of(*source_id, &reg), Of::Activation),
+        });
+    }
     /// The first answer to whatever is asked: the first offered, the largest
-    /// set, every creature attacking and none blocking.
+    /// set, every creature attacking and none blocking. Every other answer
+    /// offered is tried first, on a copy of the game.
     fn answer(&mut self) {
         let legal = self.g.legal();
         let (who, action) = match self.g.state.awaiting_action.clone().expect("a question") {
@@ -2247,6 +2294,10 @@ impl Watched<'_> {
             }
         };
         self.the_same_is_offered();
+        let reg = self.g.reg.clone();
+        for other in legal.actions.iter().filter(|a| matches!(a, Action::ResolveChoice { .. }) && **a != action) {
+            self.the_same_comes_of("as another answer is taken", &|s| *s = engine::submit_action(s, other, &reg));
+        }
         self.act(who, &action);
     }
     /// Until a player has priority with nothing on the stack.
@@ -2263,9 +2314,7 @@ impl Watched<'_> {
     fn new_top(&mut self) {
         let g = &self.g;
         if g.over() || g.state.awaiting_action.is_some() || g.state.stack.is_empty() || g.state.consecutive_passes != 0 { return; }
-        let reg = g.reg.clone();
-        self.the_same_comes_of("as the top of the stack resolves", &|s| mtg_engine::stack::resolve_top_of_stack(s, &reg));
-        self.resolved.set(self.resolved.get() + 1);
+        self.the_top_resolves();
     }
     /// `who`, with ten mana of each color, takes the first action offered
     /// that is `wanted`, if one is.
@@ -2283,9 +2332,49 @@ impl Watched<'_> {
     }
 }
 
-/// `name`, a card of `who`'s, through their turn and the combat of the next,
-/// watched: how many resolutions there were.
-fn a_turn_of_each_with(reg: &Rc<CardRegistry>, tokens: &[mtg_engine::state::GameObject], name: &str, who: PlayerId) -> usize {
+impl Watched<'_> {
+    /// Each activated and loyalty ability of `it`, and each it gives the
+    /// creature it is on, in a game of its own that goes no further: used by
+    /// `who` with everything there that it needs.
+    fn each_ability(&mut self, who: PlayerId, it: ObjectId, on: ObjectId) {
+        let before = self.g.clone();
+        self.g.give_priority(who);
+        self.g.state.creature_died_this_turn = true;
+        let named = self.g.state.obj_name(it);
+        if named.starts_with("Bloodline Keeper") { self.g.lands("Vampire Interloper", who, 5); }
+        // Three more to exile, tap or sacrifice.
+        for _ in 0..3 { self.g.put("Grizzly Bears", who); self.g.graveyard("Grizzly Bears", who); }
+        let o = self.g.state.get_object_mut(it).unwrap();
+        o.counters.insert(CounterType::Study, 3);
+        if o.counters.contains_key(&CounterType::Loyalty) { o.counters.insert(CounterType::Loyalty, 9); }
+        for id in [it, on] {
+            let o = self.g.state.get_object_mut(id).unwrap();
+            (o.tapped, o.summoning_sick) = (false, false);
+        }
+        let ready = self.g.clone();
+        let behavior = self.g.reg.get(self.g.state.get_object(it).unwrap().card_id).expect("a card");
+        let mut due: std::collections::BTreeSet<(ObjectId, usize, bool)> = std::collections::BTreeSet::new();
+        let given = (ready.state.get_object(it).unwrap().attached_to == Some(on)).then_some(on);
+        for id in [Some(it), given].into_iter().flatten() { for a in behavior.activated_abilities(&ready.state, id, &ready.reg) { due.insert((id, a.ability_index, false)); } }
+        for a in behavior.loyalty_abilities(&ready.state, it) { due.insert((it, a.ability_index, true)); }
+        for (id, index, loyalty) in due {
+            self.g = ready.clone();
+            let were = self.resolved.len();
+            self.take(who, &|a| match a {
+                Action::ActivateAbility { object_id, ability_index, .. } => !loyalty && (*object_id, *ability_index) == (id, index),
+                Action::ActivateLoyaltyAbility { object_id, ability_index, .. } => loyalty && (*object_id, *ability_index) == (id, index),
+                _ => false,
+            });
+            assert!(self.resolved.len() > were, "ability {index} of {} was not used", ready.state.obj_name(id));
+        }
+        self.g = before;
+    }
+}
+
+/// `name`, a card of `who`'s, or a double-faced one on the battlefield with
+/// its back face up, through their turn and the combat of the next, watched:
+/// what resolved.
+fn a_turn_of_each_with(reg: &Rc<CardRegistry>, tokens: &[mtg_engine::state::GameObject], name: &str, back: bool, who: PlayerId) -> Vec<Resolved> {
     let foe = other(who);
     let data = reg.card_data(reg.get_id_by_name(name).unwrap()).unwrap();
     let mut g = Game::new(reg, Step::EndStep, foe);
@@ -2301,20 +2390,24 @@ fn a_turn_of_each_with(reg: &Rc<CardRegistry>, tokens: &[mtg_engine::state::Game
         g.hand("Walking Corpse", p);
         let exiled = g.graveyard("Think Twice", p);
         g.state.move_object(exiled, Zone::Exile, reg);
-        for card in ["Walking Corpse", "Forest", "Think Twice", "Moon Heron", "Forest", "Grizzly Bears"] { g.library(card, p, 1); }
+        for card in ["Walking Corpse", "Forest", "Think Twice", "Moon Heron", "Forest", "Grizzly Bears", "Curse of the Pierced Heart"] { g.library(card, p, 1); }
     }
     let permanent = !data.card_types.iter().any(|t| matches!(t, CardType::Instant | CardType::Sorcery));
     let there = permanent.then(|| {
         let it = g.put(name, who);
+        if back { mtg_engine::cards::helpers::transform_quietly(&mut g.state, it, reg); }
         let has = |s: &str| data.subtypes.iter().any(|t| t == s);
         let o = g.state.get_object_mut(it).unwrap();
         if has("Curse") { o.attached_to_player = Some(foe); } else if has("Aura") || has("Equipment") { o.attached_to = bears; }
         it
     });
     let in_hand = g.hand(name, who);
-    let in_graveyard = g.graveyard(name, who);
+    g.graveyard(name, who);
     g.start();
-    let mut w = Watched { g, tokens, resolved: std::cell::Cell::new(0) };
+    let mut w = Watched { g, tokens, resolved: Vec::new() };
+    // What is offered of two of a card in a hand or a graveyard is one.
+    let card = reg.get_id_by_name(name).unwrap();
+    let each_in = |w: &Watched, zone: Zone| w.g.state.ids_in_zone(zone, who, |o| o.card_id == card);
 
     let mut turns = 0;
     let mut step = Step::Untap;
@@ -2327,7 +2420,24 @@ fn a_turn_of_each_with(reg: &Rc<CardRegistry>, tokens: &[mtg_engine::state::Game
             if turns == 2 && step == Step::PostcombatMain { break; }
             if matches!(step, Step::Upkeep | Step::DeclareAttackers | Step::PostcombatMain) { w.the_same_is_offered(); }
             if w.g.state.active_player == who && step == Step::PrecombatMain {
-                w.take(who, &|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == in_hand));
+                if let Some(it) = there { w.each_ability(who, it, bears.unwrap()); }
+                let held = each_in(&w, Zone::Hand);
+                let cast = |a: &Action| matches!(a, Action::CastSpell { object_id, .. } if held.contains(object_id));
+                if data.oracle_text.contains("Morbid") {
+                    // In a game of its own with no creature dead that turn.
+                    let before = w.g.clone();
+                    w.take(who, &cast);
+                    w.g = before;
+                    w.g.state.creature_died_this_turn = true;
+                }
+                w.take(who, &cast);
+                if !permanent && !w.g.over() && w.g.zone(in_hand) == Some(Zone::Hand) {
+                    // In response to a spell, for what counters one.
+                    let bolt = w.g.hand("Lightning Bolt", foe);
+                    w.g.cast_paid(foe, bolt, &[Target::Player(who)]);
+                    w.take(who, &cast);
+                    w.settle();
+                }
                 for index in 0..4 {
                     w.take(who, &|a| match a {
                         Action::ActivateAbility { object_id, ability_index, .. } | Action::ActivateLoyaltyAbility { object_id, ability_index, .. } =>
@@ -2336,15 +2446,21 @@ fn a_turn_of_each_with(reg: &Rc<CardRegistry>, tokens: &[mtg_engine::state::Game
                         _ => false,
                     });
                 }
-                w.take(who, &|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == in_graveyard));
+                let buried = each_in(&w, Zone::Graveyard);
+                w.take(who, &|a| matches!(a, Action::CastSpell { object_id, .. } if buried.contains(object_id)));
                 w.take(who, &|a| matches!(a, Action::PlayLand { object_id, .. } if *object_id == in_hand));
             }
             if w.g.state.active_player == who && step == Step::PostcombatMain {
-                if let Some(it) = there {
+                // A Curse is there for the other player's upkeep.
+                if let Some(it) = there.filter(|_| !data.subtypes.iter().any(|t| t == "Curse")) {
                     for killer in ["Smite the Monstrous", "Doom Blade", "Naturalize"] {
                         if w.g.over() || w.g.zone(it) != Some(Zone::Battlefield) { break; }
                         let killer = w.g.hand(killer, who);
                         w.take(who, &|a| matches!(a, Action::CastSpell { object_id, targets, .. } if *object_id == killer && targets[..] == [obj(it)]));
+                    }
+                    if !w.g.over() && w.g.zone(it) == Some(Zone::Battlefield) && w.g.state.is_creature(it, reg) {
+                        let reap = w.g.hand("Altar's Reap", who);
+                        w.take(who, &|a| matches!(a, Action::CastSpell { object_id, sacrifice, .. } if *object_id == reap && *sacrifice == Some(it)));
                     }
                 }
             }
@@ -2353,7 +2469,7 @@ fn a_turn_of_each_with(reg: &Rc<CardRegistry>, tokens: &[mtg_engine::state::Game
         let p = w.g.holder();
         w.act_pass(p);
     }
-    w.resolved.get()
+    w.resolved
 }
 
 /// CR 108.2: "When a rule or text on a card refers to a 'card,' it means
@@ -2379,19 +2495,34 @@ fn every_text_of_a_card_that_is_no_creature_of_the_other_player_passes_a_token_o
 fn texts_pass_tokens_over(creatures: bool, who: PlayerId, at_least: usize) {
     let reg = cards();
     let tokens = tokens_everywhere(&reg);
-    let mut names: Vec<String> = reg.all_names().into_iter().filter(|n| reg.card_data(reg.get_id_by_name(n).unwrap()).unwrap()
-        .card_types.contains(&CardType::Creature) == creatures).map(Into::into).collect();
+    let mut names: Vec<(String, bool)> = Vec::new();
+    for n in reg.all_names() {
+        let card = reg.get(reg.get_id_by_name(n).unwrap()).unwrap();
+        if card.card_data().card_types.contains(&CardType::Creature) != creatures { continue; }
+        names.push((n.to_string(), false));
+        if card.back_face_data().is_some() { names.push((n.to_string(), true)); }
+    }
     names.sort();
-    let resolved = std::cell::Cell::new(0);
+    let resolved = std::cell::RefCell::new(Vec::new());
     every(&format!("each card of the pool that is {} creature card, on the battlefield, in the hand and in the graveyard of {}, over \
-           that player's turn and through the next one's combat: every size at upkeep, as attackers are declared and after combat, and \
-           every resolution, question and answer as it is cast, cast from the graveyard, activated, attacks, triggers and is destroyed, \
+           that player's turn and through the next one's combat, a double-faced one with either face up: every size at upkeep, as \
+           attackers are declared and after combat; what comes of every action, of every answer offered to a question it asks and of every \
+           resolution as it is cast, if need be with a creature dead that turn or a spell to counter, cast from the graveyard, attacks, \
+           triggers and dies; and the same of each of its activated and loyalty abilities with what it takes to use it there; every line \
+           that says \"card\" among what resolved; \
            with a Zombie token, a Spirit token and a token copy of Skaab Ruinator in each player's graveyard, hand and exile",
            if creatures { "a" } else { "no" }, if who == P0 { "the first player" } else { "the second player" }), |e| {
-        let name = &names[e.of(names.len())];
-        resolved.set(resolved.get() + a_turn_of_each_with(&reg, &tokens, name, who));
+        let (name, back) = &names[e.of(names.len())];
+        resolved.borrow_mut().extend(a_turn_of_each_with(&reg, &tokens, name, *back, who));
     });
-    assert!(resolved.get() > at_least, "resolutions watched: {}", resolved.get());
+    let resolved = resolved.into_inner();
+    assert!(resolved.len() > at_least, "resolutions watched: {}", resolved.len());
+    // Every line that says "card" was among them.
+    let missing: Vec<Resolved> = names.iter().flat_map(|(n, back)| {
+        let card = reg.get(reg.get_id_by_name(n).unwrap()).unwrap();
+        speaking_of_cards(&if *back { card.back_face_data().unwrap() } else { card.card_data() })
+    }).filter(|line| !resolved.contains(line)).collect();
+    assert!(missing.is_empty(), "lines that speak of cards and never resolved: {missing:?}");
 }
 
 /// CR 603.2a, of when it triggers: "Because they aren't cast or activated,

@@ -598,7 +598,7 @@ fn ancient_grudge_can_target_an_artifact_that_is_also_a_creature() {
         "an artifact creature is an artifact");
 }
 
-/// "Flashback {G}", cast from the graveyard, and CR 702.33a's "then exile it"
+/// "Flashback {G}", cast from the graveyard, and CR 702.34a's "then exile it"
 /// — the whole second life of the card, end to end.
 #[test]
 fn ancient_grudge_can_be_flashed_back_and_is_then_exiled() {

@@ -1,8 +1,7 @@
 //! CR 608.2b: as a spell resolves, its targets are checked again. A spell whose
-//! targets have *all* become illegal is countered by game rules — it never
-//! resolves at all, which is not the same as resolving and finding nothing to
-//! do. A spell that keeps at least one legal target resolves and does as much
-//! as it can.
+//! targets have *all* become illegal doesn't resolve at all, which is not the
+//! same as resolving and finding nothing to do. A spell that keeps at least
+//! one legal target resolves and does as much as it can.
 //!
 //! The difference is only observable in what the resolution emits, so these
 //! tests watch for `GameEvent::SpellResolved` rather than for the effect. A
@@ -37,12 +36,12 @@ fn cast_then_move_target(
 }
 
 // ---------------------------------------------------------------------------
-// A spell whose only target is gone is countered by game rules
+// A spell whose only target is gone does not resolve
 // ---------------------------------------------------------------------------
 
 /// Every kind of single-target spell in the set, each losing its one target
 /// before resolution. What varies is the card and where the target went; what
-/// must not vary is that the spell is countered rather than resolved.
+/// must not vary is that the spell does not resolve.
 ///
 /// One card per effect shape on purpose: a damage spell, an exile spell with a
 /// rider, a destroy spell, a pump spell, and an Aura — an Aura in particular
@@ -67,8 +66,7 @@ fn a_spell_whose_only_target_became_illegal_is_countered_by_game_rules() {
         cast_then_move_target(&mut state, &reg, spell, creature, moved_to);
 
         assert!(!resolved(&state, spell),
-            "{spell_name} lost its only target, so it is countered by game rules, \
-             not resolved (CR 608.2b)");
+            "{spell_name} lost its only target, so it does not resolve (CR 608.2b)");
         assert_eq!(state.get_object(spell).unwrap().zone, Zone::Graveyard,
             "{spell_name} still goes to its owner's graveyard — including an Aura, \
              which must not reach the battlefield with nothing to enchant");
@@ -105,7 +103,7 @@ fn a_graveyard_target_that_leaves_the_graveyard_counters_the_spell() {
 
     cast_then_move_target(&mut state, &reg, rites, corpse, Zone::Exile);
 
-    assert!(!resolved(&state, rites), "the spell is countered, not resolved");
+    assert!(!resolved(&state, rites), "the spell does not resolve");
     assert_eq!(state.get_object(corpse).unwrap().zone, Zone::Exile,
         "and nothing was reanimated");
 }
@@ -124,7 +122,7 @@ fn a_countered_spells_untargeted_rider_does_not_happen_either() {
     cast_then_move_target(&mut state, &reg, maw, forest, Zone::Graveyard);
 
     assert!(!resolved(&state, maw),
-        "the only target is gone, so the spell is countered by game rules");
+        "the only target is gone, so the spell does not resolve");
     assert_eq!(state.get_player(P0).life, life_before,
         "and \"you gain 4 life\" does not happen — it is part of a spell that \
          never resolved, not an independent effect");
@@ -156,7 +154,7 @@ fn maw_of_the_mire_gains_the_life_when_it_does_resolve() {
 }
 
 /// "Destroy" is not "exile" or "sacrifice": an indestructible land survives
-/// (CR 701.7b). The spell still resolved, so the 4 life happens anyway — the
+/// (CR 702.12b). The spell still resolved, so the 4 life happens anyway — the
 /// two sentences are sequential, not conditional on each other.
 #[test]
 fn maw_of_the_mire_gains_the_life_even_when_the_land_survives() {
@@ -230,7 +228,7 @@ fn a_spell_with_nothing_that_can_become_illegal_always_resolves() {
 // ---------------------------------------------------------------------------
 
 /// "Up to two target creatures" — one target going illegal is not enough to
-/// counter the spell; the rest of it still happens. All of them going illegal
+/// stop the spell; the rest of it still happens. All of them going illegal
 /// is.
 #[test]
 fn a_multi_target_spell_is_countered_only_when_every_target_is_illegal() {
@@ -250,7 +248,7 @@ fn a_multi_target_spell_is_countered_only_when_every_target_is_illegal() {
     assert!(state.get_object(b).unwrap().tapped,
         "and does as much as it can: the surviving creature is tapped");
 
-    // Both die: countered by game rules.
+    // Both die: it does not resolve.
     let mut state = game_at_step(Step::PrecombatMain, P0);
     let a = ready_creature(&mut state, P1, 3, 3);
     let b = ready_creature(&mut state, P1, 2, 2);
@@ -261,16 +259,16 @@ fn a_multi_target_spell_is_countered_only_when_every_target_is_illegal() {
     state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
-    assert!(!resolved(&state, dread), "no legal target left, so it is countered");
+    assert!(!resolved(&state, dread), "no legal target left, so it does not resolve");
     assert_eq!(state.get_object(dread).unwrap().zone, Zone::Graveyard);
 }
 
 /// Prey Upon ("Target creature you control fights target creature you don't
 /// control") keeps a legal target when the opponent's creature leaves, so the
-/// spell is *not* countered — it resolves and the fight simply does not happen,
-/// because a fight needs both creatures (CR 701.12b).
+/// spell *does* resolve — and the fight simply does not happen,
+/// because a fight needs both creatures (CR 701.14b).
 ///
-/// Resolving-and-doing-nothing and being-countered look the same from the
+/// Resolving-and-doing-nothing and not-resolving look the same from the
 /// battlefield, which is why this asserts on both the spell's zone and the
 /// surviving creature's damage.
 #[test]
@@ -346,7 +344,7 @@ fn lost_in_the_mist_counters_or_bounces_whichever_target_survives() {
     assert_eq!(state.get_object(creature).unwrap().zone, Zone::Hand,
         "so the creature is still bounced");
 
-    // Both leave: countered by game rules. Nothing on the battlefield tells
+    // Both leave: it does not resolve. Nothing on the battlefield tells
     // this apart from the spell resolving and finding neither target, which is
     // what `resolved` is for.
     let (mut state, litm, bears, creature) = setup(&reg);
@@ -355,17 +353,17 @@ fn lost_in_the_mist_counters_or_bounces_whichever_target_survives() {
     state.move_object(creature, Zone::Graveyard, &reg);
     state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
-    assert!(!resolved(&state, litm), "neither target is legal, so it is countered");
+    assert!(!resolved(&state, litm), "neither target is legal, so it does not resolve");
     assert_eq!(state.get_object(litm).unwrap().zone, Zone::Graveyard);
 }
 
 // ---------------------------------------------------------------------------
-// Fizzling does not skip the flashback replacement (CR 702.33a)
+// Fizzling does not skip the flashback replacement (CR 702.34a)
 // ---------------------------------------------------------------------------
 
-/// "Then exile it" applies to a flashback spell that was countered by game
-/// rules just as much as to one that resolved: the card left the stack either
-/// way.
+/// "Then exile it" applies to a flashback spell that did not resolve for want
+/// of a legal target just as much as to one that did: the card left the stack
+/// either way.
 #[test]
 fn a_fizzled_flashback_spell_is_still_exiled() {
     let reg = registry();
@@ -385,7 +383,7 @@ fn a_fizzled_flashback_spell_is_still_exiled() {
     state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
-    assert!(!resolved(&state, geistflame), "the target is gone, so it is countered");
+    assert!(!resolved(&state, geistflame), "the target is gone, so it does not resolve");
     assert_eq!(state.get_object(geistflame).unwrap().zone, Zone::Exile,
         "and the flashback replacement still exiles it rather than letting it \
          return to the graveyard to be cast again");
@@ -417,12 +415,12 @@ fn counterspell_is_countered_when_its_target_has_left_the_stack() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, counter),
-        "the spell it named is no longer on the stack, so it is countered by \
-         game rules (CR 608.2b)");
+        "the spell it named is no longer on the stack, so it does not resolve \
+         (CR 608.2b)");
 }
 
-/// Dissipate whose target has left the stack: countered by game rules, and it
-/// is Dissipate that goes to the graveyard while nothing at all is exiled.
+/// Dissipate whose target has left the stack does not resolve, and it is
+/// Dissipate that goes to the graveyard while nothing at all is exiled.
 ///
 /// This is *adjacent* to the 2004-10-04 ruling "If the spell is not countered
 /// ..., then it does not get exiled", but it is not a test of it, and the
@@ -455,7 +453,7 @@ fn a_fizzling_dissipate_goes_to_the_graveyard_and_exiles_nothing() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, dissipate),
-        "its only target is gone, so Dissipate is countered by game rules");
+        "its only target is gone, so Dissipate does not resolve");
     assert_eq!(state.get_object(bears).unwrap().zone, Zone::Graveyard,
         "the Bears are where they already were; nothing was exiled");
     assert_eq!(state.get_object(dissipate).unwrap().zone, Zone::Graveyard,
@@ -501,7 +499,7 @@ fn a_target_that_gained_hexproof_in_response_is_skipped_and_the_rest_resolve() {
          (CR 702.11b), so it takes none of the 13 damage");
     assert_ne!(state.get_object(land).unwrap().zone, Zone::Battlefield,
         "the land was still a legal target, so that half of the spell happened \
-         — the spell is not countered while one target remains (CR 608.2b)");
+         — the spell still resolves while one target remains (CR 608.2b)");
 
     // A partial fizzle used to log byte-identically to a full resolution
     // (issue #135): the log now says which target dropped out.
@@ -609,7 +607,7 @@ fn a_target_creature_that_stopped_being_a_creature_is_no_longer_legal() {
         let mut state = cast_onto_stack(&state, &reg, spell, vec![Target::Object(creature)]);
 
         // An anonymous object is a creature by virtue of carrying a P/T
-        // (CR 205.1b, and `card_types_of` says so); taking that away is the
+        // (CR 208.3, and `card_types_of` says so); taking that away is the
         // shortest honest way to make it stop being one.
         state.get_object_mut(creature).unwrap().power = None;
         state.get_object_mut(creature).unwrap().toughness = None;
@@ -620,13 +618,13 @@ fn a_target_creature_that_stopped_being_a_creature_is_no_longer_legal() {
 
         assert!(!resolved(&state, spell),
             "{card} declares {requirement}; its only target is no longer a \
-             creature, so the spell is countered by game rules");
+             creature, so the spell does not resolve");
     }
 }
 
 /// Ranger's Guile is what the test above simulates by hand, and the reason the
 /// card exists: cast in response to removal, it makes its creature an illegal
-/// target and the removal is countered by game rules.
+/// target and the removal does not resolve.
 ///
 /// Asserted through `resolved()` rather than "the creature survived", because
 /// a single-target spell that resolved and found nothing to do leaves exactly
@@ -653,7 +651,7 @@ fn rangers_guile_counters_removal_by_granting_hexproof() {
 
     assert!(!resolved(&state, removal),
         "its only target is no longer legal for an opponent's spell, so the \
-         removal is countered by game rules (CR 608.2b / 702.11b)");
+         removal does not resolve (CR 608.2b / 702.11b)");
     assert_eq!(state.get_object(creature).unwrap().zone, Zone::Battlefield,
         "and the creature is still there");
     assert_eq!(state.effective_power(creature, &reg), Some(3),
@@ -691,8 +689,8 @@ fn into_the_maw_of_hell_keeps_the_half_whose_target_is_still_legal() {
             "but the creature was still legal and takes its 13");
     }
 
-    // Both become illegal: the spell is countered by game rules and does
-    // nothing at all.
+    // Both become illegal: the spell does not resolve and does nothing at
+    // all.
     {
         let mut state = game_at_step(Step::PrecombatMain, P0);
         let land = named_permanent(&mut state, &reg, "Forest", P1);
@@ -714,7 +712,7 @@ fn into_the_maw_of_hell_keeps_the_half_whose_target_is_still_legal() {
         assert_eq!(state.get_object(creature).unwrap().damage_marked, 0,
             "neither half happens");
         assert_eq!(state.get_object(spell).unwrap().zone, Zone::Graveyard,
-            "a countered spell still goes to its owner's graveyard (CR 608.2b)");
+            "a spell that does not resolve still goes to its owner's graveyard (CR 608.2b)");
     }
 }
 
@@ -802,7 +800,7 @@ fn heretics_punishment_mills_nothing_when_its_target_is_gone() {
 /// ability resolved, found the enchantment gone and did nothing. The board
 /// ended up right by the wrong route, and any ability without such a guard did
 /// not even manage that. With the requirement riding on the stack entry, the
-/// engine counters the ability by game rules — and the difference is visible,
+/// engine does not resolve the ability — and the difference is visible,
 /// because a resolution here would exile the enchantment out of the graveyard.
 #[test]
 fn an_abilitys_declared_requirement_is_rechecked_when_it_resolves() {
@@ -828,7 +826,7 @@ fn an_abilitys_declared_requirement_is_rechecked_when_it_resolves() {
 
     assert_eq!(state.get_object(enchantment).unwrap().zone, Zone::Graveyard,
         "the enchantment is no longer a legal target for \"target enchantment\", \
-         so the ability is countered by game rules and exiles nothing");
+         so the ability does not resolve and exiles nothing");
 }
 
 /// CR 608.2b applies to a triggered ability like any other, and this file had
@@ -841,7 +839,7 @@ fn an_abilitys_declared_requirement_is_rechecked_when_it_resolves() {
 ///
 /// The target gains hexproof in that window rather than dying in it. Killing
 /// it instead proves nothing: damage aimed at a creature in a graveyard lands
-/// nowhere whether the trigger was countered or not, so the test passes with
+/// nowhere whether the trigger resolved or not, so the test passes with
 /// the re-check deleted. It has to stop being *legal* while staying somewhere
 /// the damage could still have gone.
 #[test]
@@ -876,13 +874,13 @@ fn a_triggered_abilitys_target_is_rechecked_when_it_resolves() {
     assert_eq!(state.get_object(victim).unwrap().zone, Zone::Battlefield,
         "test premise: it is still there to be damaged");
     assert_eq!(state.get_object(victim).unwrap().damage_marked, 0,
-        "it is no longer a legal target, so the trigger is countered by game \
-         rules and deals no damage");
+        "it is no longer a legal target, so the trigger does not resolve and \
+         deals no damage");
     assert_eq!(state.get_player(P1).life, 20,
         "and the damage does not go somewhere else for want of its target");
 }
 
-/// CR 701.5a: countering removes *that* spell from the stack and nothing
+/// CR 701.6a: countering removes *that* spell from the stack and nothing
 /// else, and only while it is still there.
 ///
 /// `counter_spell_inner` is the one place both halves live: the guard that
@@ -910,7 +908,7 @@ fn countering_removes_that_spell_and_leaves_the_rest_of_the_stack() {
     assert!(state.stack.iter().any(|e| e.as_spell() == Some(first)),
         "and the one under it is still there: {:?}", state.stack);
     assert_eq!(state.get_object(second).unwrap().zone, Zone::Graveyard,
-        "a countered spell goes to its owner's graveyard (CR 701.5a)");
+        "a countered spell goes to its owner's graveyard (CR 701.6a)");
 
     // Countering it again is a no-op: it is not on the stack any more.
     assert!(!mtg_engine::cards::helpers::counter_spell(&mut state, second, &reg),
@@ -928,8 +926,8 @@ fn countering_removes_that_spell_and_leaves_the_rest_of_the_stack() {
 
 /// A creature with protection from instants can't be the target of instant
 /// spells (CR 702.16b), so one given it with an instant aimed at it, its only
-/// target, makes that target illegal, and the spell is countered by game
-/// rules (CR 608.2b) rather than resolving with nothing left to affect.
+/// target, makes that target illegal, and the spell doesn't resolve (CR
+/// 608.2b) rather than resolving with nothing left to affect.
 ///
 /// The re-check of a spell asked whether any target still met its
 /// requirement and the card's restriction, and protection is neither: so
@@ -956,14 +954,14 @@ fn a_spell_whose_only_target_gained_protection_from_it_is_countered() {
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
     assert!(!resolved(&state, spell),
-        "its only target illegal, the spell is countered, not resolved");
+        "its only target illegal, the spell does not resolve");
     assert_eq!(state.get_object(creature).unwrap().damage_marked, 0);
 }
 
 /// A target that leaves and comes back is a new object (CR 400.7), and the
 /// spell's target is gone (608.2b): a Giant Growth whose creature died and
 /// was returned to the battlefield in response, as by sacrificing it to
-/// Altar's Reap and then Grimoire of the Dead, is countered, and the
+/// Altar's Reap and then Grimoire of the Dead, doesn't resolve, and the
 /// creature that came back is not pumped.
 #[test]
 fn a_target_that_left_and_came_back_is_a_new_object_and_counters_the_spell() {
@@ -979,7 +977,7 @@ fn a_target_that_left_and_came_back_is_a_new_object_and_counters_the_spell() {
     state.forget_events();
     mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
 
-    assert!(!resolved(&state, spell), "its target is a new object, so it is countered (CR 400.7, 608.2b)");
+    assert!(!resolved(&state, spell), "its target is a new object, so it does not resolve (CR 400.7, 608.2b)");
     assert_eq!(state.effective_power(creature, &reg), Some(2), "and the creature that came back is not pumped");
 }
 
