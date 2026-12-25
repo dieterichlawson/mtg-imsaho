@@ -918,7 +918,7 @@ impl Everything {
         }
     }
 
-    /// `id` is put on top of its owner `player`'s library (CR 401.4), the
+    /// `id` is put on top of its owner `player`'s library (CR 400.3), the
     /// cards that were there under it in the order they were.
     fn is_put_on_top(&mut self, id: ObjectId, player: u8) {
         self.goes_to(id, Zone::Library);
@@ -2260,7 +2260,7 @@ fn silent_departure((cast, (owner, controller)): (Cast, (u8, u8))) {
 /// Grasp of Phantoms ("Put target creature on top of its owner's
 /// library.") cast at `owner`'s creature under `controller`, their library
 /// of `cards` cards, and resolved: the creature is the top card of its
-/// owner's library (CR 401.4), a card there and no longer a permanent, and
+/// owner's library (CR 400.3), a card there and no longer a permanent, and
 /// the cards that were there are under it in the order they were.
 fn grasp_of_phantoms((cards, cast, (owner, controller)): (usize, Cast, (u8, u8))) {
     let (mut registry, mut state, card) = board(Box::new(crate::cards::isd::grasp_of_phantoms::GraspOfPhantoms));

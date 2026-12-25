@@ -709,7 +709,7 @@ fn gnaw_to_the_bone(creatures: usize) {
 /// Grasp of Phantoms ("Put target creature on top of its owner's
 /// library.") resolving at the second player's creature under either
 /// player, their library of `cards` cards: the creature is the top card
-/// of its owner's library (CR 401.4), a card there and no longer a
+/// of its owner's library (CR 400.3), a card there and no longer a
 /// permanent, and the cards that were there are under it in the order
 /// they were.
 fn grasp_of_phantoms(cards: usize) {
