@@ -526,18 +526,18 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                         crate::replacement::finish_entry(state, *source_id, registry);
                     }
                 }
-                // X-cost funding resolution: rules-strict atomic cast.
+                // X-cost funding resolution: X is announced (CR 601.2b), and
+                // the rest is done in one step.
                 // For spells: the spell is still in its origin zone.
                 // Execute the stashed tap_plan, pay the non-X mana cost,
-                // apply the funding response (pays X), pay additional
-                // costs (sacrifice / exile), move the spell to the
-                // stack, and fire SpellCast — all in one step. This
-                // implements CR 601.2b → 601.2i: announce X, pay total
-                // cost, THEN the spell becomes cast.
+                // apply the funding response (pays X), move the spell to
+                // the stack, pay additional costs (sacrifice / exile), and
+                // fire SpellCast: the total cost is paid (601.2h), THEN the
+                // spell becomes cast (601.2i).
                 //
-                // For abilities: the ability was already partially
-                // committed (tap/sac paid eagerly in the activate
-                // handler); apply funding and fire the deferred effect.
+                // For abilities: nothing is paid yet either (CR 602.2b).
+                // Apply the funding, pay the rest of the activation cost,
+                // and put the ability on the stack.
                 //
                 // NOTE: If you change this, also update the "X-cost
                 // spells" bullet in GAME_RULES in mtg-player/src/llm.rs.
@@ -546,9 +546,7 @@ pub(crate) fn resolve_choice(state: &mut GameState, resolved: &crate::actions::R
                 // no taps have run (see the stash comment in cast.rs), so
                 // backing out is a pure un-stash. The X prompt was the one
                 // cast step with no way back, and its idle key burned the
-                // card for X=0 (issue #123). An ability's activation costs
-                // (tap, counters, sacrifice) are already paid by funding
-                // time, so cancel is refused there like any non-answer.
+                // card for X=0 (issue #123).
                 (ResolutionChoiceKind::ChooseXFunding { is_ability: false, .. },
                  ResolvedChoice::ChosenTarget(None) | ResolvedChoice::CancelCast) => {
                     cancel_stashed_cast(state, registry);

@@ -1,7 +1,7 @@
 //! Casting an {X} spell: the autotap planner, the funding prompt, and the X
 //! the spell ends up with.
 //!
-//! CR 601.2b — X is chosen as the spell is put on the stack, and the cost is
+//! CR 601.2b, 601.2f — X is announced as the spell is cast, and the cost is
 //! then the announced X plus the printed remainder. The engine asks: the spell
 //! stays in hand through a `ChooseXFunding` prompt and only reaches the stack
 //! once the player has said which sources pay for it. That prompt is the whole
@@ -52,8 +52,8 @@ fn cast_for_max_x(
     let state = engine::submit_action(&state, cast, reg);
     assert!(matches!(&state.awaiting_action, Some(mtg_engine::state::AwaitingAction::ResolutionChoice {
         choice: mtg_engine::state::ResolutionChoiceKind::ChooseXFunding { .. }, .. })),
-        "{name}: casting an X spell asks how X is funded before it reaches the \
-         stack (CR 601.2b); got {:?}", state.awaiting_action);
+        "{name}: casting an X spell asks how X is funded before anything is \
+         paid (CR 601.2b, 601.2h); got {:?}", state.awaiting_action);
 
     (resolve_funding_max(&state, reg), spell)
 }
