@@ -62,9 +62,12 @@ impl Table {
         self.choose(&obj(theirs));
     }
 
-    /// The {X} that is asked for, paid with this much of the mana floating.
-    pub fn pay_x(&mut self, x: u32) {
-        self.answer(ResolvedChoice::XFunding(FundingResponse { pool: [(ManaType::Colorless, x)].into(), x: Some(x), ..Default::default() }));
+    /// The {X} that is asked for, paid with the mana floating, but for as much
+    /// of it as something else takes off the cost.
+    pub fn pay_x(&mut self, x: u32, less: u32) {
+        self.answer(ResolvedChoice::XFunding(FundingResponse { pool: [(ManaType::Colorless, x - less)].into_iter().filter(|p| p.1 > 0).collect(), x: Some(x), ..Default::default() }));
+        assert!(!matches!(&self.state.awaiting_action, Some(mtg_engine::state::AwaitingAction::ResolutionChoice {
+            choice: mtg_engine::state::ResolutionChoiceKind::ChooseXFunding { .. }, .. })), "an X of {x} is taken\n{}", self.log());
     }
 
     /// The object that what is being asked comes from.

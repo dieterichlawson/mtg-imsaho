@@ -350,17 +350,46 @@ fn every_check_is_repeated_until_nothing_dies_and_only_then_is_anybody_asked() {
 /// A Geist-Honored Monk, as large as its controller's creatures are many,
 /// while a Mirror-Mad Phantasm is shuffled away and found again; and a player
 /// who "loses 1 life" and then gains 1 by a Falkenrath Noble: neither has died
-/// of what was so only on the way.
+/// of what was so only on the way. And a player with no card to draw for a
+/// Civilized Scholar, who is asked what to discard and does all the ability
+/// says before they lose for it (704.5b).
 #[test]
 fn every_check_waits_for_the_whole_of_a_resolution() {
     let on_the_way = RefCell::new(0);
     every("a Geist-Honored Monk of either player's with none to 3 damage beside a Mirror-Mad Phantasm, a card or a token copy of one, and none to two more creatures, as the Phantasm's \
-           ability resolves; and a Falkenrath Noble's ability of either player's at either player, each with 1, 2 or 3 life", |e| {
+           ability resolves; a Falkenrath Noble's ability of either player's at either player, each with 1, 2 or 3 life; and a Civilized Scholar's of either player's, with a \
+           library or none, each set of two creature cards and a land in hand, and each card to discard", |e| {
         let who = e.one(&BOTH);
         let foe = other(who);
         let mut g = Table::new(Step::PrecombatMain, who);
-        for p in BOTH { g.library("Forest", p, 9); }
-        if e.yes() {
+        let what = e.one(&["Phantasm", "Noble", "Scholar"]);
+        let draws = what != "Scholar" || e.yes();
+        if what == "Scholar" && draws { g.library("Lightning Bolt", who, 1); }
+        for p in BOTH { if p == foe || draws { g.library("Forest", p, 9); } }
+        if what == "Scholar" {
+            let scholar = g.put("Civilized Scholar", who);
+            let hand: Vec<ObjectId> = e.some(&["Grizzly Bears", "Villagers of Estwald", "Forest"]).into_iter().map(|n| g.hand(n, who)).collect();
+            g.start();
+            g.activate(who, scholar, 0, &[]);
+            g.resolve_top();
+            let cards = hand.len() + usize::from(draws);
+            assert_eq!(g.state.awaiting_action.is_some(), cards > 1, "{}", g.log());
+            if cards > 1 {
+                assert!(!g.over() && g.there(scholar) && g.zones().graveyard.concat().is_empty(), "the ability is not done\n{}", g.log());
+                let answers = g.answers();
+                assert_eq!(answers.len(), cards);
+                g.answer(e.one(&answers));
+                if !draws { *on_the_way.borrow_mut() += 1; }
+            }
+            let gone = g.zones().graveyard[at(who)].clone();
+            assert_eq!(gone.len(), cards.min(1), "{}", g.log());
+            // "If a creature card is discarded this way, untap this creature,
+            // then transform it."
+            let creature = gone.first().is_some_and(|&c| g.is_a(c, CardType::Creature));
+            let o = g.state.get_object(scholar).unwrap();
+            assert_eq!((o.is_transformed, o.tapped), (creature, !creature), "{}", g.log());
+            assert_eq!((g.over(), g.winner()), (!draws, (!draws).then_some(foe)), "{}", g.log());
+        } else if what == "Phantasm" {
             let more = e.of(3);
             let token = e.yes();
             let monk = g.put("Geist-Honored Monk", who);
@@ -553,7 +582,7 @@ fn every_second_legend_of_a_name_has_its_controller_keep_one_of_them() {
             }
             _ => {
                 let card = g.play(who, name, &[]);
-                if g.state.awaiting_action.is_some() { g.pay_x(2); } // Mikaeus
+                if g.state.awaiting_action.is_some() { g.pay_x(2, 0); } // Mikaeus
                 g.resolve_top();
                 card
             }
@@ -571,10 +600,10 @@ fn every_second_legend_of_a_name_has_its_controller_keep_one_of_them() {
         assert!(g.there(first) && g.there(second), "{said}");
         let answers = g.answers();
         assert_eq!(answers.len(), 2, "{said}: {answers:?}");
-        g.answer(e.one(&answers));
-        let kept: Vec<ObjectId> = [first, second].into_iter().filter(|&i| g.there(i)).collect();
-        assert_eq!(kept.len(), 1, "{said}\n{}", g.log());
-        let gone = if kept[0] == first { second } else { first };
+        let keep = e.one(&[first, second]);
+        g.choose(&obj(keep));
+        let gone = if keep == first { second } else { first };
+        assert!(g.there(keep) && !g.there(gone), "{said}: the one that was chosen is kept\n{}", g.log());
         let token = how == "copied" && gone == second;
         if !token {
             let owner = if how == "taken" && gone == second { foe } else { who };
