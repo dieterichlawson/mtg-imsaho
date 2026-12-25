@@ -816,98 +816,71 @@ enum Pays {
     Delusion,
 }
 
-/// CR 118.3: "A player can't pay a cost without having the necessary resources
-/// to pay it fully." CR 605.3a: a player may activate a mana ability "whenever
-/// a rule or effect asks for a mana payment, even if it's in the middle of
-/// casting or resolving a spell". CR 302.6: not that of a creature that has
-/// just come, whose cost has "{T}" in it. CR 118.12: "The 'If [a player]
-/// [does, doesn't, or can't]' clause checks whether the player chose to pay
-/// an optional cost or started to pay a mandatory cost".
-///
-/// So it is paid exactly where some of the sources, tapped by hand in some
-/// order, each for something, would pay it; for a set of them none of which
-/// the cost could do without, and nothing else is tapped; and the pool holds
-/// what floated in it and what they made, less what they and the cost took.
-#[test]
-fn every_payment_made_as_something_resolves_is_made_exactly_where_the_sources_can_make_it() {
-    let known: RefCell<BTreeMap<(Vec<Source>, u32, Pool, (u32, u32)), BTreeSet<(u32, Pool)>>> = RefCell::default();
-    let begun: RefCell<BTreeMap<(usize, PlayerId), (Game, ObjectId, ObjectId)>> = RefCell::default();
-    let paid_with = RefCell::new(BTreeSet::new());
-    every("the upkeep ability of Screeching Bat and of Stalking Vampire, Mentor of the Meek's and Frightful Delusion's, either \
-           player's to pay; with every combination of none to four sources for the first two and none to three for the others, \
-           out of a Swamp, a Forest, an Isolated Chapel, a Nephalia Drownyard, a Shimmering Grotto, a Sol Ring and an Avacyn's \
-           Pilgrim, some of a kind among them; one of them tapped or none, a Pilgrim there since the turn before or just come; \
-           nothing, one black or one colorless mana floating; paid for and not", |e| {
-        let all = [Pays::Bat { back: false }, Pays::Bat { back: true }, Pays::Mentor, Pays::Delusion];
-        let which = e.of(4);
-        let pays = all[which];
-        let who = e.one(&[P0, P1]);
-        let cost = if matches!(pays, Pays::Bat { .. }) { (2, 2) } else { (1, 0) };
-        let mut sources: Vec<Source> = Vec::new();
-        for _ in 0..if matches!(pays, Pays::Bat { .. }) { 4 } else { 3 } {
-            let from = sources.last().map_or(0, |&s| s as usize);
-            // One more, of the same kind or one after it; or no more.
-            let k = e.of(SOURCES.len() - from + 1);
-            if k == 0 { break; }
-            sources.push(SOURCES[from + k - 1]);
+/// `who` about to pay: the ability, or the Delusion, on the stack and both
+/// to pass; whose ability it is or what it would counter, and the card in
+/// hand.
+fn about_to_pay(pays: Pays, who: PlayerId) -> (Game, ObjectId, ObjectId) {
+    let mut g = match pays {
+        Pays::Bat { .. } => Game::new(Step::EndStep, other(who)),
+        Pays::Mentor => Game::new(Step::PrecombatMain, who),
+        Pays::Delusion => Game::new(Step::PrecombatMain, who),
+    };
+    for p in [P0, P1] { g.library("Forest", p, 5); }
+    let of = match pays {
+        Pays::Bat { .. } => g.put("Screeching Bat", who),
+        Pays::Mentor => g.put("Mentor of the Meek", who),
+        Pays::Delusion => g.hand("Grizzly Bears", who),
+    };
+    if pays == (Pays::Bat { back: true }) {
+        let o = g.state.get_object_mut(of).unwrap();
+        (o.is_transformed, o.name) = (true, "Stalking Vampire".into());
+    }
+    let held = g.hand("Coral Merfolk", who);
+    let second = if pays == Pays::Delusion { g.hand("Frightful Delusion", other(who)) } else { g.hand("Grizzly Bears", who) };
+    g.start();
+    match pays {
+        Pays::Bat { .. } => while g.state.stack.is_empty() { g.pass(); },
+        Pays::Mentor => {
+            add_mana(&mut g.state, who, &[(ManaType::Green, 2)]);
+            g.cast(who, second, &[]);
+            g.resolve();
         }
-        let mut kinds = sources.clone();
-        kinds.dedup();
-        let tapped = match e.of(kinds.len() + 1) { 0 => None, k => sources.iter().position(|&s| s == kinds[k - 1]) };
-        let new = sources.contains(&Source::Pilgrim) && tapped.is_none_or(|t| sources[t] != Source::Pilgrim) && e.yes();
-        let floats: Pool = e.one(&[[0; 6], [0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 0, 1]]);
+        Pays::Delusion => {
+            add_mana(&mut g.state, who, &[(ManaType::Green, 2)]);
+            g.cast(who, of, &[]);
+            add_mana(&mut g.state, other(who), &[(ManaType::Blue, 3)]);
+            g.cast(other(who), second, &[obj(of)]);
+        }
+    }
+    assert_eq!(g.state.stack.len(), if pays == Pays::Delusion { 2 } else { 1 }, "{}", g.asked());
+    (g, of, held)
+}
 
-        // The ability, or the Delusion, on the stack and both to pass.
-        let (mut g, of, held) = begun.borrow_mut().entry((which, who)).or_insert_with(|| {
-            let mut g = match pays {
-                Pays::Bat { .. } => Game::new(Step::EndStep, other(who)),
-                Pays::Mentor => Game::new(Step::PrecombatMain, who),
-                Pays::Delusion => Game::new(Step::PrecombatMain, who),
-            };
-            for p in [P0, P1] { g.library("Forest", p, 5); }
-            let of = match pays {
-                Pays::Bat { .. } => g.put("Screeching Bat", who),
-                Pays::Mentor => g.put("Mentor of the Meek", who),
-                Pays::Delusion => g.hand("Grizzly Bears", who),
-            };
-            if pays == (Pays::Bat { back: true }) {
-                let o = g.state.get_object_mut(of).unwrap();
-                (o.is_transformed, o.name) = (true, "Stalking Vampire".into());
-            }
-            let held = g.hand("Coral Merfolk", who);
-            let second = if pays == Pays::Delusion { g.hand("Frightful Delusion", other(who)) } else { g.hand("Grizzly Bears", who) };
-            g.start();
-            match pays {
-                Pays::Bat { .. } => while g.state.stack.is_empty() { g.pass(); },
-                Pays::Mentor => {
-                    add_mana(&mut g.state, who, &[(ManaType::Green, 2)]);
-                    g.cast(who, second, &[]);
-                    g.resolve();
-                }
-                Pays::Delusion => {
-                    add_mana(&mut g.state, who, &[(ManaType::Green, 2)]);
-                    g.cast(who, of, &[]);
-                    add_mana(&mut g.state, other(who), &[(ManaType::Blue, 3)]);
-                    g.cast(other(who), second, &[obj(of)]);
-                }
-            }
-            assert_eq!(g.state.stack.len(), if pays == Pays::Delusion { 2 } else { 1 }, "{}", g.asked());
-            (g, of, held)
-        }).clone();
-        let ids: Vec<ObjectId> = sources.iter().enumerate().map(|(i, s)| {
-            let id = g.put(s.card(), who);
-            let o = g.state.get_object_mut(id).unwrap();
-            (o.tapped, o.summoning_sick) = (tapped == Some(i), *s == Source::Pilgrim && new);
-            id
-        }).collect();
-        // Every Pilgrim there has come at the same time.
-        let free = (0..sources.len()).filter(|&i| tapped != Some(i) && !(new && sources[i] == Source::Pilgrim)).fold(0, |m, i| m | 1 << i);
-        for (k, n) in floats.iter().enumerate() { add_mana(&mut g.state, who, &[(MANA[k], *n)]); }
+/// A payment of `who`'s that something asks for as it resolves.
+struct Paying<'a> {
+    pays: Pays,
+    who: PlayerId,
+    of: ObjectId,
+    held: ObjectId,
+    /// What there is to tap, by kind and by id, which of it can be, and what
+    /// floats.
+    sources: &'a [Source],
+    ids: &'a [ObjectId],
+    free: u32,
+    floats: Pool,
+    /// Every way by hand ([`ways`]).
+    ways: &'a BTreeSet<(u32, Pool)>,
+}
+
+impl Paying<'_> {
+    /// It resolves, and is paid for or not: with what, if it is.
+    fn goes(&self, e: &mut Every, g: &mut Game) -> Option<Vec<Source>> {
+        let Self { pays, who, of, held, sources, ids, free, floats, ways } = *self;
         let library = g.state.get_player(who).library_order.len();
+        let before: Vec<bool> = ids.iter().map(|&id| g.state.get_object(id).unwrap().tapped).collect();
         g.pass();
         g.pass();
 
-        let ways = known.borrow_mut().entry((sources.clone(), free, floats, cost)).or_insert_with(|| ways(&sources, free, floats, cost)).clone();
         let what = || format!("{pays:?} with {sources:?}, {free:b} to tap, {floats:?} floating: {}", g.asked());
         let can = !ways.is_empty();
         let says = if can || pays == Pays::Delusion {
@@ -951,18 +924,138 @@ fn every_payment_made_as_something_resolves_is_made_exactly_where_the_sources_ca
             Pays::Mentor => assert_eq!(g.state.get_player(who).library_order.len(), library - usize::from(says), "{}", g.asked()),
             Pays::Delusion => assert_eq!(g.zone(of), Some(if says { Zone::Stack } else { Zone::Graveyard }), "{}", g.asked()),
         }
-        let is_tapped: u32 = ids.iter().enumerate().filter(|(i, &id)| tapped != Some(*i) && g.state.get_object(id).unwrap().tapped).fold(0, |m, (i, _)| m | 1 << i);
+        let is_tapped: u32 = ids.iter().enumerate().filter(|(i, id)| !before[*i] && g.state.get_object(**id).unwrap().tapped).fold(0, |m, (i, _)| m | 1 << i);
         let left: Pool = MANA.map(|m| g.state.get_player(who).mana_pool.get(m));
         let what = || format!("{pays:?} with {sources:?}, {free:b} to tap, {floats:?} floating: tapped {is_tapped:b}, left {left:?}; {}", g.asked());
         if says {
             assert!(ways.contains(&(is_tapped, left)), "no way by hand taps these and leaves this: {}", what());
             assert!(!ways.iter().any(|(t, _)| t & is_tapped == *t && *t != is_tapped), "some of them would have done: {}", what());
-            paid_with.borrow_mut().extend(sources.iter().enumerate().filter(|(i, _)| is_tapped >> i & 1 == 1).map(|(_, &s)| (matches!(pays, Pays::Bat { .. }), s)));
+            Some(sources.iter().enumerate().filter(|(i, _)| is_tapped >> i & 1 == 1).map(|(_, &s)| s).collect())
         } else {
             assert_eq!((is_tapped, left), (0, floats), "{}", what());
+            None
+        }
+    }
+}
+
+/// CR 118.3: "A player can't pay a cost without having the necessary resources
+/// to pay it fully." CR 605.3a: a player may activate a mana ability "whenever
+/// a rule or effect asks for a mana payment, even if it's in the middle of
+/// casting or resolving a spell". CR 302.6: not that of a creature that has
+/// just come, whose cost has "{T}" in it. CR 118.12: "The 'If [a player]
+/// [does, doesn't, or can't]' clause checks whether the player chose to pay
+/// an optional cost or started to pay a mandatory cost".
+///
+/// So it is paid exactly where some of the sources, tapped by hand in some
+/// order, each for something, would pay it; for a set of them none of which
+/// the cost could do without, and nothing else is tapped; and the pool holds
+/// what floated in it and what they made, less what they and the cost took.
+#[test]
+fn every_payment_made_as_something_resolves_is_made_exactly_where_the_sources_can_make_it() {
+    let known: RefCell<BTreeMap<(Vec<Source>, u32, Pool, (u32, u32)), BTreeSet<(u32, Pool)>>> = RefCell::default();
+    let begun: RefCell<BTreeMap<(usize, PlayerId), (Game, ObjectId, ObjectId)>> = RefCell::default();
+    let paid_with = RefCell::new(BTreeSet::new());
+    every("the upkeep ability of Screeching Bat and of Stalking Vampire, Mentor of the Meek's and Frightful Delusion's, either \
+           player's to pay; with every combination of none to four sources for the first two and none to three for the others, \
+           out of a Swamp, a Forest, an Isolated Chapel, a Nephalia Drownyard, a Shimmering Grotto, a Sol Ring and an Avacyn's \
+           Pilgrim, some of a kind among them; one of them tapped or none, a Pilgrim there since the turn before or just come; \
+           nothing, one black or one colorless mana floating; paid for and not", |e| {
+        let all = [Pays::Bat { back: false }, Pays::Bat { back: true }, Pays::Mentor, Pays::Delusion];
+        let which = e.of(4);
+        let pays = all[which];
+        let who = e.one(&[P0, P1]);
+        let cost = if matches!(pays, Pays::Bat { .. }) { (2, 2) } else { (1, 0) };
+        let mut sources: Vec<Source> = Vec::new();
+        for _ in 0..if matches!(pays, Pays::Bat { .. }) { 4 } else { 3 } {
+            let from = sources.last().map_or(0, |&s| s as usize);
+            // One more, of the same kind or one after it; or no more.
+            let k = e.of(SOURCES.len() - from + 1);
+            if k == 0 { break; }
+            sources.push(SOURCES[from + k - 1]);
+        }
+        let mut kinds = sources.clone();
+        kinds.dedup();
+        let tapped = match e.of(kinds.len() + 1) { 0 => None, k => sources.iter().position(|&s| s == kinds[k - 1]) };
+        let new = sources.contains(&Source::Pilgrim) && tapped.is_none_or(|t| sources[t] != Source::Pilgrim) && e.yes();
+        let floats: Pool = e.one(&[[0; 6], [0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 0, 1]]);
+
+        let (mut g, of, held) = begun.borrow_mut().entry((which, who)).or_insert_with(|| about_to_pay(pays, who)).clone();
+        let ids: Vec<ObjectId> = sources.iter().enumerate().map(|(i, s)| {
+            let id = g.put(s.card(), who);
+            let o = g.state.get_object_mut(id).unwrap();
+            (o.tapped, o.summoning_sick) = (tapped == Some(i), *s == Source::Pilgrim && new);
+            id
+        }).collect();
+        // Every Pilgrim there has come at the same time.
+        let free = (0..sources.len()).filter(|&i| tapped != Some(i) && !(new && sources[i] == Source::Pilgrim)).fold(0, |m, i| m | 1 << i);
+        for (k, n) in floats.iter().enumerate() { add_mana(&mut g.state, who, &[(MANA[k], *n)]); }
+        let ways = known.borrow_mut().entry((sources.clone(), free, floats, cost)).or_insert_with(|| ways(&sources, free, floats, cost)).clone();
+        let paying = Paying { pays, who, of, held, sources: &sources, ids: &ids, free, floats, ways: &ways };
+        if let Some(with) = paying.goes(e, &mut g) {
+            paid_with.borrow_mut().extend(with.into_iter().map(|s| (matches!(pays, Pays::Bat { .. }), s)));
         }
     });
     assert_eq!(paid_with.into_inner().len(), 14, "each kind of source has paid for the Bat, and for {{1}}");
+}
+
+/// Whose card a source is counts for nothing: a player taps what they control
+/// (CR 602.2: "Only an object's controller (or its owner, if it doesn't have a
+/// controller) can activate its activated ability"), and nothing of the other
+/// player's. And Stony Silence, whoever controls it: "Activated abilities
+/// of artifacts can't be activated", mana abilities too (its ruling of
+/// 2017-03-14).
+#[test]
+fn every_payment_made_as_something_resolves_is_made_with_what_its_player_controls_and_may_activate() {
+    let known: RefCell<BTreeMap<(Vec<Source>, u32, (u32, u32)), BTreeSet<(u32, Pool)>>> = RefCell::default();
+    let begun: RefCell<BTreeMap<(usize, PlayerId), (Game, ObjectId, ObjectId)>> = RefCell::default();
+    let paid = std::cell::Cell::new([0; 3]);
+    every("the upkeep ability of Screeching Bat and of Stalking Vampire, Mentor of the Meek's and Frightful Delusion's, either \
+           player's to pay; with every combination of two to four sources for the first two and none to two for the others, out \
+           of a Swamp, an Isolated Chapel, a Shimmering Grotto, a Sol Ring and an Avacyn's Pilgrim, some of a kind among them, \
+           each its controller's card, or each the other player's; the other player with a Swamp of each player's and a Sol Ring \
+           of their own; either player with Stony Silence, or neither; paid for and not", |e| {
+        const OF: [Source; 5] = [Source::Swamp, Source::Chapel, Source::Grotto, Source::SolRing, Source::Pilgrim];
+        let which = e.of(4);
+        let pays = [Pays::Bat { back: false }, Pays::Bat { back: true }, Pays::Mentor, Pays::Delusion][which];
+        let who = e.one(&[P0, P1]);
+        let bat = matches!(pays, Pays::Bat { .. });
+        let (cost, least, most) = if bat { ((2, 2), 2, 4) } else { ((1, 0), 0, 2) };
+        let (mut sources, mut from) = (Vec::new(), 0);
+        while sources.len() < most {
+            // One more, of the same kind or one after it; or no more.
+            let stop = usize::from(sources.len() >= least);
+            let k = e.of(OF.len() - from + stop);
+            if stop == 1 && k == 0 { break; }
+            from += k - stop;
+            sources.push(OF[from]);
+        }
+        let (taken, silence) = (e.yes(), e.one(&[None, Some(who), Some(other(who))]));
+
+        let (mut g, of, held) = begun.borrow_mut().entry((which, who)).or_insert_with(|| about_to_pay(pays, who)).clone();
+        let put = |g: &mut Game, s: Source, owner: PlayerId, whose: PlayerId| {
+            let id = g.put(s.card(), owner);
+            g.state.change_control(id, whose);
+            g.state.get_object_mut(id).unwrap().summoning_sick = false;
+            id
+        };
+        let ids: Vec<ObjectId> = sources.iter().map(|&s| put(&mut g, s, if taken { other(who) } else { who }, who)).collect();
+        let theirs = [(Source::Swamp, who), (Source::Swamp, other(who)), (Source::SolRing, other(who))].map(|(s, owner)| put(&mut g, s, owner, other(who)));
+        if let Some(p) = silence { g.put("Stony Silence", p); }
+        g.state.forget_events();
+        let free = (0..sources.len()).filter(|&i| silence.is_none() || sources[i] != Source::SolRing).fold(0, |m, i| m | 1 << i);
+        let ways = known.borrow_mut().entry((sources.clone(), free, cost)).or_insert_with(|| ways(&sources, free, [0; 6], cost)).clone();
+        let paying = Paying { pays, who, of, held, sources: &sources, ids: &ids, free, floats: [0; 6], ways: &ways };
+        if paying.goes(e, &mut g).is_some() {
+            let mut n = paid.get();
+            n[0] += 1;
+            n[1] += usize::from(taken);
+            n[2] += usize::from(silence.is_some());
+            paid.set(n);
+        }
+        for id in theirs { assert!(!g.state.get_object(id).unwrap().tapped, "the other player's: {}", g.asked()); }
+        assert!(MANA.iter().all(|&m| g.state.get_player(other(who)).mana_pool.get(m) == 0), "{}", g.asked());
+    });
+    assert!(paid.get().iter().all(|&n| n > 100), "paid so often, with the other's cards, under Stony Silence: {:?}", paid.get());
 }
 
 // ------------------------------- 303.4c, 702.5a: an Aura whose enchant ability has a quality
