@@ -1449,11 +1449,11 @@ fn every_card_and_ability_is_there_to_use_when_the_rules_say_and_at_no_other_tim
 #[test]
 fn every_turn_has_one_land_play_for_its_player_whatever_was_played_before() {
     #[derive(Clone, Copy, PartialEq, Debug)]
-    enum Land { None, Played, Fetched }
+    enum Land { None, Played, Fetched, Found }
     #[derive(Clone)]
     struct Now { t: Table, played: bool }
     let way = Way::new();
-    every("three turns in a row, either player's first; in each main phase the turn's player plays a land if they may, has Ghost Quarter put one onto the battlefield for them, or neither",
+    every("three turns in a row, either player's first; in each main phase the turn's player plays a land if they may, has Ghost Quarter, or in the last turn Caravan Vigil, put one onto the battlefield for them, or none of these",
         |e| {
             let first = e.one(&[P0, P1]);
             let mut now = way.at(0, (first, None), || {
@@ -1470,7 +1470,12 @@ fn every_turn_has_one_land_play_for_its_player_whatever_was_played_before() {
                 let active = if (half / 2) % 2 == 0 { first } else { other(first) };
                 let step = if half % 2 == 0 { Step::PrecombatMain } else { Step::PostcombatMain };
                 if half % 2 == 0 { now.played = false; }
-                let does = e.one(if now.played { &[Land::None, Land::Fetched] } else { &[Land::None, Land::Fetched, Land::Played] });
+                let does = e.one(match (now.played, half < 4) {
+                    (true, true) => &[Land::None, Land::Fetched],
+                    (true, false) => &[Land::None, Land::Fetched, Land::Found],
+                    (false, true) => &[Land::None, Land::Fetched, Land::Played],
+                    (false, false) => &[Land::None, Land::Fetched, Land::Played, Land::Found],
+                });
                 now = way.at(1 + half, (first, Some(does)), || {
                     let Now { mut t, mut played } = now.clone();
                     while !(t.state.active_player == active && t.state.step == step) { t.onward(&[], &[]); }
@@ -1499,6 +1504,17 @@ fn every_turn_has_one_land_play_for_its_player_whatever_was_played_before() {
                             let forest = t.state.get_player(active).library_order[0];
                             t.choose(&obj(forest));
                             assert_eq!((t.there(forest), lands(&t)), (true, before - 1), "{}", t.log());
+                        }
+                        Land::Found => {
+                            // "You may put that card onto the battlefield
+                            // instead [...] if a creature died this turn."
+                            let bears = t.put("Grizzly Bears", other(active));
+                            t.play_through(active, "Doom Blade", &[obj(bears)]);
+                            t.play_through(active, "Caravan Vigil", &[]);
+                            let forest = t.state.get_player(active).library_order[0];
+                            t.choose(&obj(forest));
+                            t.answer(ResolvedChoice::YesNoDecision(true));
+                            assert_eq!((t.there(forest), t.stack()), (true, vec![]), "{}", t.log());
                         }
                     }
                     assert_eq!(may(&t, active).is_empty(), played, "{does:?} in half {half}\n{}", t.log());
