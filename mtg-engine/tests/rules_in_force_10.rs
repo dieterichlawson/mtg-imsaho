@@ -1033,7 +1033,7 @@ fn each_as_well_as_a_copy(what: Event, range: &str) {
     assert!(missing.is_empty(), "abilities these games did not bring up:\n{}", missing.join("\n"));
 }
 
-const SUBJECTS: &str = "each creature of the pool but Evil Twin and Essence of the Wild, each double-faced one with either face up, as the card, as a token copy of Cackling Counterpart and as an Evil Twin, side by side; ";
+const SUBJECTS: &str = "each creature of the pool but Evil Twin and Essence of the Wild, each double-faced one with either face up, the first player's, as the card, as a token copy of Cackling Counterpart and as an Evil Twin, side by side; ";
 
 #[test]
 fn a_copy_does_what_the_card_does_as_an_upkeep_begins() {
@@ -1117,7 +1117,7 @@ fn a_copy_has_the_activated_abilities_of_the_card_and_they_do_the_same() {
         side
     }).collect();
     let used: RefCell<BTreeMap<String, BTreeSet<String>>> = RefCell::default();
-    every("each creature of the pool with an activated ability, but Mirror-Mad Phantasm, which looks for a card of its name, each double-faced one with either face up, as the card, as a token copy of Cackling Counterpart and as an Evil Twin, side by side; each activation offered of it, with every target there is, and every answer to all that is asked; what is offered then",
+    every("each creature of the pool with an activated ability, but Mirror-Mad Phantasm, which looks for a card of its name, each double-faced one with either face up, the first player's, as the card, as a token copy of Cackling Counterpart and as an Evil Twin, side by side; each activation offered of it, with every target there is, and every answer to all that is asked; what is offered then",
         |e| {
             let mut side = starts[e.of(starts.len())].clone();
             side.same("before it is used");
