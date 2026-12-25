@@ -1,0 +1,546 @@
+//! Ranges of what a proof takes for granted of the engine's other functions
+//! (`scripts/kani/standins.tsv`): state-based actions that meet in one check
+//! or follow one another (CR 704), a legend that comes about in each way
+//! there is, what is destroyed together, protection beside another effect on
+//! the same damage, attachments on what they may not be on, and what enters
+//! tapped. Each test plays every combination of the range it states
+//! (`common/every.rs`) through the engine's own game loop, every action one
+//! the engine offers, and holds the outcome to one worked out here from the
+//! rules in force (effective November 6, 2026).
+#![allow(dead_code, unused_imports)]
+mod common;
+#[path = "common/every.rs"]
+mod every;
+
+use common::*;
+use every::{every, Every};
+use mtg_engine::actions::{Action, CombatPrompt, ResolvedChoice, Target};
+use mtg_engine::cards::helpers::{apply_transform, search_library};
+use mtg_engine::cards::{CardBehavior, CardData, CardRegistry};
+use mtg_engine::damage::{DamageEffect, Prevention};
+use mtg_engine::engine::{self, LegalActions};
+use mtg_engine::events::{DamageTarget, GameEvent, LossReason};
+use mtg_engine::funding::FundingResponse;
+use mtg_engine::invariants::check_settled;
+use mtg_engine::sba::check_state_based_actions;
+use mtg_engine::state::{AwaitingAction, GameResult, GameState, PendingEffect, ResolutionChoiceKind, StackEntry, TemporaryEffect};
+use mtg_engine::types::*;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+thread_local! {
+    static CARDS: Rc<CardRegistry> = Rc::new(registry());
+}
+
+/// What anyone can see of a permanent.
+#[derive(Clone, Debug, PartialEq)]
+struct Thing {
+    name: String,
+    controller: PlayerId,
+    pt: Option<(i32, i32)>,
+    damage: u32,
+    /// Not of a land: which lands paid is no part of what these games ask.
+    tapped: bool,
+    counters: Vec<(String, u32)>,
+    on: Option<ObjectId>,
+    on_player: Option<PlayerId>,
+}
+
+/// The whole table: what a game must have come to, and nothing besides.
+#[derive(Clone, Debug, PartialEq)]
+struct Table {
+    life: [i32; 2],
+    hands: [Vec<ObjectId>; 2],
+    libraries: [Vec<ObjectId>; 2],
+    graveyards: [Vec<ObjectId>; 2],
+    exile: Vec<ObjectId>,
+    battlefield: BTreeMap<ObjectId, Thing>,
+}
+
+impl Table {
+    /// `id` leaves the battlefield, a player's hand or a graveyard for its owner's graveyard.
+    fn dies(&mut self, id: ObjectId, owner: PlayerId) {
+        assert!(self.battlefield.remove(&id).is_some(), "{id:?} was not on the battlefield");
+        self.graveyards[at(owner)].push(id);
+    }
+    fn on(&mut self, id: ObjectId) -> &mut Thing {
+        self.battlefield.get_mut(&id).expect("on the battlefield")
+    }
+    /// A graveyard is compared as a set: cards put there at once lie in an order their owner chooses (CR 404.3).
+    fn sorted(mut self) -> Self {
+        for g in &mut self.graveyards { g.sort(); }
+        for h in &mut self.hands { h.sort(); }
+        self.exile.sort();
+        self
+    }
+}
+
+fn same(got: Table, wanted: Table, why: &str) {
+    let (got, wanted) = (got.sorted(), wanted.sorted());
+    assert_eq!(got.life, wanted.life, "life totals; {why}");
+    assert_eq!(got.hands, wanted.hands, "hands; {why}");
+    assert_eq!(got.graveyards, wanted.graveyards, "graveyards; {why}");
+    assert_eq!(got.libraries, wanted.libraries, "libraries; {why}");
+    assert_eq!(got.exile, wanted.exile, "exile; {why}");
+    for (id, thing) in &wanted.battlefield { assert_eq!(got.battlefield.get(id), Some(thing), "{id:?}; {why}"); }
+    assert_eq!(got.battlefield, wanted.battlefield, "the battlefield; {why}");
+}
+
+/// A game played one decision at a time through the engine's loop.
+#[derive(Clone)]
+struct Game {
+    state: GameState,
+    reg: Rc<CardRegistry>,
+}
+
+impl Game {
+    fn new(step: Step, active: PlayerId) -> Self {
+        Self::with(CARDS.with(Rc::clone), step, active)
+    }
+    fn with(reg: Rc<CardRegistry>, step: Step, active: PlayerId) -> Self {
+        let mut state = game_at_step(step, active);
+        state.observe_every_submit = true;
+        // `game_at_step` leaves the counter at 1 with no first turn, which no game comes to.
+        state.turn_number = 3;
+        Self { state, reg }
+    }
+    fn put(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        named_permanent(&mut self.state, &self.reg, name, who)
+    }
+    /// `name` attached to `host` as the board is set up.
+    fn put_on(&mut self, name: &str, who: PlayerId, host: ObjectId) -> ObjectId {
+        let id = self.put(name, who);
+        self.state.attach(id, host);
+        id
+    }
+    /// A creature with `n` +1/+1 counters.
+    fn grown(&mut self, name: &str, who: PlayerId, n: u32) -> ObjectId {
+        let id = self.put(name, who);
+        if n > 0 { self.state.add_counters(id, CounterType::PlusOnePlusOne, n); }
+        id
+    }
+    /// Mana of every type in `who`'s pool, more than anything costs: where
+    /// the ruling does not speak of paying.
+    fn rich(&mut self, who: PlayerId) {
+        let all = [ManaType::White, ManaType::Blue, ManaType::Black, ManaType::Red, ManaType::Green, ManaType::Colorless];
+        add_mana(&mut self.state, who, &all.map(|m| (m, 20)));
+    }
+    fn hand(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        spell_in_hand(&mut self.state, &self.reg, name, who)
+    }
+    /// `n` cards named `name` under what `who`'s library holds already.
+    fn library(&mut self, name: &str, who: PlayerId, n: usize) -> Vec<ObjectId> {
+        let card = self.reg.get_id_by_name(name).unwrap_or_else(|| panic!("{name} is a card of the pool"));
+        let ids: Vec<ObjectId> = (0..n).map(|_| self.state.create_card(card, who, Zone::Library, &self.reg)).collect();
+        self.state.get_player_mut(who).library_order.extend(&ids);
+        ids
+    }
+    fn graveyard(&mut self, name: &str, who: PlayerId) -> ObjectId {
+        named_card_in_graveyard(&mut self.state, &self.reg, name, who)
+    }
+
+    /// Setup done: nothing that placing the board queued is an event of the game.
+    fn start(&mut self) {
+        self.state.forget_events();
+        self.state.pending_triggers.clear();
+        self.state.creature_died_this_turn = false;
+        engine::resume_game_loop(&mut self.state, &self.reg, |_, _, _| Action::AbandonGame);
+    }
+
+    /// `who` takes `action`, which must be offered to them now; the loop then
+    /// runs to the next decision.
+    fn act(&mut self, who: PlayerId, action: &Action) {
+        let mut played = false;
+        engine::resume_game_loop(&mut self.state, &self.reg, |s, p, legal| {
+            if played { return Action::AbandonGame; }
+            assert_eq!(p, who, "p{} is asked, not p{}, for {action:?}; awaiting {:?}",
+                p.0, who.0, s.awaiting_action);
+            assert!(legal.permits(action), "not offered to p{}: {action:?}; offered {:?}",
+                p.0, legal.actions);
+            played = true;
+            action.clone()
+        });
+        assert!(played, "nobody was asked");
+    }
+
+    fn legal(&self) -> LegalActions { engine::legal_actions(&self.state, &self.reg) }
+    fn over(&self) -> bool { self.state.result.is_some() }
+    fn winner(&self) -> Option<PlayerId> {
+        match self.state.result { Some(GameResult::Winner(p)) => Some(p), _ => None }
+    }
+    fn asked(&self) -> bool { self.state.awaiting_action.is_some() }
+    fn holder(&self) -> PlayerId {
+        assert!(!self.asked(), "a prompt is open: {:?}\n{}", self.state.awaiting_action, self.log());
+        self.state.priority_player.expect("someone has priority")
+    }
+    fn pass(&mut self) { let p = self.holder(); self.act(p, &Action::PassPriority); }
+    fn give_priority(&mut self, who: PlayerId) {
+        if self.holder() != who { self.pass(); }
+        assert_eq!(self.holder(), who);
+    }
+    /// Both players pass: the top of the stack resolves (up to its first question).
+    fn resolve_top(&mut self) {
+        assert!(!self.state.stack.is_empty(), "nothing to resolve\n{}", self.log());
+        self.pass();
+        if !self.asked() && !self.over() { self.pass(); }
+    }
+    /// Resolve until the stack is empty, a question is asked or the game is over.
+    fn resolve_all(&mut self) {
+        while !self.over() && !self.asked() && !self.state.stack.is_empty() { self.resolve_top(); }
+    }
+
+    /// Every way the engine offers the one with priority to cast `spell`.
+    fn casts_of(&self, spell: ObjectId) -> Vec<Action> {
+        self.legal().actions.into_iter()
+            .filter(|a| matches!(a, Action::CastSpell { object_id, .. } if *object_id == spell)).collect()
+    }
+    fn cast(&mut self, who: PlayerId, spell: ObjectId, targets: &[Target]) {
+        self.give_priority(who);
+        let at_once = |a: &Action, of: &[Target]| matches!(a, Action::CastSpell { targets: t, .. } if t.as_slice() == of);
+        let rows = self.casts_of(spell);
+        if let Some(action) = rows.iter().find(|a| at_once(a, targets)) { return self.act(who, action); }
+        // One asked for slot by slot, the targets being too many to list the ways of.
+        let action = rows.iter().find(|a| at_once(a, &[])).unwrap_or_else(|| panic!("{} at {targets:?} is not offered; offered {rows:?}\n{}",
+            self.name(spell), self.log()));
+        self.act(who, action);
+        let mut left = targets.iter().peekable();
+        while self.asked() {
+            let ResolutionChoiceKind::ChooseTargetSet { options, max, .. } = self.prompt().1 else { panic!("{:?}", self.prompt()) };
+            let mut set = Vec::new();
+            while set.len() < max && left.peek().is_some_and(|t| options.contains(t)) { set.extend(left.next().cloned()); }
+            assert!(!set.is_empty(), "{left:?} of {targets:?} may not be named: {options:?}");
+            self.answer(who, ResolvedChoice::ChosenTargetSet(set));
+        }
+        assert!(left.next().is_none(), "not asked for all of {targets:?}");
+    }
+    /// `spell` cast for exactly its cost, X being `x`, with mana put into the pool for it.
+    fn cast_for(&mut self, who: PlayerId, spell: ObjectId, targets: &[Target], x: u32) {
+        self.give_priority(who);
+        let name = self.state.get_object(spell).unwrap().name.clone();
+        add_mana_for(&mut self.state, &self.reg, &name, who);
+        add_mana(&mut self.state, who, &[(ManaType::Colorless, x)]);
+        self.cast(who, spell, targets);
+        if let Some(AwaitingAction::ResolutionChoice { choice: ResolutionChoiceKind::ChooseXFunding { options, .. }, .. }) = &self.state.awaiting_action {
+            let mut all = FundingResponse::default();
+            for (kind, n) in &options.pool { all.pool.insert(*kind, *n); }
+            self.answer(who, ResolvedChoice::XFunding(all));
+        }
+        assert!(!self.asked() && self.state.get_player(who).mana_pool.mana.values().all(|&n| n == 0), "{:?}", self.state.get_player(who).mana_pool);
+    }
+    /// The abilities that have triggered put on the stack as they come, each
+    /// that wants a target aimed at `at`.
+    fn stacked(&mut self, at: &Target) {
+        while self.asked() {
+            match self.prompt() {
+                (_, ResolutionChoiceKind::ChooseTriggerOrder { .. }) => self.order(),
+                (who, ResolutionChoiceKind::ChooseTarget { effect: PendingEffect::AttachTargetToPendingTrigger, .. }) => self.choose(who, at.clone()),
+                other => panic!("{other:?}\n{}", self.log()),
+            }
+        }
+    }
+
+    /// Every activation of `source` the engine offers the one with priority.
+    fn activations_of(&self, source: ObjectId) -> Vec<Action> {
+        self.legal().actions.into_iter().filter(|a| matches!(a,
+            Action::ActivateAbility { object_id, .. } | Action::ActivateLoyaltyAbility { object_id, .. }
+                if *object_id == source)).collect()
+    }
+    fn activate(&mut self, who: PlayerId, source: ObjectId, index: usize, targets: &[Target]) {
+        self.give_priority(who);
+        let action = self.activations_of(source).into_iter().find(|a| match a {
+            Action::ActivateAbility { ability_index, targets: t, .. }
+            | Action::ActivateLoyaltyAbility { ability_index, targets: t, .. } =>
+                *ability_index == index && t.as_slice() == targets,
+            _ => false,
+        }).unwrap_or_else(|| panic!("ability {index} of {} at {targets:?} is not offered; offered {:?}\n{}",
+            self.name(source), self.activations_of(source), self.log()));
+        self.act(who, &action);
+    }
+
+    fn prompt(&self) -> (PlayerId, ResolutionChoiceKind) {
+        match &self.state.awaiting_action {
+            Some(AwaitingAction::ResolutionChoice { player, choice, .. }) => (*player, choice.clone()),
+            other => panic!("expected a question, got {other:?}\n{}", self.log()),
+        }
+    }
+    fn answer(&mut self, who: PlayerId, choice: ResolvedChoice) {
+        assert_eq!(self.prompt().0, who, "who is asked: {:?}", self.prompt().1);
+        self.act(who, &Action::ResolveChoice { choice });
+    }
+    /// Abilities that triggered at once are put on the stack as they come,
+    /// where the ruling does not speak of their order.
+    fn order(&mut self) {
+        while self.asked() {
+            let (who, ResolutionChoiceKind::ChooseTriggerOrder { options, .. }) = self.prompt() else { return };
+            self.answer(who, ResolvedChoice::ChosenIndex(0, options[0].clone()));
+        }
+    }
+    fn say(&mut self, who: PlayerId, yes: bool) { self.answer(who, ResolvedChoice::YesNoDecision(yes)); }
+    /// The targets or objects the open question offers.
+    fn options(&self) -> Vec<Target> {
+        let objects = |ids: Vec<ObjectId>| ids.into_iter().map(Target::Object).collect();
+        match self.prompt().1 {
+            ResolutionChoiceKind::ChooseTarget { options, .. } => options,
+            ResolutionChoiceKind::ChooseCardFromHand { cards, .. } => objects(cards),
+            ResolutionChoiceKind::ChooseFromLookedAt { looked_at, .. } => objects(looked_at),
+            ResolutionChoiceKind::ChooseFromLibrary { options, .. } => objects(options),
+            other => panic!("expected objects to choose from, got {other:?}"),
+        }
+    }
+    fn choose(&mut self, who: PlayerId, target: Target) {
+        assert!(self.options().contains(&target), "{target:?} is not offered: {:?}", self.options());
+        let choice = match (self.prompt().1, target) {
+            (ResolutionChoiceKind::ChooseTarget { .. }, t) => ResolvedChoice::ChosenTarget(Some(t)),
+            (_, Target::Object(id)) => ResolvedChoice::ChosenCard(id),
+            (kind, _) => panic!("{kind:?}"),
+        };
+        self.answer(who, choice);
+    }
+
+    /// Pass, declaring no attack but what must and no block, until `step` is reached and someone is asked something there.
+    fn advance_to(&mut self, step: Step) {
+        for _ in 0..200 {
+            if self.state.step == step || self.over() { return; }
+            self.idle();
+        }
+        panic!("never reached {step:?}");
+    }
+    /// The next decision of a turn in which nothing is done.
+    fn idle(&mut self) {
+        match &self.state.awaiting_action {
+            Some(AwaitingAction::DeclareAttackers) => { let must = self.eligible().1; self.attack(&must); }
+            Some(AwaitingAction::DeclareBlockers { .. }) => self.block(&[]),
+            None => self.pass(),
+            other => panic!("{other:?}\n{}", self.log()),
+        }
+    }
+    fn next_turn(&mut self) {
+        let turn = self.state.turn_number;
+        while self.state.turn_number == turn && !self.over() { self.idle(); }
+    }
+    /// On to `step` of `who`'s next turn after this one.
+    fn on_to(&mut self, who: PlayerId, step: Step) {
+        self.next_turn();
+        while self.state.active_player != who { self.next_turn(); }
+        self.advance_to(step);
+    }
+    fn eligible(&self) -> (Vec<ObjectId>, Vec<ObjectId>) {
+        match self.legal().combat_prompt {
+            Some(CombatPrompt::ChooseAttackers { eligible, must_attack, .. }) => (eligible, must_attack),
+            other => panic!("no attack to declare: {other:?}"),
+        }
+    }
+    fn attack(&mut self, attackers: &[ObjectId]) {
+        self.advance_to(Step::DeclareAttackers);
+        let active = self.state.active_player;
+        let defender = other(active);
+        self.act(active, &Action::DeclareAttackers {
+            attackers: attackers.iter().map(|&a| (a, defender)).collect(), planeswalker_attacks: vec![] });
+    }
+    /// An attack of which some go at a planeswalker.
+    fn attack_with(&mut self, at_player: &[ObjectId], at_walkers: &[(ObjectId, ObjectId)]) {
+        self.advance_to(Step::DeclareAttackers);
+        let active = self.state.active_player;
+        self.act(active, &Action::DeclareAttackers {
+            attackers: at_player.iter().map(|&a| (a, other(active))).collect(), planeswalker_attacks: at_walkers.to_vec() });
+    }
+    fn block(&mut self, blocks: &[(ObjectId, ObjectId)]) {
+        self.advance_to(Step::DeclareBlockers);
+        self.act(other(self.state.active_player), &Action::DeclareBlockers { assignments: blocks.to_vec() });
+    }
+
+    fn zone(&self, id: ObjectId) -> Option<Zone> { self.state.get_object(id).map(|o| o.zone) }
+    fn controller(&self, id: ObjectId) -> PlayerId { self.state.get_object(id).expect("it is there").controller }
+    fn here(&self, id: ObjectId) -> bool { self.zone(id) == Some(Zone::Battlefield) }
+    fn life(&self, who: PlayerId) -> i32 { self.state.get_player(who).life }
+    fn pt(&self, id: ObjectId) -> (i32, i32) {
+        (self.state.effective_power(id, &self.reg).unwrap(), self.state.effective_toughness(id, &self.reg).unwrap())
+    }
+    fn is_land(&self, id: ObjectId) -> bool { self.state.has_card_type(id, CardType::Land, &self.reg) }
+    fn has(&self, id: ObjectId, k: Keyword) -> bool { self.state.has_keyword(id, k, &self.reg) }
+    fn tapped(&self, id: ObjectId) -> bool { self.state.get_object(id).unwrap().tapped }
+    fn name(&self, id: ObjectId) -> String { self.state.name_of(id, &self.reg) }
+    fn library_of(&self, who: PlayerId) -> Vec<ObjectId> { self.state.get_player(who).library_order.clone() }
+    /// How many triggered abilities of `source` are on the stack.
+    fn triggers_of(&self, source: ObjectId) -> usize {
+        self.state.stack.iter().filter(|e| matches!(e, StackEntry::Trigger(t) if t.source.id == source)).count()
+    }
+    fn table(&self) -> Table {
+        let zone = |who: PlayerId, z: Zone| self.state.objects_in_id_order().iter()
+            .filter(|o| o.zone == z && o.owner == who).map(|o| o.id).collect::<Vec<_>>();
+        let battlefield = self.state.objects_in_id_order().iter().filter(|o| o.zone == Zone::Battlefield).map(|o| {
+            let mut counters: Vec<(String, u32)> = o.counters.iter()
+                .map(|(k, n)| (format!("{k:?}"), *n)).filter(|(_, n)| *n > 0).collect();
+            counters.sort();
+            (o.id, Thing {
+                name: self.name(o.id),
+                controller: o.controller,
+                pt: self.state.is_creature(o.id, &self.reg).then(|| self.pt(o.id)),
+                damage: o.damage_marked,
+                tapped: o.tapped && !self.is_land(o.id),
+                counters,
+                on: o.attached_to,
+                on_player: o.attached_to_player,
+            })
+        }).collect();
+        Table {
+            life: [self.life(P0), self.life(P1)],
+            hands: [zone(P0, Zone::Hand), zone(P1, Zone::Hand)],
+            libraries: [self.library_of(P0), self.library_of(P1)],
+            graveyards: [zone(P0, Zone::Graveyard), zone(P1, Zone::Graveyard)],
+            exile: [zone(P0, Zone::Exile), zone(P1, Zone::Exile)].concat(),
+            battlefield,
+        }
+    }
+    /// Nothing on the table is what a state-based action would change, and
+    /// nothing else is amiss (`invariants::check_settled`).
+    fn settled(&self) {
+        let wrong = check_settled(&self.state, &self.reg);
+        assert!(wrong.is_empty(), "{wrong:?}\n{}", self.log());
+    }
+    /// The question which of two legends to keep: whom it is asked, and of which.
+    fn legends_asked(&self) -> Option<(PlayerId, Vec<ObjectId>)> {
+        let Some(AwaitingAction::ResolutionChoice { player, choice: ResolutionChoiceKind::ChooseTarget {
+            options, optional: false, effect: PendingEffect::LegendRuleKeep { .. }, .. }, .. }) = &self.state.awaiting_action
+        else { return None };
+        let mut of: Vec<ObjectId> = options.iter().map(|t| match t { Target::Object(id) => *id, other => panic!("{other:?}") }).collect();
+        of.sort();
+        Some((*player, of))
+    }
+    fn log(&self) -> String {
+        self.state.game_log.iter().rev().take(40).rev().map(|e| e.message.clone()).collect::<Vec<_>>().join("\n")
+    }
+}
+
+fn obj(id: ObjectId) -> Target { Target::Object(id) }
+fn other(p: PlayerId) -> PlayerId { if p == P0 { P1 } else { P0 } }
+fn at(p: PlayerId) -> usize { usize::from(p.0) }
+fn player(e: &mut Every) -> PlayerId { e.one(&[P0, P1]) }
+
+// ------------------------------------- 704.3, 104.1: a lost game asks nothing
+
+/// CR 704.3: the game "performs all applicable state-based actions
+/// simultaneously as a single event", the loss of a player at 0 life
+/// (704.5a) and the going of a planeswalker with no loyalty (704.5i) among
+/// them, and 104.1: "A game ends immediately when a player wins", which
+/// 104.2a says is as their opponent has left it. So nothing of a check waits
+/// for a state trigger, which only "go onto the stack at the next available
+/// opportunity" (603.8): not the game's end, and not Garruk.
+///
+/// One combat takes the defending player to 0 life or leaves them 1, deals
+/// Garruk Relentless none to three damage, and kills an Olivia Voldaren
+/// whose player had taken the other's Grimgrin, Corpse-Born with her. As she
+/// is gone he is his owner's again (611.2b), who may have another by then
+/// and is to choose between them (704.5j): in a game that is not over.
+#[test]
+fn every_check_in_which_a_player_loses_ends_the_game_and_asks_nothing() {
+    every("a combat of either player's attack that leaves the other at 0 or 1 life, deals their Garruk Relentless none to \
+           three damage, and in which an Olivia Voldaren of either player's, who has taken the other's Grimgrin, dies or \
+           lives, the owner having another Grimgrin or not, and each answer to which of them to keep", |e| {
+        let active = player(e);
+        let defender = other(active);
+        let thief = e.one(&[active, defender]);
+        let owner = other(thief);
+        let life = e.number(0..=1);
+        let dealt = e.number(0..=3);
+        let (another, dies) = (e.yes(), e.yes());
+
+        let mut g = Game::new(Step::PrecombatMain, active);
+        g.state.get_player_mut(defender).life = life + 2;
+        let olivia = g.put("Olivia Voldaren", thief);
+        let taken = g.put("Grimgrin, Corpse-Born", owner);
+        let garruk = g.put("Garruk Relentless", defender);
+        let bears = g.put("Grizzly Bears", active);
+        let cathar = (dealt > 0).then(|| g.grown("Selfless Cathar", active, u32::try_from(dealt).unwrap() - 1));
+        // Whom she fights, she with a counter a 4/4.
+        let foe = if thief == active { g.grown("Abbey Griffin", defender, if dies { 2 } else { 0 }) }
+            else { g.put(if dies { "Kindercatch" } else { "Grizzly Bears" }, active) };
+        g.start();
+        g.rich(thief);
+        for ability in 0..2 {
+            g.activate(thief, olivia, ability, &[obj(taken)]);
+            g.resolve_top();
+        }
+        assert_eq!((g.pt(olivia), g.controller(taken)), ((4, 4), thief), "{}", g.log());
+        let second = another.then(|| g.put("Grimgrin, Corpse-Born", owner));
+        g.attack_with(&if thief == active { vec![bears, olivia] } else { vec![bears, foe] },
+            &cathar.iter().map(|&c| (c, garruk)).collect::<Vec<_>>());
+        g.block(&[if thief == active { (foe, olivia) } else { (olivia, foe) }]);
+        g.settled();
+        g.advance_to(Step::CombatDamage);
+
+        let left = 3 - dealt;
+        assert_eq!((g.life(defender), g.life(active)), (life, 20), "{}", g.log());
+        // With the damage dealt, one check has done all this.
+        assert_eq!(g.here(olivia), !dies, "{}", g.log());
+        assert_eq!(g.here(garruk), left > 0, "Garruk has {left} loyalty\n{}", g.log());
+        if life == 0 {
+            assert!(!g.asked(), "the game is lost: {:?}\n{}", g.state.awaiting_action, g.log());
+            assert_eq!(g.winner(), Some(active));
+            assert!(matches!(g.state.events.last(), Some(GameEvent::GameEnded { result: GameResult::Winner(w) }) if *w == active),
+                "{:?}", g.state.events.last());
+            assert!(g.state.stack.is_empty() && g.here(taken) && second.is_none_or(|s| g.here(s)));
+            return;
+        }
+        assert!(!g.over());
+        g.settled();
+        if let (Some(second), true) = (second, dies) {
+            assert_eq!(g.legends_asked(), Some((owner, vec![taken, second])), "{}", g.log());
+            assert!(g.here(taken) && g.here(second) && g.state.stack.is_empty());
+            let (kept, not) = if e.yes() { (taken, second) } else { (second, taken) };
+            g.choose(owner, obj(kept));
+            assert_eq!((g.here(kept), g.zone(not)), (true, Some(Zone::Graveyard)), "{}", g.log());
+            g.settled();
+        }
+        assert!(!g.asked(), "there are no two of one legend: {:?}\n{}", g.state.awaiting_action, g.log());
+        if g.here(taken) { assert_eq!(g.controller(taken), if dies { owner } else { thief }); }
+        assert_eq!((g.state.step, g.holder()), (Step::CombatDamage, active));
+        assert_eq!((g.state.stack.len(), g.triggers_of(garruk)), if left <= 2 { (1, 1) } else { (0, 0) }, "{}", g.log());
+        g.resolve_all();
+        assert_eq!(g.state.get_object(garruk).unwrap().is_transformed, left == 1 || left == 2, "{}", g.log());
+    });
+}
+
+/// The same check with the loss and the two legends in it, which no play of
+/// the pool brings together: the choice of 704.5j would be part of the single
+/// event that ends the game, and there is nobody to make it for. The boards
+/// are made by hand. A player who has lost already, in a game nobody has
+/// ended, is what a game saved at such a question comes back with.
+#[test]
+fn every_check_that_leaves_one_player_or_none_asks_about_no_legends() {
+    every("a check that finds each player with life left, at 0 life, or out of the game already, each with one or two Grimgrins, \
+           in either player's turn, and each answer to which to keep", |e| {
+        let active = player(e);
+        let mut g = Game::new(Step::PrecombatMain, active);
+        let mut lost = [false; 2];
+        let mut legends: [Vec<ObjectId>; 2] = [vec![], vec![]];
+        for p in [P0, P1] {
+            let how = e.of(3);
+            lost[at(p)] = how > 0;
+            if how > 0 { g.state.get_player_mut(p).life = 0; }
+            if how == 2 {
+                g.state.get_player_mut(p).lost = true;
+                g.state.get_player_mut(p).loss_reason = Some(LossReason::LifeReachedZero);
+            }
+            for _ in 0..e.number(1..=2) { legends[at(p)].push(g.put("Grimgrin, Corpse-Born", p)); }
+        }
+        let mut wanted = g.table();
+        g.start();
+        if lost[0] || lost[1] {
+            assert_eq!(g.state.result, Some(if lost == [true, true] { GameResult::Draw } else { GameResult::Winner(if lost[0] { P1 } else { P0 }) }));
+            assert!(!g.asked(), "{:?}", g.state.awaiting_action);
+            same(g.table(), wanted, &g.log());
+            return;
+        }
+        for p in [active, other(active)] {
+            if legends[at(p)].len() < 2 { continue; }
+            assert_eq!(g.legends_asked(), Some((p, legends[at(p)].clone())));
+            let kept = e.of(2);
+            g.choose(p, obj(legends[at(p)][kept]));
+            wanted.dies(legends[at(p)][1 - kept], p);
+        }
+        assert!(!g.asked() && !g.over());
+        same(g.table(), wanted, &g.log());
+        g.settled();
+    });
+}

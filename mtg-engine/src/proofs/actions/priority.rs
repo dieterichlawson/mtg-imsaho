@@ -125,7 +125,8 @@ crate::proofs::cards::card_proof! {
 
 /// What `before_priority` did, in order: 1 asked what a permanent enters
 /// as, 2 and 3 checked state-based actions (none performed, some), 4 and 5
-/// put triggered abilities on the stack (none, some).
+/// put triggered abilities on the stack (none, some), 6 checked and found
+/// the game ended.
 static mut TRACE: Held<[u8; 16]> = Held::new([0; 16], (&raw const TRACE).cast());
 static mut TRACE_N: Held<usize> = Held::new(0, (&raw const TRACE_N).cast());
 static mut CHECKS: Held<[usize; 2]> = Held::new([0; 2], (&raw const CHECKS).cast());
@@ -146,12 +147,18 @@ fn entry_choices(_: &mut GameState, _: &CardRegistry) {
 /// answer, but none after the second check, which bounds the proof and not
 /// the engine (a game's state-based actions run out, each one removing or
 /// changing what it acts on): up to five rounds, the trace's fourteen
-/// places at most.
+/// places at most. Any check may end the game, which it then says is a
+/// thing done.
 #[allow(dead_code)]
-fn checked(_: &mut GameState, _: &CardRegistry) -> bool {
+fn checked(state: &mut GameState, _: &CardRegistry) -> bool {
     // SAFETY: as in `did`, for CHECKS.
     let c = unsafe { &mut (*std::ptr::addr_of_mut!(CHECKS.value))[0] };
     *c += 1;
+    if kani::any() {
+        state.result = Some(crate::state::GameResult::Draw);
+        traced(6);
+        return true;
+    }
     let acted = *c <= 2 && kani::any::<bool>();
     traced(if acted { 3 } else { 2 });
     acted
@@ -179,8 +186,10 @@ crate::proofs::cards::card_proof! {
     /// actions are checked until a check performs none, and then the
     /// abilities that triggered are put on the stack; another round follows
     /// exactly when the round before did something, so the last round
-    /// performs no state-based action and puts nothing on the stack. For
-    /// every answer each check and each collection may give.
+    /// performs no state-based action and puts nothing on the stack. A
+    /// check that ends the game is the last thing done (104.1). For every
+    /// answer each check and each collection may give, and the game ended
+    /// by any check or by none.
     fn before_priority_state_based_actions_and_triggers_are_done_until_neither_does_anything() {
         let mut registry = CardRegistry::new();
         let _ = registry.register(Box::new(crate::proofs::cards::Blank));
@@ -190,10 +199,11 @@ crate::proofs::cards::card_proof! {
 
         // SAFETY: as in `did`.
         let (t, n) = unsafe { (*std::ptr::addr_of!(TRACE.value), *std::ptr::addr_of!(TRACE_N.value)) };
-        assert!(n >= 3 && t[0] == 1);
+        assert!(n >= 2 && t[0] == 1);
         // The rounds between, read one at a time: checks until one finds
         // nothing, then a collection; a round that did something is
-        // followed by another, and the one that did not is the last.
+        // followed by another, and the one that did not is the last, unless
+        // a check ended the game.
         let mut i = 1;
         let mut last_round_idle = false;
         while i < n {
@@ -202,13 +212,17 @@ crate::proofs::cards::card_proof! {
                 worked = true;
                 i += 1;
             }
+            if i < n && t[i] == 6 {
+                assert!(i == n - 1 && state.is_game_over());
+                break;
+            }
             assert!(i < n - 1 && t[i] == 2 && (t[i + 1] == 4 || t[i + 1] == 5));
             worked |= t[i + 1] == 5;
             i += 2;
             last_round_idle = !worked;
             assert!(worked == (i < n));
         }
-        assert!(last_round_idle);
+        assert!(last_round_idle || state.is_game_over());
         std::mem::forget((registry, state));
     }
 }

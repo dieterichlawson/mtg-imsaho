@@ -1734,7 +1734,8 @@ fn run_game_loop_inner<F>(
 /// (CR 117.5, 704.3, 603.3): a permanent waiting on what it enters as is
 /// asked first (614.12b); then state-based actions are checked until none
 /// is performed, and the abilities that have triggered are put on the
-/// stack, and both again until neither does anything. While a choice of
+/// stack, and both again until neither does anything. If a check ends the
+/// game, that is the end of it (104.1). While a choice of
 /// what to enter as is open, the effect that asked has not finished
 /// resolving, and the state-based check does nothing (704.3,
 /// `sba::mid_resolution`; #1064).
@@ -1752,6 +1753,9 @@ pub(crate) fn before_priority(state: &mut GameState, registry: &CardRegistry) {
         let mut any_work = false;
         loop {
             let sba = check_state_based_actions(state, registry);
+            // CR 104.1: nobody receives priority in a game that has ended,
+            // nothing more is checked, and no ability is put on the stack.
+            if state.is_game_over() { return; }
             if !sba { break; }
             any_work = true;
         }

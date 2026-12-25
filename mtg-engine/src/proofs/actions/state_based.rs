@@ -793,17 +793,16 @@ impl CardBehavior for StateTriggered {
 }
 
 card_proof! {
-    /// A state-triggered ability triggers (`raise_state_trigger`, CR
-    /// 603.8): of the permanents on the battlefield whose ability is not
-    /// on the stack already, the first in the board's order whose
-    /// condition holds is marked as having it on the stack, and its
-    /// ability is the one trigger waiting, from it, under its controller,
-    /// with its card's description, of no target and not yet ordered; the
-    /// pass stops there. With none, nothing is done. For three such
-    /// permanents, each either player's, on the battlefield or in a
-    /// graveyard, its ability on the stack or not, and its condition any
-    /// answer.
-    fn the_first_permanent_whose_state_trigger_condition_holds_triggers() {
+    /// State-triggered abilities trigger (`raise_state_triggers`, CR
+    /// 603.8): every permanent on the battlefield whose ability is not on
+    /// the stack already and whose condition holds is marked as having it
+    /// there, and the abilities waiting are theirs, in the board's order,
+    /// each from its permanent, under its controller, with its card's
+    /// description, of no target and not yet ordered. No other is marked,
+    /// and none waits twice. For three such permanents, each either
+    /// player's, on the battlefield or in a graveyard, its ability on the
+    /// stack or not, and its condition any answer.
+    fn every_permanent_whose_state_trigger_condition_holds_triggers() {
         let mut registry = CardRegistry::new();
         let card = registry.register(Box::new(StateTriggered));
         let mut state = crate::proofs::cards::new_game();
@@ -817,29 +816,22 @@ card_proof! {
             state.get_object_mut(id).expect("just created").state_trigger_on_stack = flagged[i];
         }
 
-        let did = crate::sba::raise_state_trigger(&mut state, &registry);
+        crate::sba::raise_state_triggers(&mut state, &registry);
 
-        let mut first = None;
+        let mut waiting = 0;
         for i in 0..3 {
-            if on[i] && !flagged[i] && StateTriggered.state_trigger_condition(&state, ObjectId(i as u64 + 1), &registry) {
-                first = Some(i);
-                break;
-            }
-        }
-        for i in 0..3 {
-            let o = state.get_object(ObjectId(i as u64 + 1)).expect("on the board");
-            assert!(o.state_trigger_on_stack == (flagged[i] || first == Some(i)));
-        }
-        match first {
-            Some(i) => {
-                assert!(did && state.pending_triggers.len() == 1);
-                let t = &state.pending_triggers[0];
-                assert!(t.source.id == ObjectId(i as u64 + 1) && t.source.card_id == card && t.source.controller == controller[i]);
+            let id = ObjectId(i as u64 + 1);
+            let triggers = on[i] && !flagged[i] && StateTriggered.state_trigger_condition(&state, id, &registry);
+            assert!(state.get_object(id).expect("on the board").state_trigger_on_stack == (flagged[i] || triggers));
+            if triggers {
+                let t = &state.pending_triggers[waiting];
+                assert!(t.source.id == id && t.source.card_id == card && t.source.controller == controller[i]);
                 assert!(t.source.description == "When" && t.source.chosen_targets.is_empty() && !t.ordered);
                 assert!(matches!(t.event, crate::triggers::TriggerEvent::StateTriggered));
+                waiting += 1;
             }
-            None => { assert!(!did && state.pending_triggers.is_empty()); }
         }
+        assert!(state.pending_triggers.len() == waiting);
         std::mem::forget((registry, state));
     }
 }
@@ -1173,22 +1165,34 @@ fn part(n: u8) -> bool {
 fn part_tokens(_: &mut GameState) -> bool {
     part(0)
 }
+/// Who has lost is what the pass goes on to read, so whoever this one says
+/// has just lost is marked: either player, or both.
 #[allow(dead_code)]
-fn part_lose(_: &mut GameState) -> bool {
-    part(1)
+fn part_lose(state: &mut GameState) -> bool {
+    let any = part(1);
+    if any {
+        let who = usize::from(kani::any::<bool>());
+        state.players[who].lost = true;
+        state.players[1 - who].lost |= kani::any::<bool>();
+    }
+    any
 }
 #[allow(dead_code)]
 fn part_legends(_: &mut GameState, _: &CardRegistry) -> bool {
     part(2)
 }
 #[allow(dead_code)]
-fn part_fates(_: &GameState, _: &CardRegistry) -> (Vec<ObjectId>, Vec<ObjectId>) {
+fn part_state_triggers(_: &mut GameState, _: &CardRegistry) {
     part(3);
+}
+#[allow(dead_code)]
+fn part_fates(_: &GameState, _: &CardRegistry) -> (Vec<ObjectId>, Vec<ObjectId>) {
+    part(4);
     (vec![ObjectId(1)], vec![ObjectId(2), ObjectId(3)])
 }
 #[allow(dead_code)]
 fn part_not_kept(_: &mut GameState, _: &CardRegistry) -> Vec<ObjectId> {
-    part(4);
+    part(5);
     vec![ObjectId(4)]
 }
 #[allow(dead_code)]
@@ -1199,22 +1203,18 @@ fn part_remove(_: &mut GameState, zero: Vec<ObjectId>, destroyed: Vec<ObjectId>,
             zero == [ObjectId(1)] && destroyed == [ObjectId(2), ObjectId(3)] && legends == [ObjectId(4)];
     }
     std::mem::forget((zero, destroyed, legends));
-    part(5)
+    part(6)
 }
 #[allow(dead_code)]
 fn part_deathtouch(_: &mut GameState) {
-    part(6);
+    part(7);
 }
 #[allow(dead_code)]
 fn part_attachments(_: &mut GameState, _: &CardRegistry) -> bool {
-    part(7)
-}
-#[allow(dead_code)]
-fn part_counters(_: &mut GameState) -> bool {
     part(8)
 }
 #[allow(dead_code)]
-fn part_state_trigger(_: &mut GameState, _: &CardRegistry) -> bool {
+fn part_counters(_: &mut GameState) -> bool {
     part(9)
 }
 #[allow(dead_code)]
@@ -1232,29 +1232,34 @@ card_proof! {
     #[kani::stub(crate::sba::remove_tokens_elsewhere, part_tokens)]
     #[kani::stub(crate::sba::players_lose, part_lose)]
     #[kani::stub(crate::sba::apply_legend_rule, part_legends)]
+    #[kani::stub(crate::sba::raise_state_triggers, part_state_triggers)]
     #[kani::stub(crate::sba::creature_fates, part_fates)]
     #[kani::stub(crate::sba::legends_not_kept, part_not_kept)]
     #[kani::stub(crate::sba::remove_creatures, part_remove)]
     #[kani::stub(crate::sba::forget_deathtouch, part_deathtouch)]
     #[kani::stub(crate::sba::remove_illegal_attachments, part_attachments)]
     #[kani::stub(crate::sba::annihilate_counters, part_counters)]
-    #[kani::stub(crate::sba::raise_state_trigger, part_state_trigger)]
     #[kani::stub(crate::sba::remove_planeswalkers_without_loyalty, part_walkers)]
     #[kani::stub(crate::state::GameState::end_game_if_decided, part_game_end)]
     /// One pass (`one_pass`, CR 704.3, 704.5, 603.8): the parts, each
     /// proved apart, are taken once each, in order: the tokens off the
     /// battlefield, before anything of this pass can put another there
-    /// (111.7); the players' losses; the
-    /// legend rule's question, unless a player has just lost, and if one is
-    /// asked, the pass stops there; the creatures' fates, the legends not
-    /// kept, and their removal (exactly those decided); the deathtouch
-    /// damage this check has counted; the illegal attachments, the
-    /// counters, the state triggers, and if one triggered, the pass stops
-    /// there; the planeswalkers, and the game's end. Otherwise the pass
-    /// acted exactly when any part did. For each part's answer any.
+    /// (111.7); the players' losses; the legend rule's question, unless
+    /// at most one player is left in the game, and if one is asked, the
+    /// pass stops there; the state triggers, before anything leaves the
+    /// battlefield; the creatures' fates, the legends not kept, and their
+    /// removal (exactly those decided); the deathtouch damage this check
+    /// has counted; the illegal attachments, the counters and the
+    /// planeswalkers; and the game's end, whatever else was done, and if
+    /// it ended, the pass stops there (104.1). Otherwise the pass acted
+    /// exactly when any part did, a state trigger being no part that acts.
+    /// For each part's answer any, and each player out of the game before
+    /// the pass or not.
     fn a_pass_takes_each_state_based_action_once_in_order() {
         let registry = CardRegistry::new();
         let mut state = crate::proofs::cards::new_game();
+        state.players[0].lost = kani::any();
+        state.players[1].lost = kani::any();
 
         let pass = crate::sba::one_pass(&mut state, &registry);
 
@@ -1262,15 +1267,18 @@ card_proof! {
         let (called, n, answered, handed_on) = unsafe {
             (&*std::ptr::addr_of!(CALLED.value), *std::ptr::addr_of!(CALLED_N.value), &*std::ptr::addr_of!(ANSWERED.value), *std::ptr::addr_of!(HANDED_ON.value))
         };
-        let lost = answered[1];
-        // The last part taken, and each before it but a question not asked.
-        let last = if answered[2] { 2 } else if answered[9] { 9 } else { 11 };
-        let skipped = usize::from(lost);
-        assert!(n == last + 1 - skipped);
-        assert!((0..n).all(|k| usize::from(called[k]) == if lost && k >= 2 { k + 1 } else { k }));
-        assert!(handed_on == (last > 2));
-        let any_acted = [0, 1, 5, 7, 8, 10, 11].iter().any(|&k| answered[k]);
-        assert!(pass == if last < 11 {
+        let decided = state.players[0].lost || state.players[1].lost;
+        // Every part but a question not asked, or none after one that is.
+        let asked = !decided && answered[2];
+        if asked {
+            assert!(n == 3 && called[0] == 0 && called[1] == 1 && called[2] == 2 && !handed_on);
+        } else {
+            let skipped = usize::from(decided);
+            assert!(n == 12 - skipped && handed_on);
+            assert!((0..n).all(|k| usize::from(called[k]) == if k >= 2 { k + skipped } else { k }));
+        }
+        let any_acted = [0, 1, 6, 8, 9, 10].iter().any(|&k| answered[k]);
+        assert!(pass == if asked || answered[11] {
             crate::sba::Pass::Stopped
         } else if any_acted {
             crate::sba::Pass::Acted
@@ -1344,9 +1352,9 @@ card_proof! {
     #[kani::stub(crate::sba::one_pass, a_pass)]
     #[kani::stub(crate::state::GameState::expire_control_effects, durations)]
     /// State-based actions are checked until none applies (CR 704.3):
-    /// pass after pass, until one comes to nothing or stops for a trigger
-    /// or a player's answer; whether any action was taken is whether any
-    /// pass acted or one stopped. The control effects that last "for as
+    /// pass after pass, until one comes to nothing or stops for a player's
+    /// answer or the game's end (104.1); whether any action was taken is
+    /// whether any pass acted or one stopped. The control effects that last "for as
     /// long as" are looked at before each (611.2b), and one that ends is
     /// followed by another look, since it may be what another lasted by,
     /// and is no action (704.5). While a choice is waiting in the middle
