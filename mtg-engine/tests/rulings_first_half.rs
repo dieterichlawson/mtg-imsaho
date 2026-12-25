@@ -1450,6 +1450,43 @@ fn every_blazing_torch_targets_as_the_creature_and_deals_damage_as_itself() {
     });
 }
 
+/// The same ruling of a player, "the permanent or player", with protection
+/// from red: no red creature throws the Torch at them (CR 702.16b), and
+/// thrown by any other its damage is dealt, by an artifact without a color.
+/// Nor is it kept from them by the Torch's own controller being protected.
+#[test]
+fn every_player_with_protection_from_red_is_safe_from_the_torch_of_a_red_creature_alone() {
+    let reg = Rc::new({ let mut r = registry(); r.register(Box::new(WardOfRed)); r });
+    let creatures = creature_cards();
+    let red = std::cell::Cell::new([0, 0]);
+    every("Blazing Torch of each player thrown by each creature card of the pool, at each player, each of them with protection from red or without", |e| {
+        let name = e.one(&creatures);
+        let who = player(e);
+        let target = player(e);
+        let warded = [e.yes(), e.yes()];
+        let mut g = Game::with(Rc::clone(&reg), Step::PrecombatMain, who);
+        // Those of no size of their own have one.
+        let creature = g.grown(&name, who, 1);
+        g.put_on("Blazing Torch", who, creature);
+        for p in [P0, P1] { if warded[at(p)] { g.put("Ward of Red", p); } }
+        g.start();
+        let is_red = g.state.colors_of(creature, &g.reg).contains(&Color::Red);
+        let mut n = red.get();
+        n[usize::from(is_red)] += 1;
+        red.set(n);
+        g.give_priority(who);
+        let torch = g.reg.get_id_by_name("Blazing Torch").unwrap();
+        let throw = g.activations_of(creature).into_iter().find(|a| matches!(a,
+            Action::ActivateAbility { source_card_id: Some(c), targets, .. } if *c == torch && targets == &[Target::Player(target)]));
+        assert_eq!(throw.is_some(), !(is_red && warded[at(target)]), "{name} at p{}, protected: {warded:?}", target.0);
+        let Some(throw) = throw else { return };
+        g.act(who, &throw);
+        g.resolve_top();
+        assert_eq!((g.life(target), g.life(other(target))), (18, 20), "{name}\n{}", g.log());
+    });
+    assert!(red.get().iter().all(|&n| n > 100), "{:?}", red.get());
+}
+
 /// The same ruling's first sentence, of what a creature's damage does: thrown
 /// by a creature with lifelink, with deathtouch, enchanted with Curiosity, or
 /// by Abattoir Ghoul, the Torch's damage is none of theirs.

@@ -1,19 +1,24 @@
 //! Protection from a color, on a player.
 //!
 //! Hexproof and protection are different restrictions and the engine only had
-//! the first. Hexproof stops a player being targeted; protection additionally
-//! stops them being *enchanted* by an Aura of that color (CR 702.16b). So a
-//! player can be a legal target for "attached to target player" and still not
-//! be somewhere the Curse can go — and CR 303.4h says an Aura that would
-//! enter attached to something it can't legally enchant doesn't enter at all.
+//! the first. Hexproof stops a player being targeted by their opponents;
+//! protection stops them being targeted by a spell or a source of the color,
+//! whoever's it is (CR 702.16b), and being *enchanted* by an Aura of that
+//! color (CR 702.16c). So a player can be a legal target for "attached to
+//! target player" of a black creature and still not be somewhere a red Curse
+//! can go — and CR 303.4h says an Aura that would enter attached to something
+//! it can't legally enchant doesn't enter at all.
 //!
 //! Innistrad has no card that grants a player protection, so the test
 //! registers one alongside the real set. `CardBehavior` is the extension
 //! point; the rule lives in `GameState`, not in the card.
 
 mod common;
+#[path = "common/every.rs"]
+mod every;
 
 use common::*;
+use every::every;
 use mtg_engine::actions::Target;
 use mtg_engine::cards::{CardBehavior, CardData, CardRegistry};
 use mtg_engine::ids::CardId;
@@ -81,7 +86,7 @@ fn a_player_with_protection_cannot_be_enchanted_by_that_color() {
         "the ward protects only its controller");
 
     assert!(!state.player_can_be_enchanted_by(red_curse, P1, &reg),
-        "a red Curse can't enchant a player with protection from red (CR 702.16b)");
+        "a red Curse can't enchant a player with protection from red (CR 702.16c)");
     assert!(state.player_can_be_enchanted_by(black_curse, P1, &reg),
         "a black Curse is unaffected");
     assert!(state.player_can_be_enchanted_by(red_curse, P0, &reg),
@@ -167,4 +172,75 @@ fn a_curse_does_not_enter_attached_to_a_player_it_cannot_enchant() {
         "the Curse can't legally enchant P1 by the time it would enter, so it \
          never enters the battlefield");
     assert_eq!(state.get_object(curse).unwrap().attached_to_player, None);
+}
+
+/// CR 702.16b: "A permanent or player with protection can't be targeted by
+/// spells with the stated quality and can't be targeted by abilities from a
+/// source with the stated quality." The engine asked that of a permanent and,
+/// of a player, only whether they had hexproof, so a red spell was offered at
+/// a player with protection from red.
+///
+/// Protection that arrives in response makes the target illegal: the spell
+/// doesn't resolve (CR 608.2b), and is put into its owner's graveyard with
+/// nothing of it done.
+#[test]
+fn every_spell_aimed_at_a_player_is_stopped_by_protection_from_its_color_and_no_other() {
+    let (reg, ward) = registry_with_ward();
+    let ready = |name: &str| {
+        let mut state = game_at_step(Step::PrecombatMain, P0);
+        // Cards to mill, to discard and to sacrifice.
+        for p in [P0, P1] {
+            stock_library(&mut state, &reg, p, 12);
+            spell_in_hand(&mut state, &reg, "Grizzly Bears", p);
+            named_permanent(&mut state, &reg, "Grizzly Bears", p);
+        }
+        let spell = castable_spell(&mut state, &reg, name, P0);
+        // For an X.
+        add_mana(&mut state, P0, &[(ManaType::Colorless, 3)]);
+        (state, spell)
+    };
+    let at = |state: &GameState, spell, player| offered_target_sets(state, &reg, spell).into_iter()
+        .find(|set| set.contains(&Target::Player(player)));
+    let mut names: Vec<&str> = reg.all_names();
+    names.sort_unstable();
+    let aimed: Vec<&str> = names.into_iter()
+        .filter(|name| { let (state, spell) = ready(name); at(&state, spell, P1).is_some() }).collect();
+    let red = |name: &str| reg.card_data(reg.get_id_by_name(name).unwrap()).unwrap()
+        .cost.unwrap().symbols.contains(&ManaSymbol::Colored(Color::Red));
+    let reds = aimed.iter().filter(|name| red(name)).count();
+    assert!(reds >= 5 && aimed.len() - reds >= 5, "{aimed:?}");
+
+    // What the spell did, or that it did nothing.
+    let outcome = |state: &GameState, spell| {
+        let o = state.get_object(spell).unwrap();
+        let of = |p: PlayerId| (state.get_player(p).life, state.get_player(p).library_order.clone(),
+            state.objects_in_zone(Zone::Graveyard, p).len(), state.objects_in_zone(Zone::Hand, p).len());
+        (o.zone, o.attached_to_player, of(P0), of(P1))
+    };
+    every("each card of the pool that is cast at a player, cast by the first player at each player, who has no protection, has protection from red, or is given it in response", |e| {
+        let (name, target, protected) = (e.one(&aimed), e.one(&[P0, P1]), e.of(3));
+        let (state, spell) = ready(name);
+        // "Target opponent" is not the caster.
+        let Some(targets) = at(&state, spell, target) else { return };
+        let play = |mut state: GameState, response: bool| {
+            state = resolve_funding_max(&cast_onto_stack(&state, &reg, spell, targets.clone()), &reg);
+            if response { give_ward(&mut state, ward, target); }
+            mtg_engine::stack::resolve_top_of_stack(&mut state, &reg);
+            outcome(&state, spell)
+        };
+        let resolved = play(state.clone(), false);
+        let (_, _, (life, library, graveyard, hand), them) = outcome(&state, spell);
+        let nothing = (Zone::Graveyard, None, (life, library, graveyard + 1, hand - 1), them);
+        assert_ne!(resolved, nothing, "{name} does something to a player");
+        match protected {
+            0 => {}
+            1 => {
+                let mut state = state;
+                give_ward(&mut state, ward, target);
+                assert_eq!(at(&state, spell, target).is_none(), red(name), "{name}");
+                if !red(name) { assert_eq!(play(state, false), resolved, "{name}"); }
+            }
+            _ => assert_eq!(play(state, true), if red(name) { nothing } else { resolved }, "{name}"),
+        }
+    });
 }

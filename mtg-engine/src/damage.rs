@@ -395,8 +395,7 @@ pub fn applicable_effects(state: &GameState, pd: &PendingDamage, registry: &Card
     // Protection from the source prevents the damage (CR 702.16e).
     let protected = match pd.target {
         DamageTarget::Object(t) => state.has_protection_from(t, source, registry),
-        DamageTarget::Player(p) => state.colors_of(source, registry).into_iter()
-            .any(|c| state.player_has_protection_from(p, c, registry)),
+        DamageTarget::Player(p) => state.player_is_protected_from(p, source, registry),
     };
     if protected {
         out.push(DamageEffect::PreventAll(Prevention::Protection));

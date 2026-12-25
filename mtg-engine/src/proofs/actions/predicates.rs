@@ -188,7 +188,7 @@ card_proof! {
         let target = PlayerId(u8::from(kani::any::<bool>()));
         let caster = PlayerId(u8::from(kani::any::<bool>()));
         let lost = target == PlayerId(1) && state.players[1].lost;
-        assert!(crate::engine::can_target_player(&state, target, caster, &registry) == !lost);
+        assert!(crate::engine::can_target_player(&state, target, caster, None, &registry) == !lost);
         std::mem::forget((registry, state));
     }
 }

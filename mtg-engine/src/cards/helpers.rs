@@ -483,7 +483,7 @@ pub fn any_targets(state: &GameState, source_id: ObjectId, controller: PlayerId,
         }
     }
     for player in &state.players {
-        if crate::engine::can_target_player(state, player.id, controller, registry) {
+        if crate::engine::can_target_player(state, player.id, controller, Some(source_id), registry) {
             targets.push(Target::Player(player.id));
         }
     }
@@ -504,7 +504,7 @@ pub fn any_targets_except(state: &GameState, exclude: ObjectId, source_id: Objec
         }
     }
     for player in &state.players {
-        if crate::engine::can_target_player(state, player.id, controller, registry) {
+        if crate::engine::can_target_player(state, player.id, controller, Some(source_id), registry) {
             targets.push(Target::Player(player.id));
         }
     }

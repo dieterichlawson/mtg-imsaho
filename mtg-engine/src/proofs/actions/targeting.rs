@@ -31,7 +31,7 @@ fn has_card_type(_: &GameState, id: ObjectId, t: crate::types::CardType, _: &Car
 }
 
 #[allow(dead_code)] // named only by `kani::stub`
-fn can_target_player(_: &GameState, p: PlayerId, _: PlayerId, _: &CardRegistry) -> bool {
+fn can_target_player(_: &GameState, p: PlayerId, _: PlayerId, _: Option<ObjectId>, _: &CardRegistry) -> bool {
     decided(Question::CanTargetPlayer, about_player(p))
 }
 

@@ -334,7 +334,7 @@ fn targets_ok(state: &GameState, acting: PlayerId, source: ObjectId, spell: bool
                 }
             }
             Target::Player(p) => {
-                if !crate::engine::can_target_player(state, *p, acting, registry) {
+                if !crate::engine::can_target_player(state, *p, acting, Some(source), registry) {
                     v.push(format!("{what} targets p{} who cannot be targeted", p.0));
                 }
             }

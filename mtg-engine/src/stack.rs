@@ -223,7 +223,7 @@ pub(crate) fn is_target_legal(state: &GameState, target: &Target, target_req: &c
                 | TargetRequirement::UpToTargets(..)
                 | TargetRequirement::ModalChoice(_) => false,
             };
-            takes_a_player && crate::engine::can_target_player(state, *pid, caster, registry)
+            takes_a_player && crate::engine::can_target_player(state, *pid, caster, source_id, registry)
         }
     }
 }

@@ -105,6 +105,10 @@ fn spells_and_lands(state: &GameState, registry: &CardRegistry, events: &[GameEv
                                         && player_ok(state, *p) && state.player_has_hexproof(*p, registry) => {
                                         v.push(format!("{what} targets p{} who has hexproof (CR 702.11c)", p.0));
                                     }
+                                    crate::actions::Target::Player(p) if player_ok(state, *p)
+                                        && state.player_is_protected_from(*p, *object, registry) => {
+                                        v.push(format!("{what} targets p{} who has protection from it (CR 702.16b)", p.0));
+                                    }
                                     crate::actions::Target::Illegal => v.push(format!("{what} carries an Illegal target")),
                                     _ => {}
                                 }
@@ -367,12 +371,8 @@ fn damage(state: &GameState, registry: &CardRegistry, events: &[GameEvent], quie
                 if combat && *p != def {
                     v.push(format!("{what}: combat damage to p{} who is not the defending player (CR 506.2)", p.0));
                 }
-                if quiet && on_bf(state, source) && player_ok(state, *p) {
-                    for col in state.colors_of(source, registry) {
-                        if state.player_has_protection_from(*p, col, registry) {
-                            v.push(format!("{what}: p{} has protection from {col:?} (CR 702.16e)", p.0));
-                        }
-                    }
+                if quiet && on_bf(state, source) && player_ok(state, *p) && state.player_is_protected_from(*p, source, registry) {
+                    v.push(format!("{what}: p{} has protection from the source (CR 702.16e)", p.0));
                 }
             }
         }

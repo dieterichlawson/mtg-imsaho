@@ -4137,17 +4137,33 @@ impl GameState {
         })
     }
 
+    /// Whether a player has protection from `source` (CR 702.16b, e). The
+    /// protection is asked for first and the colors are read only for one: no
+    /// card of the pool gives a player any. They are the colors the source
+    /// has now, or its card's where it has left the battlefield: what color
+    /// it was as it left ([`Departed`]) is not kept.
+    #[must_use]
+    pub fn player_is_protected_from(&self, player: PlayerId, source: ObjectId, registry: &crate::cards::CardRegistry) -> bool {
+        self.objects.values().any(|o| {
+            o.zone == Zone::Battlefield
+                && o.controller == player
+                && registry.get(o.card_id).is_some_and(|b| {
+                    let from = b.grants_player_protection_from();
+                    !from.is_empty() && self.colors_of(source, registry).iter().any(|c| from.contains(c))
+                })
+        })
+    }
+
     /// Whether `aura_id` can legally be attached to `player`.
     ///
-    /// CR 702.16b: a player with protection from a color can't be enchanted by
+    /// CR 702.16c: a player with protection from a color can't be enchanted by
     /// Auras of that color. CR 303.4h: an Aura that would enter the
     /// battlefield attached to something it can't legally enchant doesn't
     /// enter at all — so this is checked both when offering the choice and
     /// again when the attachment is actually made.
     #[must_use]
     pub fn player_can_be_enchanted_by(&self, aura_id: ObjectId, player: PlayerId, registry: &crate::cards::CardRegistry) -> bool {
-        !self.colors_of(aura_id, registry).into_iter()
-            .any(|c| self.player_has_protection_from(player, c, registry))
+        !self.player_is_protected_from(player, aura_id, registry)
     }
 
     /// Add counters to a permanent, and say so.

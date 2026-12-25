@@ -33,7 +33,10 @@ pub fn can_be_targeted_by(state: &GameState, target_id: ObjectId, caster: Player
 /// resolution. Witchbane Orb is the only card in the pool that grants a
 /// player hexproof, so each divergent copy was a way for its one static
 /// ability to be quietly skipped.
-pub(crate) fn can_target_player(state: &GameState, target_player: PlayerId, caster: PlayerId, registry: &CardRegistry) -> bool {
+///
+/// `source_id` is the spell, or the permanent whose ability is targeting, as
+/// `can_be_targeted_by` takes it for a permanent.
+pub(crate) fn can_target_player(state: &GameState, target_player: PlayerId, caster: PlayerId, source_id: Option<ObjectId>, registry: &CardRegistry) -> bool {
     // CR 104.3a: a player who has lost has left the game and is not there to
     // be targeted.
     if state.players.iter().any(|p| p.id == target_player && p.lost) {
@@ -44,7 +47,9 @@ pub(crate) fn can_target_player(state: &GameState, target_player: PlayerId, cast
     if target_player != caster && state.player_has_hexproof(target_player, registry) {
         return false;
     }
-    true
+    // CR 702.16b: protection stops a spell or a source of the quality, the
+    // player's own too.
+    !source_id.is_some_and(|source| state.player_is_protected_from(target_player, source, registry))
 }
 /// Determine which mode of a `ModalChoice` was selected, based on the chosen targets.
 /// For each mode, checks if all chosen targets are valid. Returns the first matching
@@ -820,14 +825,14 @@ pub(crate) fn valid_targets_for_req(
                     && behavior.is_valid_target(state, caster, &Target::Object(o.id), registry)
             });
             push_player_targets(&mut targets, state, |p| {
-                can_target_player(state, p, caster, registry)
+                can_target_player(state, p, caster, Some(spell_id), registry)
                     && behavior.is_valid_target(state, caster, &Target::Player(p), registry)
             });
             targets
         }
         TargetRequirement::PlayerOnly => {
             let mut v: Vec<Target> = state.players.iter()
-                .filter(|p| can_target_player(state, p.id, caster, registry))
+                .filter(|p| can_target_player(state, p.id, caster, Some(spell_id), registry))
                 .map(|p| Target::Player(p.id))
                 .filter(|t| behavior.is_valid_target(state, caster, t, registry))
                 .collect();
@@ -846,7 +851,7 @@ pub(crate) fn valid_targets_for_req(
         TargetRequirement::OpponentOnly => {
             state.players.iter()
                 .filter(|p| p.id != caster)
-                .filter(|p| can_target_player(state, p.id, caster, registry))
+                .filter(|p| can_target_player(state, p.id, caster, Some(spell_id), registry))
                 .map(|p| Target::Player(p.id))
                 .filter(|t| behavior.is_valid_target(state, caster, t, registry))
                 .collect()
@@ -854,7 +859,7 @@ pub(crate) fn valid_targets_for_req(
         TargetRequirement::PlayerOrPlaneswalker => {
             let mut targets = Vec::new();
             push_player_targets(&mut targets, state, |p| {
-                can_target_player(state, p, caster, registry)
+                can_target_player(state, p, caster, Some(spell_id), registry)
                     && behavior.is_valid_target(state, caster, &Target::Player(p), registry)
             });
             push_battlefield_targets(&mut targets, state, |o| {
